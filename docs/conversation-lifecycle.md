@@ -2,13 +2,9 @@
 
 **English** | [简体中文](conversation-lifecycle.zh-CN.md)
 
-DualEye uses standby audio for local wake. Audio Board keeps capture off in standby and starts it after the K2-initiated Live session is ready. The core-only profile uses USB without a voice session. Voice capture and playback run independently of backend HTTP work.
+All profiles share Agent sessions. DualEye uses local wake in standby. Audio Board keeps capture off in standby and starts it after the K2-initiated Live session is ready. Core uses USB for local memory and configured text reasoning. Voice capture and playback run independently of backend HTTP.
 
-Interruption clears queued playback and cancels backend work. Transcript classification requires a complete stop/correction phrase, so a constraint such as “do not modify” must not cancel a read query. Late task tokens are discarded. Farewell waits for audible playback to drain, then closes the voice connection; ordinary inactivity closes it after 60 seconds. Explicit End clears short-term context, while idle sleep retains it.
-
-Mute closes the session, clears playback and disables capture. Missing configuration never falls back to a different runtime. Authentication errors require fixing the corresponding service configuration; rate limits use backoff rather than repeated rapid retries.
-
-Farewell cancels backend work immediately while allowing the goodbye playback to drain. A clearly addressed new question cancels the farewell timer and resumes normal interaction.
+Voice moves from idle through connecting and active back to idle. Interruption cancels work and queued playback. The complete transcript determines whether to stop. Explicit End clears recent context. An ordinary 60-second idle timeout keeps bounded context. Farewell cancels backend work and drains goodbye audio. A clearly addressed new question can resume the interaction.
 
 ## State guide
 

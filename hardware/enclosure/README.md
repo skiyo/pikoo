@@ -8,6 +8,8 @@ Three printed parts house the Waveshare ESP32-S3-DualEye-LCD-1.28 with its origi
 
 Each printed build requires fit and functional acceptance. Dedicated drop resistance and long-duration reliability are not certified.
 
+The parts and assembly steps below target the non-touch DualEye 1.28. For board selection, wiring and Audio Board scope, see [Board profiles](../../docs/hardware-profiles.md) and [Hardware](../../docs/hardware.md).
+
 ## Printable STL files
 
 | File | Function | Print envelope, millimetres X × Y × Z |

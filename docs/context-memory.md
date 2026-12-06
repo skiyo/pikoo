@@ -2,25 +2,18 @@
 
 **English** | [简体中文](context-memory.zh-CN.md)
 
-Memory and family data use the same store on every board profile. The muted USB `agent memory` command can read or change explicit memory before any network service is configured. See [Board profiles](hardware-profiles.md) for a disposable readback test.
-
-Shopping lists, todos, explicit memory and recent conversation are separate data sets. Each list/memory group has at most 32 entries, each up to 512 UTF-8 bytes. Context stores at most 12 text fragments. A snapshot including write receipts is at most 24 KiB.
-
-Only explicit user instructions should change long-term memory; automatic learning is off. Corrections/deletions clear stale conversation context. Two-slot NVS commits preserve the preceding snapshot if a commit fails. USB export/import moves family state without service credentials. Ending a session clears short-term context; ordinary idle sleep retains it.
-
-[Tools](family-tools.md) · [USB](firmware.md)
+Every profile shares onboard family storage. USB muted standby supports offline explicit memory. Follow the [disposable memory workflow](usage.md#try-the-local-tools) to write, read back and remove an item. Shopping, todo and explicit memory each allow up to 32 items of 512 UTF-8 bytes. Recent context holds up to 12 fragments, and the full snapshot is bounded to 24 KiB.
 
 ## Distinguish the stores
 
-| Data | Written by | Lifetime |
-|---|---|---|
-| Shopping/todo | Explicit tool actions | Persistent until changed or replaced |
-| Explicit memory | Requested memory tool actions | Persistent until corrected/deleted |
-| Conversation context | Bounded interaction handling | Cleared by explicit End/corrections as applicable |
-| Write receipts | Successful mutations | Finite deduplication window |
-| Service configuration | USB provisioning | Replaced independently of family snapshots |
+| Location | Content and lifetime |
+|---|---|
+| Onboard Flash `agent_data` | Shopping, todo, explicit memory, write receipts and bounded recent context |
+| Onboard Flash `agent_secret` | Separately updated Wi-Fi and service configuration and plugin startup settings |
+| Onboard Flash `nvs` | Device preferences and USB plugin-switch overrides |
+| Audio Board `/sdcard` | microSD mount point. Memory and configuration live in onboard Flash. The Agent currently supplies no card file tools. |
 
-The complete snapshot shares one size budget, so filling every individual collection limit is not a promise that all maximum-size entries will fit simultaneously. Capacity errors must be reported without pretending a write succeeded.
+Explicit requests control long-term memory. End clears recent context and ordinary idle sleep retains it. Two-slot commits preserve the previous snapshot on incomplete writes. Data shares one snapshot budget, and excess writes return an error. Family import replaces the snapshot; family export excludes credentials. See [USB maintenance](firmware.md).
 
 ## Durable does not mean unlimited recovery
 

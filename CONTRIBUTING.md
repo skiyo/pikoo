@@ -17,3 +17,5 @@ Documentation changes should update English and Chinese together. Check commands
 A useful PR explains the trigger, resulting behavior, implementation boundary and validation. For UI/eye changes include a safe preview; for performance include workload, units and measurement environment. Do not claim simulator measurements as board evidence. Keep unrelated formatting/dependency upgrades separate.
 
 Preserve dependency locks and notices. Model changes require matching policy, hashes, provenance and publication permission; source licensing does not override model/data terms. See [release](docs/release.md) and [public checks](docs/public-audit.md).
+
+For board integration, drivers and the plugin SDK, see [Development](docs/development.md). Name the affected profiles, compiled plugins and validation environment in the pull request. Identify software, hardware and real-service evidence separately.

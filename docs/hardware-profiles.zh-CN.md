@@ -2,43 +2,42 @@
 
 [English](hardware-profiles.md) | **简体中文**
 
-三种固件使用同一个设备端 Agent，包含身份、会话、持久记忆、工具执行和 Live、LLM、Search 服务接口。板型决定是否装配 Wi-Fi、音频、音量、显示、按键等硬件扩展。
+三种板型共用同一套 Agent。板型配置负责装配外设和选择默认插件。实际能力还取决于接线、运行时开关以及服务是否就绪。概念分层见[架构](architecture.zh-CN.md)，实物接线见[硬件](hardware.zh-CN.md)。
 
-| 板型 | 默认硬件与交互 | 产物 |
-|---|---|---|
-| `waveshare-dualeye-1.28` | 非触控 DualEye、BOOT 键、Live 语音、两块 240 × 240 圆屏、本地 “Hi, Pikoo” 唤醒 | 已发布的 2.0.0 是较早的 DualEye 基线。扩展开关等新功能需从此版本源码构建 |
-| `waveshare-audio-v1.1` | 微雪圆形 Audio Board v1.1、K2 用户键、Live 语音、SKU 30499 单屏和触控、RGB 灯环及可选 microSD | 源码构建或同版本 GitHub Actions 台架 ZIP |
-| `esp32s3-core` | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM、原生 USB，支持 USB 文本和本地记忆 | 源码构建或同版本 GitHub Actions 台架 ZIP |
+| 板型 | 默认编入的硬件插件 | 使用前提 | 验证范围 |
+|---|---|---|---|
+| `esp32s3-core` | 核心固件与 USB 控制台。Wi-Fi 可用 `--wifi` 加入 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM、原生 USB。离线记忆通过 USB 操作 | 软件检查与固件构建。对应台架包的实机状态见其清单 |
+| `waveshare-dualeye-1.28` | Wi-Fi、BOOT 键、音频、音量、本地唤醒和双眼显示 | 微雪非触控版、两块 240 × 240 圆屏，唤醒使用匹配的模型与策略。语音需要网络和 Live | 历史 DualEye 语音与身体控制数据对应具体镜像 |
+| `waveshare-audio-v1.1` | Wi-Fi、K2、音频、音量、单屏、触控、RGB 和 microSD。microSD 启动默认关闭 | 核对圆板修订版、扬声器和可选屏幕 SKU。K2 长按语音需要网络和 Live | 无屏 SDK 台架镜像验证了音量、配置优先级、离线记忆及 microSD。屏幕、触控及真实 Live／LLM／Search 联调待验 |
 
-新圆板默认按键对话。长按 K2 约一秒开启或结束会话。待机时关闭麦克风 ADC 和 I²S 接收，Live 就绪后开始采集。断网结束会话，恢复联网后可再次长按发起。短按预留给拍照。当前台架固件没有拍摄、上传或识图功能，触控用于检查原始坐标。
+主干源码和 GitHub Actions 台架包以各自的提交与清单为准。已发布的 2.0.0 对应较早的 DualEye 基线。证据和产物索引见[验证与发布](release.zh-CN.md#按环境理解证据)。
+
+圆板语音会话就绪后开始采音，待机关闭麦克风 ADC 与 I²S 接收。当前短按 K2 预留给拍照。拍照、预览、确认上传及识图列入路线图。
 
 ## 选择构建
 
 激活 ESP-IDF 5.5.5，在仓库根目录执行。
 
 ```bash
-bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"
-bash tools/build-device.sh --board waveshare-audio-v1.1
 bash tools/build-device.sh --board esp32s3-core
-# 为最小 Agent 加装 Wi-Fi
 bash tools/build-device.sh --board esp32s3-core --wifi
-# 为最小 Agent 加装 Wi-Fi
-bash tools/build-device.sh --board esp32s3-core --wifi
+bash tools/build-device.sh --board waveshare-dualeye-1.28 "$PWD/models/hi-pikoo/hi_pikoo.tflite"
+bash tools/build-device.sh --board waveshare-audio-v1.1
 ```
 
-默认产物目录分别是 `firmware/build-dualeye`、`firmware/build-audio` 和 `firmware/build-core`。独立输出目录用 `PIKOO_BUILD_DIR`。可用 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-rgb` 或 `--no-sd` 裁剪对应扩展。关闭屏幕会同时裁去触控，关闭音频会同时裁去唤醒和音量调节。包含唤醒的构建使用模型及匹配策略。校验下载、核对实物、备份和安装见[快速开始](getting-started.zh-CN.md)。
+默认产物目录分别是 `firmware/build-core`、`firmware/build-dualeye` 和 `firmware/build-audio`。用 `PIKOO_BUILD_DIR` 为不同插件组合保留独立产物。唤醒构建使用模型及匹配策略。
 
-面板尺寸、偏移和方向由板型配置决定。Audio Board 的屏幕构建对应 SKU 30499 的 172 × 320 JD9853 面板及 AXS5106L 触控。Audio Board 支持 `rotate 0`、`rotate 180`。DualEye 支持 `rotate 90`、`rotate 270`。
+用 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-rgb` 或 `--no-sd` 裁剪对应插件。`--no-display` 同时裁去触控，`--no-audio` 同时裁去唤醒及音量调节。未传 `--board` 时仍构建 DualEye。安装及产物校验见[快速开始](getting-started.zh-CN.md)。
+
+Audio Board 的显示配置对应 SKU 30499 的 172 × 320 JD9853 面板和 AXS5106L 触控。先按[硬件说明](hardware.zh-CN.md)核对实物。圆板支持 `rotate 0` 与 `rotate 180`，DualEye 支持 `rotate 90` 与 `rotate 270`。
 
 ## 通过 USB 管理扩展
 
-```bash
-python tools/device.py diagnose --port PORT --command 'status'
-python tools/device.py diagnose --port PORT --command 'extension display off'
-python tools/device.py diagnose --port PORT --command 'extension display on'
-```
+运行 `python tools/device.py diagnose --port PORT --command status` 查看 `PIKOO_EXTENSIONS`。状态定义和覆盖顺序见[配置参考](configuration.zh-CN.md#插件开关的生效顺序)，开关命令见[使用指南](usage.zh-CN.md#usb-设置与恢复)。
 
-`PIKOO_EXTENSIONS` 中，`absent` 表示未编入，`disabled` 表示停用，`ready` 表示驱动就绪，`unavailable` 表示不可用。Wi-Fi 还会显示 `needs_config` 或 `connecting`。DualEye 的 `display` 同时控制双眼。可切换当前构建已编入的 `wifi`、`audio`、`volume`、`wake`、`display`、`button`、`touch`、`rgb`、`sd`，操作立即生效并保存。发送 `extension wifi off` 会关闭无线电并暂停远程任务。USB 本地记忆仍可用。发送 `extension volume off` 会停用音量调节，扬声器沿用当前增益。停用音频会结束语音会话并停止唤醒。停用显示会暂停触控检查。SPI 屏驱动没有回读，驱动就绪后仍需目视确认点亮和显示正常。
+- DualEye 的 `display` 同时控制两个眼屏。圆板停用显示时会暂停触控检查。SPI 显示驱动的 `ready` 表示初始化成功，实际点亮、方向与图像需要现场核对。
+- 停用 Wi-Fi 会关闭无线电并暂停远程任务，USB 本地记忆仍可用。停用音频会结束语音会话并停止唤醒。
+- 停用音量只暂停增益调节，扬声器继续使用当前增益。
 
 ## Audio Board 存储卡
 
@@ -48,9 +47,12 @@ python tools/device.py diagnose --port PORT --command 'extension display on'
 
 ## 台架验收
 
-- 各板型均可进入 USB 静音待机，用 `agent memory {"group":"memory","operation":"add","entry":"台架测试"}` 保存临时条目。重启后再进入静音待机，用 `list` 读回，测试后用 `remove` 删除。验证本地记忆无需服务配置。
-- 配好 Wi-Fi、设备时间、推理和搜索后，静音待机时用 `agent ask 请搜索一个当前事实并给出来源` 验证来源。停用搜索服务后，推理工具收到 `search_unavailable`，设备无需联系搜索服务。断网时 USB 文本请求返回不可用。
-- 在新圆板用 `display sample` 查看 4:3 样图和圆形标记，用 `touch check` 读取一次触控坐标。比较两次待机 `status` 的累计 `captured_samples`，验证 K2 长按开始和停止会话、关屏后继续对话以及断网停采样。用测试 microSD 验证挂载、容量、关闭、重新启用和缺卡报错。
-- 在旧板验证本地唤醒、BOOT 手势、双眼和同样的记忆与搜索任务。记录板卡实物修订版、固件源码或哈希。台架 ZIP 标注构建和布局检查，实机验收状态为待验证。
+先按[使用指南](usage.zh-CN.md#尝试本地工具)在静音待机完成 USB 记忆的写入、重启读回和清理。然后按目标硬件追加检查。
+
+- **最小 Agent：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
+- **DualEye：** 检查本地唤醒、BOOT 手势、两眼显示、音量及独立左右动作。记录模型策略和镜像。
+- **Audio Board：** 比较两次待机状态的 `captured_samples` 与 `upload`。K2 长按开始和结束、关屏对话、断网停采样、`display sample` 图样和 `touch check` 原始坐标须分别验证。用测试卡检查挂载、卸载、恢复和缺卡报错。
+
+将结果关联到 PCB 修订、插件组合、固件版本及源码提交或镜像哈希。查阅已记录的[实机证据](release.zh-CN.md#实机与构建记录)。
 
 [微雪 Audio Board v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [SKU 30499 屏幕规格](https://docs.waveshare.net/1.47inch_Touch_LCD/)

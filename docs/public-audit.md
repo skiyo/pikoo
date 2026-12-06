@@ -18,6 +18,8 @@ Original source and documentation use Apache-2.0. Model weights have separate no
 
 ## Review checklist
 
+For documentation changes, check the firmware revision, profile, plugin selection and verification environment. Review both languages, existing links, public configuration examples and historical evidence links. Read dependency and model permissions and released archives with their original revisions.
+
 - Source and examples contain no personal credentials or data.
 - All advertised capabilities map to implemented adapters/tools.
 - English is the default; Chinese instructions describe the same configuration and behavior.

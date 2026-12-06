@@ -7,7 +7,7 @@ ESP32 上的 Agent 管理会话、记忆、工具调度和 Live、LLM、Search�
 ## 注册一个插件
 
 1. 在 `firmware/plugins/<id>/` 放插件接口、实现和可选的 `SKILL.md`。板型接线和共享 I²C 接口放在 `firmware/boards`，由插件调用。
-2. 在 [board-profile.cmake](../firmware/boards/profiles.cmake) 定义构建选项与板型默认值。在 [ESP32 构建入口](../firmware/platform/esp32/main/CMakeLists.txt) 按该选项添加源码，按需把 Skill 作为文本嵌入固件。嵌入时使用带插件名的文件名，避免链接符号冲突。
+2. 在 [profiles.cmake](../firmware/boards/profiles.cmake) 定义构建选项与板型默认值。在 [ESP32 构建入口](../firmware/platform/esp32/main/CMakeLists.txt) 按该选项添加源码，按需把 Skill 作为文本嵌入固件。嵌入时使用带插件名的文件名，避免链接符号冲突。
 3. 在 ESP 启动代码的 `extensions[]` 登记 `pikoo::Plugin`。固定 ID 由 1–15 个小写字母、数字、下划线或连字符组成，以字母开头，设备内唯一。描述符和它引用的状态应与 Agent 同寿命。
 4. 需要供模型调用时，在 `backend.configure(...)` 之后、启动会话任务之前调用 `register_plugin_tool(backend, plugin, tool)`。仅提供板级输入、网络、灯效或存储的插件可以只注册设备侧状态与开关。
 
@@ -32,21 +32,7 @@ pikoo::register_plugin_tool(
 
 ## 配置文件与优先级
 
-板型和构建参数决定插件是否编入。USB 写入的私有 `device.json` 可以指定已编入插件的启动设置。以下文件可用于无模型服务的本地调试。
-
-```json
-{
-  "version": 1,
-  "plugins": {
-    "volume": {"enabled": true},
-    "sd": {"enabled": false}
-  }
-}
-```
-
-`plugins` 可省略，最多 16 项。每项只接受布尔型 `enabled`。同一份配置可用于多个板型，未编入的插件保持 `absent`。Wi-Fi 凭证仍在 `wifi`，`live`、`llm`、`search` 仍是内核的服务配置。
-
-从高到低的优先级为板型是否编入、USB 持久开关、`device.json` 中的启动设置、板型默认值。USB 命令 `extension volume on` 和 `extension volume off` 保存覆盖值。`extension volume default` 清除该覆盖，让配置文件或板型默认值重新生效。具体硬件偏好由插件保存，例如音量增益继续使用原有 NVS 键。
+板型负责选择编入固件的插件。私有 `device.json` 提供启动设置，USB 可以覆盖该设置。完整字段、有效状态和覆盖顺序由[配置参考](configuration.zh-CN.md#插件开关的生效顺序)维护。音量增益等硬件偏好仍由插件保存。
 
 ## Skill 与执行契约
 
@@ -69,6 +55,6 @@ pikoo::register_plugin_tool(
 | `sd` | 挂载、卸载和容量诊断 | USB 管理 |
 | `camera` | 预留拍照、预览及确认上传 | 尚未实现 |
 
-所有现有开关通过 SDK 的设备描述符管理。音量是 v1 的工具与 Skill 示例，屏幕及会话动作沿用已有注册路径。
+使用音量插件作为完整的 SDK v1 工具与 Skill 示例。屏幕、双眼和会话动作由现有身体工具注册。各板型的实际能力与使用前提见[板型与外设](hardware-profiles.zh-CN.md)。
 
 [设备配置](configuration.zh-CN.md) · [板型与外设](hardware-profiles.zh-CN.md) · [音量 Skill](../firmware/plugins/volume/SKILL.md)

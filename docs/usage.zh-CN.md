@@ -25,17 +25,31 @@
 
 ## 尝试本地工具
 
-- “购物清单加上苹果。”随后说“读一下购物清单，不要修改”。
-- “待办加上给植物浇水。”随后说“删除待办中的给植物浇水”。
-- “请明确记住：我喜欢简短的回答。”随后询问“我让你记住了什么？”
-- “把购物清单里的苹果替换为青苹果。”
-- 启用搜索后说“联网搜索一下……”。
+静音待机后可通过 USB 在任一板型验证离线显式记忆。关闭其他串口监视器，把示例条目换成设备中尚无的临时文本。重启后若端口变化，重新列出串口再继续。
 
-以工具结果为准，不要仅凭一句泛化回答判断写入成功。本地提交成功后，即使网络失败也不会自动撤回；重复请求前先读回清单。清空整组内容需要确认。设备数据由使用者共享，没有声纹身份或独立用户账户。
+```sh
+python tools/device.py diagnose --port PORT --command mute
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"add","entry":"bench-check-01"}'
+python tools/local-agent-usb.py --port PORT reboot
+python tools/device.py diagnose --port PORT --command mute
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"list"}'
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"remove","entry":"bench-check-01"}'
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"list"}'
+```
+
+核对重启后的第一次 `list` 回执有该条目，删除后的列表不含该条目。结果以 `PIKOO_AGENT_MEMORY` 为准。
+
+Wi-Fi、设备时间与 LLM 就绪后，可在静音待机用 USB 发文本请求。搜索还需启用 Search。查看 `PIKOO_AGENT_REPLY` 的内容和来源。
+
+```sh
+python tools/device.py diagnose --port PORT --command 'agent ask 搜索 Espressif ESP-IDF 的官方仓库并给出来源'
+```
+
+语音会话中也可说「购物清单加上苹果」「读一下清单」「请记住我喜欢简短回答」。网络中断后已提交的本地数据仍会保留，先读回再决定是否重试。清空整组需要确认。见[工具契约](family-tools.zh-CN.md)。
 
 ## 语音与 DualEye 双眼指令
 
-唤醒后可直接提出以下指令。音量和亮度只在明确要求时调整并保存，微笑、眨眼和视线是临时动作。
+两种语音板都支持音量和会话指令。Audio Board 单屏就绪时也能调亮度。双眼指令适用于 DualEye。音量和亮度只在明确要求时调整并保存，微笑、眨眼和视线是临时动作。
 
 | 指令 | 实际行为 |
 |---|---|
@@ -67,6 +81,17 @@ python tools/device.py diagnose --port PORT --command 'rotate 90'
 ```
 
 DualEye 的方向设置支持 `rotate 90`、`rotate 270`；同分区升级保留音量、亮度和安装方向。屏幕旋转用于安装校准，日常“看左／右”只移动视线。USB 工具与语音共用身体执行器，接口和回执含义见[工具契约](family-tools.zh-CN.md)。
+
+### 切换插件
+
+```sh
+python tools/device.py diagnose --port PORT --command 'extension volume off'
+python tools/device.py diagnose --port PORT --command 'extension volume on'
+python tools/device.py diagnose --port PORT --command 'extension volume default'
+python tools/device.py diagnose --port PORT --command status
+```
+
+将 `volume` 换成当前固件已编入的插件 ID。停用音量只关闭增益调节。拔卡前按[存储卡操作](hardware-profiles.zh-CN.md#audio-board-存储卡)卸载。覆盖顺序见[配置参考](configuration.zh-CN.md#插件开关的生效顺序)。
 
 ## 使用边界
 

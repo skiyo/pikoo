@@ -2,7 +2,7 @@
 
 [English](troubleshooting.md) | **简体中文**
 
-按最先失败的层次排查：USB → 配置 → Wi-Fi/TLS → 实时语音 → 推理与工具 → 播放。每次只修改一个因素，不要先擦除整片 Flash。
+从 USB `status` 开始，依次确认板型和构建、插件就绪、网络与时钟、服务鉴权、任务与回执。每次只改一层设置。
 
 ## 采集可安全分享的状态
 
@@ -11,7 +11,11 @@ python -m serial.tools.list_ports
 python tools/device.py diagnose --port PORT --command status
 ```
 
-记录固件版本、运行状态、静音/上传状态和错误码。公开报告不包含密钥、完整配置或家庭内容。新开串口前先关闭其他串口监视器。
+先记下板型、固件版本、状态码和 `PIKOO_EXTENSIONS`。脱敏后再分享。关闭占用串口的监视器。
+
+1. **板型与插件**　`absent` 时检查所选固件及编译选项。 `disabled` 时查自身或依赖开关及 USB 覆盖。 `unavailable` 时检查外设接线及驱动。SPI 初始化的 `ready` 仍需核对实物。
+2. **网络与时钟**　Wi-Fi 的 `needs_config` 提示填入网络配置，`connecting` 时查 SSID、信号和地址分配。联网后检查设备时间与证书；离线内核可以先用 USB 记忆流程单独验证。
+3. **服务与工具**　按故障所在的 Live、LLM 或 Search 查 URL、模型、凭证与权限。设备的 `*_configured` 只能确认配置状态。对硬件动作核对执行回执；当前增益、已生效和已保存应分别读回。
 
 | 现象 | 检查内容 | 下一步 |
 |---|---|---|
@@ -30,7 +34,7 @@ python tools/device.py diagnose --port PORT --command status
 | 扬声器无声 | 静音、音量、接线、供电 | 核对硬件并取消静音，合适时再做声音测试 |
 | 眼睛不亮但语音正常 | 已保存亮度与独立麦克风状态 | 查询 `body_get_state`，用 `body_set_display` 设置 `{"percent":100}` |
 | 身体指令未生效 | 实际回执、Live 转交和推理错误 | 重试前查询实际状态；相对调整重试复用 USB 调用 ID |
-| 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270` |
+| 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270`（DualEye），`rotate 0` 或 `rotate 180`（圆板） |
 | 安装提示备份不一致 | 备份是否对应设备当前内容 | 停止写入；确需更新时保留原备份并重新完整备份 |
 | 升级提示分区不匹配 | 镜像与设备布局是否一致 | 按已备份的首次安装流程处理 |
 

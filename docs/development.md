@@ -58,21 +58,17 @@ Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focuse
 
 ## Extend an adapter or tool
 
-1. Define the protocol or tool contract, required fields, limits and error behavior.
-2. Add explicit protocol validation in the shared configuration layer and Python setup validator.
-3. Normalize provider responses in the adapter; do not put provider-specific parsing into storage or audio code.
-4. Register tool schema and executor together. Check all arguments before mutation.
-5. Preserve task cancellation, bounded rounds/results and call-ID deduplication.
-6. Test success, malformed data, fragmented HTTP, authentication/rate failures, cancellation and late results. Test persistence recovery for writes.
-7. Update example configuration and both language versions of the docs.
-
-Do not infer protocols from domains or log raw provider bodies, headers, configuration or snapshots. Retrieved text must remain data. Keep network work off realtime audio tasks.
-
-See the [Plugin SDK](plugin-sdk.md) for registering hardware, configuration, model tools and Skills.
+Place service protocol adapters in `firmware/core/` and keep transport and storage integration in the ESP32 platform. Align the C++ and Python configuration validators for a protocol change. Test authentication, parameter limits, cancellation, errors and persistence through mock services. See [Architecture](architecture.md) and [Configuration](configuration.md).
 
 ## Add or change a board profile
 
-Select drivers and default extensions in `firmware/boards/profiles.cmake`. Keep GPIOs, panel dimensions, orientation and codec setup in the board integration. Report extension availability before advertising body tools. Preserve the shared memory/search path when peripherals are disabled. If a driver is optional, test the board without it and with the saved switch turned off.
+1. Check the ESP32-S3 Flash, octal PSRAM, native USB, PCB revision, controllers and pin assignments. Equivalent hardware and wiring can reuse an existing profile.
+2. Keep wiring, shared buses and defaults in `firmware/boards/`. Pin, orientation and default selection changes belong to board integration. For a different controller, add driver support in the relevant plugin before selecting it in the profile.
+3. Build the profile, validate the artifact manifest and USB offline memory, then record evidence for each peripheral or service exercised. See [Board profiles](hardware-profiles.md).
+
+### Add or change a plugin
+
+Keep the implementation and driver under the relevant capability in `firmware/plugins/`. Use public C++ interfaces from `sdk/plugin/`. Register device-side requirements and follow the [Plugin SDK](plugin-sdk.md) for model tools, Skill, argument validation and receipts. Test omitted, disabled and ready cases for optional features, plus a tool becoming disabled before dispatch and failed executions.
 
 ## Validate firmware changes
 

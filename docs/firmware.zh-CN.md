@@ -9,12 +9,12 @@
 | `backup` | 电脑上的私有完整 Flash 备份 | 新目录、稳定 USB |
 | `install` | 已检查的板级镜像与配置 | 与设备一致的已验证备份、匹配的构建元数据 |
 | `upgrade` | 同分区布局的应用镜像 | 设备报告板型及分区表匹配 |
-| `configure` | 完整服务配置，然后重启 | 有效私有 JSON |
+| `configure` | 完整私有配置，然后重启 | 有效私有 JSON |
 | 家庭数据 `export` / `import` | 读取 / 替换快照 | 静音待机、私有文件 |
-| `forget` | 删除服务配置，包括 Wi-Fi | 操作后重启，家庭数据保留 |
+| `forget` | 删除私有配置，包括 Wi-Fi 和插件启动设置 | 操作后重启，家庭数据保留 |
 | `restore` | 从备份恢复全部 16 MiB | 同一设备的已验证备份，会覆盖当前数据 |
 
-按[快速开始](getting-started.zh-CN.md)执行首次安装。用对应源码版本的安装器，提前安装 pyserial 与 esptool。交互助手 `tools/usb-setup.py` 使用 DualEye 默认设置，台架板型安装和升级请使用 `device.py` 的 `--board` 参数。
+用[快速开始](getting-started.zh-CN.md)完成首装。维护时用 `device.py upgrade` 替换同分区布局的应用，或用 `configure` 更新私有设置。对照[板型页](hardware-profiles.zh-CN.md)传入板型和产物目录。旧版交互式 `tools/usb-setup.py` 保留 DualEye 默认值。
 
 ## 构建产物与分区
 
@@ -36,14 +36,13 @@
 升级前先导出重要数据，然后执行：
 
 ```sh
-python tools/device.py upgrade --port PORT --build firmware/build-dualeye --dry-run
-python tools/device.py upgrade --port PORT --build firmware/build-dualeye
+python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye --dry-run
+python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye
 python tools/device.py configure --port PORT --config /absolute/private/device.json
 python tools/device.py diagnose --port PORT --command status
-python tools/device.py diagnose --port PORT --command unmute
 ```
 
-按需执行 `configure`。以上使用 DualEye 构建目录。Audio Board 与最小 Agent 需加对应的 `--board`，并把 `--build` 指向构建目录或解压后的台架 ZIP。同板型应用升级保留服务配置、家庭数据和设备偏好，包括扩展开关。板型或分区不匹配时先核对原因，必要时走完整备份后的首次安装流程。
+按需执行 `configure`。Audio Board 与最小 Agent 请替换为对应的 `--board`，并把 `--build` 指向构建目录或解压后的台架 ZIP。需要恢复语音时发送 `unmute`。同板型应用升级保留服务配置、家庭数据和设备偏好，包括扩展开关。板型或分区不匹配时先核对原因，必要时走完整备份后的首次安装流程。
 
 ## 导出与导入数据
 
@@ -51,7 +50,6 @@ python tools/device.py diagnose --port PORT --command unmute
 python tools/local-agent-usb.py --port PORT export /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT reboot
-python tools/device.py diagnose --port PORT --command unmute
 ```
 
 导出要求新文件名，排除服务凭证，但仍包含私有清单、记忆和上下文；设备保持静音。导入是**替换快照**，不是合并。需要保留目标设备数据时，先单独导出。规范化后导入上限为 24 KiB。导入后重启，再读回预期条目确认。
@@ -63,7 +61,7 @@ python tools/local-agent-usb.py --port PORT forget
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-该操作删除包括 Wi-Fi 在内的服务设置，保留家庭数据。再次使用云端服务前需重新配置。完整同板恢复使用：
+该操作移除私有配置中的 Wi-Fi、服务配置和插件启动设置。家庭数据和 USB 持久覆盖各自保留在原分区。再次使用云端服务前需重新配置。完整同板恢复使用：
 
 ```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup --dry-run

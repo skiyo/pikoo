@@ -4,9 +4,9 @@
 
 ## Data boundaries
 
-DualEye local wake uses microphone data on the device while the wake extension is enabled. Audio Board standby leaves microphone capture off. The core-only profile has no audio driver. Active voice and task data, including text requests sent over USB for reasoning/search, go to the configured services. Their retention and billing policies apply. Explicit mute stops capture and closes voice. Camera capture and upload are unavailable in this revision.
+Explicit memory and family lists live in onboard Flash. USB local memory works offline. With local wake enabled, DualEye processes standby audio on the device. Audio Board keeps capture off in standby. Once voice is active, audio and task inputs go to the configured Live, LLM or Search service. Online USB text goes to the relevant services as well. Mute stops capture and closes voice.
 
-Configuration and keys live in ordinary replaceable NVS. Secure boot and Flash encryption are not enabled by the default setup. A person with physical Flash access may recover credentials. Keep full-Flash backups and private JSON outside Git, with restricted file permissions. Family exports omit credentials but contain private content.
+`agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, memory and context. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.
 
 ## Network and tool boundaries
 

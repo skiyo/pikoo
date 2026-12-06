@@ -6,15 +6,20 @@
 
 ## 配置流程
 
-1. 复制示例，或执行 `python tools/configure.py --init /absolute/private/device.json --language zh-CN`。
-2. 联网任务需要 Wi-Fi 和推理。需要语音时填写 Live，需要搜索时启用对应服务。
-3. 执行 `python tools/configure.py --config /absolute/private/device.json --dry-run`。
-4. 执行 `python tools/device.py configure --port PORT --config /absolute/private/device.json`。
-5. 配置命令写入服务设置后重启。查询状态，使用语音前取消静音。
+私有配置可以从[完整示例](../examples/device.example.json)另存，或用 `tools/configure.py --init` 创建一个新文件。配置更新以完整 JSON 作为输入，导出家庭数据时会排除服务配置。Wi-Fi、服务端点和模型可以在 USB 配置更新时一起修改。找出对应字段后校验并写入设备。
 
-每次更新提交完整配置，不是局部 JSON 补丁。私密保存源文件，便于轮换密钥或更换网络。校验不调用 API。设备使用可更新的普通 `agent_secret` NVS，家庭数据导出不含这些设置。
+```sh
+python tools/configure.py --config /absolute/private/device.json --dry-run
+python tools/device.py configure --port PORT --config /absolute/private/device.json
+```
 
-Agent 内置 Live、LLM 与 Search。三个服务各自填写 `url`、`model` 和 `api_key`，可使用不同端点和凭证。未配置的服务可以整段省略，离线只用本地记忆时可从 `{"version":1}` 开始。Wi-Fi 由独立插件提供，`wifi` 只在使用该插件时需要配置。板级扩展的 USB 覆盖开关另存于设备。见[板型与外设](hardware-profiles.zh-CN.md)。
+写入后设备重启。校验只检查格式和边界。联网任务另外需要可用的 Wi-Fi、设备时间和服务。最小的离线配置为：
+
+```json
+{"version": 1}
+```
+
+Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的服务段。给 Wi-Fi 插件提供网络凭证时填写 `wifi` 段。详细操作见[快速开始](getting-started.zh-CN.md)。
 
 ## 字段与限制
 
@@ -39,11 +44,27 @@ Agent 内置 Live、LLM 与 Search。三个服务各自填写 `url`、`model` �
 | `search.url`、`api_key`、`model` | 支持托管 `web_search` 的完整 Responses HTTPS 地址、独立密钥和模型 |
 | `search.enabled` | 可选布尔值。填写地址即启用，显式设为 `false` 可暂停调用 |
 | `search.protocol` | 默认 `openai_responses` |
-| `plugins.<id>.enabled` | 可选启动设置，布尔值。设备保存的 USB 开关优先，见[插件 SDK](plugin-sdk.zh-CN.md) |
+| `plugins.<id>.enabled` | 可选启动设置，布尔值。见[插件开关的生效顺序](#插件开关的生效顺序) |
 | `network.proxy_url` | 可选 HTTPS 代理源地址，不带路径或查询参数 |
 | `network.proxy_basic` | 可选 username:password 的 Base64，要求同时配置代理地址 |
 
 API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL 不能嵌入用户名、密码或 fragment，也不应在查询参数中填写密钥。不支持自定义鉴权头或自定义 CA。修改字段时建议保留示例中完整的 `agent` 配置段。
+
+### 插件开关的生效顺序
+
+[板型和构建选项](hardware-profiles.zh-CN.md)决定插件是否编入固件。已编入插件按以下顺序取值，第一项优先级最高。
+
+1. 通过 USB 保存的开关覆盖，记录在设备的 `extensions` NVS 命名空间。
+2. 私有 `device.json` 中的 `plugins.<id>.enabled`。
+3. 板型默认值。
+
+```json
+{"version":1,"plugins":{"volume":{"enabled":false}}}
+```
+
+`plugins` 可省略，最多 16 项。ID 长 1–15 字符，以小写字母开头，可用小写字母、数字、下划线和连字符。每项只有布尔型 `enabled` 字段。重新写入 `device.json` 后，USB 覆盖仍优先。用 `extension <id> default` 清除该插件的 USB 覆盖。操作命令见[使用指南](usage.zh-CN.md#usb-设置与恢复)。
+
+`PIKOO_EXTENSIONS` 中，`absent` 表示未编入，`disabled` 表示自身或依赖的开关已关闭，`ready` 表示驱动已就绪，`unavailable` 表示当前不可用。Wi-Fi 还会报告 `needs_config` 和 `connecting`。插件的驱动就绪状态与服务鉴权分别检查。
 
 ## 协议兼容要求
 

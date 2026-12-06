@@ -2,7 +2,7 @@
 
 **English** | [简体中文](agent.zh-CN.md)
 
-The local Agent owns tasks rather than forwarding device events to an application server. Live supplies speech and interaction signals; the independent LLM reasons over bounded classified context and chooses registered tools. Provider responses cannot directly access storage.
+Every profile uses the same device-side Agent. It owns sessions, onboard memory and tool execution. Live provides voice and interaction signals. LLM selects tools for the current task. Search returns information and sources. Ready hardware plugins supply device actions. The minimal configuration supports offline USB memory. See [Architecture](architecture.md).
 
 | Capability | Device behavior |
 |---|---|
@@ -21,7 +21,7 @@ The device is shared, with no speaker identity inference, background automatic m
 
 Use this page as the feature contract. Start with [everyday examples](usage.md), then consult [tool semantics](family-tools.md) before extending behavior. A model can describe many actions, but the device can execute only registered tools. Ask for clarification when the requested mutation is ambiguous; an answer is not proof of a committed write.
 
-Enabled audio and displays expose their corresponding volume and backlight controls. DualEye adds expressions, gaze and individual blinks. On Audio Board, touch is available for bench diagnostics and the RGB ring follows the voice session. The current builds have no camera or mechanical motion. See [tools](family-tools.md) for receipts and [board profiles](hardware-profiles.md) for the installed capabilities.
+The volume tool requires a ready volume plugin and audio output. A ready display exposes backlight control. DualEye adds expressions, gaze and individual blinks. On Audio Board, touch is available for bench diagnostics and the RGB ring follows the voice session. The current builds have no camera or mechanical motion. See [tools](family-tools.md) for receipts and [board profiles](hardware-profiles.md) for the installed capabilities.
 
 ## Availability and cost
 

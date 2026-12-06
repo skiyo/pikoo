@@ -12,6 +12,8 @@
 
 包内包含 `hi_pikoo.tflite`、`checkpoint.weights.h5`、`model-config.json`、`wake-policy.json` 和摘要。推理权重 98,064 字节，不分发家庭录音和原始语料。网络配置：96 通道、64 单元分类头、72 步有序上下文、无 BatchNorm、种子 42。`hi_pikoo_model.build` 可重建结构；JSON 中的元数据不能全部直接当函数参数。
 
+唤醒模型属于本地唤醒插件。使用已发布权重构建固件，按[板型页](../docs/hardware-profiles.zh-CN.md#选择构建)选择带唤醒的 DualEye 配置。训练和模型评估的结果对应指定模型及策略，固件构建和实机验证分别记录。
+
 ## 环境
 
 ```sh

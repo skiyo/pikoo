@@ -7,7 +7,7 @@ The ESP32 Agent owns sessions, memory, tool dispatch and the Live, LLM and Searc
 ## Register a plugin
 
 1. Put the plugin interface, implementation and optional `SKILL.md` in `firmware/plugins/<id>/`. Keep board wiring and shared I²C integration in `firmware/boards`.
-2. Set build options and dependencies in [board-profile.cmake](../firmware/boards/profiles.cmake) and assemble the selected plugin sources in the [ESP32 CMake entry point](../firmware/platform/esp32/main/CMakeLists.txt). Embed any Skill as text under a plugin-specific filename to avoid duplicate linker symbols.
+2. Set build options and dependencies in [profiles.cmake](../firmware/boards/profiles.cmake) and assemble the selected plugin sources in the [ESP32 CMake entry point](../firmware/platform/esp32/main/CMakeLists.txt). Embed any Skill as text under a plugin-specific filename to avoid duplicate linker symbols.
 3. Add a `pikoo::Plugin` to the ESP startup table `extensions[]`. IDs are unique on the device. Use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. The descriptor and referenced state live for the Agent's lifetime.
 4. For a model-facing tool, call `register_plugin_tool(backend, plugin, tool)` after `backend.configure(...)` and before starting the session task. Input, transport, indicator and storage plugins can register only device status and switches.
 
@@ -32,21 +32,7 @@ pikoo::register_plugin_tool(
 
 ## Device configuration
 
-The board profile and build flags decide what is present. The private `device.json` installed over USB can set startup preferences for included hardware. This file can be used for local development without model services.
-
-```json
-{
-  "version": 1,
-  "plugins": {
-    "volume": {"enabled": true},
-    "sd": {"enabled": false}
-  }
-}
-```
-
-`plugins` is optional and supports up to 16 IDs with one boolean `enabled` setting each. A configuration can be shared between boards. Omitted drivers report `absent`. Wi-Fi credentials remain in `wifi`. `live`, `llm` and `search` configure core services.
-
-After checking build availability, the device uses the USB override in NVS, then the startup setting in `device.json`, then the board default. `extension volume on` and `extension volume off` persist an override. `extension volume default` clears it. Hardware-specific preferences can use private NVS keys, including the existing volume gain key.
+The profile selects built-in plugins. Private `device.json` provides startup settings and USB can override them. See [Configuration](configuration.md#plugin-switch-precedence) for fields, states and precedence. Plugins retain ownership of hardware preferences such as speaker gain.
 
 ## Skill and execution
 
@@ -69,6 +55,6 @@ Reuse the call ID to prevent repeated relative mutations. Volume reuses the body
 | `sd` | Mount, unmount and capacity | USB maintenance |
 | `camera` | Reserved for capture, preview and confirmation | Pending |
 
-All existing hardware switches use SDK descriptors. Volume is the v1 tool and Skill example. Display and session actions still use their established tool registration.
+Volume is the complete SDK v1 tool and Skill example. Display, eyes and session actions use the established body tool registration. See [Board profiles](hardware-profiles.md) for capabilities and prerequisites.
 
 [Device configuration](configuration.md) · [Board profiles](hardware-profiles.md) · [Volume Skill](../firmware/plugins/volume/SKILL.md)

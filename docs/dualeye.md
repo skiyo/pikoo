@@ -6,7 +6,7 @@ This guide covers the DualEye display extension. Its two round panels and render
 
 Two circular 240 × 240 panels share the C++ renderer in `firmware/plugins/eyes`. ESP and desktop use the same pose and pixel drawing code. Device lifecycle and output level drive expressions; preview-only poses never change Agent state.
 
-Run the offline [eye preview](getting-started.md). It does not capture audio or contact providers. A slow browser receives the latest pose instead of an unbounded frame backlog. Hardware frame rate and transfer time must be measured on the target board.
+Run the offline [eye preview](#run-the-preview). It does not capture audio or contact providers. A slow browser receives the latest pose instead of an unbounded frame backlog. Hardware frame rate and transfer time must be measured on the target board.
 
 ## Run the preview
 
@@ -31,6 +31,8 @@ python tools/body-preview.py --out /tmp/pikoo-body-preview
 ```
 
 Open the generated `index.html` to compare single-eye blinks, gaze and expiry restoration. The preview does not establish physical mounting direction, brightness, acoustics or hardware latency.
+
+The eyes plugin uses the display wiring and mounting mapping supplied by the board. For pin changes or orientation, start with [Hardware](hardware.md#dualeye-board-and-wiring). Change the shared eyes renderer for expression behavior.
 
 ## Change expressions carefully
 

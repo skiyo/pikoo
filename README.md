@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Pikoo is an ESP32-S3 hardware Agent. The device owns conversation state, local lists and memory, search, and tool execution. Every profile includes OpenAI-protocol Live, LLM and Search interfaces. Wi-Fi, buttons, audio, volume, display and microSD are hardware extensions.
+Pikoo is a hardware Agent on ESP32-S3. Every profile shares sessions, memory, tool execution and the Live, LLM and Search interfaces. Board integration defines how peripherals connect, and hardware plugins provide capabilities such as audio, display and Wi-Fi. The minimal profile verifies onboard memory over USB.
 
 [Quick start](docs/getting-started.md) · [Board profiles](docs/hardware-profiles.md) · [User guide](docs/usage.md) · [All documentation](docs/README.md)
 
@@ -20,25 +20,13 @@ All profiles include persistent memory and search. Search needs a configured pro
 
 ## Install and use
 
-1. Select the profile and verify the physical board. Build this revision with ESP-IDF 5.5.5 or obtain a matching artifact. The [published 2.0.0 Release](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) contains the earlier DualEye package. GitHub Actions produces bench ZIPs for Audio Board and core-only.
-2. Back up and verify the board’s full Flash over USB. Use [Quick start](docs/getting-started.md) for the board-checked dry run and installation.
-3. Configure 2.4 GHz Wi-Fi and reasoning. Add Live for voice and a search provider for web results. Use the [configuration reference](docs/configuration.md) for supported protocols.
-4. Try a disposable memory entry and read it back. Use “Hi, Pikoo” on DualEye, hold K2 on Audio Board, or use the USB console on a headless device.
+Check the board, peripherals and PCB revision. Follow [Quick start](docs/getting-started.md) to back up, verify and install the matching build. First use USB to write, read back across a reboot and remove a disposable memory item. For voice and online search, add networking and services using the [Configuration reference](docs/configuration.md).
 
-Audio Board screen, touch and voice are pending bench acceptance. Camera capture and image reasoning are future work.
+The published 2.0.0 package covers the earlier DualEye baseline. Source and bench builds have their own commit identity. Audio Board has headless offline bench results. See [Verification and publishing](docs/release.md#hardware-and-build-records) for display, touch and real-service coverage. Camera capture and image reasoning are on the roadmap.
 
 ## Architecture and extension
 
-```mermaid
-flowchart LR
-    IO[USB / Button / Wake / Audio / Display] <--> Agent[ESP32 C++ Agent]
-    Agent <--> Store[(Local lists / memory / context)]
-    Agent <--> Reason[Configured reasoning service]
-    Agent <--> Search[Configured search service]
-    Agent <--> Voice[Configured Live service]
-```
-
-The Agent validates tools and commits local changes. It applies deadlines and cancellation to network jobs. Board drivers expose the capabilities the firmware can use. Provider compatibility depends on the specific protocol and events the service implements.
+The ESP32 platform provides USB, transport and storage. The Agent owns tasks and receipts. Board profiles select wiring and default plugins. Devices register tools using the public SDK. See [Architecture](docs/architecture.md) for the layers and two end-to-end paths.
 
 [Architecture](docs/architecture.md) · [Tool contract](docs/family-tools.md) · [Plugin SDK](docs/plugin-sdk.md) · [Development and tests](docs/development.md) · [Verification and publishing](docs/release.md)
 
