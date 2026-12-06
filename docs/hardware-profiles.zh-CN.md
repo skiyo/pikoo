@@ -29,7 +29,7 @@ bash tools/build-device.sh --board waveshare-audio-v1.1
 
 用 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-rgb` 或 `--no-sd` 裁剪对应插件。`--no-display` 同时裁去触控，`--no-audio` 同时裁去唤醒及音量调节。未传 `--board` 时仍构建 DualEye。安装及产物校验见[快速开始](getting-started.zh-CN.md)。
 
-Audio Board 的显示配置对应 SKU 30499 的 172 × 320 JD9853 面板和 AXS5106L 触控。先按[硬件说明](hardware.zh-CN.md)核对实物。圆板支持 `rotate 0` 与 `rotate 180`，DualEye 支持 `rotate 90` 与 `rotate 270`。
+Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控。未保存方向时默认使用 90° 的 320 × 172 横屏。横屏可用 `rotate 90` 或 `rotate 270`，竖屏可用 `rotate 0` 或 `rotate 180`，此前保存的方向继续生效。先按[硬件说明](hardware.zh-CN.md)核对实物。DualEye 支持 `rotate 90` 与 `rotate 270`。
 
 ## 通过 USB 管理扩展
 
@@ -38,6 +38,20 @@ Audio Board 的显示配置对应 SKU 30499 的 172 × 320 JD9853 面板和 AXS5
 - DualEye 的 `display` 同时控制两个眼屏。圆板停用显示时会暂停触控检查。SPI 显示驱动的 `ready` 表示初始化成功，实际点亮、方向与图像需要现场核对。
 - 停用 Wi-Fi 会关闭无线电并暂停远程任务，USB 本地记忆仍可用。停用音频会结束语音会话并停止唤醒。
 - 停用音量只暂停增益调节，扬声器继续使用当前增益。
+
+### Audio Board 1.47 寸显示
+
+沿用 `display` 构建和运行开关。USB 状态显示 `display_panel: jd9853-1.47`、当前宽高和角度。顶部状态栏使用紧凑的拉丁字符字体显示已配置的 Agent 名称和 Wi-Fi 状态，电量未知时显示横线。
+
+以下命令用于检查页面。两条显示命令各打开 15 秒本地测试图，复核页两侧的控件用于验证未来相机流程的触控位置。诊断期间只显示本地图案并报告坐标。
+
+```sh
+python tools/device.py diagnose --port PORT --command 'display sample'
+python tools/device.py diagnose --port PORT --command 'display review'
+python tools/device.py diagnose --port PORT --command 'touch check'
+```
+
+`PIKOO_TOUCH` 继续报告传感器原始坐标。新增的 `PIKOO_SCREEN_TOUCH` 报告当前方向下的逻辑坐标，复核测试页也会报告命中的控件。横屏的 4:3 图像区为 224 × 168。插件同步读取带像素步长的 RGB565 帧，以便后续相机插件提供预览及照片。采集、保存、确认和上传由独立的相机流程负责。
 
 ## Audio Board 存储卡
 

@@ -26,6 +26,9 @@
 #include "esp_transport_ws.h"
 #include "esp_websocket_client.h"
 #include "eye_state.hpp"
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_DISPLAY
+#include "lcd147.hpp"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -1075,8 +1078,14 @@ void graphics_task(void *) {
       else
         label = "READY";
     }
-    if (display_ready && display_enabled)
+    if (display_ready && display_enabled) {
+#if PIKOO_AUDIO_BOARD
+      board::lcd147::draw({agent_config.name, !strcmp(label, "READY") ? "NO CAMERA" : label,
+                           network_ready(), std::nullopt});
+#else
       board::display_frame(pose, label);
+#endif
+    }
     auto elapsed = now() - started;
     vTaskDelay(pdMS_TO_TICKS(elapsed < 50 ? 50 - elapsed : 1));
   }
@@ -1349,6 +1358,14 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "sd_capacity_bytes", sd_ready ? sd_bytes.load() : 0);
   cJSON_AddStringToObject(status.get(), "sd_error", esp_err_to_name(sd_error));
 #endif
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_DISPLAY
+  const auto rotation = board::lcd147::rotation();
+  const auto panel = board::lcd147::panel(rotation);
+  cJSON_AddStringToObject(status.get(), "display_panel", "jd9853-1.47");
+  cJSON_AddNumberToObject(status.get(), "display_width", panel.width);
+  cJSON_AddNumberToObject(status.get(), "display_height", panel.height);
+  cJSON_AddNumberToObject(status.get(), "display_rotation", rotation);
+#endif
   cJSON_AddStringToObject(status.get(), "camera", "absent");
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
   cJSON_AddBoolToObject(status.get(), "live_configured",
@@ -1444,7 +1461,20 @@ void controls_task(void *) {
     if (watch_touch && display_enabled && touch_enabled && touch_ready) {
       uint16_t x, y;
       if (board::touch_read(x, y)) {
-        printf("PIKOO_TOUCH %u %u\n", x, y);
+        char line[112]{};
+        int count = snprintf(line, sizeof(line), "PIKOO_TOUCH %u %u\n", x, y);
+        const auto rotation = board::lcd147::rotation();
+        if (const auto point = board::lcd147::map_touch(rotation, x, y)) {
+          const auto action = board::lcd147::demo() == board::lcd147::Screen::Review
+                                  ? board::lcd147::review_action(board::lcd147::panel(rotation), *point)
+                                  : board::lcd147::Action::None;
+          count += snprintf(line + count, sizeof(line) - count,
+                            "PIKOO_SCREEN_TOUCH %d %d action=%s\n", point->x, point->y,
+                            action == board::lcd147::Action::Retake ? "retake" :
+                            action == board::lcd147::Action::Send ? "send" : "none");
+        }
+        std::lock_guard<std::mutex> lock(usb_output_mutex);
+        usb_serial_jtag_write_bytes(line, count, pdMS_TO_TICKS(100));
         watch_touch = false;
       }
     }
@@ -1512,6 +1542,11 @@ void controls_task(void *) {
         } else if (PIKOO_AUDIO_BOARD && display_ready && display_enabled &&
                    !strcmp(command, "display sample")) {
           board::display_sample();
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_DISPLAY
+        } else if (display_ready && display_enabled &&
+                   !strcmp(command, "display review")) {
+          board::lcd147::show_demo(board::lcd147::Screen::Review);
+#endif
         } else if (PIKOO_HAS_TOUCH && touch_ready && touch_enabled &&
                    !strcmp(command, "touch check")) {
           watch_touch = true;
@@ -1598,8 +1633,8 @@ void controls_task(void *) {
         else if (pikoo::volume_command(command, requested_db)) {
           queue_body("body_set_audio",
                      "{\"gain_db\":" + std::to_string(requested_db) + "}");
-        } else if ((PIKOO_DUALEYE && (!strcmp(command, "rotate 90") ||
-                                      !strcmp(command, "rotate 270"))) ||
+        } else if (((PIKOO_DUALEYE || PIKOO_AUDIO_BOARD) &&
+                    (!strcmp(command, "rotate 90") || !strcmp(command, "rotate 270"))) ||
                    (PIKOO_AUDIO_BOARD && (!strcmp(command, "rotate 0") ||
                                           !strcmp(command, "rotate 180")))) {
           int angle = atoi(command + 7);
@@ -1995,7 +2030,7 @@ extern "C" void app_main() {
       board::display_enable(false);
     nvs_handle_t nvs;
     if (nvs_open("pikoo", NVS_READONLY, &nvs) == ESP_OK) {
-      int32_t rotation = PIKOO_DUALEYE ? 90 : 0;
+      int32_t rotation = 90;
       nvs_get_i32(nvs, "rotation", &rotation);
       board::display_rotation(rotation);
       nvs_close(nvs);

@@ -4,7 +4,7 @@
 
 ## 按板型选择操作
 
-- **Audio Board：** 长按 K2 约一秒开启或结束 Live 会话，就绪后再说话。待机停采，当前短按无动作。若明确静音，先通过 USB 发 `unmute`。单屏用 `rotate 0` 或 `rotate 180` 调方向，触控用于台架检查。
+- **Audio Board：** 长按 K2 约一秒开启或结束 Live 会话，就绪后再说话。待机停采，当前短按无动作。若明确静音，先通过 USB 发 `unmute`。单屏横屏用 `rotate 90` 或 `rotate 270`，竖屏用 `rotate 0` 或 `rotate 180`。触控检查见[板型与外设](hardware-profiles.zh-CN.md#audio-board-147-寸显示)。
 - **最小 Agent：** 静音时，通过 USB 的 `agent memory` 操作本地记忆，配好服务后用 `agent ask` 发文本任务或搜索。见[板型与外设](hardware-profiles.zh-CN.md)。
 - **DualEye：** 使用下列唤醒词和 BOOT 按键操作。
 

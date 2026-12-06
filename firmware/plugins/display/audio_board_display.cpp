@@ -1,4 +1,4 @@
-// Status and aspect-ratio test preview for Waveshare Touch LCD SKU 30499.
+// Waveshare JD9853 1.47-inch Audio Board display plugin (SKU 30499).
 #include "board.hpp"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
@@ -8,32 +8,49 @@
 #include "esp_timer.h"
 #include "freertos/semphr.h"
 #include "jd9853_init.hpp"
+#include "lcd147.hpp"
 #include "nvs.h"
 #include "status_font.hpp"
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 
 namespace board {
 namespace {
-constexpr struct {
-  int width, height, x_offset;
-} panel{172, 320, 34};
 constexpr int rows = 16;
 constexpr auto mode = LEDC_LOW_SPEED_MODE;
 constexpr auto channel = LEDC_CHANNEL_0;
 esp_lcd_panel_io_handle_t io;
 SemaphoreHandle_t sent;
 uint16_t *strip;
-std::atomic<int> level{70}, rotation{0};
-std::atomic<bool> sample{false}, saved{false};
-std::atomic<uint32_t> transfer_us{0};
+std::atomic<int> level{70}, angle{90};
+std::atomic<bool> saved{false};
+std::atomic<int64_t> demo_until{0};
+std::atomic<lcd147::Screen> demo_mode{lcd147::Screen::Status};
+std::atomic<uint32_t> render_us{0}, transfer_us{0};
 std::mutex light_mutex;
 bool enabled = true;
-char displayed[20]{};
-int64_t sample_until = 0;
-int last_rotation = -1;
+
+struct View {
+  int rotation;
+  lcd147::Screen screen;
+  std::array<char, 15> agent{};
+  std::array<char, 21> title{};
+  bool wifi, sample;
+  std::optional<uint8_t> battery;
+
+  bool operator==(const View &other) const {
+    return rotation == other.rotation && screen == other.screen &&
+           agent == other.agent && title == other.title && wifi == other.wifi && sample == other.sample &&
+           battery == other.battery;
+  }
+};
+std::optional<View> previous;
+bool previous_frame = false;
 
 bool color_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
                 void *) {
@@ -46,37 +63,135 @@ esp_err_t backlight(int percent) {
   const auto status = ledc_set_duty(mode, channel, percent * 1023 / 100);
   return status == ESP_OK ? ledc_update_duty(mode, channel) : status;
 }
-esp_err_t address(int y, int height) {
-  int x_last = panel.x_offset + panel.width - 1, y_last = y + height - 1;
-  uint8_t columns[]{0, uint8_t(panel.x_offset), uint8_t(x_last >> 8),
-                    uint8_t(x_last)};
-  uint8_t lines[]{uint8_t(y >> 8), uint8_t(y), uint8_t(y_last >> 8),
-                  uint8_t(y_last)};
-  auto status = esp_lcd_panel_io_tx_param(io, 0x2a, columns, sizeof(columns));
+esp_err_t address(lcd147::Panel size, int y, int height) {
+  const int x_first = size.x_offset, x_last = x_first + size.width - 1;
+  const int y_first = size.y_offset + y, y_last = y_first + height - 1;
+  const uint8_t columns[]{uint8_t(x_first >> 8), uint8_t(x_first),
+                          uint8_t(x_last >> 8), uint8_t(x_last)};
+  const uint8_t lines[]{uint8_t(y_first >> 8), uint8_t(y_first),
+                        uint8_t(y_last >> 8), uint8_t(y_last)};
+  const auto status = esp_lcd_panel_io_tx_param(io, 0x2a, columns, sizeof(columns));
   return status == ESP_OK
              ? esp_lcd_panel_io_tx_param(io, 0x2b, lines, sizeof(lines))
              : status;
 }
-uint16_t pixel(int x, int y, const char *label, bool show_sample) {
-  constexpr int scale = 2;
-  if (show_sample && x >= 6 && x < 166 && y >= 80 && y < 200) {
-    const int dx = x - 86, dy = y - 140;
-    if (dx * dx + dy * dy <= 40 * 40)
-      return 0xffe0;
-    return y < 140 ? (x < 86 ? 0x07ff : 0x001f) : (x < 86 ? 0xf800 : 0x07e0);
+
+constexpr uint16_t Background = 0x1042, Overlay = 0x21c6, White = 0xef7d;
+constexpr uint16_t Accent = 0xd7ac, Muted = 0x7c0e;
+
+std::array<char, 15> name(std::string_view text) {
+  std::array<char, 15> label{};
+  size_t size = 0;
+  for (unsigned char c : text) {
+    if (size == label.size() - 1)
+      break;
+    if (c >= 'a' && c <= 'z')
+      c -= 'a' - 'A';
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+        (size && (c == ' ' || c == '-')))
+      label[size++] = c;
   }
-  const auto length =
-      std::min<size_t>(strlen(label), panel.width / (6 * scale));
-  const int left = (panel.width - int(length) * 6 * scale) / 2;
-  const int text_x = x - left, text_y = y - (show_sample ? 231 : 151);
-  if (text_x >= 0 && text_x < int(length) * 6 * scale && text_y >= 0 &&
-      text_y < 7 * scale) {
-    int column = text_x / scale % 6;
-    if (column < 5 &&
-        (glyph(label[text_x / (6 * scale)])[column] & (1 << (text_y / scale))))
-      return 0xffdf;
+  if (!size)
+    std::memcpy(label.data(), "PIKOO", 5);
+  return label;
+}
+
+bool text_at(lcd147::Point p, std::string_view text, int x, int y,
+             int scale = 1) {
+  const int dx = p.x - x, dy = p.y - y;
+  if (dx < 0 || dy < 0 || dx >= int(text.size()) * 6 * scale || dy >= 7 * scale)
+    return false;
+  const int col = dx / scale % 6, row = dy / scale;
+  if (col == 5)
+    return false;
+  const char c = text[dx / (6 * scale)];
+  if (c == '-')
+    return row == 3;
+  static constexpr uint8_t digits[10][5] = {
+      {0x3e,0x51,0x49,0x45,0x3e},{0,0x42,0x7f,0x40,0},
+      {0x62,0x51,0x49,0x49,0x46},{0x22,0x41,0x49,0x49,0x36},
+      {0x18,0x14,0x12,0x7f,0x10},{0x2f,0x49,0x49,0x49,0x31},
+      {0x3e,0x49,0x49,0x49,0x32},{1,0x71,9,5,3},
+      {0x36,0x49,0x49,0x49,0x36},{0x26,0x49,0x49,0x49,0x3e}};
+  const auto *columns = c >= '0' && c <= '9' ? digits[c - '0'] : glyph(c);
+  return columns[col] & (1 << row);
+}
+
+uint16_t sample_pixel(lcd147::Point point, lcd147::Rect area) {
+  const int dx = point.x - area.x - area.width / 2;
+  const int dy = point.y - area.y - area.height / 2;
+  const int radius = area.height / 3;
+  if (dx * dx + dy * dy <= radius * radius)
+    return 0xffe0;
+  return dy < 0 ? (dx < 0 ? 0x07ff : 0x001f) : (dx < 0 ? 0xf800 : 0x07e0);
+}
+
+uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
+                 lcd147::Frame frame, lcd147::Rect image, bool sample) {
+  const std::string_view agent(view.agent.data());
+  const int badge = size.width - int(agent.size()) * 6 - 48;
+  if (lcd147::Rect{badge, 4, size.width - badge - 4, 16}.contains(p)) {
+    const auto wifi_x = size.width - 37, battery_x = size.width - 22;
+    if (text_at(p, agent, badge + 5, 8))
+      return White;
+    for (int bar = 0; bar < 3; ++bar)
+      if (lcd147::Rect{wifi_x + 4 * bar, 14 - 2 * bar, 2, 2 + 2 * bar}.contains(p))
+        return view.wifi ? Accent : Muted;
+    if (lcd147::Rect{battery_x, 8, 14, 8}.contains(p)) {
+      if (p.x == battery_x || p.x == battery_x + 13 || p.y == 8 || p.y == 15)
+        return White;
+      if (view.battery && p.x - battery_x - 1 < *view.battery * 12 / 100)
+        return Accent;
+      if (!view.battery && p.y == 11 && p.x >= battery_x + 4 &&
+          p.x <= battery_x + 9)
+        return Muted;
+    }
+    if (lcd147::Rect{battery_x + 14, 10, 2, 4}.contains(p))
+      return White;
+    return Overlay;
   }
-  return 0x1127;
+
+  if (view.screen == lcd147::Screen::Status) {
+    const int scale = size.width > size.height ? 2 : 1;
+    const std::string_view title(view.title.data());
+    const int left = (size.width - int(title.size()) * 6 * scale) / 2;
+    return text_at(p, title, left, size.height / 2 - 4 * scale, scale)
+               ? White : Background;
+  }
+
+  if (view.screen == lcd147::Screen::Review) {
+    for (const auto action : {lcd147::Action::Retake, lcd147::Action::Send}) {
+      const auto box = lcd147::review_button(size, action);
+      if (!box.contains(p))
+        continue;
+      const bool sending = action == lcd147::Action::Send;
+      const std::string_view label = sending ? "SEND" : "RETAKE";
+      const int x = p.x - box.x - box.width / 2, y = p.y - box.y - 24;
+      if (x * x + y * y <= 15 * 15) {
+        const int radius = x * x + y * y;
+        // A light check and a circular return arrow stay legible at 320x172.
+        if (sending)
+          return (x >= -7 && x <= -2 && std::abs(y - x - 6) <= 1) ||
+                         (x >= -3 && x <= 8 && std::abs(y + x - 1) <= 1)
+                     ? Background : Accent;
+        return (radius >= 41 && radius <= 68 && (x < 4 || y > -1)) ||
+                       (x >= 1 && x <= 7 && y >= -8 && y <= -3 && x + y <= 1)
+                   ? White : Overlay;
+      }
+      if (text_at(p, label, box.x + (48 - int(label.size()) * 6) / 2, box.y + 43))
+        return White;
+    }
+  }
+
+  if (!image.contains(p))
+    return Background;
+  if (sample)
+    return sample_pixel(p, image);
+  if (!frame)
+    return Background;
+  const int sx = (p.x - image.x) * frame.width / image.width;
+  const int sy = (p.y - image.y) * frame.height / image.height;
+  return frame.pixels[size_t(sy) * frame.stride + sx];
 }
 } // namespace
 
@@ -107,7 +222,7 @@ esp_err_t display_init() {
   bus.miso_io_num = GPIO_NUM_NC;
   bus.sclk_io_num = GPIO_NUM_4;
   bus.quadwp_io_num = bus.quadhd_io_num = GPIO_NUM_NC;
-  bus.max_transfer_sz = panel.width * rows * sizeof(uint16_t);
+  bus.max_transfer_sz = 320 * rows * sizeof(uint16_t);
   ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO),
                       "display", "SPI bus");
   sent = xSemaphoreCreateBinary();
@@ -159,40 +274,68 @@ esp_err_t display_init() {
   return esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
 }
 
-void display_frame(const pikoo::eyes::Pose &, const char *status) {
+namespace lcd147 {
+void draw(const Scene &scene) {
   const auto started = esp_timer_get_time();
-  if (sample.exchange(false))
-    sample_until = started + 15 * 1000 * 1000;
-  if (!strcmp(status, "LISTENING") || !strcmp(status, "SPEAKING"))
-    sample_until = 0;
-  const bool preview = started < sample_until;
-  const char *label = preview ? "SAMPLE" : status;
-  const int angle = rotation;
-  if (angle == last_rotation && !strcmp(displayed, label))
+  const auto demo_screen = demo();
+  const bool sample = demo_screen != Screen::Status && !scene.frame &&
+      std::strcmp(scene.status, "LISTENING") != 0 &&
+      std::strcmp(scene.status, "SPEAKING") != 0;
+  View view{rotation(), sample ? demo_screen : scene.screen,
+            name(scene.agent), {}, scene.wifi, sample, scene.battery};
+  std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
+  if (!scene.frame && !previous_frame && previous && view == *previous)
     return;
-  uint8_t orientation = angle == 180 ? 0xc0 : 0;
-  if (esp_lcd_panel_io_tx_param(io, 0x36, &orientation, 1) != ESP_OK)
-    return;
-  for (int y = 0; y < panel.height; y += rows) {
-    for (int j = 0; j < rows; ++j)
-      for (int x = 0; x < panel.width; ++x)
-        strip[j * panel.width + x] =
-            __builtin_bswap16(pixel(x, y + j, label, preview));
-    if (address(y, rows) != ESP_OK ||
-        esp_lcd_panel_io_tx_color(
-            io, 0x2c, strip, panel.width * rows * sizeof(uint16_t)) != ESP_OK)
+  const auto size = panel(view.rotation);
+  if (!previous || view.rotation != previous->rotation) {
+    if (esp_lcd_panel_io_tx_param(io, 0x36, &size.madctl, 1) != ESP_OK)
       return;
+  }
+  const auto image = fit(viewport(size), scene.frame);
+  int64_t rendering = 0;
+  for (int y = 0; y < size.height; y += rows) {
+    const int count = std::min(rows, size.height - y);
+    const auto slice = esp_timer_get_time();
+    for (int j = 0; j < count; ++j)
+      for (int x = 0; x < size.width; ++x)
+        strip[j * size.width + x] =
+            __builtin_bswap16(artwork({x, y + j}, size, view, scene.frame, image, sample));
+    rendering += esp_timer_get_time() - slice;
+    if (address(size, y, count) != ESP_OK ||
+        esp_lcd_panel_io_tx_color(
+            io, 0x2c, strip, size.width * count * sizeof(uint16_t)) != ESP_OK) {
+      previous.reset();
+      return;
+    }
     // Do not reuse the DMA buffer before its transaction completes.
     xSemaphoreTake(sent, portMAX_DELAY);
   }
-  last_rotation = angle;
-  snprintf(displayed, sizeof(displayed), "%s", label);
+  // A frame producer may overwrite the same buffer with its next image.
+  previous = view;
+  previous_frame = bool(scene.frame);
+  render_us = rendering;
   transfer_us = esp_timer_get_time() - started;
   std::lock_guard<std::mutex> lock(light_mutex);
   if (enabled)
     backlight(level);
 }
-void display_sample() { sample = true; }
+
+void show_demo(Screen screen) {
+  demo_mode = screen;
+  demo_until = esp_timer_get_time() + 15 * 1000 * 1000;
+}
+
+Screen demo() {
+  return esp_timer_get_time() < demo_until.load() ? demo_mode.load() : Screen::Status;
+}
+
+int rotation() { return angle; }
+} // namespace lcd147
+
+void display_frame(const pikoo::eyes::Pose &, const char *status) {
+  lcd147::draw({"PIKOO", status, false, std::nullopt});
+}
+void display_sample() { lcd147::show_demo(lcd147::Screen::Preview); }
 void display_enable(bool on) {
   std::lock_guard<std::mutex> lock(light_mutex);
   enabled = on;
@@ -218,10 +361,10 @@ esp_err_t set_brightness(int percent) {
 int brightness() { return level; }
 bool brightness_saved() { return saved; }
 void display_rotation(int degrees) {
-  if (degrees == 0 || degrees == 180)
-    rotation = degrees;
+  if (degrees == 0 || degrees == 90 || degrees == 180 || degrees == 270)
+    angle = degrees;
 }
 float display_fps() { return 0; }
-uint32_t display_render_us() { return 0; }
+uint32_t display_render_us() { return render_us; }
 uint32_t display_transfer_us() { return transfer_us; }
 } // namespace board
