@@ -7,14 +7,14 @@ Configuration is a complete versioned JSON document, stored privately outside Gi
 ## Lifecycle
 
 1. Copy the example or run `python tools/configure.py --init /absolute/private/device.json`.
-2. Fill Wi-Fi, Live and reasoning settings. Leave search disabled until needed.
+2. Configure Wi-Fi and reasoning for online tasks. Add Live for voice and enable a search provider when needed.
 3. Run `python tools/configure.py --config /absolute/private/device.json --dry-run`.
 4. Run `python tools/device.py configure --port PORT --config /absolute/private/device.json`.
-5. Inspect status and unmute when ready. This command provisions and reboots without reflashing the application.
+5. The configure command writes service settings and reboots without replacing firmware. Check status afterward. Unmute before using voice.
 
 Supply the complete configuration on each update; this is not a partial JSON patch. Store the source file securely so key rotation or network changes are repeatable. Validation makes no API calls. Settings use ordinary replaceable `agent_secret` NVS; family exports exclude them.
 
-The core-only build accepts a configuration without a `live` section. Configure Live for voice interaction.
+Omit the entire `live` section for USB-only reasoning. Voice interaction requires a complete compatible Live configuration. The search tool is part of every profile. `search.enabled` controls use of the configured provider. Runtime board extension settings are stored separately from this JSON. [Board profiles](hardware-profiles.md)
 
 ## Fields and limits
 
@@ -31,7 +31,7 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `live.protocol` | `openai_live` |
 | `live.url` | Complete WSS endpoint, at most 2048 characters |
 | `live.api_key` | Service credential; empty omits Authorization |
-| `live.model` | Required provider model ID, at most 128 bytes |
+| `live.model` | Required if the Live section is supplied, at most 128 bytes |
 | `live.voice` | Voice ID, default `marin`, at most 64 bytes |
 | `live.audio_rate` | Integer `16000` or `24000`; default 16000 |
 | `llm.protocol` | `openai_responses` or `openai_chat_completions` |

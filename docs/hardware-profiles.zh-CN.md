@@ -1,47 +1,46 @@
 # Pikoo 板型与外设
 
-三种固件共用设备端 Agent，包含身份、会话、推理、持久记忆、搜索及工具执行。搜索服务可替换，关闭服务后搜索工具返回不可用。USB 可以在没有语音或显示的设备上直接验证记忆，也可以在 Wi-Fi 和服务可用时提交文本问题。
+[English](hardware-profiles.md) | **简体中文**
 
-| 板型 | 默认装配 |
-| --- | --- |
-| `esp32s3-core` | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM，使用原生 USB，无外设驱动 |
-| `waveshare-dualeye-1.28` | 原非触控双眼板、原按键、实时语音、双眼和 Hi Pikoo 唤醒 |
-| `waveshare-audio-v1.1` | 微雪圆形 Audio Board v1.1，K2 用户键、实时语音、SKU 30499 单屏和触控、RGB 状态灯 |
+三种固件使用同一个设备端 Agent，包含身份、会话、推理、持久记忆、搜索和工具执行。板型配置决定装配哪些驱动和默认交互方式。
 
-新圆板长按 K2 约一秒开启或结束对话。待机时停止 ADC 和 I²S 接收，实时语音就绪后才开启收音。断网会关闭会话，重新联网后长按发起新会话。短按预留给拍照，首轮固件中无动作。相机和识图安排在模组到货后的独立联调。
+| 板型 | 默认硬件与交互 | 产物 |
+|---|---|---|
+| `waveshare-dualeye-1.28` | 非触控 DualEye、BOOT 键、Live 语音、两块 240 × 240 圆屏、本地 “Hi, Pikoo” 唤醒 | 已发布的 2.0.0 是较早的 DualEye 基线。扩展开关等新功能需从此版本源码构建 |
+| `waveshare-audio-v1.1` | 微雪圆形 Audio Board v1.1、K2 用户键、Live 语音、SKU 30499 单屏和触控、RGB 灯环 | 源码构建或同版本 GitHub Actions 台架 ZIP |
+| `esp32s3-core` | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM、原生 USB，支持 USB 文本和本地记忆 | 源码构建或同版本 GitHub Actions 台架 ZIP |
 
-## 构建与安装
+新圆板默认按键对话。长按 K2 约一秒开启或结束会话。待机时关闭麦克风 ADC 和 I²S 接收，Live 就绪后开始采集。断网结束会话，恢复联网后可再次长按发起。短按预留给拍照。当前台架固件没有拍摄、上传或识图功能，触控用于检查原始坐标。
 
-在 ESP-IDF 5.5.5 环境下运行。
+## 选择构建
+
+激活 ESP-IDF 5.5.5，在仓库根目录执行。
 
 ```bash
-bash tools/build-device.sh --board esp32s3-core
+bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"
 bash tools/build-device.sh --board waveshare-audio-v1.1
-bash tools/build-device.sh models/hi-pikoo/hi_pikoo.tflite
+bash tools/build-device.sh --board esp32s3-core
 ```
 
-按需要加 `--no-display`、`--no-touch`、`--no-audio`、`--no-wake` 或 `--no-rgb`。关闭屏幕时触控随之裁去。关闭音频时唤醒随之裁去。Audio Board 的屏幕配置为 172×320 JD9853，触控为 AXS5106L，贴合方向可在 USB 切换 0° 和 180°。只连接经过核对的同线序屏幕。
+默认产物目录分别是 `firmware/build-dualeye`、`firmware/build-audio` 和 `firmware/build-core`。独立输出目录用 `PIKOO_BUILD_DIR`。可用 `--no-display`、`--no-touch`、`--no-audio`、`--no-wake` 或 `--no-rgb` 裁剪对应扩展。关闭屏幕会同时裁去触控，关闭音频会同时裁去唤醒。包含唤醒的构建使用模型及匹配策略。校验下载、核对实物、备份和安装见[快速开始](getting-started.zh-CN.md)。
 
-首次安装前，核对实物、选择板型，并给这块板做完整备份。备份含私有数据，请保存到 Git 仓库外。以下用新圆板举例。
+面板尺寸、偏移和方向由板型配置决定。Audio Board 的屏幕构建对应 SKU 30499 的 172 × 320 JD9853 面板及 AXS5106L 触控。Audio Board 支持 `rotate 0`、`rotate 180`。DualEye 支持 `rotate 90`、`rotate 270`。
+
+## 通过 USB 管理扩展
 
 ```bash
-python tools/device.py backup --port "$PORT" --backup "$PRIVATE_BACKUP"
-python tools/device.py install --port "$PORT" --board waveshare-audio-v1.1 --backup "$PRIVATE_BACKUP" --dry-run
-python tools/device.py install --port "$PORT" --board waveshare-audio-v1.1 --backup "$PRIVATE_BACKUP"
+python tools/device.py diagnose --port PORT --command 'status'
+python tools/device.py diagnose --port PORT --command 'extension display off'
+python tools/device.py diagnose --port PORT --command 'extension display on'
 ```
 
-裸板启动后可以再用 `tools/device.py configure` 写入私有服务配置。最小版配置可省略 `live`，仍需 Wi-Fi、推理服务，以及实际搜索所需的搜索服务。后续升级时，安装工具还会对照设备报告的板型，沿用相同分区和 NVS。完整恢复用 `tools/device.py restore`。
+`PIKOO_EXTENSIONS` 中，`absent` 表示未编入，`disabled` 表示停用，`ready` 表示驱动就绪，`unavailable` 表示不可用。音频还可能显示 `needs_config`。DualEye 的 `display` 同时控制双眼。可切换当前构建已编入的 `audio`、`wake`、`display`、`button`、`touch`、`rgb`，操作立即生效并保存。停用音频会结束语音会话并停止唤醒，停用显示会暂停触控检查。SPI 屏驱动没有回读，驱动就绪后仍需目视确认点亮和显示正常。
 
-## USB 验收
+## 台架验收
 
-使用仓库 USB 控制台，或 `python tools/device.py diagnose --port "$PORT" --command 'status'`。状态包含扩展是否编入、是否启用、驱动是否可用、存储和搜索服务配置，以及累计采样数。SPI 接口只写入面板，屏幕是否实际点亮要看实物。
+- 各板型均可进入 USB 静音待机，用 `agent memory {"group":"memory","operation":"add","entry":"台架测试"}` 保存临时条目。重启后再进入静音待机，用 `list` 读回，测试后用 `remove` 删除。验证本地记忆无需服务配置。
+- 配好 Wi-Fi、设备时间、推理和搜索后，静音待机时用 `agent ask 请搜索一个当前事实并给出来源` 验证来源。停用搜索服务后，推理工具收到 `search_unavailable`，设备无需联系搜索服务。断网时 USB 文本请求返回不可用。
+- 在新圆板用 `display sample` 查看 4:3 样图和圆形标记，用 `touch check` 读取一次触控坐标。比较两次待机 `status` 的累计 `captured_samples`，验证 K2 长按开始和停止会话、关屏后继续对话以及断网停采样。
+- 在旧板验证本地唤醒、BOOT 手势、双眼和同样的记忆与搜索任务。记录板卡实物修订版、固件源码或哈希。台架 ZIP 标注构建和布局检查，实机验收状态为待验证。
 
-- `extension wake off`、`extension display off` 等命令立即生效并持久化。也支持 `audio`、`button`、`touch` 和 `rgb`。重启后检查各项开关。
-- 发出 `mute`，等状态进入静音，再用 `agent memory {"group":"memory","operation":"add","entry":"台架测试"}` 添加测试记忆。重启后静音，执行 `agent memory {"group":"memory","operation":"list"}` 检查保留。测试后用同一接口删除该条目。
-- 静音时用 `agent ask 请搜索一个当前事实并给出来源`，确认同一个设备端工具流程能返回来源。也可关闭搜索服务或断网验证不可用反馈。
-- 新圆板用 `display sample` 显示 4:3 样图和圆形标记，验证方向和缩放比例。用 `touch check` 读取下一次触碰的原始坐标。待机比较两次 `status` 的累计采样数，长按对话并再长按或断网，确认收音停止。
-- 旧双眼板验证原唤醒词、单按、双按、长按、眨眼及清单、记忆与搜索。新板需独立验证 PCB 修订版、配屏、声音、触控、灯效和断网退出。
-
-台架固件包随 GitHub Actions 提供，附板型、扩展、版本和校验和。固件包中的软件验证与实机验收分别记录。
-
-[微雪 Audio Board v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [屏幕规格](https://docs.waveshare.net/1.47inch_Touch_LCD/)
+[微雪 Audio Board v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [SKU 30499 屏幕规格](https://docs.waveshare.net/1.47inch_Touch_LCD/)

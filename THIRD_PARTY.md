@@ -37,7 +37,7 @@ Software binaries, firmware images or containers must include the license texts/
 
 ## Design references and external services
 
-Muse Gadget SDK is a reference for visual pacing and simulator organization. No Muse code or Jollybot assets are included. Waveshare's [DualEye documentation and examples](https://docs.waveshare.net/ESP32-S3-DualEye-LCD-1.28/) are the hardware integration reference; vendor rights are retained.
+Muse Gadget SDK is a reference for visual pacing and simulator organization. No Muse code or Jollybot assets are included. Waveshare's [DualEye documentation and examples](https://docs.waveshare.net/ESP32-S3-DualEye-LCD-1.28/) and the [Audio Board reference and example code](https://docs.waveshare.net/ESP32-S3-AUDIO-Board/Resources-And-Documents/) inform the hardware integration. The JD9853 initialization table retains its source attribution and Apache-2.0 notice.
 
 External voice, reasoning and search APIs are configured by the operator; their access, fees and terms are separate from the source license.
 

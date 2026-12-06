@@ -24,7 +24,7 @@ Record the firmware version, state, muted/upload state and error code. Keep API 
 | HTTP 401/403 | Which service failed, key validity, model permission | Replace only that service's settings, then retry |
 | HTTP 429 | Provider rate/quota limits | Check provider usage; allow backoff; avoid rapid manual retries |
 | Voice works, tools fail | Independent LLM URL/model/key and function support | Inspect backend error; test a read-only list request |
-| No search tool | `search.enabled`, selected protocol | Enable search with its own settings; re-provision |
+| `search_unavailable` | Search configuration, provider availability, network | Check `search.enabled`, independent credentials and protocol before retrying |
 | Cannot read a webpage | Tavily extraction enabled, same origin, HTTPS target | Check `extract_url`; unsupported adapters cannot read arbitrary URLs |
 | Broken speech | Wi-Fi jitter, streaming errors, playback queues, heap | Lower concurrent load; collect counters; test at low volume |
 | Silent speaker | Mute, volume, connector and supply | Verify wiring/power, unmute; acoustic check only when appropriate |
@@ -39,6 +39,8 @@ Record the firmware version, state, muted/upload state and error code. Keep API 
 The transfer utility requires muted standby with upload disabled. It requests that state automatically before sending a snapshot or configuration. If the device rejects or times out, inspect status, ensure no active monitor is competing, and confirm compatible firmware. Import must be a valid snapshot under 24 KiB after normalization. Export requires a new output filename. Import and forget need reboot before use.
 
 ## Wake and audio diagnosis
+
+Check the board ID and `PIKOO_EXTENSIONS` in `status`. For Audio Board, confirm K2 and audio are ready, then hold K2 and wait for Live. A network drop requires another hold after reconnect. For screen/touch issues, check SKU 30499, orientation and `touch check`. The SPI panel can report ready with the display unplugged. The following wake check is for DualEye.
 
 Test the complete “Hi, Pikoo” phrase in a quiet setting at a natural distance. A short press can distinguish a wake-detection issue from a network/conversation issue. Repeatedly shouting the phrase, changing thresholds blindly or playing synthetic clips does not establish natural wake reliability. Check microphone openings, speaker wiring and final-enclosure acoustics. Sound tests should be explicitly planned; normal desktop checks are silent.
 

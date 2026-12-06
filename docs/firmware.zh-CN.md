@@ -8,24 +8,24 @@
 |---|---|---|
 | `backup` | 电脑上的私有完整 Flash 备份 | 新目录、稳定 USB |
 | `install` | 已检查的板级镜像与配置 | 与设备一致的已验证备份、匹配的构建元数据 |
-| `upgrade` | 同分区布局的应用镜像 | 板上与构建分区表一致 |
+| `upgrade` | 同分区布局的应用镜像 | 设备报告板型及分区表匹配 |
 | `configure` | 完整服务配置，然后重启 | 有效私有 JSON |
 | 家庭数据 `export` / `import` | 读取 / 替换快照 | 静音待机、私有文件 |
 | `forget` | 删除服务配置，包括 Wi-Fi | 操作后重启，家庭数据保留 |
 | `restore` | 从备份恢复全部 16 MiB | 同一设备的已验证备份，会覆盖当前数据 |
 
-完整首次安装步骤见[快速开始](getting-started.zh-CN.md)。在软件包根目录运行，准备 pyserial/esptool，选定一个端口并关闭其他监视器。也可执行交互助手 `python tools/usb-setup.py --language zh-CN`；助手默认英文。
+按[快速开始](getting-started.zh-CN.md)执行首次安装。用对应源码版本的安装器，提前安装 pyserial 与 esptool。交互助手 `tools/usb-setup.py` 使用 DualEye 默认设置，台架板型安装和升级请使用 `device.py` 的 `--board` 参数。
 
 ## 构建产物与分区
 
-使用 ESP-IDF 5.5.5，执行 `bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"`。镜像与 `flasher_args.json`、`pikoo-board.json` 必须来自同一次构建。安装器检查板型、镜像范围和布局。Release 中单独的 BIN 只包含应用。
+使用 ESP-IDF 5.5.5 构建所选[板型](hardware-profiles.zh-CN.md)。镜像及 `flasher_args.json`、`project_description.json`、`pikoo-board.json` 应来自同一次构建。安装工具检查产物板型和布局，应用升级还会核对运行中的固件报告。首次安装会验证备份与连接设备一致，物理板型和修订版仍需实物核对。Release 的独立 BIN 仅包含应用。
 
 | 分区 | 用途 |
 |---|---|
-| `nvs` | 音量、亮度、屏幕方向等设备设置 |
+| `nvs` | 音量、亮度、方向和扩展开关 |
 | `phy_init` | 射频初始化数据 |
 | `factory` | 应用，6 MiB，偏移 `0x20000` |
-| `model` | 模型资源，4 MiB |
+| `model` | 模型资源按需写入，各板型预留 4 MiB |
 | `agent_secret` | 可更新的 Wi-Fi 与服务配置 |
 | `agent_data` | 清单、显式记忆、上下文和写入回执 |
 
@@ -43,7 +43,7 @@ python tools/device.py diagnose --port PORT --command status
 python tools/device.py diagnose --port PORT --command unmute
 ```
 
-只有需要更新设置时才执行 `configure`。同分区升级保留配置、家庭数据、音量、亮度和方向。布局不一致应停止，核对板型和构建，按已备份的首次安装流程处理，不要直接擦除。
+按需执行 `configure`。以上使用 DualEye 构建目录。Audio Board 与最小 Agent 需加对应的 `--board`，并把 `--build` 指向构建目录或解压后的台架 ZIP。同板型应用升级保留服务配置、家庭数据和设备偏好，包括扩展开关。板型或分区不匹配时先核对原因，必要时走完整备份后的首次安装流程。
 
 ## 导出与导入数据
 
@@ -73,6 +73,8 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 恢复会覆盖全部 Flash，包括新增数据和凭证。工具会验证写回内容；如停留在下载模式，完成后复位设备。备份应私密保管，不提供自动家庭数据合并或跨设备整片迁移。
 
 ## 诊断命令
+
+用 `status` 查看板型和 `PIKOO_EXTENSIONS`。静音待机时，`agent memory` 走本地存储，`agent ask` 使用配置的推理服务。命令和板型差异见[板型与外设](hardware-profiles.zh-CN.md)。要读取 `PIKOO_AGENT_REPLY` 或 `PIKOO_TOUCH`，关闭其他串口监视器，或直接在已占用 USB 的监视器里查看。
 
 `tools/body.py` 通过相同执行器查询和控制身体，命令见[使用指南](usage.zh-CN.md)，参数与回执见[工具契约](family-tools.zh-CN.md)。
 

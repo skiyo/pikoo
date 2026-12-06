@@ -8,13 +8,13 @@
 No. ESP32 runs wake detection, conversation state, orchestration, tools and storage. Voice and reasoning models run at your configured endpoints. This is a device-owned Agent with cloud inference.
 
 ### Does Pikoo work without Internet?
-Local wake, displays, buttons and stored data remain local capabilities. Voice conversation, reasoning and online search need reachable services. There is no offline conversational fallback.
+USB can read local memory without service access. Voice, model reasoning and web search require their configured network services. DualEye wake stays local, and Audio Board capture stays off in standby.
 
 ### Do I need a separate Pikoo server?
 No application server is required. Configure the voice and reasoning providers directly. Optional standard transport configuration is described in the configuration reference.
 
 ### Can I use any ESP32 board?
-The packaged images target the non-touch Waveshare DualEye board with 16 MiB Flash and 8 MiB PSRAM. Another board requires porting pins, displays, codecs, memory and partitions, followed by a new build and hardware validation.
+Use one of the three documented profiles and confirm hardware, Flash, PSRAM and native USB. The earlier published Release targets DualEye. Core-only and Audio Board have separate bench builds. See [Board profiles](hardware-profiles.md).
 
 ### Is an enclosure required? Can I use a different printer?
 The electronics can be configured outside an enclosure. Printable parts and an offline illustrated guide are included. A different printer/material requires fit validation; printer profiles and a successful STL import do not prove mechanical fit.
@@ -22,7 +22,7 @@ The electronics can be configured outside an enclosure. Printable parts and an o
 ## Setup and services
 
 ### Which download should I choose?
-Use the firmware ZIP for installation. Use the model ZIP for inference weights/checkpoint and model metadata. GitHub's automatic source ZIP contains tracked source and weights but does not contain generated board images. The app BIN is a single application partition image.
+Use the board-specific firmware ZIP and a matching installer checkout. Use the model ZIP for wake model research. The standalone Release BIN contains only the application partition. The source ZIP does not include built board images.
 
 ### Where are the model files? Is Git LFS needed?
 They are tracked under `models/hi-pikoo/`: `hi_pikoo.tflite` and `checkpoint.weights.h5`. Git LFS is not required. The checkpoint is for training; firmware uses the TFLite model with its matching policy.
@@ -51,7 +51,7 @@ No. Update the complete private JSON and provision it over USB. Configuration is
 The transfer utility deliberately mutes the device before maintenance. Export leaves it muted. Run `device.py diagnose --port PORT --command unmute` when ready; do not reflash just to remove MIC OFF.
 
 ### Does idle audio leave the device?
-Idle wake detection is local. Active conversation sends audio and task context to configured services. Mute disables capture and closes the active session. See the security guide for provider and physical-access boundaries.
+DualEye performs standby wake locally. Audio Board keeps microphone capture off in standby and starts it when the Live session is ready. Active voice and task data are sent to the configured services. Explicit mute stops capture and the session.
 
 ### Are keys encrypted? Is a family export safe to publish?
 The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes list/memory/context content, so it is still private data.

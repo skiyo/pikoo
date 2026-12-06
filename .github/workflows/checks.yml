@@ -35,12 +35,18 @@ jobs:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.5
     timeout-minutes: 40
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: ${{ github.workspace }}
     strategy:
       fail-fast: false
       matrix:
         board: [esp32s3-core, waveshare-dualeye-1.28, waveshare-audio-v1.1]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Build and validate firmware
         shell: bash
         env:

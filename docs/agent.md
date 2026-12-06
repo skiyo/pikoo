@@ -6,11 +6,11 @@ The local Agent owns tasks rather than forwarding device events to an applicatio
 
 | Capability | Device behavior |
 |---|---|
-| Wake and privacy | Full local wake phrase; no idle audio upload; mute disables capture |
+| Interaction and privacy | DualEye local wake, Audio Board K2 with standby capture off, or headless USB. Mute disables capture |
 | Conversation | Greeting, follow-up context, interrupt/cancel, 60-second idle timeout and farewell drain |
 | Local organization | Shopping/todo lists and explicitly requested memory changes |
 | Body control | Explicit gain/backlight adjustments, timed expressions, single-eye blinks and gaze, reported from actual receipts |
-| Retrieval | Optional search; source links; extraction only with the corresponding adapter |
+| Retrieval | Built-in search tool with replaceable providers and source links. Webpage extraction depends on its adapter |
 | Recovery | Reconnect without old audio replay; USB configuration and snapshot transfer |
 
 Tools declare a name, description and JSON argument schema. Their executor validates arguments and applies bounded operations. Write call IDs and state commit together. Clearing requires confirmation; ambiguous changes should be clarified. A successful saved mutation remains saved if later network work fails. Deduplication covers stored call IDs, not arbitrary semantically equivalent requests with different IDs.
@@ -21,7 +21,7 @@ The device is shared, with no speaker identity inference, background automatic m
 
 Use this page as the feature contract. Start with [everyday examples](usage.md), then consult [tool semantics](family-tools.md) before extending behavior. A model can describe many actions, but the device can execute only registered tools. Ask for clarification when the requested mutation is ambiguous; an answer is not proof of a committed write.
 
-Body capabilities use the existing eyes, speaker, microphones and button; no camera, IMU, touch or mechanical movement is included. Expressions do not change the real session state, and necessary status indications have priority. Volume and brightness change only on explicit requests. Body receipts are process-local; list receipts persist with data. See the [tool contract](family-tools.md).
+Enabled audio and displays expose their corresponding volume and backlight controls. DualEye adds expressions, gaze and individual blinks. On Audio Board, touch is available for bench diagnostics and the RGB ring follows the voice session. The current builds have no camera or mechanical motion. See [tools](family-tools.md) for receipts and [board profiles](hardware-profiles.md) for the installed capabilities.
 
 ## Availability and cost
 

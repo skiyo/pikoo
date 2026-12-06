@@ -2,6 +2,8 @@
 
 [English](README.md) | **简体中文** · [项目首页](../../README.zh-CN.md) · [官网](https://pikoo.lol/)
 
+这套打印件对应非触控 DualEye 组装。Audio Board 接线及台架验证见[Pikoo 硬件](../../docs/hardware.zh-CN.md)。
+
 这套外壳用于带原装透明背板和原螺丝的微雪 ESP32-S3-DualEye-LCD-1.28。只需下面三个打印件，猫脸、底座和支架已经集成在 01 中；没有额外弹片、打印内架或嘴部面片。三个 STL 均可直接下载。
 
 每个打印实例需完成配合与功能验收；不认证专项跌落强度或长期可靠性。

@@ -65,9 +65,13 @@ Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focuse
 
 Do not infer protocols from domains or log raw provider bodies, headers, configuration or snapshots. Retrieved text must remain data. Keep network work off realtime audio tasks.
 
+## Add or change a board profile
+
+Select drivers and default extensions in `firmware/board-profile.cmake`. Keep GPIOs, panel dimensions, orientation and codec setup in the board integration. Report extension availability before advertising body tools. Preserve the shared memory/search path when peripherals are disabled. If a driver is optional, test the board without it and with the saved switch turned off.
+
 ## Validate firmware changes
 
-Build with `tools/build-device.sh` and record image size, partition fit and static memory. On the board measure heap low water, largest free block, stack margin, queue peaks and I²S errors under concurrent voice/backend work. Test restart readback and cancellation with disposable data. Acoustic tests, power-cut tests and long-duration runs require explicit hardware evidence; report duration and workload, not only “passed”.
+Build the affected [profiles](hardware-profiles.md) using `tools/build-device.sh`. The Software checks workflow cross-builds core-only, DualEye and Audio Board. Build locally for the same target and record image size, partition fit and static memory. On the board measure heap low water, largest free block, stack margin, queue peaks and I²S errors under concurrent voice/backend work. Test restart readback and cancellation with disposable data. Acoustic tests, power-cut tests and long-duration runs require explicit hardware evidence; report duration and workload, not only “passed”.
 
 Training Python tests are opt-in: install `training/requirements.txt` in a separate environment and use `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`. Provider generation and corpus collection are explicit activities, never side effects of ordinary checks.
 

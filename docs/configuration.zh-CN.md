@@ -7,14 +7,14 @@
 ## 配置流程
 
 1. 复制示例，或执行 `python tools/configure.py --init /absolute/private/device.json --language zh-CN`。
-2. 填写 Wi-Fi、Live 与推理配置，暂不需要搜索时保持关闭。
+2. 联网任务需要 Wi-Fi 和推理。需要语音时填写 Live，需要搜索时启用对应服务。
 3. 执行 `python tools/configure.py --config /absolute/private/device.json --dry-run`。
 4. 执行 `python tools/device.py configure --port PORT --config /absolute/private/device.json`。
-5. 查询状态，准备好后取消静音。命令会配置并重启，不重刷应用固件。
+5. 配置命令写入服务设置后重启。查询状态，使用语音前取消静音。
 
 每次更新提交完整配置，不是局部 JSON 补丁。私密保存源文件，便于轮换密钥或更换网络。校验不调用 API。设备使用可更新的普通 `agent_secret` NVS，家庭数据导出不含这些设置。
 
-最小 Agent 固件可省略 `live`。语音固件需要完整的 `live` 服务配置。
+仅用 USB 推理时可省略整个 `live` 段。语音需要完整、兼容的 Live 配置。搜索工具内置于所有板型，`search.enabled` 决定是否调用配置的服务。板级扩展开关单独保存，不在这份 JSON 中。[板型与外设](hardware-profiles.zh-CN.md)
 
 ## 字段与限制
 
@@ -31,7 +31,7 @@
 | `live.protocol` | `openai_live` |
 | `live.url` | 完整 WSS 地址，最多 2048 字符 |
 | `live.api_key` | 该服务密钥；为空时不发送 Authorization |
-| `live.model` | 必填模型 ID，最多 128 字节 |
+| `live.model` | 提供 `live` 段时必填，最多 128 字节 |
 | `live.voice` | 音色 ID，默认 `marin`，最多 64 字节 |
 | `live.audio_rate` | 整数 `16000` 或 `24000`，默认 16000 |
 | `llm.protocol` | `openai_responses` 或 `openai_chat_completions` |

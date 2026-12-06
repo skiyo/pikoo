@@ -65,9 +65,13 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 
 不要从域名推断协议，也不要记录原始服务响应、请求头、配置或快照。检索文本只作为数据，网络工作不能阻塞实时音频任务。
 
+## 添加或修改板型
+
+在 `firmware/board-profile.cmake` 配置驱动和扩展默认值。引脚、面板尺寸和方向、编解码器配置由板级集成负责。按驱动实际可用状态提供身体工具。外设停用时仍走共享的记忆与搜索路径。可选驱动应验证未编入与设备设置停用两种情况。
+
 ## 验证固件修改
 
-通过 `tools/build-device.sh` 构建，记录镜像大小、分区余量和静态内存。板上在语音与后端并发时测量堆低水位、最大连续块、栈余量、队列峰值和 I²S 错误，使用临时数据验证重启读回与取消。声学、断电和长稳必须有实机证据，应报告时长与负载而不是笼统写“通过”。
+用 `tools/build-device.sh` 构建受影响的[板型](hardware-profiles.zh-CN.md)。Software checks 流水线编译最小 Agent、DualEye 与 Audio Board。对同一目标在本地构建并，记录镜像大小、分区余量和静态内存。板上在语音与后端并发时测量堆低水位、最大连续块、栈余量、队列峰值和 I²S 错误，使用临时数据验证重启读回与取消。声学、断电和长稳必须有实机证据，应报告时长与负载而不是笼统写“通过”。
 
 训练 Python 检查需要单独安装 `training/requirements.txt`，再执行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。服务商生成和语料采集是明确执行的独立活动，不是普通检查的副作用。
 

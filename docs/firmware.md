@@ -8,24 +8,24 @@
 |---|---|---|
 | `backup` | A private full-Flash file on the computer | New backup directory, stable USB |
 | `install` | Checked board images and supplied configuration | Verified backup matching this board, matching build metadata |
-| `upgrade` | Application only for the same partition layout | Matching device/build partition tables |
+| `upgrade` | Application only for the same partition layout | Matching running board ID and partition table |
 | `configure` | Complete service configuration; then reboot | Valid private JSON |
 | Family `export` / `import` | Read / replace family snapshot | Muted standby; private file |
 | `forget` | Remove service configuration including Wi-Fi | Reboot afterward; family data retained |
 | `restore` | All 16 MiB from backup | Same-board verified backup; overwrites current data |
 
-The [quick start](getting-started.md) provides the full first-install sequence. Run commands from the package root with pyserial/esptool installed. Select one USB port and close competing monitors. The interactive alternative is `python tools/usb-setup.py`; use `--language zh-CN` for Chinese prompts.
+Follow [Quick start](getting-started.md) for first install. Use the checkout matching the artifact and run the CLI with pyserial and esptool installed. The interactive `tools/usb-setup.py` has DualEye defaults. Use `device.py --board` with the bench targets.
 
 ## Build artifacts and partitions
 
-Build using ESP-IDF 5.5.5 and `bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"`. Images and `flasher_args.json`/`pikoo-board.json` must come from the same build. The installer checks board identity, image ranges and partition layout. The standalone release BIN is application-only.
+Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use matching images, `flasher_args.json`, `project_description.json` and `pikoo-board.json` from one build. The installer validates the selected artifact and layout; for app upgrades it also compares the board ID reported by the running device. First install verifies the backup against the connected device, and board/revision selection remains a physical check. The standalone Release BIN contains only the application.
 
 | Partition | Purpose |
 |---|---|
-| `nvs` | Device settings such as volume/brightness/orientation |
+| `nvs` | Volume, brightness, orientation and runtime extension switches |
 | `phy_init` | Radio initialization data |
 | `factory` | Application, 6 MiB, offset `0x20000` |
-| `model` | Model resources, 4 MiB |
+| `model` | Model resources when present, reserved 4 MiB across profiles |
 | `agent_secret` | Replaceable Wi-Fi/service configuration |
 | `agent_data` | Local lists, explicit memory, context and write receipts |
 
@@ -43,7 +43,7 @@ python tools/device.py diagnose --port PORT --command status
 python tools/device.py diagnose --port PORT --command unmute
 ```
 
-Only run `configure` if settings need updating. Same-layout upgrades retain configuration, family data, volume, brightness and orientation. A layout mismatch is a stop condition, not permission to erase the device. Inspect the intended board/build and follow the backed-up installation procedure.
+Run `configure` when settings need updating. The example uses the DualEye build directory. For Audio Board or core, add the appropriate `--board` and point `--build` at the corresponding build or extracted bench ZIP. Same-board application upgrades retain service settings, family data and device preferences, including extension switches. A board or partition mismatch requires investigation and the backed-up first-install flow when appropriate.
 
 ## Export and import data
 
@@ -73,6 +73,8 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 Restore overwrites all Flash, including newly created data and credentials. The command verifies the restored bytes; reset the board if it remains in download mode. Keep backups private. No automatic family-data merge or cross-board full-Flash migration is provided.
 
 ## Diagnostic commands
+
+Use `status` for board identity and `PIKOO_EXTENSIONS`. In muted standby, `agent memory` uses the local store and `agent ask` uses the configured reasoning provider. See [Board profiles](hardware-profiles.md) for commands and per-board controls. For replies such as `PIKOO_AGENT_REPLY` or `PIKOO_TOUCH`, close other serial monitors or read the response in the monitor that owns USB.
 
 `tools/body.py` queries and controls the body through the shared executor. See the [user guide](usage.md) for commands and [tool contract](family-tools.md) for arguments and receipts.
 

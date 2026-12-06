@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
+This guide covers local wake model development. The standard model is used by the DualEye profile. Training is independent of the core-only and Audio Board builds. [Board profiles](../docs/hardware-profiles.md)
+
 Target: complete **Hi + piku / piko**, naturally connected or spoken with Chinese-accented Hi. Incidental full Hi Tikoo/Tiko triggers are tolerated, not a recall promise. Hi alone, an isolated name and incomplete phrases remain negative. This pipeline runs offline and is not part of live dialogue.
 
 ## Use the published model

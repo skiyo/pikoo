@@ -2,60 +2,45 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Pikoo is an ESP32-S3 voice companion with expressive dual eyes and a device-owned C++ Agent. It wakes locally, manages conversations, executes tools, controls its speaker and eyes, and saves lists and explicit memories on the device. Your configured services provide voice and language-model inference.
+Pikoo is an ESP32-S3 hardware Agent. The device owns conversation state, local lists and memory, search, and tool execution. Your configured services provide reasoning, retrieval and Live voice. Each board uses the same Agent with its own controls, audio and display.
 
-**English is the default.** Set `agent.language` to `zh-CN` for Chinese dialogue; keep the complete English wake phrase **“Hi, Pikoo”**.
+[Quick start](docs/getting-started.md) · [Board profiles](docs/hardware-profiles.md) · [User guide](docs/usage.md) · [All documentation](docs/README.md)
 
-[Quick start](docs/getting-started.md) · [User guide](docs/usage.md) · [FAQ](docs/faq.md) · [All documentation](docs/README.md)
+![DualEye Pikoo enclosure concept](docs/images/pikoo-enclosure.webp)
 
-![Pikoo enclosure concept](docs/images/pikoo-enclosure.webp)
+## Pick a board profile
 
-## What you can do
-
-| Capability | Behavior |
+| Profile | Interaction |
 |---|---|
-| Natural interaction | Local wake, realtime dialogue, follow-ups, interruption and farewell sleep |
-| Physical controls | Wake/stop/end/mute through BOOT; USB diagnostics and settings |
-| Local organization | Shopping list, todos and explicitly requested memory |
-| Information retrieval | Optional web search; webpage extraction with the supporting adapter |
-| Body control | Voice-controlled volume and dual-eye brightness, smiles, single-eye blinks and gaze, with execution receipts |
-| Maintenance | Replaceable service configuration, data export/import and checked USB installation |
+| DualEye 1.28 | Local “Hi, Pikoo” wake, BOOT button and expressive dual eyes |
+| Audio Board v1.1 | Hold K2 to start or end Live voice. Standby capture stays off. SKU 30499 LCD, touch diagnostics and RGB status |
+| Core only | USB text and local memory on an ESP32-S3 with native USB, 16 MiB Flash and 8 MiB octal PSRAM |
 
-The device owns tool execution and persistence. Conversation requires network services; language models do not run on the ESP. There is no speaker identity system, automatic memory learning, cross-device sync or bundled home automation.
-
-## What you need
-
-- Non-touch **Waveshare ESP32-S3-DualEye-LCD-1.28**, 16 MiB Flash and 8 MiB PSRAM.
-- Compatible speaker, data-capable USB cable, stable power and 2.4 GHz Wi-Fi.
-- A Live-compatible voice service and a function-calling reasoning service. Search is optional.
-- Python for USB installation. ESP-IDF 5.5.5 is required only to build firmware from source.
-
-No Pikoo application server is required. Each service has an independent endpoint, protocol, credential and model. Compatibility depends on implemented protocol capabilities, not merely an “OpenAI-compatible” label. Read the [configuration reference](docs/configuration.md) before selecting services.
+All profiles include persistent memory and search. Search needs a configured provider. Optional body tools depend on the drivers enabled and ready on the device. Set `agent.language` to `zh-CN` for Chinese dialogue. The DualEye wake phrase remains English.
 
 ## Install and use
 
-1. Follow the [quick start](docs/getting-started.md) to build current main or install the published [2.0.0 firmware package](https://github.com/skiyo/pikoo/releases/tag/v2.0.0), and verify the artifacts.
-2. Create a private configuration from `examples/device.example.json`; fill your Wi-Fi, Live and LLM settings.
-3. List USB ports and create a verified full-Flash backup outside the repository.
-4. Run the install dry-run, then install firmware and configuration.
-5. Check status, unmute and say “Hi, Pikoo”. Try “turn your volume down a little” and “smile”, then read and update a disposable list item.
+1. Select the profile and verify the physical board. Build this revision with ESP-IDF 5.5.5 or obtain a matching artifact. The [published 2.0.0 Release](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) contains the earlier DualEye package. GitHub Actions produces bench ZIPs for Audio Board and core-only.
+2. Back up and verify the board’s full Flash over USB. Use [Quick start](docs/getting-started.md) for the board-checked dry run and installation.
+3. Configure 2.4 GHz Wi-Fi and reasoning. Add Live for voice and a search provider for web results. Use the [configuration reference](docs/configuration.md) for supported protocols.
+4. Try a disposable memory entry and read it back. Use “Hi, Pikoo” on DualEye, hold K2 on Audio Board, or use the USB console on a headless device.
 
-The [step-by-step quick start](docs/getting-started.md) includes commands, expected outputs, source-build alternatives and the first-use checklist. Use [troubleshooting](docs/troubleshooting.md) for MIC OFF, USB, TLS or service errors.
+Audio Board screen, touch and voice are pending bench acceptance. Camera capture and image reasoning are future work.
 
 ## Architecture and extension
 
 ```mermaid
 flowchart LR
-    Hardware[Microphone / Speaker / Eyes / Button] <--> Agent[ESP32 C++ Agent]
-    Agent <--> Voice[Configured Live service]
-    Agent <--> LLM[Configured reasoning service]
-    Agent <--> Search[Optional search service]
+    IO[USB / Button / Wake / Audio / Display] <--> Agent[ESP32 C++ Agent]
     Agent <--> Store[(Local lists / memory / context)]
+    Agent <--> Reason[Configured reasoning service]
+    Agent <--> Search[Configured search service]
+    Agent <--> Voice[Configured Live service]
 ```
 
-Live client delegation hands reasoning tasks to the device. The Agent calls the selected LLM, validates and executes registered tools, and returns results to Live. Background HTTPS work is isolated from realtime audio, with bounded queues, task deadlines and cancellation tokens.
+The Agent validates tools and commits local changes. It applies deadlines and cancellation to network jobs. Board drivers expose the capabilities the firmware can use. Provider compatibility depends on the specific protocol and events the service implements.
 
-[Architecture](docs/architecture.md) · [Tool contract](docs/family-tools.md) · [Development and silent tests](docs/development.md) · [Verification scope](docs/release.md)
+[Architecture](docs/architecture.md) · [Tool contract](docs/family-tools.md) · [Development and tests](docs/development.md) · [Verification and publishing](docs/release.md)
 
 | Directory | Contents |
 |---|---|
@@ -65,13 +50,13 @@ Live client delegation hands reasoning tasks to the device. The Agent calls the 
 | `tools` | Build, USB setup, validation and packaging |
 | `models/hi-pikoo` | TFLite weights, checkpoint, policy and model documentation |
 | `training` | Training and evaluation tooling |
-| `hardware/enclosure` | Printable STLs and bilingual offline assembly guide |
+| `hardware/enclosure` | DualEye STLs and bilingual offline assembly guide |
 
 ## Downloads, privacy and licenses
 
-The Release provides a firmware ZIP, model ZIP, application-only BIN, manifest and SHA256SUMS. Weights are also tracked directly in Git; Git LFS is not required. [Model documentation](models/hi-pikoo/README.md) explains which artifact to use.
+The published DualEye Release includes firmware/model ZIPs, an application BIN, a manifest and SHA256SUMS. The two bench ZIPs are per-build Actions artifacts. The DualEye wake weights are tracked in Git. See [model documentation](models/hi-pikoo/README.md).
 
-Idle wake audio stays local; active conversations are processed by configured services. Ordinary NVS stores credentials and is not protected against physical Flash access. Exports omit credentials but still contain private content. See [security and privacy](SECURITY.md).
+DualEye standby wake audio stays local. Audio Board standby keeps capture off. Active-session audio and network task data go to the configured providers. Private NVS and exports require careful handling. See [security and privacy](SECURITY.md).
 
 Original source, documentation and Pikoo-authored artwork use **Apache-2.0**. Wake weights and firmware containing them retain **separate non-commercial model terms** and third-party restrictions. Preserve notices and attribution when redistributing.
 

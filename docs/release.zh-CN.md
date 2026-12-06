@@ -20,9 +20,17 @@
 
 自然儿童/家庭唤醒表现、主观听感、最终外壳 AEC、真实断电恢复和长稳需独立验收。生产服务覆盖与仅夹具覆盖的适配器也分别记录。
 
-当前主干的[身体与语音验收记录](body-verification.md)按镜像区分真实结果与未完成项，包含最新固件 11/11 已完成语音用例及此前保留的失败。部分用例通过、八小时静音待机、完整混合对话长稳分别记录，不能互相替代。版本仍为 2.0.0；当前主干合并未替换已发布的同名固件资产，使用身体控制需构建主干并记录镜像哈希。
+[此前 DualEye 身体与语音记录](body-verification.md)仅适用于其中标明的镜像。此次板型扩展版本通过三种目标交叉构建、主机回归和本地 TLS 测试。该版本的烧录与台架验收另行记录。已发布 2.0.0 资产仍是较早的 DualEye 基线。
 
-## 准备发布
+## Software checks 台架产物
+
+流水线构建三种板型。最小 Agent 和 Audio Board 构建完成后由 `tools/package-target.py` 打包镜像、安装元数据、声明、源码提交、板型和扩展清单及 SHA256SUMS，作为该次 Actions 运行的产物。这些清单将实机验证标为待完成。安装时使用对应提交里的安装器。
+
+```sh
+python tools/package-target.py --board waveshare-audio-v1.1 --build firmware/build-audio --output dist
+```
+
+## 准备 DualEye 正式 Release
 
 1. 核对 `VERSION`、固件构建与 `release-plan.json` 的版本一致。
 2. 校验公开示例并运行软件与网络检查。
@@ -42,7 +50,7 @@ python tools/package-release.py --build firmware/build-dualeye \
 
 ## 自动发布
 
-`Publish release` 工作流通过 main 上手动触发或发布计划/工作流变更启动，等待同一提交的软件与公开检查通过，交叉编译、打包并添加仅应用 BIN。发布器确认 main 仍指向该提交，先上传到草稿，核对返回的大小与 SHA256，再公开 Release。
+`Publish release` 工作流通过 main 上手动触发或发布计划/工作流变更启动，等待同一提交的软件与公开检查通过，交叉编译 DualEye 固件、打包并添加仅应用 BIN。发布器确认 main 仍指向该提交，先上传到草稿，核对返回的大小与 SHA256，再公开 Release。
 
 已公开的 Release 保持原样。`release-plan.json` 可选启用分支清理，只删除未保护、分支尖端已包含在检查提交内的 `codex/` 分支，删除前再次核对引用。保留 main、归档分支和未合入工作。普通文档编辑不会触发新的二进制发布。
 
@@ -53,7 +61,7 @@ python tools/package-release.py --build firmware/build-dualeye \
 | 固件 ZIP | 源码、USB 安装器、匹配镜像、依赖声明 |
 | 模型 ZIP | TFLite、checkpoint、策略、元数据、来源与条款 |
 | 应用 BIN | 仅应用分区，常规升级使用安装器 |
-| `release-manifest.json` | 源码/版本、目标、模型/策略和固件哈希 |
+| `release-manifest.json` | 源码/版本、板型与扩展、模型／策略和固件哈希 |
 | `SHA256SUMS` | 下载完整性校验 |
 
 使用者从[快速开始](getting-started.zh-CN.md)开始；维护者应保持验证范围准确，不把有限测试改写为通用可靠性承诺。

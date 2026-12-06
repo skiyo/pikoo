@@ -2,7 +2,13 @@
 
 **English** | [简体中文](usage.zh-CN.md)
 
-## Start, speak and stop
+## Choose the controls for your board
+
+- **Audio Board:** Hold K2 about one second to start or end the Live session. Wait for readiness before speaking. Standby capture is off. A short press has no action in the current build. If explicitly muted, run USB `unmute` before starting a session. Use `rotate 0` or `rotate 180` for its single display. Touch is available for diagnostics.
+- **Core only:** Use USB `agent memory` while muted for local data and `agent ask` for configured reasoning and search. See [Board profiles](hardware-profiles.md).
+- **DualEye:** Use the wake phrase and BOOT controls below.
+
+## DualEye wake and BOOT controls
 
 With valid configuration and an unmuted device, say **“Hi, Pikoo”**. Wake detection runs locally; wait for the greeting before asking a question. Network availability and provider response time affect readiness. The default language is English; `agent.language: "zh-CN"` selects Chinese without changing the wake phrase.
 
@@ -27,7 +33,7 @@ Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when
 
 Check the reply before assuming a write succeeded. A network failure after a successful local commit does not undo that commit; read the list before repeating a request. Clear-all operations require confirmation. Lists are shared by the device; Pikoo does not recognize speakers or maintain separate accounts.
 
-## Control the speaker and eyes
+## Voice and DualEye display commands
 
 After waking Pikoo, use the commands below. Volume and brightness change and persist only on explicit requests; expressions, blinks and gaze are temporary.
 
@@ -42,7 +48,7 @@ After waking Pikoo, use the commands below. Volume and brightness change and per
 | “Look left / right / forward” | Change rendered gaze for 2 seconds, then restore it |
 | “Stop speaking” | Stop playback and cancel the current reply, remaining available |
 | “Go to sleep” | End the conversation, close the eyes and return to local wake standby |
-| “Turn off your microphone” | Disable capture; restore with BOOT hold or USB `unmute` |
+| “Turn off your microphone” | Disable capture; restore with USB `unmute` or DualEye BOOT hold |
 
 Directions follow the view of a person facing the screens. Explicit expression and gaze durations are limited to 10 seconds; a new action replaces the same channel. Requested actions override natural expressions, while microphone-off, connection and error states remain visible. A smile changes only the eyes; explicitly request laughter for sound. The displays are not cameras, and gaze does not imply seeing an object.
 
@@ -60,10 +66,10 @@ python tools/device.py diagnose --port PORT --command 'unmute'
 python tools/device.py diagnose --port PORT --command 'rotate 90'
 ```
 
-Orientation supports `rotate 90` and `rotate 270`. Same-layout upgrades retain volume, brightness and mounting orientation. Rotation calibrates the installation; everyday left/right commands move only the gaze. USB and voice share the body executor; see the [tool contract](family-tools.md) for interfaces and receipts.
+DualEye orientation supports `rotate 90` and `rotate 270`. Same-layout upgrades retain volume, brightness and mounting orientation. Rotation calibrates the installation; everyday left/right commands move only the gaze. USB and voice share the body executor; see the [tool contract](family-tools.md) for interfaces and receipts.
 
 ## Everyday expectations
 
-Pikoo needs network model services for conversation. Local wake and stored data do not turn the ESP into an offline language model. Searching is optional and provider-dependent; webpage reading is offered only with configured Tavily extraction. Audio/text sent during an active session is processed by your providers. Use explicit memory instructions and back up useful lists through USB.
+Pikoo needs network model services for conversation. Local wake and stored data do not turn the ESP into an offline language model. Search is built in and needs a configured provider; webpage reading is offered only with configured Tavily extraction. Audio/text sent during an active session is processed by your providers. Use explicit memory instructions and back up useful lists through USB.
 
 [FAQ](faq.md) · [Troubleshooting](troubleshooting.md) · [Backup](firmware.md)

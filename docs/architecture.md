@@ -2,18 +2,17 @@
 
 **English** | [简体中文](architecture.zh-CN.md)
 
-Pikoo separates device-owned decisions from external inference. The ESP32 is responsible for the lifecycle and every local mutation; remote services return model output or retrieved information. Credentials, tools and state are not managed by a Pikoo application server.
+All board profiles run the same C++ Agent. The ESP32 owns sessions, memory, search orchestration and local mutations. Configured services provide model inference and search results. USB is an independent entry point for local memory and configured reasoning. Voice is another way to reach the same Agent.
 
 ```mermaid
 flowchart LR
-    HW[Microphones / Speaker / Eyes / Button] <--> Session[ESP session and audio tasks]
-    Session <--> Core[Shared C++ Agent core]
-    Core <--> Live[Live voice adapter]
+    Extension[Board drivers and controls] <--> ESP[ESP integration]
+    USB[USB text and diagnostics] <--> ESP
+    ESP <--> Core[Shared C++ Agent]
+    Core <--> Voice[Live adapter]
     Core <--> Backend[Reasoning and search adapters]
-    Live <--> Voice[Configured WSS service]
     Backend <--> Worker[Bounded HTTPS worker]
-    Worker <--> Services[Configured LLM / Search]
-    Core <--> Store[Device storage]
+    Core <--> Store[(Device storage)]
 ```
 
 ## Modules and responsibilities
@@ -28,7 +27,9 @@ flowchart LR
 | `HttpResponse` | Incremental bounded HTTP parsing | Handles network fragments independently of JSON meaning |
 | ESP network worker | Verified TLS and request execution | Returns tagged results; does not own family state |
 | Storage | Configuration and two-slot family snapshots | Different partitions and export rules |
-| Board/audio/eyes | I²S, wake frontend, display and button handling | Shared logic is separated from ESP drivers |
+| Board profile and extensions | Select drivers, default flags and controls | The tool registry checks runtime availability before advertising and invoking body tools |
+
+Board defaults and build switches live in `firmware/board-profile.cmake`. ESP integration loads runtime switches from NVS. Tool availability depends on the selected profile, the saved switches and driver initialization. All profiles retain search and memory. When search is disabled, the core returns `search_unavailable`. See [board profiles](hardware-profiles.md).
 
 Shared implementation is in `firmware/components/pikoo_core`; ESP integration is in `firmware/main`. Native tests exercise the same core. Desktop execution does not reproduce ESP scheduling, heap fragmentation or radio behavior.
 

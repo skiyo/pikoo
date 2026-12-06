@@ -4,7 +4,7 @@
 
 `family_list` manages `shopping` and `todo`; `family_memory` manages `memory`. Operations are `list`, `add`, `remove`, `replace`, `clear`. Changes use exact entry text; `replace` needs a replacement; `clear` requires `confirmed=true`. Arguments are bounded and validated before committing.
 
-`web_search(query)` uses the configured search adapter and returns bounded facts with sources. Tavily extraction additionally registers `read_webpage(url)` for HTTPS URLs. Retrieved text is untrusted reference material and cannot replace Agent instructions. Service failures return errors to reasoning, rather than fabricated results. API redirects are not followed.
+The core registers `web_search(query)` on all profiles. The adapter returns bounded facts with sources when available. A disabled or failed provider returns `search_unavailable`. Configured Tavily extraction also registers `read_webpage(url)` for HTTPS URLs. Retrieved text is untrusted data. The API does not follow redirects.
 
 Register extensions through a schema and executor in the shared core, then add failure, cancellation and persistence tests. A tool schema is not evidence of an integrated external product.
 
@@ -22,13 +22,15 @@ For example, “replace apples with green apples” needs both strings; “remov
 
 ## Body tools
 
+The Agent exposes audio and display controls when those drivers are enabled and ready. Expressions, eye blinks and gaze require active DualEye display. Session actions are available on voice profiles with the corresponding tool registered. Headless memory, retrieval and reasoning share the same core registry.
+
 Agent tools, USB and buttons share one C++ body controller. The model tool list comes from the executor registry, with the same schemas for Responses and Chat Completions. Voice routing combines transcript fragments and preserves negation/quotation tails. Keywords select a reasoning task, never directly execute hardware. The [user guide](usage.md) defines everyday commands and duration rules.
 
 | Logical interface / wire name | Arguments and result |
 |---|---|
 | `body.get_state` / `body_get_state` | No arguments; actual gain, volume scale, backlight, session, microphone and temporary expression/gaze |
 | `body.set_audio` / `body_set_audio` | Integer `value`; `mode` is `gain_db`, `delta_db` or `percent` |
-| `body.set_display` / `body_set_display` | Integer `value`; `mode` is `percent` or `delta_percent`; both eyes change together |
+| `body.set_display` / `body_set_display` | Integer `value`; `mode` is `percent` or `delta_percent`; adjusts the active display |
 | `body.perform` / `body_perform` | `action` and optional `duration_ms`; finite expression, blink, gaze and session actions |
 
 Absolute codec gain is −50…0 dB. Percentages are integers 0…100, mapped by `round(-50 + percent/2)`. A model request is `{"mode":"delta_db","value":3}`. USB also accepts legacy single-field arguments such as `{"delta_db":3}`; conflicting fields are rejected. Brightness ranges from 0 to 100%; zero switches off only the backlights.

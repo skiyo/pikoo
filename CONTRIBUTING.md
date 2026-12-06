@@ -8,7 +8,7 @@ Read the [architecture](docs/architecture.md) and [development guide](docs/devel
 
 ## Validate the affected layers
 
-Run `bash tools/check.sh` in the documented environment. Run targeted network fixtures when changing transport/adapters and cross-compile when touching firmware. Hardware claims require measurements on the target board. Normal checks must not capture household audio or call paid providers. Include actual results and limitations, including skipped tests.
+Run `bash tools/check.sh` in the documented environment. Run targeted network fixtures when changing transport/adapters and cross-compile when touching firmware. Record each affected board profile and its compile result. Hardware claims require measurements on that physical revision and firmware. Normal checks must not capture household audio or call paid providers. Include actual results and limitations, including skipped tests.
 
 Documentation changes should update English and Chinese together. Check commands against `--help`, validate JSON examples, inspect links and explain expected output. Keep examples free of real hosts, keys, recordings and user data. Do not rewrite copyright or third-party terms while translating prose.
 
