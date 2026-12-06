@@ -47,6 +47,7 @@ public:
   void complete(const HttpResult &result, uint64_t now);
   void tick(uint64_t now);
   void cancel();
+  void network_unavailable();
   bool busy() const { return !id_.empty(); }
   uint64_t token() const { return token_; }
   uint64_t scope() const { return busy() ? scope_ : 0; }

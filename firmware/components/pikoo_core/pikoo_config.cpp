@@ -94,9 +94,9 @@ bool decode_config(const std::string &payload, AgentConfig &out,
   auto wifi = field(o.get(), "wifi");
   c.ssid = text(wifi, "ssid");
   c.password = text(wifi, "password");
-  if (!cJSON_IsString(field(wifi, "password")) || c.ssid.empty() ||
-      c.ssid.size() > 32 || c.password.size() > 63 ||
-      (!c.password.empty() && c.password.size() < 8))
+  if (wifi && (!cJSON_IsString(field(wifi, "password")) || c.ssid.empty() ||
+               c.ssid.size() > 32 || c.password.size() > 63 ||
+               (!c.password.empty() && c.password.size() < 8)))
     return reject("wifi_settings");
   auto a = field(o.get(), "agent");
   if (a) {
@@ -107,14 +107,14 @@ bool decode_config(const std::string &payload, AgentConfig &out,
   if (c.name.empty() || c.name.size() > 64 || c.language.empty() ||
       c.language.size() > 32 || c.instructions.size() > 2048)
     return reject("agent_settings");
-  auto read = [&](const char *key, ServiceConfig &s) {
+  auto read = [&](const char *key, const char *protocol, ServiceConfig &s) {
     auto v = field(o.get(), key);
-    s = {text(v, "protocol"), text(v, "url"), text(v, "api_key"),
-         text(v, "model")};
+    s = {field(v, "protocol") ? text(v, "protocol") : protocol, text(v, "url"),
+         text(v, "api_key"), text(v, "model")};
   };
-  read("live", c.live);
-  read("llm", c.llm);
-  read("search", c.search);
+  read("live", "openai_live", c.live);
+  read("llm", "openai_responses", c.llm);
+  read("search", "openai_responses", c.search);
   const auto rate = field(field(o.get(), "live"), "audio_rate");
   if (rate) {
     if (!cJSON_IsNumber(rate) ||
@@ -130,13 +130,16 @@ bool decode_config(const std::string &payload, AgentConfig &out,
   const bool live_configured = field(o.get(), "live") != nullptr;
   if (live_configured && c.live.protocol != "openai_live")
     return reject("live_protocol");
-  if (c.llm.protocol != "openai_responses" &&
+  const bool llm_configured = field(o.get(), "llm") != nullptr;
+  if (llm_configured && c.llm.protocol != "openai_responses" &&
       c.llm.protocol != "openai_chat_completions")
     return reject("llm_protocol");
-  auto enabled = field(field(o.get(), "search"), "enabled");
+  auto search = field(o.get(), "search");
+  auto enabled = field(search, "enabled");
   if (enabled && !cJSON_IsBool(enabled))
     return reject("search_enabled");
-  c.search_enabled = cJSON_IsTrue(enabled);
+  c.search_enabled =
+      enabled ? cJSON_IsTrue(enabled) : field(search, "url") != nullptr;
   auto service_ok = [](const ServiceConfig &s, const char *scheme, bool model) {
     return endpoint(s.url, scheme).valid &&
            (s.api_key.empty() || safe_header(s.api_key)) &&
@@ -144,7 +147,7 @@ bool decode_config(const std::string &payload, AgentConfig &out,
   };
   if (live_configured && !service_ok(c.live, "wss", true))
     return reject("live_settings");
-  if (!service_ok(c.llm, "https", true))
+  if (llm_configured && !service_ok(c.llm, "https", true))
     return reject("llm_settings");
   if (c.search_enabled) {
     if (c.search.protocol != "tavily" &&
@@ -152,7 +155,7 @@ bool decode_config(const std::string &payload, AgentConfig &out,
       return reject("search_protocol");
     if (!service_ok(c.search, "https", c.search.protocol == "openai_responses"))
       return reject("search_settings");
-    c.extract_url = text(field(o.get(), "search"), "extract_url");
+    c.extract_url = text(search, "extract_url");
     if (!c.extract_url.empty() && (c.search.protocol != "tavily" ||
                                    !endpoint(c.extract_url, "https").valid))
       return reject("extract_settings");

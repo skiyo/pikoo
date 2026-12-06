@@ -2,7 +2,7 @@
 
 **English** | [简体中文](architecture.zh-CN.md)
 
-All board profiles run the same C++ Agent. The ESP32 owns sessions, memory, search orchestration and local mutations. Configured services provide model inference and search results. USB is an independent entry point for local memory and configured reasoning. Voice is another way to reach the same Agent.
+All board profiles run the same C++ Agent. Its built-in service interfaces are OpenAI Live, LLM and Responses web search. Wi-Fi provides connectivity as a hardware extension. Audio I/O and adjustable speaker gain are separate hardware capabilities. The ESP32 owns sessions, memory, search orchestration and local mutations. Configured services provide model inference and search results. USB is an independent entry point for local memory and configured reasoning. Voice is another way to reach the same Agent.
 
 ```mermaid
 flowchart LR

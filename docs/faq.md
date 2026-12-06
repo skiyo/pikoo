@@ -37,7 +37,7 @@ Yes. Each service has its own endpoint, protocol, key and model fields. Credenti
 No. Validation is local. The provider must separately accept the model/key, implement the required protocol and be reachable from the board. A 401 usually concerns authentication; 429 concerns provider limits or quota.
 
 ### Is search mandatory? Can Pikoo read arbitrary URLs?
-Search defaults to off. Tavily search may additionally enable `read_webpage` through a same-origin extraction URL. Responses search exposes search results and citations, not arbitrary webpage extraction. Redirecting or authenticated pages are not guaranteed to work.
+Providing a Responses search URL enables search. Existing Tavily configurations may additionally enable `read_webpage` through a same-origin extraction URL. Responses search exposes search results and citations, not arbitrary webpage extraction. Redirecting or authenticated pages are not guaranteed to work.
 
 ### How do I change English to Chinese?
 Set `agent.language` to `zh-CN` and run `device.py configure`. The wake phrase stays “Hi, Pikoo”. `configure.py --language zh-CN` changes setup prompts; the configuration's language controls the device.

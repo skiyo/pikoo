@@ -16,7 +16,7 @@ Use 16 MiB Flash, 8 MiB octal PSRAM, stable USB power and a data cable. Check ph
 
 Build this revision with ESP-IDF 5.5.5 using the commands in [Board profiles](hardware-profiles.md), or download the corresponding Core/Audio Board bench ZIP from the Software checks Actions run. Extract the ZIP, verify its files using `shasum -a 256 -c SHA256SUMS` (macOS) or `sha256sum -c SHA256SUMS` (Linux), and use the repository checkout identified by `source_commit` in the manifest for the installer. In step 5, point `--build` to the extracted directory. The older [2.0.0 DualEye Release](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) has its own source and installer in the ZIP. Verify its outer ZIP against the Release checksums, then verify the extracted files. Use the documentation bundled with that Release for its feature set.
 
-For online tasks, use 2.4 GHz Wi-Fi and a tool-calling Responses or Chat Completions reasoning endpoint. Voice builds also need a compatible Live WSS endpoint with client delegation, PCM, transcripts and Decisions. Configure Tavily or Responses web search if needed. See [Configuration](configuration.md) for endpoint, model and credential requirements. Local memory works with an empty service configuration.
+For online tasks, use 2.4 GHz Wi-Fi and a tool-calling Responses or Chat Completions reasoning endpoint. Voice builds also need a compatible Live WSS endpoint with client delegation, PCM, transcripts and Decisions. Use a Responses endpoint with `web_search` for retrieval. Build the core profile with `--wifi` when network access is needed. See [Configuration](configuration.md) for endpoint, model and credential requirements. Local memory works with an empty service configuration.
 
 ## 3. Prepare Python and a private configuration directory
 
@@ -34,7 +34,7 @@ chmod 600 "$HOME/.config/pikoo/device.json"
 
 On Windows, activate `.venv\Scripts\Activate.ps1` in PowerShell and use a private folder outside the checkout. USB port names are typically `COM3` rather than Unix device paths. Source build scripts require a Bash environment supported by ESP-IDF.
 
-Edit the private JSON file locally. Replace **every** `YOUR_...` value and the example hostnames with your own Wi-Fi and provider settings. Keep `version: 1`, start with `search.enabled: false` and `network: {}`. The default conversation language is `en`; set `agent.language` to `zh-CN` for Chinese. Do not paste the completed JSON into issues or chat logs.
+Edit the private JSON file locally. Replace **every** `YOUR_...` value and the example hostnames with your own Wi-Fi and provider settings. Keep `version: 1` and omit any services you do not use. The default conversation language is `en`; set `agent.language` to `zh-CN` for Chinese. Do not paste the completed JSON into issues or chat logs.
 
 The core profile may omit the entire `live` section. For a voice device you can also create a new private file interactively:
 

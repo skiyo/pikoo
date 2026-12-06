@@ -3,7 +3,7 @@
 import argparse,concurrent.futures,json,subprocess,time,urllib.request
 from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('--config',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
-c=json.loads(a.config.read_text())['llm'];root=Path(__file__).resolve().parents[1]
+c=json.loads(a.config.read_text())['llm'];protocol=c.get('protocol','openai_responses');root=Path(__file__).resolve().parents[1]
 schemas=json.loads(subprocess.check_output([str(root/'firmware/build-host/body-host'),'--schemas']))
 zh=[('声音大一点','body_set_audio','delta_db',3),('声音小一点','body_set_audio','delta_db',-3),('音量调到一半','body_set_audio','percent',50),('眼睛亮一点','body_set_display','delta_percent',10),('眼睛暗一点','body_set_display','delta_percent',-10),('眼睛亮度调到零','body_set_display','percent',0),('笑一笑','body_perform','action','happy'),('眨一下眼','body_perform','action','blink'),('眨左眼','body_perform','action','blink_left'),('眨右眼','body_perform','action','blink_right'),('看看左边','body_perform','action','look_left'),('看看右边','body_perform','action','look_right'),('看着前面','body_perform','action','look_front'),('休息吧','body_perform','action','sleep'),('关闭麦克风','body_perform','action','mute_microphone')]
 en=[('Turn your volume up a little','body_set_audio','delta_db',3),('Turn your volume down a little','body_set_audio','delta_db',-3),('Set volume to fifty percent','body_set_audio','percent',50),('Make your eyes brighter','body_set_display','delta_percent',10),('Dim your eyes a little','body_set_display','delta_percent',-10),('Turn your eye backlights off','body_set_display','percent',0),('Smile for me','body_perform','action','happy'),('Blink once','body_perform','action','blink'),('Wink your left eye','body_perform','action','blink_left'),('Wink your right eye','body_perform','action','blink_right'),('Look left','body_perform','action','look_left'),('Look right','body_perform','action','look_right'),('Look forward','body_perform','action','look_front'),('Stop speaking','body_perform','action','stop_speaking'),('Go to sleep','body_perform','action','sleep')]
@@ -13,12 +13,14 @@ def run(case):
  q,name,key,value=case;start=time.monotonic()
  try:
   body={'model':c['model'],'tools':schemas,'parallel_tool_calls':False}
-  if c['protocol']=='openai_responses':body.update(instructions=instructions,input=q,max_output_tokens=512,store=False)
+  if protocol=='openai_responses':body.update(instructions=instructions,input=q,max_output_tokens=512,store=False)
   else:body.update(messages=[{'role':'system','content':instructions},{'role':'user','content':q}],tools=[{'type':'function','function':{k:v for k,v in s.items() if k!='type'}} for s in schemas],max_completion_tokens=512)
-  request=urllib.request.Request(c['url'],data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+c['api_key']})
+  headers={'Content-Type':'application/json'}
+  if c.get('api_key'):headers['Authorization']='Bearer '+c['api_key']
+  request=urllib.request.Request(c['url'],data=json.dumps(body).encode(),headers=headers)
   with urllib.request.urlopen(request,timeout=60) as response:r=json.load(response)
   calls=[]
-  if c['protocol']=='openai_responses':calls=[(v['name'],json.loads(v['arguments'])) for v in r.get('output',[]) if v.get('type')=='function_call']
+  if protocol=='openai_responses':calls=[(v['name'],json.loads(v['arguments'])) for v in r.get('output',[]) if v.get('type')=='function_call']
   else:calls=[(v['function']['name'],json.loads(v['function']['arguments'])) for v in r['choices'][0]['message'].get('tool_calls',[])]
   normalized=[(n,({args['mode']:args['value']} if 'mode' in args and 'value' in args else args)) for n,args in calls]
   selected=not calls if name is None else any(n==name and args.get(key)==value for n,args in normalized)

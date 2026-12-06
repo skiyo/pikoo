@@ -98,7 +98,8 @@ int main() {
       store, [&](HttpRequest r) { request = r.body; },
       [](const std::string &, const std::string &) {});
   AgentConfig config;
-  config.llm.protocol = "openai_responses";
+  config.llm = {"openai_responses", "https://llm.fixture.test/v1/responses",
+                "", "fixture-llm"};
   agent.configure(config);
   for (auto &d : Body::definitions())
     assert(agent.tools().add(d, [](auto &, auto &, auto) {}));

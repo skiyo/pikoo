@@ -36,14 +36,14 @@ def validate(c):
     def secret(value):
         return isinstance(value,str) and (not value or len(value)<=1024 and all(32<ord(ch)<127 for ch in value))
     wifi=c.get('wifi',{})
-    if not bounded(wifi.get('ssid'),32) or not bounded(wifi.get('password'),63,False) or wifi['password'] and len(wifi['password'].encode())<8:raise ValueError('Invalid Wi-Fi settings')
+    if 'wifi' in c and (not bounded(wifi.get('ssid'),32) or not bounded(wifi.get('password'),63,False) or wifi['password'] and len(wifi['password'].encode())<8):raise ValueError('Invalid Wi-Fi settings')
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))
     if not bounded(agent.get('name'),64) or not bounded(agent.get('language'),32) or not bounded(agent.get('instructions',''),2048,False):raise ValueError('Invalid agent settings')
     for name,protocols,scheme in [('live',['openai_live'],'wss'),('llm',['openai_responses','openai_chat_completions'],'https')]:
-        if name == 'live' and name not in c:
+        if name not in c:
             continue
         s=c.get(name,{})
-        if s.get('protocol') not in protocols:raise ValueError('Unsupported '+name+' protocol')
+        if s.get('protocol',protocols[0]) not in protocols:raise ValueError('Unsupported '+name+' protocol')
         endpoint(s.get('url'),scheme)
         if not secret(s.get('api_key','')) or not bounded(s.get('model'),128):raise ValueError('Invalid '+name+' settings')
     live=c.get('live',{})
@@ -51,13 +51,14 @@ def validate(c):
     if not bounded(live.get('voice','marin'),64):raise ValueError('Invalid voice')
     search=c.get('search',{})
     if type(search.get('enabled',False)) is not bool:raise ValueError('Invalid search enabled flag')
-    if search.get('enabled',False):
-        if search.get('protocol') not in ('tavily','openai_responses'):raise ValueError('Unsupported search protocol')
+    if search.get('enabled','url' in search):
+        protocol=search.get('protocol','openai_responses')
+        if protocol not in ('openai_responses','tavily'):raise ValueError('Unsupported search protocol')
         u=endpoint(search.get('url'),'https')
-        if not secret(search.get('api_key','')) or search['protocol']=='openai_responses' and not bounded(search.get('model'),128):raise ValueError('Invalid search settings')
+        if not secret(search.get('api_key','')) or protocol=='openai_responses' and not bounded(search.get('model'),128):raise ValueError('Invalid search settings')
         if search.get('extract_url'):
             e=endpoint(search['extract_url'],'https')
-            if search['protocol']!='tavily' or (e.hostname,e.port or 443)!=(u.hostname,u.port or 443):raise ValueError('Extraction must use the search origin')
+            if protocol!='tavily' or (e.hostname,e.port or 443)!=(u.hostname,u.port or 443):raise ValueError('Extraction must use the search origin')
     network=c.get('network',{})
     if network.get('proxy_url'):
         p=endpoint(network['proxy_url'],'https')
@@ -67,12 +68,24 @@ def validate(c):
 
 def prompt_config(ui_language="en"):
     def tr(en,zh):return zh if ui_language=="zh-CN" else en
-    c=dict(version=1,wifi=dict(ssid=input(tr('2.4 GHz Wi-Fi SSID: ','2.4 GHz 无线网络名称：')),password=getpass.getpass(tr('Wi-Fi password: ','无线网络密码：'))),agent=dict(name='Pikoo',language=input(tr('Agent language [en; zh-CN for Chinese]: ','Agent 语言 [en；中文填 zh-CN]：')).strip() or 'en',instructions=''))
-    c['live']=dict(protocol='openai_live',url=input(tr('Live WSS endpoint: ','实时语音 WSS 地址：')).strip(),api_key=getpass.getpass(tr('Live API key: ','实时语音密钥：')),model=input(tr('Live model: ','实时语音模型：')).strip(),voice=input(tr('Voice [marin]: ','音色 [marin]：')).strip() or 'marin',audio_rate=16000)
-    protocol=input(tr('LLM protocol: responses / chat [responses]: ','LLM 协议：responses / chat [responses]：')).strip() or 'responses'
-    c['llm']=dict(protocol={'responses':'openai_responses','chat':'openai_chat_completions'}.get(protocol,protocol),url=input(tr('LLM HTTPS endpoint: ','LLM HTTPS 地址：')).strip(),api_key=getpass.getpass(tr('LLM API key: ','LLM 密钥：')),model=input(tr('LLM model: ','LLM 模型：')).strip())
-    c['search']=dict(enabled=False);c['network']={}
-    validate(c);return c
+    c = dict(version=1)
+    ssid = input(tr('2.4 GHz Wi-Fi SSID [blank for offline]: ',
+                    '2.4 GHz 无线网络名称 [留空则离线]：')).strip()
+    if ssid:
+        c['wifi'] = dict(ssid=ssid, password=getpass.getpass(
+            tr('Wi-Fi password: ', '无线网络密码：')))
+    language = input(tr('Agent language [en; zh-CN for Chinese]: ',
+                        'Agent 语言 [en；中文填 zh-CN]：')).strip() or 'en'
+    c['agent'] = dict(name='Pikoo', language=language, instructions='')
+    for role, label in (('live', 'Live'), ('llm', 'LLM'), ('search', 'Search')):
+        url = input(tr(f'{label} endpoint [blank to skip]: ',
+                       f'{label} 地址 [留空则跳过]：')).strip()
+        if not url:
+            continue
+        c[role] = dict(url=url, model=input(tr(f'{label} model: ', f'{label} 模型：')).strip(),
+                       api_key=getpass.getpass(tr(f'{label} API key: ', f'{label} 密钥：')))
+    validate(c)
+    return c
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--language',choices=['en','zh-CN'],default='en');p.add_argument('--config',type=Path);p.add_argument('--init',type=Path);p.add_argument('--dry-run',action='store_true');a=p.parse_args();os.umask(0o077)

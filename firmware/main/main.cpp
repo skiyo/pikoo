@@ -18,16 +18,13 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mac.h"
-#include "esp_netif.h"
 #include "esp_private/periph_ctrl.h"
 #include "esp_random.h"
-#include "esp_sntp.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_transport_ssl.h"
 #include "esp_transport_ws.h"
 #include "esp_websocket_client.h"
-#include "esp_wifi.h"
 #include "eye_state.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -46,6 +43,9 @@
 #include "pikoo_volume.hpp"
 #include "wake_model.hpp"
 #include "websocket_tx.hpp"
+#if PIKOO_HAS_WIFI
+#include "wifi_extension.hpp"
+#endif
 #ifdef PIKOO_WAKE_VETO
 #include "wake_verifier.hpp"
 #endif
@@ -104,11 +104,11 @@ std::atomic<bool> tx_enabled{false};
 std::atomic<uint32_t> connection_epoch{0};
 std::atomic<bool> tx_hold_requested{false};
 std::atomic<uint32_t> session_steps{0}, tx_holds{0};
-std::atomic<bool> wifi_ready{false}, uploading{false}, awake{false},
-    muted{false}, wake_request{false}, stop_request{false},
-    cancel_request{false}, net_open{false}, net_down{false}, overflow{false},
-    tone_request{false}, tone_complete{false}, diagnostic_tone{false},
-    display_ready{false}, config_ready{false}, finish_request{false};
+std::atomic<bool> uploading{false}, awake{false}, muted{false},
+    wake_request{false}, stop_request{false}, cancel_request{false},
+    net_open{false}, net_down{false}, overflow{false}, tone_request{false},
+    tone_complete{false}, diagnostic_tone{false}, display_ready{false},
+    config_ready{false}, finish_request{false};
 #ifdef PIKOO_WAKE_VETO
 std::atomic<bool> verified_wake_request{false};
 std::atomic<uint32_t> verified_wake_epoch{0};
@@ -116,10 +116,21 @@ std::atomic<uint32_t> verified_wake_epoch{0};
 std::atomic<bool> audio_ready{false}, wake_ready{false}, button_ready{false},
     touch_ready{false}, rgb_ready{false}, audio_enabled{PIKOO_HAS_AUDIO},
     wake_enabled{PIKOO_HAS_WAKE}, display_enabled{PIKOO_HAS_DISPLAY},
-    touch_enabled{PIKOO_HAS_TOUCH},
-    button_enabled{PIKOO_AUDIO_BOARD || PIKOO_DUALEYE},
+    touch_enabled{PIKOO_HAS_TOUCH}, button_enabled{PIKOO_HAS_BUTTON},
     rgb_enabled{PIKOO_HAS_RGB};
-std::atomic<bool> capture_active{false};
+std::atomic<bool> capture_active{false}, network_lost{false};
+std::atomic<bool> wifi_enabled{PIKOO_HAS_WIFI}, wifi_driver_ready{false},
+    volume_enabled{PIKOO_HAS_VOLUME};
+bool network_ready() {
+#if PIKOO_HAS_WIFI
+  return wifi_enabled && pikoo::wifi::connected();
+#else
+  return false;
+#endif
+}
+bool volume_available() {
+  return volume_enabled && audio_enabled && audio_ready;
+}
 std::mutex capture_policy_mutex;
 
 void sync_capture() {
@@ -127,7 +138,7 @@ void sync_capture() {
   if (audio_ready)
     board::capture_enabled(
         audio_enabled && !muted &&
-        ((wake_enabled && wake_ready) || (capture_active && wifi_ready)));
+        ((wake_enabled && wake_ready) || (capture_active && network_ready())));
 }
 std::atomic<int> close_code{0}, overflow_reason{0};
 std::atomic<uint32_t> send_max_us{0}, send_last_us{0};
@@ -167,7 +178,8 @@ std::atomic<uint32_t> wake_dropped{0};
 std::atomic<uint64_t> wake_test_until_ms{0};
 esp_websocket_client_handle_t ws = nullptr;
 esp_transport_handle_t tls_transport = nullptr, websocket_transport = nullptr;
-std::string ssid, password, device_id, ws_uri, headers, fragment;
+std::string ws_uri, headers, fragment;
+std::string device_id;
 uint64_t next_retry = 0, connecting_at = 0;
 unsigned retries = 0;
 std::atomic<uint32_t> serial{0};
@@ -207,7 +219,8 @@ pikoo::LiveAgent
                      session.voice_ready(now());
                      voice_connected = true;
                      interaction.greeting_sent();
-                     capture_active = wifi_ready && audio_enabled && !muted;
+                     capture_active =
+                         network_ready() && audio_enabled && !muted;
                      sync_capture();
                      uploading = capture_active.load();
                      session.state = State::Listening;
@@ -337,7 +350,7 @@ std::string execute_body(const std::string &id, const std::string &name,
   const auto action = pikoo::text(request.get(), "action");
   const bool session_action = action == "sleep" || action == "stop_speaking" ||
                               action == "mute_microphone";
-  if ((name == "body_set_audio" && (!audio_enabled || !audio_ready)) ||
+  if ((name == "body_set_audio" && !volume_available()) ||
       (name == "body_set_display" && (!display_enabled || !display_ready)) ||
       (name == "body_perform" && !session_action &&
        !(PIKOO_DUALEYE && display_enabled && display_ready)))
@@ -532,9 +545,9 @@ void end_socket() {
     esp_transport_destroy(tls_transport);
     tls_transport = nullptr;
   }
+  mbedtls_platform_zeroize(headers.data(), headers.size());
+  headers.clear();
   {
-    mbedtls_platform_zeroize(headers.data(), headers.size());
-    headers.clear();
     local_audio_at = 0;
     local_interrupt_gate = local_interrupt_ack = false;
     local_interrupt_quiet = 0;
@@ -620,7 +633,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
 void begin() {
   if (local_wake_test() || !audio_ready || !audio_enabled)
     return;
-  if (muted || !wifi_ready || time(nullptr) < 1700000000) {
+  if (muted || !network_ready() || time(nullptr) < 1700000000) {
     session.state = muted ? State::Muted : State::Offline;
     return;
   }
@@ -977,27 +990,24 @@ void processing_task(void *) {
   }
 }
 #endif
-std::string setting(nvs_handle_t nvs, const char *key) {
-  size_t size = 0;
-  if (nvs_get_str(nvs, key, nullptr, &size) != ESP_OK || size > 4096)
-    return "";
-  std::string s(size, '\0');
-  if (nvs_get_str(nvs, key, s.data(), &size) != ESP_OK)
-    return "";
-  s.resize(size - 1);
-  return s;
+#if PIKOO_HAS_WIFI
+void on_network_lost() {
+  gate_off();
+  network_lost = true;
+  net_down = true;
+  board::silence();
 }
-void wifi_event(void *, esp_event_base_t base, int32_t id, void *) {
-  if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-    wifi_ready = true;
-  } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-    wifi_ready = false;
-    gate_off();
-    net_down = true;
-    board::silence();
-    esp_wifi_connect();
-  }
+void apply_wifi() {
+  if (!agent_ready || agent_config.ssid.empty())
+    return;
+  if (!wifi_driver_ready && wifi_enabled)
+    wifi_driver_ready =
+        pikoo::wifi::configure(agent_config.ssid, agent_config.password,
+                               on_network_lost) == ESP_OK;
+  if (wifi_driver_ready && pikoo::wifi::set_enabled(wifi_enabled) != ESP_OK)
+    ESP_LOGW("pikoo", "Could not apply the Wi-Fi setting");
 }
+#endif
 void publish_state() { visual_state = session.state; }
 #if PIKOO_HAS_DISPLAY
 void graphics_task(void *) {
@@ -1045,7 +1055,7 @@ void graphics_task(void *) {
       body.pose(pose, started);
     }
     if (PIKOO_AUDIO_BOARD && !*label) {
-      if (!wifi_ready)
+      if (!network_ready())
         label = "OFFLINE";
       else if (state == State::Listening)
         label = "LISTENING";
@@ -1129,8 +1139,11 @@ void diagnostics() {
            (unsigned long)wake_verifier_errors(),
            (unsigned long)wake_verifier_last_us());
 #endif
-  wifi_ap_record_t ap{};
-  int rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+#if PIKOO_HAS_WIFI
+  const int rssi = pikoo::wifi::rssi();
+#else
+  const int rssi = 0;
+#endif
   ESP_LOGI(
       "diag",
       "board=%s version=%s state=%d wifi=%d muted=%d upload=%d frames=%lu "
@@ -1151,7 +1164,7 @@ void diagnostics() {
       "session_steps=%lu tx_holds=%lu sender_stack_free=%u "
       "wake_model_sha=%s wake_policy_sha=%s",
       board::Name, esp_app_get_description()->version, int(visual_state.load()),
-      int(wifi_ready.load()), int(muted.load()), int(uploading.load()),
+      int(network_ready()), int(muted.load()), int(uploading.load()),
       (unsigned long)upload_count.load(), (unsigned long)reconnect_count.load(),
       unsigned(esp_get_free_heap_size()),
       unsigned(esp_get_minimum_free_heap_size()),
@@ -1232,11 +1245,12 @@ struct Extension {
   std::atomic<bool> &enabled, &ready;
 };
 const Extension extensions[] = {
+    {"wifi", bool(PIKOO_HAS_WIFI), wifi_enabled, wifi_driver_ready},
     {"audio", bool(PIKOO_HAS_AUDIO), audio_enabled, audio_ready},
+    {"volume", bool(PIKOO_HAS_VOLUME), volume_enabled, audio_ready},
     {"wake", bool(PIKOO_HAS_WAKE), wake_enabled, wake_ready},
     {"display", bool(PIKOO_HAS_DISPLAY), display_enabled, display_ready},
-    {"button", bool(PIKOO_DUALEYE || PIKOO_AUDIO_BOARD), button_enabled,
-     button_ready},
+    {"button", bool(PIKOO_HAS_BUTTON), button_enabled, button_ready},
     {"touch", bool(PIKOO_HAS_TOUCH), touch_enabled, touch_ready},
     {"rgb", bool(PIKOO_HAS_RGB), rgb_enabled, rgb_ready},
     {"sd", bool(PIKOO_HAS_SD), sd_enabled, sd_ready},
@@ -1256,17 +1270,20 @@ void report_extensions() {
   auto status = pikoo::object();
   for (const auto &e : extensions) {
     bool enabled = e.enabled;
-    if (!strcmp(e.name, "wake"))
+    if (&e.enabled == &wake_enabled || &e.enabled == &volume_enabled)
       enabled = enabled && audio_enabled;
     if (!strcmp(e.name, "touch"))
       enabled = enabled && display_enabled;
+    const bool wifi = &e.enabled == &wifi_enabled;
+    const bool needs_config = wifi && agent_config.ssid.empty();
+    const bool ready = wifi ? network_ready() : e.ready.load();
     cJSON_AddStringToObject(status.get(), e.name,
-                            !e.included ? "absent"
-                            : !enabled  ? "disabled"
-                            : e.ready   ? "ready"
-                            : !strcmp(e.name, "audio") && !agent_ready
-                                ? "needs_config"
-                                : "unavailable");
+                            !e.included                 ? "absent"
+                            : !enabled                  ? "disabled"
+                            : needs_config              ? "needs_config"
+                            : ready                     ? "ready"
+                            : wifi && wifi_driver_ready ? "connecting"
+                                                        : "unavailable");
   }
   cJSON_AddStringToObject(status.get(), "eyes",
                           !(PIKOO_DUALEYE && PIKOO_HAS_DISPLAY) ? "absent"
@@ -1281,6 +1298,10 @@ void report_extensions() {
 #endif
   cJSON_AddStringToObject(status.get(), "camera", "absent");
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
+  cJSON_AddBoolToObject(status.get(), "live_configured",
+                        agent_ready && !agent_config.live.url.empty());
+  cJSON_AddBoolToObject(status.get(), "llm_configured",
+                        agent_ready && !agent_config.llm.url.empty());
   cJSON_AddBoolToObject(status.get(), "search_configured",
                         agent_ready && agent_config.search_enabled);
   printf("PIKOO_EXTENSIONS %s\n", pikoo::json(status.get()).c_str());
@@ -1309,6 +1330,10 @@ void setting_extension(const char *command) {
       return;
     }
     e.enabled = on;
+#if PIKOO_HAS_WIFI
+    if (&e.enabled == &wifi_enabled)
+      apply_wifi();
+#endif
 #if PIKOO_HAS_SD
     if (&e.enabled == &sd_enabled && sd_worker) {
       ++sd_request;
@@ -1335,7 +1360,9 @@ void setting_extension(const char *command) {
   ESP_LOGW("pikoo", "unknown extension");
 }
 void controls_task(void *) {
+#if PIKOO_HAS_BUTTON
   pikoo::Button button(PIKOO_AUDIO_BOARD);
+#endif
   bool watch_touch = false;
   char command[512]{};
   size_t used = 0;
@@ -1365,6 +1392,7 @@ void controls_task(void *) {
   uint64_t transfer_deadline = 0;
   bool too_long = false, command_overflow = false;
   while (true) {
+#if PIKOO_HAS_BUTTON
     if (button_ready && button_enabled) {
 #if PIKOO_AUDIO_BOARD
       control_action(button.update(board::user_button_down(), now()));
@@ -1373,6 +1401,7 @@ void controls_task(void *) {
 #endif
     } else
       button = pikoo::Button(PIKOO_AUDIO_BOARD);
+#endif
 #if PIKOO_AUDIO_BOARD && PIKOO_HAS_TOUCH
     if (watch_touch && display_enabled && touch_enabled && touch_ready) {
       uint16_t x, y;
@@ -1471,12 +1500,6 @@ void controls_task(void *) {
           const bool ok = pikoo::forget_agent_credentials();
           ESP_LOGI("pikoo", "agent usb result=%s",
                    ok ? "ok_reboot" : "rejected");
-        } else if (!config_ready) {
-          if (!strcmp(command, "mute")) {
-            muted = true;
-            stop_request = true;
-          } else
-            ESP_LOGW("pikoo", "USB configuration required");
         } else if (!strcmp(command, "eyes freeze")) {
           display_pause_until = now() + 120000;
           ESP_LOGI("diag", "eyes_frozen=1 duration_ms=120000");
@@ -1513,14 +1536,13 @@ void controls_task(void *) {
           muted = true;
           gate_off();
           board::silence();
-          if (config_ready)
-            sync_capture();
           stop_request = true;
         } else if (!strcmp(command, "unmute")) {
-          muted = false;
-          if (config_ready)
+          if (audio_ready && agent_ready) {
+            muted = false;
             sync_capture();
-          stop_request = true;
+            stop_request = true;
+          }
         } else if (!strcmp(command, "tone") && audio_ready && audio_enabled &&
                    visual_state == State::Idle && now() - last_tone > 5000) {
           last_tone = now();
@@ -1620,6 +1642,10 @@ void session_task(void *) {
   uint32_t usb_memory_counter = 0;
   while (true) {
     ++session_steps;
+    if (network_lost.exchange(false)) {
+      backend.network_unavailable();
+      cancel_backend();
+    }
     if (tone_complete.exchange(false) && active && session.ready && !muted &&
         !interaction.closing())
       uploading = true;
@@ -1684,7 +1710,7 @@ void session_task(void *) {
                       esp_random() % 500;
       }
     }
-    if (next_retry && now() >= next_retry && wifi_ready && !muted) {
+    if (next_retry && now() >= next_retry && network_ready() && !muted) {
       next_retry = 0;
       begin();
     }
@@ -1756,8 +1782,9 @@ void session_task(void *) {
             printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
         } else if (r.name == "body_probe" || r.name == "usb_ask") {
           bool usb = r.name == "usb_ask";
-          if (usb && (!agent_ready || !muted || awake || !wifi_ready ||
-                      time(nullptr) < 1700000000 || backend.busy())) {
+          if (usb && (!agent_ready || agent_config.llm.url.empty() || !muted ||
+                      awake || !network_ready() || time(nullptr) < 1700000000 ||
+                      backend.busy())) {
             printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
             continue;
           }
@@ -1811,37 +1838,13 @@ void session_task(void *) {
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
-void start_wifi() {
-  ssid = agent_config.ssid;
-  password = agent_config.password;
+void initialize_device_id() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char id[48];
   snprintf(id, sizeof(id), "pikoo-%02x%02x%02x%02x%02x%02x", mac[0], mac[1],
            mac[2], mac[3], mac[4], mac[5]);
   device_id = id;
-  ESP_ERROR_CHECK(esp_netif_init());
-  ESP_ERROR_CHECK(esp_event_loop_create_default());
-  esp_netif_create_default_wifi_sta();
-  wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-  ESP_ERROR_CHECK(esp_wifi_init(&init));
-  ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-  esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED,
-                             wifi_event, nullptr);
-  esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event,
-                             nullptr);
-  wifi_config_t config{};
-  memcpy(config.sta.ssid, ssid.data(), ssid.size());
-  memcpy(config.sta.password, password.data(), password.size());
-  ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-  ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &config));
-  ESP_ERROR_CHECK(esp_wifi_start());
-  esp_wifi_set_ps(WIFI_PS_NONE);
-  esp_wifi_connect();
-  esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
-  esp_sntp_setservername(0, const_cast<char *>("time.cloudflare.com"));
-  esp_sntp_setservername(1, const_cast<char *>("pool.ntp.org"));
-  esp_sntp_init();
 }
 #if PIKOO_HAS_AUDIO
 void start_audio() {
@@ -1934,10 +1937,11 @@ extern "C" void app_main() {
   boot_id = esp_random();
   load_extensions();
 #if PIKOO_AUDIO_BOARD
-  button_ready = board::expander_init() == ESP_OK;
-  if (!button_ready)
+  const bool expander_ready = board::expander_init() == ESP_OK;
+  button_ready = PIKOO_HAS_BUTTON && expander_ready;
+  if (!expander_ready)
     ESP_LOGW("pikoo", "Audio Board I2C expander unavailable");
-#elif PIKOO_DUALEYE
+#elif PIKOO_DUALEYE && PIKOO_HAS_BUTTON
   gpio_config_t button_cfg{};
   button_cfg.pin_bit_mask = 1ULL << board::Button;
   button_cfg.mode = GPIO_MODE_INPUT;
@@ -1972,19 +1976,19 @@ extern "C" void app_main() {
   esp_log_level_set("websocket_client", ESP_LOG_NONE);
   family_ready = pikoo::init_family_store(family);
   agent_ready = family_ready && pikoo::load_agent_config(agent_config);
-  if (!agent_ready || !PIKOO_HAS_AUDIO) {
+  if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) {
     muted = true;
     session.mute();
     publish_state();
   }
-  if (agent_ready) {
-    agent.configure(agent_config);
-    backend.configure(agent_config);
-    start_wifi();
-  }
+  initialize_device_id();
+  agent.configure(agent_config);
+  backend.configure(agent_config);
+#if PIKOO_HAS_WIFI
+  apply_wifi();
+#endif
 #if PIKOO_HAS_AUDIO
-  if (agent_ready)
-    start_audio();
+  start_audio();
 #endif
   {
     std::lock_guard<std::mutex> lock(body_mutex);
@@ -2010,7 +2014,7 @@ extern "C" void app_main() {
               },
               [name] {
                 if (name == "body_set_audio")
-                  return bool(audio_enabled && audio_ready);
+                  return volume_available();
                 if (name == "body_set_display")
                   return bool(display_enabled && display_ready);
                 return bool((audio_enabled && audio_ready) ||

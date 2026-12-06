@@ -11,7 +11,10 @@ endif()
 if(PIKOO_WAKE_BENCHMARK AND PIKOO_COMMAND_BENCHMARK)
   message(FATAL_ERROR "Select one diagnostic image")
 endif()
-set(PIKOO_MAIN_SRCS "main.cpp" "websocket_tx.cpp" "agent_tunnel.cpp" "agent_storage.cpp" "agent_http.cpp")
+set(PIKOO_MAIN_SRCS "main.cpp" "agent_tunnel.cpp" "agent_storage.cpp" "agent_http.cpp" "websocket_tx.cpp")
+if(PIKOO_WIFI)
+  list(APPEND PIKOO_MAIN_SRCS wifi_extension.cpp)
+endif()
 if(PIKOO_AUDIO)
   list(APPEND PIKOO_MAIN_SRCS board_audio.cpp)
 else()
@@ -53,15 +56,24 @@ endif()
 if(PIKOO_AUDIO_CAPTURE_BENCHMARK)
   set(PIKOO_MAIN_SRCS "audio_capture_benchmark.cpp" "board_audio.cpp")
 endif()
-set(sd_dependencies "")
-if("$ENV{PIKOO_DEP_SD}" STREQUAL "1")
-  list(APPEND sd_dependencies fatfs esp_driver_sdmmc)
+if(PIKOO_VOLUME AND NOT PIKOO_WAKE_BENCHMARK AND NOT PIKOO_COMMAND_BENCHMARK)
+  list(APPEND PIKOO_MAIN_SRCS volume_extension.cpp)
 endif()
-idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "." REQUIRES pikoo_core pikoo_features pikoo_eyes nvs_flash esp_wifi esp_netif esp_event esp_timer json mbedtls esp_driver_i2s esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_driver_rmt esp_driver_usb_serial_jtag esp_lcd app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${sd_dependencies})
+set(extension_dependencies "")
+if("$ENV{PIKOO_DEP_WIFI}" STREQUAL "1")
+  list(APPEND extension_dependencies esp_wifi esp_netif esp_event)
+endif()
+if("$ENV{PIKOO_DEP_SD}" STREQUAL "1")
+  list(APPEND extension_dependencies fatfs esp_driver_sdmmc)
+endif()
+idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "." REQUIRES pikoo_core pikoo_features pikoo_eyes nvs_flash esp_timer json mbedtls esp_driver_i2s esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_driver_rmt esp_driver_usb_serial_jtag esp_lcd app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${extension_dependencies})
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
   PIKOO_BOARD_NAME="${PIKOO_BOARD}"
   PIKOO_DUALEYE=$<BOOL:${PIKOO_DUALEYE}>
   PIKOO_AUDIO_BOARD=$<BOOL:${PIKOO_AUDIO_BOARD}>
+  PIKOO_HAS_WIFI=$<BOOL:${PIKOO_WIFI}>
+  PIKOO_HAS_BUTTON=$<BOOL:${PIKOO_BUTTON}>
+  PIKOO_HAS_VOLUME=$<BOOL:${PIKOO_VOLUME}>
   PIKOO_HAS_AUDIO=$<BOOL:${PIKOO_AUDIO}>
   PIKOO_HAS_DISPLAY=$<BOOL:${PIKOO_DISPLAY}>
   PIKOO_HAS_TOUCH=$<BOOL:${PIKOO_TOUCH}>

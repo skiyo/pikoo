@@ -16,7 +16,7 @@
 
 使用 ESP-IDF 5.5.5，按[板型与外设](hardware-profiles.zh-CN.md)中的命令构建此版本，或从对应提交的 Software checks Actions 运行下载最小 Agent／Audio Board 台架 ZIP。解压后用 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux）验证文件。用清单中 `source_commit` 对应源码里的安装器，第 5 步将 `--build` 指向解压目录。较早的 [2.0.0 DualEye Release](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) ZIP 自带源码和安装器。下载后先用 Release 提供的校验和验证 ZIP，再校验解压内容。该版本的功能以随包文档为准。
 
-联网任务需要 2.4 GHz Wi-Fi 和支持工具调用的 Responses 或 Chat Completions 推理端点。语音版还需要兼容客户端委派、PCM、转写和 Decisions 的 Live WSS 端点。需要联网检索时配置 Tavily 或 Responses 搜索。地址、模型与凭证要求见[配置参考](configuration.zh-CN.md)。未配置服务时也能验证本地记忆。
+联网任务需要 2.4 GHz Wi-Fi 和支持工具调用的 Responses 或 Chat Completions 推理端点。语音版还需要兼容客户端委派、PCM、转写和 Decisions 的 Live WSS 端点。需要检索时配置支持 `web_search` 的 Responses 端点。最小 Agent 联网构建需加 `--wifi`。地址、模型与凭证要求见[配置参考](configuration.zh-CN.md)。未配置服务时也能验证本地记忆。
 
 ## 3. 准备 Python 和私有配置目录
 
@@ -34,7 +34,7 @@ chmod 600 "$HOME/.config/pikoo/device.json"
 
 Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境，将私有配置放到仓库外的个人目录。串口通常是 `COM3` 这样的名称。源码构建脚本需要 ESP-IDF 支持的 Bash 环境。
 
-在本地编辑 JSON，将所有 `YOUR_...` 占位值和示例域名替换为自己的 Wi-Fi 与服务配置。保留 `version: 1`，初次使用建议 `search.enabled: false`、`network: {}`。对话默认英文；中文用户把 `agent.language` 改为 `zh-CN`。不要将填好密钥的 JSON 粘贴到公开 Issue 或日志中。
+在本地编辑 JSON，将所有 `YOUR_...` 占位值和示例域名替换为自己的 Wi-Fi 与服务配置。保留 `version: 1`，不使用的服务可以整段省略。对话默认英文；中文用户把 `agent.language` 改为 `zh-CN`。不要将填好密钥的 JSON 粘贴到公开 Issue 或日志中。
 
 最小 Agent 可省略整个 `live` 段。语音板也可以用交互助手创建新配置，目标文件需要尚未存在。
 

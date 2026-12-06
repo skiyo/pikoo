@@ -10,7 +10,7 @@ import unittest
 
 
 class PrivateBuildSafety(unittest.TestCase):
-    def run_build(self, directory, policy=True, version='ESP-IDF v5.5.5', artifact_version=True, board=None):
+    def run_build(self, directory, policy=True, version='ESP-IDF v5.5.5', artifact_version=True, board=None, extensions=()):
         root = Path(directory).resolve()
         fake = root/'idf.py'
         fake.write_text('#!' + sys.executable + '\nimport os,sys,json\n'
@@ -27,7 +27,7 @@ class PrivateBuildSafety(unittest.TestCase):
         for name in ('PIKOO_WAKE_POLICY', 'PIKOO_WAKE_VETO_PACK'):
             env.pop(name, None)
         if not artifact_version: env.pop('PIKOO_FIRMWARE_VERSION', None)
-        build_args = ['--board', board] if board else [str(model)]
+        build_args = ['--board', board, *extensions] if board else [str(model)]
         result = subprocess.run(['bash', str(Path(__file__).with_name('build-device.sh')), *build_args],
             env=env, capture_output=True, text=True, timeout=10)
         return result, root, output
@@ -77,6 +77,24 @@ class PrivateBuildSafety(unittest.TestCase):
                 self.assertIn('-DPIKOO_AUDIO='+audio, args)
                 self.assertIn('-DPIKOO_DISPLAY='+audio, args)
                 self.assertIn('-DPIKOO_SD='+audio, args)
+                for flag in ('WIFI', 'BUTTON', 'VOLUME'):
+                    self.assertIn('-DPIKOO_'+flag+'='+audio, args)
+                self.assertFalse(any(arg.startswith('-DPIKOO_LIVE=') for arg in args))
+
+    def test_wifi_and_volume_select_independently_of_audio(self):
+        profiles = (
+            ('esp32s3-core', ('--wifi',), 'ON', 'OFF', 'OFF', 'OFF'),
+            ('waveshare-audio-v1.1', ('--no-wifi', '--no-volume', '--no-button'),
+             'OFF', 'ON', 'OFF', 'OFF'),
+        )
+        for board, flags, wifi, audio, button, volume in profiles:
+            with self.subTest(board=board), tempfile.TemporaryDirectory() as folder:
+                result, root, _ = self.run_build(folder, board=board, extensions=flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = json.loads((root/'request.json').read_text())
+                for name, value in (('WIFI', wifi), ('AUDIO', audio),
+                                    ('BUTTON', button), ('VOLUME', volume)):
+                    self.assertIn('-DPIKOO_'+name+'='+value, args)
 
     def test_default_version_keeps_bash32_compatible_build_command(self):
         with tempfile.TemporaryDirectory() as folder:

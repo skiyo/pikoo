@@ -9,8 +9,8 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "nvs.h"
 #include "pikoo_audio_slots.hpp"
+#include "volume_extension.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -26,9 +26,8 @@ static std::atomic<uint32_t> read_errors{0}, write_errors{0};
 static std::atomic<int64_t> last_write{0};
 static std::atomic<bool> amp_on{false};
 static uint32_t primed = UINT32_MAX;
-static std::mutex rx_mutex, volume_mutex;
-static std::atomic<bool> saved_volume{false};
-static std::atomic<int> volume{-24}, volume_reg{-1};
+static std::mutex rx_mutex;
+static std::atomic<int> volume{DefaultSpeakerGain}, volume_reg{-1};
 static esp_err_t amplifier(bool enabled) {
 #if PIKOO_AUDIO_BOARD
   return expander_output(8, enabled);
@@ -113,35 +112,15 @@ esp_err_t audio_init(bool idle_capture) {
   ESP_RETURN_ON_ERROR(dac->set_fs(dac, &fs), "audio", "audio initialization");
   fs.channel = 4;
   ESP_RETURN_ON_ERROR(adc->set_fs(adc, &fs), "audio", "audio initialization");
-  nvs_handle_t saved;
-  if (nvs_open("pikoo", NVS_READWRITE, &saved) == ESP_OK) {
-    int32_t level = -24;
-    if (nvs_get_i32(saved, "volume_db", &level) == ESP_OK && level >= -50 &&
-        level <= 0)
-      volume = level;
-#ifdef PIKOO_VOLUME_BOOT_UPGRADE
-    // One-time, explicitly requested installed-device volume upgrade. USB
-    // diagnostics can be unavailable after a USB/JTAG reset; apply at boot
-    // rather than assuming an unacknowledged serial command was executed.
-    // Later manual reductions must survive every subsequent restart.
-    uint8_t upgraded = 0;
-    if (nvs_get_u8(saved, "volume_v3", &upgraded) != ESP_OK || upgraded != 1) {
-      if (nvs_set_i32(saved, "volume_db", 0) == ESP_OK &&
-          nvs_set_u8(saved, "volume_v3", 1) == ESP_OK &&
-          nvs_commit(saved) == ESP_OK)
-        volume = 0;
-      else
-        ESP_LOGW("audio", "Volume upgrade could not be saved");
-    }
-#endif
-    nvs_close(saved);
-  }
   ESP_RETURN_ON_ERROR(dac->enable(dac, true), "audio", "audio initialization");
-  ESP_RETURN_ON_ERROR(dac->set_vol(dac, volume.load()), "audio",
+#if PIKOO_HAS_VOLUME
+  const int initial_gain = stored_speaker_gain();
+#else
+  const int initial_gain = DefaultSpeakerGain;
+#endif
+  ESP_RETURN_ON_ERROR(apply_speaker_gain(initial_gain), "audio",
                       "audio initialization");
-  int reg = -1;
-  if (dac->get_reg(dac, 0x32, &reg) == ESP_OK)
-    volume_reg = reg;
+  refresh_speaker_gain_register();
   capture_enabled(idle_capture);
   if (!idle_capture)
     ESP_RETURN_ON_ERROR(adc->enable(adc, false), "audio",
@@ -297,35 +276,23 @@ float reference_peak() { return ref_max.exchange(0); }
 float output_level() { return out_level; }
 uint32_t capture_errors() { return read_errors; }
 uint32_t playback_errors() { return write_errors; }
-esp_err_t set_volume(int db) {
-  std::lock_guard<std::mutex> lock(volume_mutex);
-  saved_volume = false;
-  if (db < -50 || db > 0 || !dac)
-    return ESP_ERR_INVALID_ARG;
-  // Ramp codec gain on the session task; audio DMA tasks never wait here.
-  while (volume.load() != db) {
-    const int step = volume.load() + (db > volume.load() ? 1 : -1);
-    auto result = dac->set_vol(dac, step);
-    if (result != ESP_OK)
-      return result;
-    volume = step;
-    vTaskDelay(pdMS_TO_TICKS(1));
-  }
-  int reg = -1;
-  if (dac->get_reg(dac, 0x32, &reg) == ESP_OK)
-    volume_reg = reg;
-  nvs_handle_t saved;
-  if (nvs_open("pikoo", NVS_READWRITE, &saved) == ESP_OK) {
-    int32_t prior = 0;
-    saved_volume =
-        (nvs_get_i32(saved, "volume_db", &prior) == ESP_OK && prior == db) ||
-        (nvs_set_i32(saved, "volume_db", db) == ESP_OK &&
-         nvs_commit(saved) == ESP_OK);
-    nvs_close(saved);
-  }
-  return ESP_OK;
+esp_err_t apply_speaker_gain(int db) {
+  if (!dac)
+    return ESP_ERR_INVALID_STATE;
+  auto result = dac->set_vol(dac, db);
+  if (result == ESP_OK)
+    volume = db;
+  return result;
 }
-bool volume_saved() { return saved_volume.load(); }
+void refresh_speaker_gain_register() {
+  int reg = -1;
+  if (dac && dac->get_reg(dac, 0x32, &reg) == ESP_OK)
+    volume_reg = reg;
+}
+#if !PIKOO_HAS_VOLUME
+esp_err_t set_volume(int) { return ESP_ERR_NOT_SUPPORTED; }
+bool volume_saved() { return false; }
+#endif
 int volume_db() { return volume.load(); }
 int volume_register() { return volume_reg.load(); }
 } // namespace board

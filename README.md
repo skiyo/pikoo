@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Pikoo is an ESP32-S3 hardware Agent. The device owns conversation state, local lists and memory, search, and tool execution. Your configured services provide reasoning, retrieval and Live voice. Each board uses the same Agent with its own controls, audio and display.
+Pikoo is an ESP32-S3 hardware Agent. The device owns conversation state, local lists and memory, search, and tool execution. Every profile includes OpenAI-protocol Live, LLM and Search interfaces. Wi-Fi, buttons, audio, volume, display and microSD are hardware extensions.
 
 [Quick start](docs/getting-started.md) · [Board profiles](docs/hardware-profiles.md) · [User guide](docs/usage.md) · [All documentation](docs/README.md)
 

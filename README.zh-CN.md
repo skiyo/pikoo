@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-Pikoo 是运行在 ESP32-S3 上的硬件 Agent。设备负责会话、本地清单和记忆、搜索与工具执行。配置的外部服务负责推理、检索和实时语音。不同板型共用 Agent，按硬件装配自己的按键、音频和显示。
+Pikoo 是运行在 ESP32-S3 上的硬件 Agent。设备负责会话、本地清单和记忆、搜索与工具执行。Agent 内置 Live、LLM、Search 的 OpenAI 协议接口。各板型按需装配 Wi-Fi、按键、音频、音量、显示和存储卡插件。
 
 [快速开始](docs/getting-started.zh-CN.md) · [板型与外设](docs/hardware-profiles.zh-CN.md) · [使用指南](docs/usage.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
 

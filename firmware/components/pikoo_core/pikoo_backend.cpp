@@ -109,6 +109,10 @@ void BackendAgent::start(const std::string &id, const std::string &history,
   if (id.empty() || id.size() > 128)
     return;
   id_ = id;
+  if (config_.llm.url.empty()) {
+    finish("The reasoning service is not configured.");
+    return;
+  }
   deadline_ = now + 30000;
   input_ = parse(history);
   if (!cJSON_IsArray(input_.get())) {
@@ -146,6 +150,10 @@ void BackendAgent::finish(const std::string &message) {
   cancel();
   if (!id.empty())
     reply_(id, bounded(verified, 8192));
+}
+void BackendAgent::network_unavailable() {
+  if (busy())
+    finish("The network is unavailable. Completed local changes remain saved.");
 }
 void BackendAgent::tick(uint64_t now) {
   if (busy() && now >= deadline_)

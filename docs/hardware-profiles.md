@@ -20,9 +20,11 @@ Activate ESP-IDF 5.5.5 and run from the repository root.
 bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"
 bash tools/build-device.sh --board waveshare-audio-v1.1
 bash tools/build-device.sh --board esp32s3-core
+# Add Wi-Fi to the core profile
+bash tools/build-device.sh --board esp32s3-core --wifi
 ```
 
-The default build directories are `firmware/build-dualeye`, `firmware/build-audio` and `firmware/build-core`. Use `PIKOO_BUILD_DIR` for a separate build directory. Build options include `--no-display`, `--no-touch`, `--no-audio`, `--no-wake` `--no-rgb` and `--no-sd`. Omitting display also omits touch. Omitting audio also omits wake. A wake build uses the model and its matching policy. Follow [Quick start](getting-started.md) for checksums, physical board identification, backup and installation.
+The default build directories are `firmware/build-dualeye`, `firmware/build-audio` and `firmware/build-core`. Use `PIKOO_BUILD_DIR` for a separate build directory. Build options include `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-rgb` and `--no-sd`. Omitting display also omits touch. Omitting audio also omits wake and adjustable volume. A wake build uses the model and its matching policy. Follow [Quick start](getting-started.md) for checksums, physical board identification, backup and installation.
 
 Panel size, offsets and orientation are profile details. The Audio Board display build targets the 172 × 320 JD9853 panel with AXS5106L touch on SKU 30499. The Audio Board supports `rotate 0` and `rotate 180`. DualEye supports `rotate 90` and `rotate 270`.
 
@@ -34,7 +36,9 @@ python tools/device.py diagnose --port PORT --command 'extension display off'
 python tools/device.py diagnose --port PORT --command 'extension display on'
 ```
 
-The `PIKOO_EXTENSIONS` response reports `absent`, `disabled`, `ready` or `unavailable`. Audio may report `needs_config`. On DualEye, `display` also controls eyes. The supported switches are `audio`, `wake`, `display`, `button`, `touch`, `rgb` and `sd` where built in. Settings are saved immediately. Disabling audio closes the voice session and suspends wake. Disabling display suspends touch diagnostics. The SPI panel has no readback in this driver, so `ready` reports driver initialization. Check the screen in person.
+The `PIKOO_EXTENSIONS` response reports `absent`, `disabled`, `ready` or `unavailable`. Wi-Fi can also report `needs_config` or `connecting`. On DualEye, `display` also controls eyes. The supported switches are `wifi`, `audio`, `volume`, `wake`, `display`, `button`, `touch`, `rgb` and `sd` where built in. Settings are saved immediately. Disabling audio closes the voice session and suspends wake. Disabling display suspends touch diagnostics. The SPI panel has no readback in this driver, so `ready` reports driver initialization. Check the screen in person.
+
+`extension wifi off` stops the radio and remote work. USB local memory still works. `extension volume off` disables gain adjustments while the speaker keeps its current gain. Live, LLM and Search are part of the Agent on every profile.
 
 ## microSD on Audio Board
 

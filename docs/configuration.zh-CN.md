@@ -14,7 +14,7 @@
 
 每次更新提交完整配置，不是局部 JSON 补丁。私密保存源文件，便于轮换密钥或更换网络。校验不调用 API。设备使用可更新的普通 `agent_secret` NVS，家庭数据导出不含这些设置。
 
-仅用 USB 推理时可省略整个 `live` 段。语音需要完整、兼容的 Live 配置。搜索工具内置于所有板型，`search.enabled` 决定是否调用配置的服务。板级扩展开关单独保存，不在这份 JSON 中。[板型与外设](hardware-profiles.zh-CN.md)
+Agent 内置 Live、LLM 与 Search。三个服务各自填写 `url`、`model` 和 `api_key`，可使用不同端点和凭证。未配置的服务可以整段省略，离线只用本地记忆时可从 `{"version":1}` 开始。Wi-Fi 由独立插件提供，`wifi` 只在使用该插件时需要配置。板级扩展开关另存于设备。见[板型与外设](hardware-profiles.zh-CN.md)。
 
 ## 字段与限制
 
@@ -23,24 +23,22 @@
 | 字段 | 含义与限制 |
 |---|---|
 | `version` | 整数 `1` |
-| `wifi.ssid` | 必填，1–32 字节，使用 2.4 GHz Wi-Fi |
+| `wifi.ssid` | 配置 Wi-Fi 时必填，1–32 字节，使用 2.4 GHz Wi-Fi |
 | `wifi.password` | 开放网络可为空，否则 8–63 字节 |
 | `agent.name` | 1–64 字节；整个 agent 段省略时默认 Pikoo |
 | `agent.language` | 1–32 字节；默认 `en`，中文设为 `zh-CN` |
 | `agent.instructions` | 可选角色指令，最多 2048 字节 |
-| `live.protocol` | `openai_live` |
+| `live.protocol` | 默认 `openai_live` |
 | `live.url` | 完整 WSS 地址，最多 2048 字符 |
 | `live.api_key` | 该服务密钥；为空时不发送 Authorization |
 | `live.model` | 提供 `live` 段时必填，最多 128 字节 |
 | `live.voice` | 音色 ID，默认 `marin`，最多 64 字节 |
 | `live.audio_rate` | 整数 `16000` 或 `24000`，默认 16000 |
-| `llm.protocol` | `openai_responses` 或 `openai_chat_completions` |
+| `llm.protocol` | 默认 `openai_responses`，也支持 `openai_chat_completions` |
 | `llm.url`、`api_key`、`model` | 独立的完整 HTTPS 地址、密钥和模型 |
-| `search.enabled` | 布尔值，默认 false |
-| `search.protocol` | 开启时为 `tavily` 或 `openai_responses` |
-| `search.url`、`api_key` | 搜索的完整 HTTPS 地址与独立密钥 |
-| `search.model` | Responses 搜索必填 |
-| `search.extract_url` | Tavily 可选提取地址，必须与搜索为同一 HTTPS 源 |
+| `search.url`、`api_key`、`model` | 支持托管 `web_search` 的完整 Responses HTTPS 地址、独立密钥和模型 |
+| `search.enabled` | 可选布尔值。填写地址即启用，显式设为 `false` 可暂停调用 |
+| `search.protocol` | 默认 `openai_responses` |
 | `network.proxy_url` | 可选 HTTPS 代理源地址，不带路径或查询参数 |
 | `network.proxy_basic` | 可选 username:password 的 Base64，要求同时配置代理地址 |
 
@@ -53,10 +51,11 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 | 语音 | `openai_live` | WSS、客户端委派、输入输出转写、单声道 PCM16、Decisions 交互事件 |
 | 推理 | `openai_responses` | Responses 请求、函数调用、完成输出、工具结果 |
 | 推理 | `openai_chat_completions` | 非流式 Chat Completions、函数工具、工具结果消息 |
-| 搜索 | `tavily` | 搜索结果；提取能力另行配置 |
 | 搜索 | `openai_responses` | 支持托管 `web_search` 的 Responses 和可用引用 |
 
 固件使用配置的**完整 endpoint**，不自动添加 `/v1`，不根据域名猜协议，也不跟随 API 重定向。文字聊天服务不能自动替代 Live。模型与音色权限应向对应服务商确认，因此公开示例不固定具体商业模型名称。
+
+[OpenAI Live WebSocket](https://developers.openai.com/api/reference/resources/live/primary-websocket) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [OpenAI Web Search](https://developers.openai.com/api/docs/guides/tools-web-search?api-mode=responses)
 
 ## 推理与搜索示例
 
@@ -67,14 +66,10 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 ```
 
 ```json
-{"search":{"enabled":true,"protocol":"tavily","url":"https://api.tavily.com/search","extract_url":"https://api.tavily.com/extract","api_key":"YOUR_SEARCH_KEY"}}
+{"search":{"url":"https://search.example.com/v1/responses","api_key":"YOUR_SEARCH_KEY","model":"YOUR_SEARCH_MODEL"}}
 ```
 
-```json
-{"search":{"enabled":true,"protocol":"openai_responses","url":"https://search.example.com/v1/responses","api_key":"YOUR_SEARCH_KEY","model":"YOUR_SEARCH_MODEL"}}
-```
-
-Tavily 不填 `extract_url` 时只提供搜索。关闭搜索服务后，web_search 返回不可用，无需搜索密钥。Responses 搜索不注册任意网页提取能力。
+搜索服务未配置或暂停时，`web_search` 返回不可用。有 Tavily 配置的旧设备仍可读取原设置。旧配置中的 `extract_url` 只对同源 HTTPS 的 Tavily 提取端点有效。
 
 ## 网络、凭证与语言
 

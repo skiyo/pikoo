@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FLASH_SIZE = 16 * 1024 * 1024
 DEFAULT_BOARD = 'waveshare-dualeye-1.28'
 BOARDS = (DEFAULT_BOARD, 'waveshare-audio-v1.1', 'esp32s3-core')
-EXTENSIONS = {'audio', 'wake', 'display', 'touch', 'rgb', 'sd'}
+EXTENSIONS = {'wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd'}
 
 
 def partitions(raw):

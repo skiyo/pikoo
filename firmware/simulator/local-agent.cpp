@@ -157,7 +157,7 @@ std::string decision(const char *id, const char *choice) {
 void headless_tools() {
   auto config =
       pikoo::parse(R"({"version":1,"wifi":{"ssid":"test","password":""},
-    "llm":{"protocol":"openai_responses","url":"https://fixture.test/reason","model":"test"}})");
+    "llm":{"url":"https://fixture.test/reason","model":"test"}})");
   pikoo::AgentConfig parsed;
   std::string error;
   assert(pikoo::decode_config(pikoo::json(config.get()), parsed, error));

@@ -6,9 +6,11 @@ from unittest.mock import patch
 class ConfigTest(unittest.TestCase):
  def test_prompt_language_does_not_override_agent_language(self):
   for language in ('en','zh-CN'):
-   with patch('builtins.input',side_effect=['fixture-wifi','','wss://voice.fixture.test/live','fixture-live','','','https://llm.fixture.test/reason','fixture-reason']) as ask,patch('getpass.getpass',side_effect=['fixture-password','fake-live-key','fake-llm-key']):
+   with patch('builtins.input',side_effect=['fixture-wifi','','wss://voice.fixture.test/v1/live/sessions','fixture-live','https://llm.fixture.test/v1/responses','fixture-reason','https://search.fixture.test/v1/responses','fixture-search']) as ask,patch('getpass.getpass',side_effect=['fixture-password','fake-live-key','fake-llm-key','fake-search-key']):
     value=prompt_config(language)
    self.assertEqual(value['agent']['language'],'en');validate(value)
+   for service in ('live','llm','search'):
+    self.assertEqual(set(value[service]),{'url','model','api_key'})
    self.assertIn('无线' if language=='zh-CN' else 'Wi-Fi',ask.call_args_list[0].args[0])
  def setUp(self):self.c=json.loads((Path(__file__).resolve().parents[1]/'examples/device.example.json').read_text())
  def test_valid(self):self.assertEqual(validate(self.c),self.c)
@@ -26,7 +28,15 @@ class ConfigTest(unittest.TestCase):
  def test_key_injection(self):
   self.c['llm']['api_key']='bad\r\nHeader:value'
   with self.assertRaises(ValueError):validate(self.c)
- def test_optional_search(self):validate(self.c)
+ def test_optional_config(self):
+  self.assertEqual(validate({'version':1}),{'version':1})
+  del self.c['wifi'],self.c['search']
+  validate(self.c)
+ def test_present_search_uses_responses_without_enabled_flag(self):
+  del self.c['search']['model']
+  with self.assertRaisesRegex(ValueError,'Invalid search settings'):validate(self.c)
+  self.c['search']={'enabled':False}
+  validate(self.c)
  def test_extract_origin(self):
   self.c['search']=dict(enabled=True,protocol='tavily',url='https://search.example/search',extract_url='https://other.example/extract',api_key='fake')
   with self.assertRaises(ValueError):validate(self.c)

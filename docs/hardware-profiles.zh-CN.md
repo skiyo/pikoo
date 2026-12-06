@@ -2,7 +2,7 @@
 
 [English](hardware-profiles.md) | **简体中文**
 
-三种固件使用同一个设备端 Agent，包含身份、会话、推理、持久记忆、搜索和工具执行。板型配置决定装配哪些驱动和默认交互方式。
+三种固件使用同一个设备端 Agent，包含身份、会话、持久记忆、工具执行和 Live、LLM、Search 服务接口。板型决定是否装配 Wi-Fi、音频、音量、显示、按键等硬件扩展。
 
 | 板型 | 默认硬件与交互 | 产物 |
 |---|---|---|
@@ -20,9 +20,13 @@
 bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"
 bash tools/build-device.sh --board waveshare-audio-v1.1
 bash tools/build-device.sh --board esp32s3-core
+# 为最小 Agent 加装 Wi-Fi
+bash tools/build-device.sh --board esp32s3-core --wifi
+# 为最小 Agent 加装 Wi-Fi
+bash tools/build-device.sh --board esp32s3-core --wifi
 ```
 
-默认产物目录分别是 `firmware/build-dualeye`、`firmware/build-audio` 和 `firmware/build-core`。独立输出目录用 `PIKOO_BUILD_DIR`。可用 `--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-rgb` 或 `--no-sd` 裁剪对应扩展。关闭屏幕会同时裁去触控，关闭音频会同时裁去唤醒。包含唤醒的构建使用模型及匹配策略。校验下载、核对实物、备份和安装见[快速开始](getting-started.zh-CN.md)。
+默认产物目录分别是 `firmware/build-dualeye`、`firmware/build-audio` 和 `firmware/build-core`。独立输出目录用 `PIKOO_BUILD_DIR`。可用 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-rgb` 或 `--no-sd` 裁剪对应扩展。关闭屏幕会同时裁去触控，关闭音频会同时裁去唤醒和音量调节。包含唤醒的构建使用模型及匹配策略。校验下载、核对实物、备份和安装见[快速开始](getting-started.zh-CN.md)。
 
 面板尺寸、偏移和方向由板型配置决定。Audio Board 的屏幕构建对应 SKU 30499 的 172 × 320 JD9853 面板及 AXS5106L 触控。Audio Board 支持 `rotate 0`、`rotate 180`。DualEye 支持 `rotate 90`、`rotate 270`。
 
@@ -34,7 +38,7 @@ python tools/device.py diagnose --port PORT --command 'extension display off'
 python tools/device.py diagnose --port PORT --command 'extension display on'
 ```
 
-`PIKOO_EXTENSIONS` 中，`absent` 表示未编入，`disabled` 表示停用，`ready` 表示驱动就绪，`unavailable` 表示不可用。音频还可能显示 `needs_config`。DualEye 的 `display` 同时控制双眼。可切换当前构建已编入的 `audio`、`wake`、`display`、`button`、`touch`、`rgb`、`sd`，操作立即生效并保存。停用音频会结束语音会话并停止唤醒，停用显示会暂停触控检查。SPI 屏驱动没有回读，驱动就绪后仍需目视确认点亮和显示正常。
+`PIKOO_EXTENSIONS` 中，`absent` 表示未编入，`disabled` 表示停用，`ready` 表示驱动就绪，`unavailable` 表示不可用。Wi-Fi 还会显示 `needs_config` 或 `connecting`。DualEye 的 `display` 同时控制双眼。可切换当前构建已编入的 `wifi`、`audio`、`volume`、`wake`、`display`、`button`、`touch`、`rgb`、`sd`，操作立即生效并保存。发送 `extension wifi off` 会关闭无线电并暂停远程任务。USB 本地记忆仍可用。发送 `extension volume off` 会停用音量调节，扬声器沿用当前增益。停用音频会结束语音会话并停止唤醒。停用显示会暂停触控检查。SPI 屏驱动没有回读，驱动就绪后仍需目视确认点亮和显示正常。
 
 ## Audio Board 存储卡
 
