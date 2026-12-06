@@ -42,7 +42,9 @@ bool color_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
   return task_woken == pdTRUE;
 }
 esp_err_t backlight(int percent) {
-  return ledc_set_duty_and_update(mode, channel, percent * 1023 / 100, 0);
+  // All callers hold light_mutex, so an immediate update needs no fade service.
+  const auto status = ledc_set_duty(mode, channel, percent * 1023 / 100);
+  return status == ESP_OK ? ledc_update_duty(mode, channel) : status;
 }
 esp_err_t address(int y, int height) {
   int x_last = panel.x_offset + panel.width - 1, y_last = y + height - 1;
