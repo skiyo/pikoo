@@ -40,11 +40,13 @@ def validate(c):
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))
     if not bounded(agent.get('name'),64) or not bounded(agent.get('language'),32) or not bounded(agent.get('instructions',''),2048,False):raise ValueError('Invalid agent settings')
     for name,protocols,scheme in [('live',['openai_live'],'wss'),('llm',['openai_responses','openai_chat_completions'],'https')]:
+        if name == 'live' and name not in c:
+            continue
         s=c.get(name,{})
         if s.get('protocol') not in protocols:raise ValueError('Unsupported '+name+' protocol')
         endpoint(s.get('url'),scheme)
         if not secret(s.get('api_key','')) or not bounded(s.get('model'),128):raise ValueError('Invalid '+name+' settings')
-    live=c['live']
+    live=c.get('live',{})
     if type(live.get('audio_rate',16000)) is not int or live.get('audio_rate',16000) not in (16000,24000):raise ValueError('Invalid PCM rate')
     if not bounded(live.get('voice','marin'),64):raise ValueError('Invalid voice')
     search=c.get('search',{})

@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 namespace board {
-esp_err_t audio_init();
+esp_err_t audio_init(bool idle_capture = true);
 // Interleaved physical microphone / DAC reference, two 16-bit channels.
 bool capture(int16_t *mr, size_t frames);
 void capture_enabled(bool enabled);

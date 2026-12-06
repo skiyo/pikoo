@@ -31,3 +31,33 @@ jobs:
         env:
           IDF_PATH: .ci
           CJSON_SRC_DIR: .ci/cJSON
+  esp32-firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.5
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [esp32s3-core, waveshare-dualeye-1.28, waveshare-audio-v1.1]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and validate firmware
+        shell: bash
+        env:
+          PIKOO_BUILD_DIR: /tmp/pikoo-build
+          BOARD: ${{ matrix.board }}
+        run: |
+          set -eo pipefail
+          source "$IDF_PATH/export.sh"
+          if [[ "$BOARD" == waveshare-dualeye-1.28 ]]; then
+            bash tools/build-device.sh --board "$BOARD" "$PWD/models/hi-pikoo/hi_pikoo.tflite"
+            python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$PIKOO_BUILD_DIR" --dry-run
+          else
+            bash tools/build-device.sh --board "$BOARD"
+            python tools/package-target.py --board "$BOARD" --build "$PIKOO_BUILD_DIR" --output dist
+          fi
+      - uses: actions/upload-artifact@v4
+        if: matrix.board != 'waveshare-dualeye-1.28'
+        with:
+          name: pikoo-${{ matrix.board }}
+          path: dist/*.zip

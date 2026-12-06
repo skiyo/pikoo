@@ -127,7 +127,8 @@ bool decode_config(const std::string &payload, AgentConfig &out,
     c.voice = text(field(o.get(), "live"), "voice");
   if (c.voice.empty() || c.voice.size() > 64)
     return reject("voice");
-  if (c.live.protocol != "openai_live")
+  const bool live_configured = field(o.get(), "live") != nullptr;
+  if (live_configured && c.live.protocol != "openai_live")
     return reject("live_protocol");
   if (c.llm.protocol != "openai_responses" &&
       c.llm.protocol != "openai_chat_completions")
@@ -141,7 +142,7 @@ bool decode_config(const std::string &payload, AgentConfig &out,
            (s.api_key.empty() || safe_header(s.api_key)) &&
            (!model || (!s.model.empty() && s.model.size() <= 128));
   };
-  if (!service_ok(c.live, "wss", true))
+  if (live_configured && !service_ok(c.live, "wss", true))
     return reject("live_settings");
   if (!service_ok(c.llm, "https", true))
     return reject("llm_settings");

@@ -86,8 +86,8 @@ class Services(unittest.TestCase):
             if i<3:r=out['requests'][0]
         self.assertFalse(out['requests']);self.assertTrue(out['replies']);self.assertFalse(out['busy'])
     def test_search_disabled_does_not_request_search(self):
-        c=config();c['search']=dict(enabled=False);r=self.start(c);self.assertNotIn('web_search',r['body'])
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='天气'))]));self.assertEqual(out['requests'][0]['url'],c['llm']['url']);self.assertIn('unknown_tool',out['requests'][0]['body'])
+        c=config();c['search']=dict(enabled=False);r=self.start(c);self.assertIn('web_search',r['body'])
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='天气'))]));self.assertEqual(out['requests'][0]['url'],c['llm']['url']);self.assertIn('search_unavailable',out['requests'][0]['body'])
     def test_extract_is_capability_gated(self):
         r=self.start();out=self.complete(r,response('openai_responses',[tool('openai_responses','read_webpage',dict(url='https://public.fixture.test/page'))]));r=out['requests'][0]
         self.assertEqual(r['url'],config()['search']['extract_url']);out=self.complete(r,dict(results=[dict(url='https://public.fixture.test/page',raw_content='原文')]))

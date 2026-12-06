@@ -16,7 +16,10 @@ class ToolRegistry {
 public:
   using Executor =
       std::function<void(const std::string &, const std::string &, uint64_t)>;
-  bool add(const std::string &definition, Executor executor);
+  using Available = std::function<bool()>;
+  using Describe = std::function<void(cJSON *)>;
+  bool add(const std::string &definition, Executor executor,
+           Available available = {}, Describe describe = {});
   Json schemas() const;
   bool execute(const std::string &name, const std::string &id,
                const std::string &arguments, uint64_t now) const;
@@ -25,6 +28,8 @@ private:
   struct Tool {
     std::string name, definition;
     Executor executor;
+    Available available;
+    Describe describe;
   };
   std::vector<Tool> tools_;
 };

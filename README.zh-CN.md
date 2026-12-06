@@ -32,6 +32,8 @@ Pikoo 是基于 ESP32-S3 的语音伙伴，拥有双眼表情和在设备上运�
 
 不需要部署 Pikoo 应用服务器。每种服务独立设置地址、协议、凭证和模型。是否兼容取决于实际协议能力，而非“兼容 OpenAI”标签。选择服务前请阅读[配置参考](docs/configuration.zh-CN.md)。
 
+另有最小 Agent 固件和微雪 Audio Board v1.1 台架固件，使用同一个设备端内核。[板型、外设配置与验收](docs/hardware-profiles.zh-CN.md)
+
 ## 安装与使用
 
 1. 按[快速开始](docs/getting-started.zh-CN.md)选择构建当前主干或安装已发布的 [2.0.0 固件包](https://github.com/skiyo/pikoo/releases/tag/v2.0.0)，并校验产物。

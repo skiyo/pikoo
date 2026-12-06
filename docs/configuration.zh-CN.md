@@ -14,6 +14,8 @@
 
 每次更新提交完整配置，不是局部 JSON 补丁。私密保存源文件，便于轮换密钥或更换网络。校验不调用 API。设备使用可更新的普通 `agent_secret` NVS，家庭数据导出不含这些设置。
 
+最小 Agent 固件可省略 `live`。语音固件需要完整的 `live` 服务配置。
+
 ## 字段与限制
 
 普通字符串限制按 UTF-8 字节计算，另行注明的除外；规范化后的完整文档上限 16 KiB。
@@ -72,7 +74,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 {"search":{"enabled":true,"protocol":"openai_responses","url":"https://search.example.com/v1/responses","api_key":"YOUR_SEARCH_KEY","model":"YOUR_SEARCH_MODEL"}}
 ```
 
-Tavily 不填 `extract_url` 时只提供搜索。关闭搜索后不提供搜索工具，也无需搜索密钥。Responses 搜索不注册任意网页提取能力。
+Tavily 不填 `extract_url` 时只提供搜索。关闭搜索服务后，web_search 返回不可用，无需搜索密钥。Responses 搜索不注册任意网页提取能力。
 
 ## 网络、凭证与语言
 

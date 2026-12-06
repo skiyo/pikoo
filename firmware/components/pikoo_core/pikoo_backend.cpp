@@ -34,7 +34,8 @@ std::string output_text(const cJSON *o) {
   return bounded(value, 8192);
 }
 } // namespace
-bool ToolRegistry::add(const std::string &definition, Executor executor) {
+bool ToolRegistry::add(const std::string &definition, Executor executor,
+                       Available available, Describe describe) {
   auto value = parse(definition);
   const auto name = text(value.get(), "name");
   if (name.empty() || name.size() > 64 || definition.size() > 4096 ||
@@ -44,20 +45,27 @@ bool ToolRegistry::add(const std::string &definition, Executor executor) {
       std::any_of(tools_.begin(), tools_.end(),
                   [&](const Tool &t) { return t.name == name; }))
     return false;
-  tools_.push_back({name, definition, std::move(executor)});
+  tools_.push_back({name, definition, std::move(executor), std::move(available),
+                    std::move(describe)});
   return true;
 }
 Json ToolRegistry::schemas() const {
   auto a = Json(cJSON_CreateArray(), cJSON_Delete);
-  for (const auto &t : tools_)
-    cJSON_AddItemToArray(a.get(), parse(t.definition).release());
+  for (const auto &t : tools_) {
+    if (t.available && !t.available())
+      continue;
+    auto schema = parse(t.definition);
+    if (schema && t.describe)
+      t.describe(schema.get());
+    cJSON_AddItemToArray(a.get(), schema.release());
+  }
   return a;
 }
 bool ToolRegistry::execute(const std::string &name, const std::string &id,
                            const std::string &arguments, uint64_t now) const {
   auto t = std::find_if(tools_.begin(), tools_.end(),
                         [&](const Tool &v) { return v.name == name; });
-  if (t == tools_.end())
+  if (t == tools_.end() || (t->available && !t->available()))
     return false;
   t->executor(id, arguments, now);
   return true;
@@ -70,7 +78,8 @@ void BackendAgent::configure(const AgentConfig &c) {
   cancel();
   config_ = c;
   tools_ = ToolRegistry{};
-  auto definitions = tool_schemas(c.search_enabled, !c.extract_url.empty());
+  auto definitions =
+      tool_schemas(true, c.search_enabled && !c.extract_url.empty());
   for (auto t = definitions->child; t; t = t->next) {
     const auto name = text(t, "name");
     if (name == "family_list" || name == "family_memory")
@@ -439,7 +448,7 @@ void BackendAgent::search(const std::string &name, const std::string &arguments,
   const bool extract = name == "read_webpage";
   if (!config_.search_enabled || (name != "web_search" && !extract) ||
       (extract && config_.extract_url.empty())) {
-    result(tool_error("unknown_tool"), now);
+    result(tool_error("search_unavailable"), now);
     return;
   }
   auto args = parse(arguments);

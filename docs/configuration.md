@@ -14,6 +14,8 @@ Configuration is a complete versioned JSON document, stored privately outside Gi
 
 Supply the complete configuration on each update; this is not a partial JSON patch. Store the source file securely so key rotation or network changes are repeatable. Validation makes no API calls. Settings use ordinary replaceable `agent_secret` NVS; family exports exclude them.
 
+The core-only build accepts a configuration without a `live` section. Configure Live for voice interaction.
+
 ## Fields and limits
 
 Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normalized complete document is limited to 16 KiB.
@@ -72,7 +74,7 @@ Replace only the corresponding section of the complete private configuration. Th
 {"search":{"enabled":true,"protocol":"openai_responses","url":"https://search.example.com/v1/responses","api_key":"YOUR_SEARCH_KEY","model":"YOUR_SEARCH_MODEL"}}
 ```
 
-Omit Tavily `extract_url` to offer search only. Disabling search removes its tool capability; no search key is required. Responses search does not register arbitrary webpage extraction.
+Omit Tavily `extract_url` to offer search only. When search is disabled, `web_search` returns an unavailable result and requires no search key. Responses search does not register arbitrary webpage extraction.
 
 ## Transport, credentials and language
 

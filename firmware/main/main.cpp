@@ -6,7 +6,9 @@
 #include "cJSON.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
+#if PIKOO_HAS_AUDIO
 #include "esp_afe_sr_models.h"
+#endif
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
@@ -79,7 +81,7 @@ pikoo::Playback playback;
 pikoo::Session session;
 pikoo::Interaction interaction;
 pikoo::ContinuousStream live_stream;
-bool agent_ready = false;
+bool agent_ready = false, family_ready = false;
 uint64_t local_audio_at = 0;
 bool local_interrupt_gate = false;
 bool local_interrupt_ack = false;
@@ -108,6 +110,22 @@ std::atomic<bool> wifi_ready{false}, uploading{false}, awake{false},
 std::atomic<bool> verified_wake_request{false};
 std::atomic<uint32_t> verified_wake_epoch{0};
 #endif
+std::atomic<bool> audio_ready{false}, wake_ready{false}, button_ready{false},
+    touch_ready{false}, rgb_ready{false}, audio_enabled{PIKOO_HAS_AUDIO},
+    wake_enabled{PIKOO_HAS_WAKE}, display_enabled{PIKOO_HAS_DISPLAY},
+    touch_enabled{PIKOO_HAS_TOUCH},
+    button_enabled{PIKOO_AUDIO_BOARD || PIKOO_DUALEYE},
+    rgb_enabled{PIKOO_HAS_RGB};
+std::atomic<bool> capture_active{false};
+std::mutex capture_policy_mutex;
+
+void sync_capture() {
+  std::lock_guard<std::mutex> lock(capture_policy_mutex);
+  if (audio_ready)
+    board::capture_enabled(
+        audio_enabled && !muted &&
+        ((wake_enabled && wake_ready) || (capture_active && wifi_ready)));
+}
 std::atomic<int> close_code{0}, overflow_reason{0};
 std::atomic<uint32_t> send_max_us{0}, send_last_us{0};
 std::atomic<uint32_t> transport_stop_max_us{0};
@@ -161,8 +179,10 @@ uint32_t boot_id;
 TaskHandle_t capture_handle = nullptr, process_handle = nullptr,
              playback_handle = nullptr, sender_handle = nullptr,
              backend_handle = nullptr;
+#if PIKOO_HAS_AUDIO
 const esp_afe_sr_iface_t *afe;
 esp_afe_sr_data_t *afe_data;
+#endif
 uint64_t now() { return esp_timer_get_time() / 1000; }
 void cancel_backend();
 void enqueue_backend(const std::string &, const std::string &, uint64_t);
@@ -184,7 +204,9 @@ pikoo::LiveAgent
                      session.voice_ready(now());
                      voice_connected = true;
                      interaction.greeting_sent();
-                     uploading = true;
+                     capture_active = wifi_ready && audio_enabled && !muted;
+                     sync_capture();
+                     uploading = capture_active.load();
                      session.state = State::Listening;
                    },
                    play_local_audio,
@@ -244,7 +266,11 @@ pikoo::BackendAgent backend(
       backend_requests.push_back(std::move(request));
     },
     [](const std::string &id, const std::string &result) {
-      if (id.rfind("usb-body-probe-", 0) == 0) {
+      if (id.rfind("usb-agent-", 0) == 0) {
+        auto o = pikoo::object();
+        cJSON_AddStringToObject(o.get(), "answer", result.c_str());
+        printf("PIKOO_AGENT_REPLY %s\n", pikoo::json(o.get()).c_str());
+      } else if (id.rfind("usb-body-probe-", 0) == 0) {
         auto o = pikoo::object();
         cJSON_AddStringToObject(o.get(), "probe_result", result.c_str());
         ESP_LOGI("body", "%s", pikoo::json(o.get()).c_str());
@@ -278,7 +304,7 @@ pikoo::Body body(
       } else if (action == "mute_microphone") {
         muted = true;
         gate_off();
-        board::capture_enabled(false);
+        sync_capture();
         stop_request = true;
       }
       return true;
@@ -304,6 +330,15 @@ std::string execute_body(const std::string &id, const std::string &name,
   auto index = static_cast<unsigned>(visual_state.load());
   body.context(muted, index < 9 ? states[index] : "unknown");
   const auto started = esp_timer_get_time();
+  const auto request = pikoo::parse(args);
+  const auto action = pikoo::text(request.get(), "action");
+  const bool session_action = action == "sleep" || action == "stop_speaking" ||
+                              action == "mute_microphone";
+  if ((name == "body_set_audio" && (!audio_enabled || !audio_ready)) ||
+      (name == "body_set_display" && (!display_enabled || !display_ready)) ||
+      (name == "body_perform" && !session_action &&
+       !(PIKOO_DUALEYE && display_enabled && display_ready)))
+    return R"({"ok":false,"error":"capability_unavailable"})";
   auto result = pikoo::parse(body.call(id, name, args, at));
   cJSON_AddNumberToObject(result.get(), "execution_us",
                           esp_timer_get_time() - started);
@@ -450,6 +485,8 @@ void gate_off() {
   wake_verifier_invalidate();
 #endif
   wake_cancel_diagnostics();
+  capture_active = false;
+  sync_capture();
   uploading = false;
   ++stream_epoch;
   xQueueReset(upload_queue);
@@ -578,14 +615,14 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   }
 }
 void begin() {
-  if (local_wake_test())
+  if (local_wake_test() || !audio_ready || !audio_enabled)
     return;
   if (muted || !wifi_ready || time(nullptr) < 1700000000) {
     session.state = muted ? State::Muted : State::Offline;
     return;
   }
   end_socket();
-  if (!agent_ready) {
+  if (!agent_ready || agent_config.live.url.empty()) {
     session.state = State::AuthError;
     return;
   }
@@ -684,7 +721,7 @@ void play_local_audio(const std::string &b64) {
   playback_peak_samples =
       std::max(playback_peak_samples.load(), playback.queued());
 }
-void playback_task(void *) {
+[[maybe_unused]] void playback_task(void *) {
   pikoo::Resampler converter;
   uint32_t current = UINT32_MAX;
   std::string response;
@@ -818,6 +855,7 @@ void playback_task(void *) {
     }
   }
 }
+#if PIKOO_HAS_AUDIO
 void capture_task(void *) {
   int count = afe->get_feed_chunksize(afe_data);
   std::vector<int16_t> pcm(count * 2);
@@ -828,7 +866,7 @@ void capture_task(void *) {
     if (board::capture(pcm.data(), count)) {
       captured_samples += count;
       afe->feed(afe_data, pcm.data());
-      if (!awake && !muted) {
+      if (wake_ready && wake_enabled && wake_queue && !awake && !muted) {
         local.epoch = stream_epoch.load();
         local.sequence = ++sequence;
         local.count = count;
@@ -867,7 +905,7 @@ void processing_task(void *) {
       used = 0;
       continue;
     }
-    if (!a) {
+    if (wake_queue && wake_ready && wake_enabled && !a) {
       if (was_awake) {
         wake_reset();
 #ifdef PIKOO_WAKE_VETO
@@ -900,10 +938,11 @@ void processing_task(void *) {
               wake_request = true;
 #endif
           });
-    } else {
+    } else if (wake_queue) {
       xQueueReset(wake_queue);
+      wake_sequence = 0;
     }
-    was_awake = a;
+    was_awake = a || !wake_enabled;
     if (uploading) {
       if (r->vad_state == VAD_SPEECH && board::microphone_level() > .001f)
         speech_at = now();
@@ -934,6 +973,7 @@ void processing_task(void *) {
       used = 0;
   }
 }
+#endif
 std::string setting(nvs_handle_t nvs, const char *key) {
   size_t size = 0;
   if (nvs_get_str(nvs, key, nullptr, &size) != ESP_OK || size > 4096)
@@ -956,6 +996,7 @@ void wifi_event(void *, esp_event_base_t base, int32_t id, void *) {
   }
 }
 void publish_state() { visual_state = session.state; }
+#if PIKOO_HAS_DISPLAY
 void graphics_task(void *) {
   pikoo::eyes::Animator animator;
   while (true) {
@@ -1000,15 +1041,61 @@ void graphics_task(void *) {
       pose = animator.update(input);
       body.pose(pose, started);
     }
-    if (display_ready)
+    if (PIKOO_AUDIO_BOARD && !*label) {
+      if (!wifi_ready)
+        label = "OFFLINE";
+      else if (state == State::Listening)
+        label = "LISTENING";
+      else if (state == State::Speaking)
+        label = "SPEAKING";
+      else if (state == State::Thinking)
+        label = "THINKING";
+      else
+        label = "READY";
+    }
+    if (display_ready && display_enabled)
       board::display_frame(pose, label);
     auto elapsed = now() - started;
     vTaskDelay(pdMS_TO_TICKS(elapsed < 50 ? 50 - elapsed : 1));
   }
 }
-void control_action(pikoo::Button::Action action) {
+#endif
+#if PIKOO_HAS_RGB
+void rgb_task(void *) {
+  uint8_t prior_green = 255, prior_blue = 255;
+  while (true) {
+    uint8_t green = 0, blue = 0;
+    if (rgb_enabled && voice_connected && capture_active && audio_enabled &&
+        !muted) {
+      int phase = now() / 40 % 48;
+      green = 3 + std::min(phase, 48 - phase);
+      if (visual_state == State::Speaking)
+        blue = 18;
+    }
+    if (green != prior_green || blue != prior_blue) {
+      board::rgb_frame(green, blue);
+      prior_green = green;
+      prior_blue = blue;
+    }
+    vTaskDelay(pdMS_TO_TICKS(40));
+  }
+}
+#endif
+[[maybe_unused]] void control_action(pikoo::Button::Action action) {
   if (!config_ready)
     return;
+  if (PIKOO_AUDIO_BOARD) {
+    if (action == pikoo::Button::Hold) {
+      if (awake) {
+        gate_off();
+        board::silence();
+        stop_request = true;
+      } else if (!muted) {
+        wake_request = true;
+      }
+    }
+    return;
+  }
   if (action == pikoo::Button::Double) {
     board::silence();
     gate_off();
@@ -1025,7 +1112,7 @@ void control_action(pikoo::Button::Action action) {
     gate_off();
     board::silence();
     if (config_ready)
-      board::capture_enabled(!muted);
+      sync_capture();
     stop_request = true;
   }
 }
@@ -1115,8 +1202,103 @@ void diagnostics() {
       unsigned(sender_handle ? uxTaskGetStackHighWaterMark(sender_handle) : 0),
       wake_model_identity(), wake_policy_identity());
 }
+struct Extension {
+  const char *name;
+  bool included;
+  std::atomic<bool> &enabled, &ready;
+};
+const Extension extensions[] = {
+    {"audio", bool(PIKOO_HAS_AUDIO), audio_enabled, audio_ready},
+    {"wake", bool(PIKOO_HAS_WAKE), wake_enabled, wake_ready},
+    {"display", bool(PIKOO_HAS_DISPLAY), display_enabled, display_ready},
+    {"button", bool(PIKOO_DUALEYE || PIKOO_AUDIO_BOARD), button_enabled,
+     button_ready},
+    {"touch", bool(PIKOO_HAS_TOUCH), touch_enabled, touch_ready},
+    {"rgb", bool(PIKOO_HAS_RGB), rgb_enabled, rgb_ready},
+};
+void load_extensions() {
+  nvs_handle_t nvs;
+  if (nvs_open("extensions", NVS_READONLY, &nvs) != ESP_OK)
+    return;
+  for (const auto &e : extensions) {
+    uint8_t enabled;
+    if (e.included && nvs_get_u8(nvs, e.name, &enabled) == ESP_OK)
+      e.enabled = enabled != 0;
+  }
+  nvs_close(nvs);
+}
+void report_extensions() {
+  auto status = pikoo::object();
+  for (const auto &e : extensions) {
+    bool enabled = e.enabled;
+    if (!strcmp(e.name, "wake"))
+      enabled = enabled && audio_enabled;
+    if (!strcmp(e.name, "touch"))
+      enabled = enabled && display_enabled;
+    cJSON_AddStringToObject(status.get(), e.name,
+                            !e.included ? "absent"
+                            : !enabled  ? "disabled"
+                            : e.ready   ? "ready"
+                            : !strcmp(e.name, "audio") && !agent_ready
+                                ? "needs_config"
+                                : "unavailable");
+  }
+  cJSON_AddStringToObject(status.get(), "eyes",
+                          !(PIKOO_DUALEYE && PIKOO_HAS_DISPLAY) ? "absent"
+                          : !display_enabled                    ? "disabled"
+                          : display_ready                       ? "ready"
+                                          : "unavailable");
+  cJSON_AddStringToObject(status.get(), "camera", "absent");
+  cJSON_AddBoolToObject(status.get(), "memory", family_ready);
+  cJSON_AddBoolToObject(status.get(), "search_configured",
+                        agent_ready && agent_config.search_enabled);
+  printf("PIKOO_EXTENSIONS %s\n", pikoo::json(status.get()).c_str());
+}
+void setting_extension(const char *command) {
+  for (const auto &e : extensions) {
+    const size_t length = strlen(e.name);
+    if (strncmp(command, e.name, length) || command[length] != ' ')
+      continue;
+    auto value = command + length + 1;
+    const bool on = !strcmp(value, "on");
+    if ((!on && strcmp(value, "off")) || !e.included) {
+      ESP_LOGW("pikoo", "extension change rejected");
+      return;
+    }
+    nvs_handle_t nvs;
+    if (nvs_open("extensions", NVS_READWRITE, &nvs) != ESP_OK) {
+      ESP_LOGW("pikoo", "extension setting could not be saved");
+      return;
+    }
+    const bool saved =
+        nvs_set_u8(nvs, e.name, on) == ESP_OK && nvs_commit(nvs) == ESP_OK;
+    nvs_close(nvs);
+    if (!saved) {
+      ESP_LOGW("pikoo", "extension setting could not be saved");
+      return;
+    }
+    e.enabled = on;
+    if (&e.enabled == &display_enabled && display_ready)
+      board::display_enable(on);
+    if (&e.enabled == &audio_enabled && !on) {
+      gate_off();
+      board::silence();
+      stop_request = true;
+    }
+    if (&e.enabled == &wake_enabled && !on) {
+      wake_request = false;
+      wake_cancel_diagnostics();
+      wake_test_until_ms = 0;
+    }
+    sync_capture();
+    report_extensions();
+    return;
+  }
+  ESP_LOGW("pikoo", "unknown extension");
+}
 void controls_task(void *) {
-  pikoo::Button button;
+  pikoo::Button button(PIKOO_AUDIO_BOARD);
+  bool watch_touch = false;
   char command[512]{};
   size_t used = 0;
   // ESP32-S3 can boot normally after a USJ control-line reset while its USB
@@ -1145,7 +1327,23 @@ void controls_task(void *) {
   uint64_t transfer_deadline = 0;
   bool too_long = false, command_overflow = false;
   while (true) {
-    control_action(button.update(!gpio_get_level(board::Button), now()));
+    if (button_ready && button_enabled) {
+#if PIKOO_AUDIO_BOARD
+      control_action(button.update(board::user_button_down(), now()));
+#elif PIKOO_DUALEYE
+      control_action(button.update(!gpio_get_level(board::Button), now()));
+#endif
+    } else
+      button = pikoo::Button(PIKOO_AUDIO_BOARD);
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_TOUCH
+    if (watch_touch && display_enabled && touch_enabled && touch_ready) {
+      uint16_t x, y;
+      if (board::touch_read(x, y)) {
+        printf("PIKOO_TOUCH %u %u\n", x, y);
+        watch_touch = false;
+      }
+    }
+#endif
     uint8_t c;
     for (unsigned read = 0;
          read < 256 && usb_serial_jtag_read_bytes(&c, 1, 0) == 1; ++read) {
@@ -1197,10 +1395,24 @@ void controls_task(void *) {
                        pikoo::text(request.get(), "id"));
           else
             ESP_LOGW("body", "invalid_usb_request");
-        } else if (!strcmp(command, "status"))
+        } else if (!strcmp(command, "status")) {
           diagnostics();
-        else if (usb_safe && (!strcmp(command, "agent provision") ||
-                              !strcmp(command, "agent import"))) {
+          report_extensions();
+        } else if (!strncmp(command, "extension ", 10)) {
+          setting_extension(command + 10);
+        } else if (usb_safe && !strncmp(command, "agent memory ", 13)) {
+          queue_body("usb_memory", command + 13);
+        } else if (usb_safe && !strncmp(command, "agent ask ", 10)) {
+          queue_body("usb_ask", command + 10);
+        } else if (PIKOO_AUDIO_BOARD && display_ready && display_enabled &&
+                   !strcmp(command, "display sample")) {
+          board::display_sample();
+        } else if (PIKOO_HAS_TOUCH && touch_ready && touch_enabled &&
+                   !strcmp(command, "touch check")) {
+          watch_touch = true;
+          ESP_LOGI("display", "touch check armed");
+        } else if (usb_safe && (!strcmp(command, "agent provision") ||
+                                !strcmp(command, "agent import"))) {
           transfer = !strcmp(command, "agent provision") ? Transfer::Credentials
                                                          : Transfer::Import;
           too_long = false;
@@ -1224,8 +1436,7 @@ void controls_task(void *) {
         } else if (!config_ready) {
           if (!strcmp(command, "mute")) {
             muted = true;
-            session.mute();
-            publish_state();
+            stop_request = true;
           } else
             ESP_LOGW("pikoo", "USB configuration required");
         } else if (!strcmp(command, "eyes freeze")) {
@@ -1237,17 +1448,17 @@ void controls_task(void *) {
         }
         // Enter only after the session task has published a fully muted state,
         // so a concurrent wake cannot race the test's network-isolation gate.
-        else if (!strcmp(command, "wake test on") && muted && !awake &&
-                 !uploading && visual_state == State::Muted)
+        else if (!strcmp(command, "wake test on") && wake_enabled && muted &&
+                 !awake && !uploading && visual_state == State::Muted)
           wake_test_until_ms = now() + 300000;
         else if (!strcmp(command, "wake test off"))
           wake_test_until_ms = 0;
         else if (!strcmp(command, "tx hold") && uploading)
           tx_hold_requested = true;
-        else if (!strcmp(command, "wake trace") &&
+        else if (!strcmp(command, "wake trace") && wake_enabled &&
                  visual_state == State::Idle && !muted)
           wake_trace_start();
-        else if (!strcmp(command, "wake capture") &&
+        else if (!strcmp(command, "wake capture") && wake_enabled &&
                  visual_state == State::Idle && !muted)
           wake_capture_start();
         else if (!strcmp(command, "wake"))
@@ -1265,15 +1476,15 @@ void controls_task(void *) {
           gate_off();
           board::silence();
           if (config_ready)
-            board::capture_enabled(false);
+            sync_capture();
           stop_request = true;
         } else if (!strcmp(command, "unmute")) {
           muted = false;
           if (config_ready)
-            board::capture_enabled(true);
+            sync_capture();
           stop_request = true;
-        } else if (!strcmp(command, "tone") && visual_state == State::Idle &&
-                   now() - last_tone > 5000) {
+        } else if (!strcmp(command, "tone") && audio_ready && audio_enabled &&
+                   visual_state == State::Idle && now() - last_tone > 5000) {
           last_tone = now();
           diagnostic_tone = true;
         } else if (!strcmp(command, "volume low"))
@@ -1289,9 +1500,11 @@ void controls_task(void *) {
         else if (pikoo::volume_command(command, requested_db)) {
           queue_body("body_set_audio",
                      "{\"gain_db\":" + std::to_string(requested_db) + "}");
-        } else if (!strcmp(command, "rotate 90") ||
-                   !strcmp(command, "rotate 270")) {
-          int angle = !strcmp(command, "rotate 90") ? 90 : 270;
+        } else if ((PIKOO_DUALEYE && (!strcmp(command, "rotate 90") ||
+                                      !strcmp(command, "rotate 270"))) ||
+                   (PIKOO_AUDIO_BOARD && (!strcmp(command, "rotate 0") ||
+                                          !strcmp(command, "rotate 180")))) {
+          int angle = atoi(command + 7);
           board::display_rotation(angle);
           nvs_handle_t n;
           if (nvs_open("pikoo", NVS_READWRITE, &n) == ESP_OK) {
@@ -1313,7 +1526,7 @@ void controls_task(void *) {
     vTaskDelay(pdMS_TO_TICKS(5));
   }
 }
-void sender_task(void *) {
+[[maybe_unused]] void sender_task(void *) {
   pikoo::LiveUpload24k upsample;
   uint32_t resample_epoch = UINT32_MAX;
   std::vector<int16_t> upsampled(
@@ -1366,6 +1579,7 @@ void sender_task(void *) {
   }
 }
 void session_task(void *) {
+  uint32_t usb_memory_counter = 0;
   while (true) {
     ++session_steps;
     if (tone_complete.exchange(false) && active && session.ready && !muted &&
@@ -1383,7 +1597,7 @@ void session_task(void *) {
     }
 
 #ifdef PIKOO_WAKE_VETO
-    if (verified_wake_request.exchange(false) &&
+    if (verified_wake_request.exchange(false) && wake_enabled &&
         verified_wake_epoch == stream_epoch && !muted && !active &&
         session.state != State::AuthError) {
       wake_mark_confirmed();
@@ -1422,12 +1636,14 @@ void session_task(void *) {
       else {
         session.state = State::Offline;
         next_retry =
-            now() +
-            (code == 429
-                 ? 60000
-                 : std::min<unsigned>(
-                       30000, 1000u << std::min<unsigned>(retries++, 5))) +
-            esp_random() % 500;
+            PIKOO_AUDIO_BOARD
+                ? 0
+                : now() +
+                      (code == 429 ? 60000
+                                   : std::min<unsigned>(
+                                         30000, 1000u << std::min<unsigned>(
+                                                    retries++, 5))) +
+                      esp_random() % 500;
       }
     }
     if (next_retry && now() >= next_retry && wifi_ready && !muted) {
@@ -1492,9 +1708,23 @@ void session_task(void *) {
         requests.swap(body_queue);
       }
       for (const auto &r : requests) {
-        if (r.name == "body_probe") {
+        if (r.name == "usb_memory") {
+          if (family_ready && muted && !awake) {
+            auto id = "usb-" + std::to_string(boot_id) + "-" +
+                      std::to_string(++usb_memory_counter);
+            auto result = family.call(id, "family_memory", r.args);
+            printf("PIKOO_AGENT_MEMORY %s\n", result.c_str());
+          } else
+            printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
+        } else if (r.name == "body_probe" || r.name == "usb_ask") {
+          bool usb = r.name == "usb_ask";
+          if (usb && (!agent_ready || !muted || awake || !wifi_ready ||
+                      time(nullptr) < 1700000000 || backend.busy())) {
+            printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
+            continue;
+          }
           auto a = pikoo::parse(r.args);
-          auto phrase = pikoo::text(a.get(), "text");
+          auto phrase = usb ? r.args : pikoo::text(a.get(), "text");
           if (!phrase.empty() && phrase.size() < 256) {
             auto history = pikoo::Json(cJSON_CreateArray(), cJSON_Delete);
             auto turn = pikoo::object();
@@ -1505,9 +1735,11 @@ void session_task(void *) {
             cJSON_AddStringToObject(part, "text", phrase.c_str());
             cJSON_AddItemToArray(content, part);
             cJSON_AddItemToArray(history.get(), turn.release());
-            backend.start("usb-body-probe-" + std::to_string(now()),
+            backend.start(std::string(usb ? "usb-agent-" : "usb-body-probe-") +
+                              std::to_string(now()),
                           pikoo::json(history.get()), now());
-          }
+          } else if (usb)
+            printf("PIKOO_AGENT_REPLY {\"error\":\"invalid_input\"}\n");
         } else {
           auto result = execute_body(r.id, r.name, r.args, now());
           usb_body_reply(result);
@@ -1541,82 +1773,7 @@ void session_task(void *) {
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
-} // namespace
-extern "C" void app_main() {
-  // Keep decoded audio and graphics allocations out of scarce internal RAM.
-  heap_caps_malloc_extmem_enable(512);
-  // cJSON nodes are smaller than the general external-allocation threshold.
-  // Keep backend response trees out of the internal heap needed by Wi-Fi,
-  // TLS and audio DMA. Install once, before any application task starts;
-  // heap_caps_free also accepts objects allocated before these hooks.
-  cJSON_Hooks json_hooks{[](size_t size) -> void * {
-                           return heap_caps_malloc_prefer(
-                               size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
-                               MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-                         },
-                         heap_caps_free};
-  cJSON_InitHooks(&json_hooks);
-  vTaskPrioritySet(nullptr, 5);
-  ESP_ERROR_CHECK(nvs_flash_init());
-  // FreeRTOS dynamic queue storage uses internal RAM, even when ordinary
-  // malloc prefers PSRAM. Reserve internal RAM for Wi-Fi/TLS and DMA instead.
-  static StaticQueue_t upload_queue_state;
-  auto upload_storage = static_cast<uint8_t *>(heap_caps_malloc(
-      upload_slots * sizeof(Upload), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  configASSERT(upload_storage);
-  upload_queue = xQueueCreateStatic(upload_slots, sizeof(Upload),
-                                    upload_storage, &upload_queue_state);
-  wake_queue = xQueueCreate(4, sizeof(LocalWakeAudio));
-  configASSERT(upload_queue && wake_queue);
-  boot_id = esp_random();
-  gpio_config_t button_cfg{};
-  button_cfg.pin_bit_mask = 1ULL << board::Button;
-  button_cfg.mode = GPIO_MODE_INPUT;
-  button_cfg.pull_up_en = GPIO_PULLUP_ENABLE;
-  ESP_ERROR_CHECK(gpio_config(&button_cfg));
-  ESP_ERROR_CHECK(board::display_init());
-  display_ready = true;
-  // Keep low-priority rendering away from Wi-Fi/AFE on core 0. Sleeping
-  // frames use a clipped redraw so inference/audio remain higher priority.
-  xTaskCreatePinnedToCore(graphics_task, "eyes", 8192, nullptr, 2, nullptr, 1);
-  xTaskCreatePinnedToCore(controls_task, "controls", 4096, nullptr, 9, nullptr,
-                          0);
-  nvs_handle_t nvs;
-  if (nvs_open("pikoo", NVS_READONLY, &nvs) == ESP_OK) {
-    int32_t rotation = 90;
-    nvs_get_i32(nvs, "rotation", &rotation);
-    board::display_rotation(rotation);
-    nvs_close(nvs);
-  }
-  esp_log_level_set("transport_ws", ESP_LOG_NONE);
-  esp_log_level_set("websocket_client", ESP_LOG_NONE);
-  agent_ready = pikoo::load_agent_config(agent_config) &&
-                pikoo::init_family_store(family);
-  if (!agent_ready) {
-    muted = true;
-    session.mute();
-    publish_state();
-    ESP_LOGW("pikoo", "USB configuration required");
-    return;
-  }
-  agent.configure(agent_config);
-  backend.configure(agent_config);
-  for (const auto &definition : pikoo::Body::definitions()) {
-    auto schema = pikoo::parse(definition);
-    auto name = pikoo::text(schema.get(), "name");
-    if (!backend.tools().add(definition, [name](const std::string &id,
-                                                const std::string &args,
-                                                uint64_t at) {
-          auto token = backend.token();
-          auto result = execute_body(id, name, args, at);
-          ESP_LOGI("body_trace", "tool=%s result=%s", name.c_str(),
-                   result.c_str());
-          const bool delivered =
-              backend.complete_tool(token, id, result, now());
-          ESP_LOGI("body_trace", "tool_result_delivered=%d", int(delivered));
-        }))
-      ESP_LOGE("body", "tool registration failed");
-  }
+void start_wifi() {
   ssid = agent_config.ssid;
   password = agent_config.password;
   uint8_t mac[6];
@@ -1647,16 +1804,15 @@ extern "C" void app_main() {
   esp_sntp_setservername(0, const_cast<char *>("time.cloudflare.com"));
   esp_sntp_setservername(1, const_cast<char *>("pool.ntp.org"));
   esp_sntp_init();
-  ESP_ERROR_CHECK(board::audio_init());
-  {
-    std::lock_guard<std::mutex> lock(body_mutex);
-    body.initialize(board::volume_db(), board::brightness());
-  }
-  config_ready = true;
-  if (muted)
-    board::capture_enabled(false);
+}
+#if PIKOO_HAS_AUDIO
+void start_audio() {
+  if (board::audio_init(false) != ESP_OK)
+    return;
   auto afe_config =
       afe_config_init("MR", nullptr, AFE_TYPE_FD, AFE_MODE_LOW_COST);
+  if (!afe_config)
+    return;
   afe_config->wakenet_init = false;
   afe_config->vad_model_name = nullptr;
   afe_config->vad_init = true;
@@ -1674,22 +1830,28 @@ extern "C" void app_main() {
            int(afe_config->afe_type), int(afe_config->aec_mode),
            afe_config->aec_filter_length, int(afe_config->aec_nlp_level));
   afe = esp_afe_handle_from_config(afe_config);
-  afe_data = afe->create_from_config(afe_config);
+  afe_data = afe ? afe->create_from_config(afe_config) : nullptr;
   afe_config_free(afe_config);
-  assert(afe_data);
+  if (!afe_data)
+    return;
+  audio_ready = true;
   ESP_LOGI("pikoo", "AFE feed=%d fetch=%d channels=%d",
            afe->get_feed_chunksize(afe_data),
            afe->get_fetch_chunksize(afe_data),
            afe->get_feed_channel_num(afe_data));
-  if (!wake_init())
+  wake_ready = PIKOO_HAS_WAKE && wake_init();
+  if (PIKOO_HAS_WAKE && !wake_ready)
     ESP_LOGE("pikoo", "wake initialization failed; button fallback available; "
                       "acceptance blocked");
 #ifdef PIKOO_WAKE_VETO
-  if (!wake_verifier_init())
+  if (!wake_verifier_init()) {
+    wake_ready = false;
     ESP_LOGE(
         "pikoo",
         "verifier unavailable; voice wake disabled, BOOT fallback available");
+  }
 #endif
+  sync_capture();
   xTaskCreatePinnedToCore(capture_task, "capture", 8192, nullptr, 8,
                           &capture_handle, 0);
   xTaskCreatePinnedToCore(processing_task, "audio-process", 12288, nullptr, 6,
@@ -1699,10 +1861,159 @@ extern "C" void app_main() {
   xTaskCreatePinnedToCore(playback_task, "playback", 8192, nullptr, 6,
                           &playback_handle, 1);
 
-  xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
-                          &backend_handle, 1);
-  xTaskCreatePinnedToCore(session_task, "session", 12288, nullptr, 5, nullptr,
-                          1);
   xTaskCreatePinnedToCore(sender_task, "sender", 8192, nullptr, 5,
                           &sender_handle, 1);
+}
+#endif
+} // namespace
+extern "C" void app_main() {
+  // Keep decoded audio and graphics allocations out of scarce internal RAM.
+  heap_caps_malloc_extmem_enable(512);
+  // cJSON nodes are smaller than the general external-allocation threshold.
+  // Keep backend response trees out of the internal heap needed by Wi-Fi,
+  // TLS and audio DMA. Install once, before any application task starts;
+  // heap_caps_free also accepts objects allocated before these hooks.
+  cJSON_Hooks json_hooks{[](size_t size) -> void * {
+                           return heap_caps_malloc_prefer(
+                               size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT,
+                               MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+                         },
+                         heap_caps_free};
+  cJSON_InitHooks(&json_hooks);
+  vTaskPrioritySet(nullptr, 5);
+  ESP_ERROR_CHECK(nvs_flash_init());
+  // FreeRTOS dynamic queue storage uses internal RAM, even when ordinary
+  // malloc prefers PSRAM. Reserve internal RAM for Wi-Fi/TLS and DMA instead.
+  static StaticQueue_t upload_queue_state;
+  auto upload_storage = static_cast<uint8_t *>(heap_caps_malloc(
+      upload_slots * sizeof(Upload), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  configASSERT(upload_storage);
+  upload_queue = xQueueCreateStatic(upload_slots, sizeof(Upload),
+                                    upload_storage, &upload_queue_state);
+  if (PIKOO_HAS_WAKE)
+    wake_queue = xQueueCreate(4, sizeof(LocalWakeAudio));
+  configASSERT(upload_queue && (!PIKOO_HAS_WAKE || wake_queue));
+  boot_id = esp_random();
+  load_extensions();
+#if PIKOO_AUDIO_BOARD
+  button_ready = board::expander_init() == ESP_OK;
+  if (!button_ready)
+    ESP_LOGW("pikoo", "Audio Board I2C expander unavailable");
+#elif PIKOO_DUALEYE
+  gpio_config_t button_cfg{};
+  button_cfg.pin_bit_mask = 1ULL << board::Button;
+  button_cfg.mode = GPIO_MODE_INPUT;
+  button_cfg.pull_up_en = GPIO_PULLUP_ENABLE;
+  button_ready = gpio_config(&button_cfg) == ESP_OK;
+#endif
+#if PIKOO_HAS_DISPLAY
+  display_ready = board::display_init() == ESP_OK;
+  if (display_ready) {
+    if (!display_enabled)
+      board::display_enable(false);
+    nvs_handle_t nvs;
+    if (nvs_open("pikoo", NVS_READONLY, &nvs) == ESP_OK) {
+      int32_t rotation = PIKOO_DUALEYE ? 90 : 0;
+      nvs_get_i32(nvs, "rotation", &rotation);
+      board::display_rotation(rotation);
+      nvs_close(nvs);
+    }
+    xTaskCreatePinnedToCore(graphics_task, "display", 8192, nullptr, 2, nullptr,
+                            1);
+  }
+#endif
+#if PIKOO_HAS_RGB
+  rgb_ready = board::rgb_init() == ESP_OK;
+  if (rgb_ready)
+    xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, nullptr);
+#endif
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_TOUCH
+  touch_ready = display_ready && board::touch_init() == ESP_OK;
+#endif
+  esp_log_level_set("transport_ws", ESP_LOG_NONE);
+  esp_log_level_set("websocket_client", ESP_LOG_NONE);
+  family_ready = pikoo::init_family_store(family);
+  agent_ready = family_ready && pikoo::load_agent_config(agent_config);
+  if (!agent_ready || !PIKOO_HAS_AUDIO) {
+    muted = true;
+    session.mute();
+    publish_state();
+  }
+  if (agent_ready) {
+    agent.configure(agent_config);
+    backend.configure(agent_config);
+    start_wifi();
+  }
+#if PIKOO_HAS_AUDIO
+  if (agent_ready)
+    start_audio();
+#endif
+  {
+    std::lock_guard<std::mutex> lock(body_mutex);
+    body.initialize(board::volume_db(), board::brightness());
+  }
+  config_ready = agent_ready;
+  if (agent_ready) {
+    for (const auto &definition : pikoo::Body::definitions()) {
+      auto schema = pikoo::parse(definition);
+      auto name = pikoo::text(schema.get(), "name");
+      if (!backend.tools().add(
+              definition,
+              [name](const std::string &id, const std::string &args,
+                     uint64_t at) {
+                auto token = backend.token();
+                auto result = execute_body(id, name, args, at);
+                ESP_LOGI("body_trace", "tool=%s result=%s", name.c_str(),
+                         result.c_str());
+                const bool delivered =
+                    backend.complete_tool(token, id, result, now());
+                ESP_LOGI("body_trace", "tool_result_delivered=%d",
+                         int(delivered));
+              },
+              [name] {
+                if (name == "body_set_audio")
+                  return bool(audio_enabled && audio_ready);
+                if (name == "body_set_display")
+                  return bool(display_enabled && display_ready);
+                return bool((audio_enabled && audio_ready) ||
+                            (display_enabled && display_ready));
+              },
+              [name](cJSON *schema) {
+                if (name == "body_set_display" && PIKOO_AUDIO_BOARD) {
+                  cJSON_ReplaceItemInObjectCaseSensitive(
+                      schema, "description",
+                      cJSON_CreateString(
+                          "Change screen brightness only on an explicit "
+                          "request. Set percent or use delta_percent."));
+                }
+                if (name != "body_perform" ||
+                    (PIKOO_DUALEYE && display_enabled && display_ready))
+                  return;
+                auto params =
+                    cJSON_GetObjectItemCaseSensitive(schema, "parameters");
+                auto properties =
+                    cJSON_GetObjectItemCaseSensitive(params, "properties");
+                auto action =
+                    cJSON_GetObjectItemCaseSensitive(properties, "action");
+                auto choices = pikoo::parse(
+                    R"(["stop_speaking","sleep","mute_microphone"])");
+                cJSON_ReplaceItemInObjectCaseSensitive(action, "enum",
+                                                       choices.release());
+                cJSON_ReplaceItemInObjectCaseSensitive(
+                    schema, "description",
+                    cJSON_CreateString(
+                        "Stop speaking, end the session or mute the microphone "
+                        "when explicitly requested."));
+              }))
+        ESP_LOGE("body", "tool registration failed");
+    }
+    xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
+                            &backend_handle, 1);
+  } else
+    ESP_LOGW("pikoo", "USB service configuration required; local memory "
+                      "available if storage is healthy");
+  xTaskCreatePinnedToCore(session_task, "session", 12288, nullptr, 5, nullptr,
+                          1);
+  xTaskCreatePinnedToCore(controls_task, "controls", 6144, nullptr, 9, nullptr,
+                          0);
 }

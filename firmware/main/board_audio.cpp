@@ -3,6 +3,7 @@
 #include "board.hpp"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
+#include "esp_check.h"
 #include "esp_codec_dev_defaults.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -18,7 +19,7 @@ namespace board {
 static i2s_chan_handle_t tx, rx;
 static const audio_codec_if_t *dac, *adc;
 static std::atomic<uint32_t> epoch{0};
-static std::atomic<bool> collecting{true};
+static std::atomic<bool> collecting{false};
 static std::atomic<float> mic_level{0}, ref_level{0}, out_level{0};
 static std::atomic<float> mic_max{0}, ref_max{0};
 static std::atomic<uint32_t> read_errors{0}, write_errors{0};
@@ -28,13 +29,26 @@ static uint32_t primed = UINT32_MAX;
 static std::mutex rx_mutex, volume_mutex;
 static std::atomic<bool> saved_volume{false};
 static std::atomic<int> volume{-24}, volume_reg{-1};
-esp_err_t audio_init() {
+static esp_err_t amplifier(bool enabled) {
+#if PIKOO_AUDIO_BOARD
+  return expander_output(8, enabled);
+#else
+  return gpio_set_level(Amp, enabled);
+#endif
+}
+esp_err_t audio_init(bool idle_capture) {
+#if !PIKOO_AUDIO_BOARD
   gpio_config_t g{};
   g.pin_bit_mask = 1ULL << Amp;
   g.mode = GPIO_MODE_OUTPUT;
-  ESP_ERROR_CHECK(gpio_config(&g));
-  gpio_set_level(Amp, 0);
+  ESP_RETURN_ON_ERROR(gpio_config(&g), "audio", "audio initialization");
+#endif
+  ESP_RETURN_ON_ERROR(amplifier(false), "audio", "amplifier");
   i2c_master_bus_handle_t bus;
+#if PIKOO_AUDIO_BOARD
+  ESP_RETURN_ON_ERROR(i2c_master_get_bus_handle(I2C_NUM_0, &bus), "audio",
+                      "I2C bus");
+#else
   i2c_master_bus_config_t b{};
   b.i2c_port = I2C_NUM_0;
   b.sda_io_num = Sda;
@@ -42,14 +56,19 @@ esp_err_t audio_init() {
   b.clk_source = I2C_CLK_SRC_DEFAULT;
   b.glitch_ignore_cnt = 7;
   b.flags.enable_internal_pullup = true;
-  ESP_ERROR_CHECK(i2c_new_master_bus(&b, &bus));
-  ESP_ERROR_CHECK(i2c_master_probe(bus, 0x18, 100));
-  ESP_ERROR_CHECK(i2c_master_probe(bus, 0x40, 100));
+  ESP_RETURN_ON_ERROR(i2c_new_master_bus(&b, &bus), "audio",
+                      "audio initialization");
+#endif
+  ESP_RETURN_ON_ERROR(i2c_master_probe(bus, 0x18, 100), "audio",
+                      "audio initialization");
+  ESP_RETURN_ON_ERROR(i2c_master_probe(bus, 0x40, 100), "audio",
+                      "audio initialization");
   i2s_chan_config_t ch = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
   ch.dma_desc_num = 4;
   ch.dma_frame_num = 160;
   ch.auto_clear = true;
-  ESP_ERROR_CHECK(i2s_new_channel(&ch, &tx, &rx));
+  ESP_RETURN_ON_ERROR(i2s_new_channel(&ch, &tx, &rx), "audio",
+                      "audio initialization");
   i2s_std_config_t cfg{};
   cfg.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(16000);
   // Two 32-clock slots share clocks with the 16-bit DAC. In ES7210 TDM I2S
@@ -61,10 +80,11 @@ esp_err_t audio_init() {
   cfg.gpio_cfg.ws = Ws;
   cfg.gpio_cfg.dout = Dout;
   cfg.gpio_cfg.din = Din;
-  ESP_ERROR_CHECK(i2s_channel_init_std_mode(tx, &cfg));
-  ESP_ERROR_CHECK(i2s_channel_init_std_mode(rx, &cfg));
-  ESP_ERROR_CHECK(i2s_channel_enable(tx));
-  ESP_ERROR_CHECK(i2s_channel_enable(rx));
+  ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &cfg), "audio",
+                      "audio initialization");
+  ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &cfg), "audio",
+                      "audio initialization");
+  ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), "audio", "audio initialization");
   audio_codec_i2c_cfg_t cc{};
   cc.port = 0;
   cc.bus_handle = bus;
@@ -90,9 +110,9 @@ esp_err_t audio_init() {
   fs.sample_rate = 16000;
   fs.channel = 2;
   fs.bits_per_sample = 16;
-  ESP_ERROR_CHECK(dac->set_fs(dac, &fs));
+  ESP_RETURN_ON_ERROR(dac->set_fs(dac, &fs), "audio", "audio initialization");
   fs.channel = 4;
-  ESP_ERROR_CHECK(adc->set_fs(adc, &fs));
+  ESP_RETURN_ON_ERROR(adc->set_fs(adc, &fs), "audio", "audio initialization");
   nvs_handle_t saved;
   if (nvs_open("pikoo", NVS_READWRITE, &saved) == ESP_OK) {
     int32_t level = -24;
@@ -116,30 +136,40 @@ esp_err_t audio_init() {
 #endif
     nvs_close(saved);
   }
-  ESP_ERROR_CHECK(dac->enable(dac, true));
-  ESP_ERROR_CHECK(dac->set_vol(dac, volume.load()));
+  ESP_RETURN_ON_ERROR(dac->enable(dac, true), "audio", "audio initialization");
+  ESP_RETURN_ON_ERROR(dac->set_vol(dac, volume.load()), "audio",
+                      "audio initialization");
   int reg = -1;
   if (dac->get_reg(dac, 0x32, &reg) == ESP_OK)
     volume_reg = reg;
-  ESP_ERROR_CHECK(adc->enable(adc, true));
-  // enable() reapplies the codec's defaults; channel gains must follow it.
-  ESP_ERROR_CHECK(adc->set_mic_gain(adc, 0));
-  ESP_ERROR_CHECK(adc->set_mic_channel_gain(adc, 1, 30));
-  ESP_ERROR_CHECK(adc->set_mic_channel_gain(adc, 4, 24));
+  capture_enabled(idle_capture);
+  if (!idle_capture)
+    ESP_RETURN_ON_ERROR(adc->enable(adc, false), "audio",
+                        "audio initialization");
   return ESP_OK;
+}
+static esp_err_t capture_gain() {
+  // enable() reapplies the codec's defaults; channel gains must follow it.
+  ESP_RETURN_ON_ERROR(adc->set_mic_gain(adc, 0), "audio",
+                      "audio initialization");
+  ESP_RETURN_ON_ERROR(adc->set_mic_channel_gain(adc, 1, 30), "audio",
+                      "audio initialization");
+  return adc->set_mic_channel_gain(adc, 4, 24);
 }
 void capture_enabled(bool enabled) {
   std::lock_guard<std::mutex> lock(rx_mutex);
-  if (collecting == enabled)
+  if (!adc || collecting == enabled)
     return;
-  collecting = enabled;
   if (enabled) {
-    adc->enable(adc, true);
-    adc->set_mic_gain(adc, 0);
-    adc->set_mic_channel_gain(adc, 1, 30);
-    adc->set_mic_channel_gain(adc, 4, 24);
-    i2s_channel_enable(rx);
+    if (adc->enable(adc, true) != ESP_OK)
+      return;
+    if (capture_gain() != ESP_OK || i2s_channel_enable(rx) != ESP_OK) {
+      adc->enable(adc, false);
+      return;
+    }
+    collecting = true;
   } else {
+    collecting = false;
     i2s_channel_disable(rx);
     adc->enable(adc, false);
     mic_level = 0;
@@ -175,7 +205,7 @@ bool capture(int16_t *mr, size_t frames) {
 }
 void silence() {
   ++epoch;
-  gpio_set_level(Amp, 0);
+  amplifier(false);
   amp_on = false;
   out_level = 0;
 }
@@ -184,10 +214,8 @@ void drain() { vTaskDelay(pdMS_TO_TICKS(50)); }
 void playback_idle(bool keep_ready) {
   if (esp_timer_get_time() - last_write > 60000) {
     out_level = 0;
-    if (!keep_ready) {
-      gpio_set_level(Amp, 0);
+    if (!keep_ready && amp_on && amplifier(false) == ESP_OK)
       amp_on = false;
-    }
   }
 }
 bool prepare_playback(uint32_t expected) {
@@ -211,12 +239,13 @@ bool prepare_playback(uint32_t expected) {
   if (!amp_on) {
     // Enable the amplifier while I2S is still silent. Do not spend its
     // settling interval on the first phoneme of the response.
-    gpio_set_level(Amp, 1);
+    if (amplifier(true) != ESP_OK)
+      return false;
     amp_on = true;
     std::array<int32_t, 320> zeros{};
     for (int i = 0; i < 3; i++) {
       if (expected != generation()) {
-        gpio_set_level(Amp, 0);
+        amplifier(false);
         amp_on = false;
         return false;
       }
@@ -238,7 +267,7 @@ bool play(const int16_t *mono, size_t samples, uint32_t expected) {
     return false;
   for (size_t i = 0; i < samples; i += 160) {
     if (expected != generation()) {
-      gpio_set_level(Amp, 0);
+      amplifier(false);
       amp_on = false;
       return false;
     }

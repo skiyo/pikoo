@@ -10,7 +10,7 @@ import unittest
 
 
 class PrivateBuildSafety(unittest.TestCase):
-    def run_build(self, directory, policy=True, version='ESP-IDF v5.5.5', artifact_version=True):
+    def run_build(self, directory, policy=True, version='ESP-IDF v5.5.5', artifact_version=True, board=None):
         root = Path(directory).resolve()
         fake = root/'idf.py'
         fake.write_text('#!' + sys.executable + '\nimport os,sys,json\n'
@@ -27,7 +27,8 @@ class PrivateBuildSafety(unittest.TestCase):
         for name in ('PIKOO_WAKE_POLICY', 'PIKOO_WAKE_VETO_PACK'):
             env.pop(name, None)
         if not artifact_version: env.pop('PIKOO_FIRMWARE_VERSION', None)
-        result = subprocess.run(['bash', str(Path(__file__).with_name('build-device.sh')), str(model)],
+        build_args = ['--board', board] if board else [str(model)]
+        result = subprocess.run(['bash', str(Path(__file__).with_name('build-device.sh')), *build_args],
             env=env, capture_output=True, text=True, timeout=10)
         return result, root, output
 
@@ -62,6 +63,19 @@ class PrivateBuildSafety(unittest.TestCase):
             self.assertIn('requires ESP-IDF 5.5.5', result.stderr)
             self.assertFalse(output.exists())
             self.assertFalse((root/'request.json').exists())
+
+    def test_core_and_wearable_build_without_a_wake_model(self):
+        for board in ('esp32s3-core', 'waveshare-audio-v1.1'):
+            with self.subTest(board=board), tempfile.TemporaryDirectory() as folder:
+                result, root, _ = self.run_build(folder, policy=False, board=board)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = json.loads((root/'request.json').read_text())
+                self.assertIn('-DPIKOO_BOARD='+board, args)
+                self.assertIn('-DPIKOO_WAKE=OFF', args)
+                self.assertIn('-DPIKOO_WAKE_MODEL=', args)
+                audio = 'ON' if board == 'waveshare-audio-v1.1' else 'OFF'
+                self.assertIn('-DPIKOO_AUDIO='+audio, args)
+                self.assertIn('-DPIKOO_DISPLAY='+audio, args)
 
     def test_default_version_keeps_bash32_compatible_build_command(self):
         with tempfile.TemporaryDirectory() as folder:

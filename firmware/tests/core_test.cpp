@@ -130,6 +130,24 @@ int main() {
   assert(button.update(true,2164)==Button::None);
   assert(button.update(true,2165)==Button::Hold);
   assert(button.update(true,3000)==Button::None);
+
+  Button wearable(true);
+  assert(wearable.update(true, 100) == Button::None);
+  assert(wearable.update(true, 125) == Button::None);
+  assert(wearable.update(false, 230) == Button::None);
+  assert(wearable.update(false, 255) == Button::Press);
+  assert(wearable.update(true, 300) == Button::None);
+  assert(wearable.update(true, 325) == Button::None);
+  assert(wearable.update(true, 1299) == Button::None);
+  assert(wearable.update(true, 1300) == Button::Hold);
+  assert(wearable.update(false, 1400) == Button::None);
+  assert(wearable.update(false, 1425) == Button::None);
+  // A release just below the threshold cannot turn into a hold during debounce.
+  assert(wearable.update(true, 2000) == Button::None);
+  assert(wearable.update(true, 2025) == Button::None);
+  assert(wearable.update(false, 2999) == Button::None);
+  assert(wearable.update(false, 3024) == Button::Press);
+
   int16_t samples[480] = {};
   Playback p(1000);
   Playback::Chunk c;

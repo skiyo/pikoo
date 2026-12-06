@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
-from device import build_files
+from device import DEFAULT_BOARD, build_files, build_marker
 from check_wake_policy import validate
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -38,6 +38,7 @@ def main():
     description=json.loads((a.build/'project_description.json').read_text())
     if description.get('project_version')!=version:raise ValueError('Firmware version differs from VERSION')
     images,_=build_files(a.build)
+    marker=build_marker(a.build,DEFAULT_BOARD)
     policy=ROOT/'models/hi-pikoo/wake-policy.json'
     validate(a.model,json.loads(policy.read_text()))
     generated=(a.build/'esp-idf/main/wake_policy_generated.hpp').read_text()
@@ -64,7 +65,7 @@ def main():
             if p.is_file():copy(p,model/p.name)
         copy(a.model,model/'hi_pikoo.tflite');copy(a.checkpoint,model/'checkpoint.weights.h5')
         copy(ROOT/'LICENSE',model/'SOURCE-CODE-LICENSE');copy(ROOT/'NOTICE',model/'SOURCE-CODE-NOTICE')
-        manifest={'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'version':version,'board':'waveshare-dualeye-1.28','idf':'5.5.5','model_sha256':sha(a.model),'policy_sha256':sha(policy),'nvs_included':False,'source_license':'Apache-2.0','model_terms':'models/hi-pikoo/LICENSE.md','firmware_sha256':sha(dest/'pikoo.bin')}
+        manifest={'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'version':version,'board':marker['board'],'extensions':marker['extensions'],'idf':'5.5.5','model_sha256':sha(a.model),'policy_sha256':sha(policy),'nvs_included':False,'source_license':'Apache-2.0','model_terms':'models/hi-pikoo/LICENSE.md','firmware_sha256':sha(dest/'pikoo.bin')}
         (firmware/'release-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
         for tree in (firmware,model):checksums(tree)
         zip_tree(firmware,a.output/f'hi-pikoo-firmware-{version}.zip');zip_tree(model,a.output/f'hi-pikoo-model-{version}.zip')
