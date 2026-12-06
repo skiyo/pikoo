@@ -4,7 +4,7 @@
 
 ## Choose the controls for your board
 
-- **Audio Board:** Hold K2 about one second to start or end the Live session. Wait for readiness before speaking. Standby capture is off. A short press has no action in the current build. If explicitly muted, run USB `unmute` before starting a session. Use `rotate 0` or `rotate 180` for its single display. Touch is available for diagnostics.
+- **Audio Board:** Hold K2 about one second to start or end the Live session. Wait for readiness before speaking. Standby capture is off. A short press has no action in the current build. If explicitly muted, run USB `unmute` before starting a session. Use `rotate 90` or `rotate 270` for landscape, or `rotate 0` or `rotate 180` for portrait. Touch is available for diagnostics.
 - **Core only:** Use USB `agent memory` while muted for local data and `agent ask` for configured reasoning and search. See [Board profiles](hardware-profiles.md).
 - **DualEye:** Use the wake phrase and BOOT controls below.
 

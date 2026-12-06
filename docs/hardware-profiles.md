@@ -29,7 +29,7 @@ Default output directories are `firmware/build-core`, `firmware/build-dualeye` a
 
 Use `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-rgb` or `--no-sd` to omit a plugin. `--no-display` also omits touch. `--no-audio` also omits wake and volume adjustment. The default board without `--board` is DualEye. See [Quick start](getting-started.md) for installation and artifact verification.
 
-The Audio Board display build targets SKU 30499 with a 172 × 320 JD9853 panel and AXS5106L touch. Check the [physical hardware](hardware.md) first. Audio Board supports `rotate 0` and `rotate 180`. DualEye supports `rotate 90` and `rotate 270`.
+The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106L touch. It defaults to 320 × 172 at 90° when there is no saved orientation. Use `rotate 90` or `rotate 270` for landscape and `rotate 0` or `rotate 180` for portrait. An existing orientation setting remains in effect. Check the [physical hardware](hardware.md) first. DualEye supports `rotate 90` and `rotate 270`.
 
 ## Change extensions over USB
 
@@ -38,6 +38,20 @@ Run `python tools/device.py diagnose --port PORT --command status` to inspect `P
 - On DualEye, `display` controls both eye panels. On Audio Board, disabling display suspends touch diagnostics. The SPI driver's `ready` status reports initialization. Verify panel output and orientation on the device.
 - Turning off Wi-Fi stops the radio and remote work. USB memory remains available. Turning off audio closes the voice session and suspends wake.
 - Turning off volume adjustment leaves the speaker at its current gain.
+
+### Audio Board 1.47-inch display
+
+The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The panel uses the configured Agent name in its compact Latin font. It reports Wi-Fi state and marks unknown battery level with a dash.
+
+Use the following USB diagnostics to inspect the layout. The two display commands show a local test pattern for 15 seconds. The review controls indicate positions for future camera actions. These commands display local patterns and report touch coordinates.
+
+```sh
+python tools/device.py diagnose --port PORT --command 'display sample'
+python tools/device.py diagnose --port PORT --command 'display review'
+python tools/device.py diagnose --port PORT --command 'touch check'
+```
+
+`PIKOO_TOUCH` reports original sensor coordinates. `PIKOO_SCREEN_TOUCH` gives coordinates in the selected orientation and, on the review test view, the control hit. The landscape viewport is 224 × 168 inside the 320 × 172 screen. The panel accepts a borrowed RGB565 frame with a pixel stride for the duration of a synchronous draw. A separate camera extension can provide preview or still frames and own capture, file storage, confirmation and upload.
 
 ## microSD on Audio Board
 
