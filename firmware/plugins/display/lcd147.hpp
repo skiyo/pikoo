@@ -22,6 +22,7 @@ struct Scene {
   const char *status;
   bool wifi;
   std::optional<uint8_t> battery;
+  bool usb_host = false;
   Screen screen = Screen::Status;
   Frame frame{};
 };

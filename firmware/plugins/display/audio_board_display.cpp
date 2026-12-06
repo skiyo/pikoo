@@ -38,14 +38,15 @@ bool enabled = true;
 struct View {
   int rotation;
   lcd147::Screen screen;
-  std::array<char, 15> agent{};
+  std::array<char, 10> agent{};
   std::array<char, 21> title{};
-  bool wifi, sample;
+  bool wifi, usb_host, sample;
   std::optional<uint8_t> battery;
 
   bool operator==(const View &other) const {
     return rotation == other.rotation && screen == other.screen &&
-           agent == other.agent && title == other.title && wifi == other.wifi && sample == other.sample &&
+           agent == other.agent && title == other.title && wifi == other.wifi &&
+           usb_host == other.usb_host && sample == other.sample &&
            battery == other.battery;
   }
 };
@@ -83,17 +84,21 @@ esp_err_t address(lcd147::Panel size, int y, int height) {
 constexpr uint16_t Background = 0x1042, Overlay = 0x21c6, White = 0xef7d;
 constexpr uint16_t Accent = 0xd7ac, Muted = 0x7c0e;
 
-std::array<char, 15> name(std::string_view text) {
-  std::array<char, 15> label{};
+std::array<char, 10> name(std::string_view text, bool landscape) {
+  std::array<char, 10> label{};
+  const size_t limit = landscape ? label.size() - 1 : 6;
   size_t size = 0;
   for (unsigned char c : text) {
-    if (size == label.size() - 1)
-      break;
     if (c >= 'a' && c <= 'z')
       c -= 'a' - 'A';
     if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-        (size && (c == ' ' || c == '-')))
+        (size && (c == ' ' || c == '-'))) {
+      if (size == limit) {
+        label[size - 1] = '.';
+        break;
+      }
       label[size++] = c;
+    }
   }
   if (!size)
     std::memcpy(label.data(), "PIKOO", 5);
@@ -111,6 +116,8 @@ bool text_at(lcd147::Point p, std::string_view text, int x, int y,
   const char c = text[dx / (6 * scale)];
   if (c == '-')
     return row == 3;
+  if (c == '.')
+    return row == 6 && col % 2 == 0;
   static constexpr uint8_t digits[10][5] = {
       {0x3e,0x51,0x49,0x45,0x3e},{0,0x42,0x7f,0x40,0},
       {0x62,0x51,0x49,0x49,0x46},{0x22,0x41,0x49,0x49,0x36},
@@ -130,30 +137,65 @@ uint16_t sample_pixel(lcd147::Point point, lcd147::Rect area) {
   return dy < 0 ? (dx < 0 ? 0x07ff : 0x001f) : (dx < 0 ? 0xf800 : 0x07e0);
 }
 
-uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
-                 lcd147::Frame frame, lcd147::Rect image, bool sample) {
-  const std::string_view agent(view.agent.data());
-  const int badge = size.width - int(agent.size()) * 6 - 48;
-  if (lcd147::Rect{badge, 4, size.width - badge - 4, 16}.contains(p)) {
-    const auto wifi_x = size.width - 37, battery_x = size.width - 22;
-    if (text_at(p, agent, badge + 5, 8))
-      return White;
-    for (int bar = 0; bar < 3; ++bar)
-      if (lcd147::Rect{wifi_x + 4 * bar, 14 - 2 * bar, 2, 2 + 2 * bar}.contains(p))
-        return view.wifi ? Accent : Muted;
-    if (lcd147::Rect{battery_x, 8, 14, 8}.contains(p)) {
-      if (p.x == battery_x || p.x == battery_x + 13 || p.y == 8 || p.y == 15)
-        return White;
-      if (view.battery && p.x - battery_x - 1 < *view.battery * 12 / 100)
-        return Accent;
-      if (!view.battery && p.y == 11 && p.x >= battery_x + 4 &&
-          p.x <= battery_x + 9)
-        return Muted;
-    }
-    if (lcd147::Rect{battery_x + 14, 10, 2, 4}.contains(p))
-      return White;
-    return Overlay;
+struct StatusBadge {
+  std::string_view agent;
+  lcd147::Rect box;
+  int wifi_x, power_x;
+};
+
+StatusBadge status_badge(lcd147::Panel size, std::string_view agent) {
+  const int right = size.width - 6;
+  const int power_x = right - 42;
+  const int wifi_x = power_x - 28;
+  const int left = wifi_x - 20 - int(agent.size()) * 12;
+  return {agent, {left, 5, right - left, 28}, wifi_x, power_x};
+}
+
+bool badge_contains(lcd147::Rect box, lcd147::Point p) {
+  if (!box.contains(p))
+    return false;
+  const int dx = std::min(p.x - box.x, box.x + box.width - 1 - p.x);
+  const int dy = std::min(p.y - box.y, box.y + box.height - 1 - p.y);
+  return dx >= 4 || dy >= 4 ||
+         (4 - dx) * (4 - dx) + (4 - dy) * (4 - dy) <= 16;
+}
+
+uint16_t status_pixel(lcd147::Point p, const StatusBadge &badge,
+                      const View &view) {
+  if (text_at(p, badge.agent, badge.box.x + 8, 12, 2))
+    return White;
+  for (int bar = 0; bar < 3; ++bar) {
+    const int height = 5 + 4 * bar;
+    if (lcd147::Rect{badge.wifi_x + 6 * bar, 25 - height, 3, height}.contains(p))
+      return view.wifi ? Accent : Muted;
   }
+  if (view.usb_host)
+    return text_at(p, "USB", badge.power_x, 12, 2) ? White : Overlay;
+
+  const int x = p.x - badge.power_x - 7;
+  const int y = p.y - 11;
+  if (x >= 0 && x < 24 && y >= 0 && y < 15) {
+    const bool corner = (x == 0 || x == 23) && (y == 0 || y == 14);
+    if (corner)
+      return Overlay;
+    if (x < 2 || x >= 22 || y < 2 || y >= 13)
+      return White;
+    if (view.battery && x - 3 < int(*view.battery) * 18 / 100 &&
+        x >= 3 && x < 21 && y >= 3 && y < 12)
+      return Accent;
+    if (!view.battery && x >= 8 && x < 16 && y >= 7 && y < 9)
+      return Muted;
+  }
+  if (x >= 24 && x < 27 && y >= 5 && y < 10)
+    return White;
+  return Overlay;
+}
+
+uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
+                 const StatusBadge &badge, lcd147::Frame frame,
+                 lcd147::Rect image, bool sample) {
+  if (badge_contains(badge.box, p))
+    return status_pixel(p, badge, view);
 
   if (view.screen == lcd147::Screen::Status) {
     const int scale = size.width > size.height ? 2 : 1;
@@ -285,12 +327,15 @@ void draw(const Scene &scene) {
   const bool sample = demo_screen != Screen::Status && !scene.frame &&
       std::strcmp(scene.status, "LISTENING") != 0 &&
       std::strcmp(scene.status, "SPEAKING") != 0;
-  View view{rotation(), sample ? demo_screen : scene.screen,
-            name(scene.agent), {}, scene.wifi, sample, scene.battery};
+  const auto angle = rotation();
+  const auto size = panel(angle);
+  View view{angle, sample ? demo_screen : scene.screen,
+            name(scene.agent, size.width > size.height), {}, scene.wifi,
+            scene.usb_host, sample, scene.battery};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
   if (!scene.frame && !previous_frame && previous && view == *previous)
     return;
-  const auto size = panel(view.rotation);
+  const auto badge = status_badge(size, view.agent.data());
   if (!previous || view.rotation != previous->rotation) {
     if (esp_lcd_panel_io_tx_param(io, 0x36, &size.madctl, 1) != ESP_OK)
       return;
@@ -303,7 +348,8 @@ void draw(const Scene &scene) {
     for (int j = 0; j < count; ++j)
       for (int x = 0; x < size.width; ++x)
         strip[j * size.width + x] =
-            __builtin_bswap16(artwork({x, y + j}, size, view, scene.frame, image, sample));
+            __builtin_bswap16(artwork({x, y + j}, size, view, badge,
+                                        scene.frame, image, sample));
     rendering += esp_timer_get_time() - slice;
     if (address(size, y, count) != ESP_OK ||
         esp_lcd_panel_io_tx_color(

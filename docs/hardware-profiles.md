@@ -41,7 +41,7 @@ Run `python tools/device.py diagnose --port PORT --command status` to inspect `P
 
 ### Audio Board 1.47-inch display
 
-The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The panel uses the configured Agent name in its compact Latin font. It reports Wi-Fi state and marks unknown battery level with a dash.
+The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper-right badge uses larger Latin text for the configured Agent name and larger Wi-Fi bars. It displays `USB` while a data host is detected, which also appears in `display_usb_host`. Without a host, unknown battery level appears as a dash in the battery outline. The board’s separate charge LED indicates charging. A power-only cable or charger does not report a USB host.
 
 Use the following USB diagnostics to inspect the layout. The two display commands show a local test pattern for 15 seconds. The review controls indicate positions for future camera actions. These commands display local patterns and report touch coordinates.
 
