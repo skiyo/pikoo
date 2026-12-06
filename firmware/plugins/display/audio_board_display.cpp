@@ -101,7 +101,7 @@ esp_err_t display_init() {
   ESP_RETURN_ON_ERROR(expander_output(0, false), "display", "panel reset");
   vTaskDelay(pdMS_TO_TICKS(20));
   ESP_RETURN_ON_ERROR(expander_output(0, true), "display", "panel reset");
-  vTaskDelay(pdMS_TO_TICKS(20));
+  vTaskDelay(pdMS_TO_TICKS(50));
   spi_bus_config_t bus{};
   bus.mosi_io_num = GPIO_NUM_9;
   bus.miso_io_num = GPIO_NUM_NC;
@@ -124,6 +124,19 @@ esp_err_t display_init() {
   config.on_color_trans_done = color_done;
   ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi(SPI2_HOST, &config, &io),
                       "display", "SPI panel");
+  // After the external reset, initialize the controller as in the board demo.
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x01, nullptr, 0),
+                      "display", "JD9853 software reset");
+  vTaskDelay(pdMS_TO_TICKS(20));
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0),
+                      "display", "JD9853 sleep out");
+  vTaskDelay(pdMS_TO_TICKS(100));
+  const uint8_t orientation = 0;
+  const uint8_t rgb565 = 0x55;
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x36, &orientation, 1),
+                      "display", "JD9853 scan order");
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x3a, &rgb565, 1),
+                      "display", "JD9853 pixel format");
   for (const auto &command : jd9853_init) {
     ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, command.command,
                                                   command.data, command.size),
@@ -139,6 +152,8 @@ esp_err_t display_init() {
       level = brightness;
     nvs_close(nvs);
   }
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0),
+                      "display", "display on");
   ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x21, nullptr, 0),
                       "display", "invert");
   return esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
