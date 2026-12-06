@@ -169,9 +169,6 @@ uint16_t status_pixel(lcd147::Point p, const StatusBadge &badge,
     if (lcd147::Rect{badge.wifi_x + 6 * bar, 25 - height, 3, height}.contains(p))
       return view.wifi ? Accent : Muted;
   }
-  if (view.usb_host)
-    return text_at(p, "USB", badge.power_x, 12, 2) ? White : Overlay;
-
   const int x = p.x - badge.power_x - 7;
   const int y = p.y - 11;
   if (x >= 0 && x < 24 && y >= 0 && y < 15) {
@@ -180,6 +177,14 @@ uint16_t status_pixel(lcd147::Point p, const StatusBadge &badge,
       return Overlay;
     if (x < 2 || x >= 22 || y < 2 || y >= 13)
       return White;
+    if (view.usb_host) {
+      const bool prongs = y >= 3 && y < 6 &&
+                          ((x >= 8 && x < 10) || (x >= 14 && x < 16));
+      const bool head = (y >= 6 && y < 9 && x >= 6 && x < 18) ||
+                        (y == 9 && x >= 7 && x < 17);
+      const bool tail = y >= 10 && y < 12 && x >= 11 && x < 13;
+      return prongs || head || tail ? White : Overlay;
+    }
     if (view.battery && x - 3 < int(*view.battery) * 18 / 100 &&
         x >= 3 && x < 21 && y >= 3 && y < 12)
       return Accent;
