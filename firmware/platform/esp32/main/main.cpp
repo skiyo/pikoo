@@ -1107,7 +1107,8 @@ void graphics_task(void *) {
         label = "CAMERA NOT READY";
       else if (!strcmp(label, "READY"))
         label = "NO CAMERA";
-      board::lcd147::draw({agent_config.name, label, network_ready(), std::nullopt});
+      board::lcd147::draw({agent_config.name, label, network_ready(), std::nullopt,
+                           usb_serial_jtag_is_connected()});
 #else
       board::display_frame(pose, label);
 #endif
@@ -1429,6 +1430,8 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "display_width", panel.width);
   cJSON_AddNumberToObject(status.get(), "display_height", panel.height);
   cJSON_AddNumberToObject(status.get(), "display_rotation", rotation);
+  cJSON_AddBoolToObject(status.get(), "display_usb_host",
+                        usb_serial_jtag_is_connected());
 #endif
   cJSON_AddStringToObject(status.get(), "camera", "absent");
 #if PIKOO_AUDIO_BOARD
