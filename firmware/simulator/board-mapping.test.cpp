@@ -1,4 +1,4 @@
-#include "../main/board_display_mapping.hpp"
+#include "board_display_mapping.hpp"
 #include <cassert>
 #include <iostream>
 int main() {

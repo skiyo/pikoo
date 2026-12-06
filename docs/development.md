@@ -16,8 +16,11 @@ On macOS, install OpenSSL and set `OPENSSL_PREFIX` to its installation prefix wh
 
 | Directory | Change here when… |
 |---|---|
-| `firmware/components/pikoo_core` | Adding configuration, protocol normalization, session/tool behavior |
-| `firmware/main` | Changing ESP TLS, NVS, audio, wake or board drivers |
+| `firmware/core` | Adding configuration, protocol normalization, session/tool behavior |
+| `firmware/plugins` | Audio, volume, DualEye, display, Wi-Fi, wake, buttons, touch, RGB and microSD |
+| `firmware/boards` | Board profiles, shared pins and board I²C integration |
+| `firmware/platform/esp32` | ESP-IDF entry point, transport and storage integration |
+| `sdk/plugin` | Public C++ plugin contracts and registration API |
 | `firmware/simulator` | Improving native test drivers or offline eye preview |
 | `tools` | Changing installation, provisioning, packaging or checks |
 | `examples` | Maintaining placeholder-only public configuration |
@@ -69,7 +72,7 @@ See the [Plugin SDK](plugin-sdk.md) for registering hardware, configuration, mod
 
 ## Add or change a board profile
 
-Select drivers and default extensions in `firmware/board-profile.cmake`. Keep GPIOs, panel dimensions, orientation and codec setup in the board integration. Report extension availability before advertising body tools. Preserve the shared memory/search path when peripherals are disabled. If a driver is optional, test the board without it and with the saved switch turned off.
+Select drivers and default extensions in `firmware/boards/profiles.cmake`. Keep GPIOs, panel dimensions, orientation and codec setup in the board integration. Report extension availability before advertising body tools. Preserve the shared memory/search path when peripherals are disabled. If a driver is optional, test the board without it and with the saved switch turned off.
 
 ## Validate firmware changes
 

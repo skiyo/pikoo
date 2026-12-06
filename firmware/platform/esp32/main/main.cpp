@@ -42,7 +42,7 @@
 #include "pikoo_interaction.hpp"
 #include "pikoo_plugin.hpp"
 #if PIKOO_HAS_VOLUME
-#include "plugins/volume/volume_plugin.hpp"
+#include "volume_plugin.hpp"
 #endif
 #include "pikoo_volume.hpp"
 #include "wake_model.hpp"

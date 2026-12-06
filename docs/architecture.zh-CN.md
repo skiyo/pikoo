@@ -29,9 +29,9 @@ flowchart LR
 | 存储 | 配置与家庭数据双槽快照 | 分区、导出规则独立 |
 | 板型与扩展 | 选择驱动、默认开关和交互方式 | 工具注册表在提供和调用身体工具时检查运行时可用性 |
 
-`firmware/board-profile.cmake` 定义板型默认值和构建开关，ESP 层从 NVS 加载设备开关。身体工具取决于板型、开关和驱动初始化。所有板型保留搜索与记忆；搜索服务关闭时，内核返回 `search_unavailable`。见[板型与外设](hardware-profiles.zh-CN.md)。
+`firmware/boards/profiles.cmake` 定义板型默认值和构建开关，ESP 层从 NVS 加载设备开关。身体工具取决于板型、开关和驱动初始化。所有板型保留搜索与记忆；搜索服务关闭时，内核返回 `search_unavailable`。见[板型与外设](hardware-profiles.zh-CN.md)。
 
-共享实现在 `firmware/components/pikoo_core`，ESP 集成在 `firmware/main`。原生测试使用同一核心，但桌面执行不能复现 ESP 调度、堆碎片和无线电行为。
+Agent 实现在 `firmware/core`。硬件按能力放在 `firmware/plugins`，板型选配与接线配置在 `firmware/boards`。公用 C++ 插件 SDK 位于仓库根目录的 `sdk/plugin`。ESP32 启动及传输集成在 `firmware/platform/esp32`。原生测试使用同一核心，板上调度、堆碎片和无线电行为由实机验证。
 
 ## 一次委派的过程
 

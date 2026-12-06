@@ -44,8 +44,11 @@ Agent 校验工具并提交本地变更，为后台网络任务设置期限和�
 
 | 目录 | 内容 |
 |---|---|
-| `firmware/components/pikoo_core` | 共享 C++ 会话、配置、工具和适配器 |
-| `firmware/main` | ESP 网络、存储、音频和板级集成 |
+| `firmware/core` | 共享 C++ 会话、配置、工具和适配器 |
+| `firmware/plugins` | 音频、音量、双眼、显示、Wi-Fi、唤醒、按键、触控、RGB 与 microSD |
+| `firmware/boards` | 板型、共享引脚和板载 I²C 集成 |
+| `firmware/platform/esp32` | ESP-IDF 启动、传输和存储集成 |
+| `sdk/plugin` | 公共 C++ 插件接口与注册 API |
 | `firmware/simulator` | 原生测试驱动和离线双眼预览 |
 | `tools` | 构建、USB 设置、验证和打包 |
 | `models/hi-pikoo` | TFLite 权重、checkpoint、策略和模型文档 |

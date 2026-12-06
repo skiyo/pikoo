@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 set(PROJECT_VER "2.0.0" CACHE STRING "Explicit firmware artifact version")
-include(board-profile.cmake)
+include(boards/profiles.cmake)
+list(APPEND EXTRA_COMPONENT_DIRS
+  "${CMAKE_CURRENT_SOURCE_DIR}/core"
+  "${CMAKE_CURRENT_SOURCE_DIR}/platform/esp32/main"
+  "${CMAKE_CURRENT_SOURCE_DIR}/plugins/eyes"
+  "${CMAKE_CURRENT_SOURCE_DIR}/plugins/wake/features"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../sdk/plugin")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # The profile is resolved before the ESP-IDF dependency scan.
 set(ENV{PIKOO_DEP_WIFI} 0)

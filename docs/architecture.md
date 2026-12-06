@@ -29,9 +29,9 @@ flowchart LR
 | Storage | Configuration and two-slot family snapshots | Different partitions and export rules |
 | Board profile and extensions | Select drivers, default flags and controls | The tool registry checks runtime availability before advertising and invoking body tools |
 
-Board defaults and build switches live in `firmware/board-profile.cmake`. ESP integration loads runtime switches from NVS. Tool availability depends on the selected profile, the saved switches and driver initialization. All profiles retain search and memory. When search is disabled, the core returns `search_unavailable`. See [board profiles](hardware-profiles.md).
+Board defaults and build switches live in `firmware/boards/profiles.cmake`. ESP integration loads runtime switches from NVS. Tool availability depends on the selected profile, the saved switches and driver initialization. All profiles retain search and memory. When search is disabled, the core returns `search_unavailable`. See [board profiles](hardware-profiles.md).
 
-Shared implementation is in `firmware/components/pikoo_core`; ESP integration is in `firmware/main`. Native tests exercise the same core. Desktop execution does not reproduce ESP scheduling, heap fragmentation or radio behavior.
+The Agent implementation lives in `firmware/core`. Hardware is grouped by capability under `firmware/plugins`, with board wiring and selection in `firmware/boards`. The public C++ plugin SDK lives in `sdk/plugin`. ESP32 startup and service transport live in `firmware/platform/esp32`. Native tests exercise the same core. Desktop execution does not reproduce ESP scheduling, heap fragmentation or radio behavior.
 
 ## A delegated turn
 

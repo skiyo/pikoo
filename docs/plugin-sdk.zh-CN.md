@@ -2,16 +2,16 @@
 
 [English](plugin-sdk.md) | **简体中文**
 
-ESP32 上的 Agent 管理会话、记忆、工具调度和 Live、LLM、Search。硬件插件由板型选入固件，可以报告状态、接收设备侧开关，也可以向 Agent 提供带 Skill 的工具。以[音量插件](../firmware/main/plugins/volume/volume_plugin.cpp)为最小实现。
+ESP32 上的 Agent 管理会话、记忆、工具调度和 Live、LLM、Search。硬件插件由板型选入固件，可以报告状态、接收设备侧开关，也可以向 Agent 提供带 Skill 的工具。以[音量插件](../firmware/plugins/volume/volume_plugin.cpp)为最小实现。
 
 ## 注册一个插件
 
-1. 在 `firmware/main/plugins/<id>/` 放插件接口、实现和可选的 `SKILL.md`。已有板级驱动可继续留在 `firmware/main`，由插件调用。
-2. 在 [board-profile.cmake](../firmware/board-profile.cmake) 定义构建选项与板型默认值。在 [main/CMakeLists.txt](../firmware/main/CMakeLists.txt) 按该选项添加源码，按需把 Skill 作为文本嵌入固件。嵌入时使用带插件名的文件名，避免链接符号冲突。
+1. 在 `firmware/plugins/<id>/` 放插件接口、实现和可选的 `SKILL.md`。板型接线和共享 I²C 接口放在 `firmware/boards`，由插件调用。
+2. 在 [board-profile.cmake](../firmware/boards/profiles.cmake) 定义构建选项与板型默认值。在 [ESP32 构建入口](../firmware/platform/esp32/main/CMakeLists.txt) 按该选项添加源码，按需把 Skill 作为文本嵌入固件。嵌入时使用带插件名的文件名，避免链接符号冲突。
 3. 在 ESP 启动代码的 `extensions[]` 登记 `pikoo::Plugin`。固定 ID 由 1–15 个小写字母、数字、下划线或连字符组成，以字母开头，设备内唯一。描述符和它引用的状态应与 Agent 同寿命。
 4. 需要供模型调用时，在 `backend.configure(...)` 之后、启动会话任务之前调用 `register_plugin_tool(backend, plugin, tool)`。仅提供板级输入、网络、灯效或存储的插件可以只注册设备侧状态与开关。
 
-[SDK 头文件](../firmware/components/pikoo_core/include/pikoo_plugin.hpp)使用 C++17，版本常量为 `PluginSdkVersion`。v1 按源码编译并在启动时显式注册。
+[SDK 头文件](../sdk/plugin/include/pikoo_plugin.hpp)使用 C++17，版本常量为 `PluginSdkVersion`。SDK 位于固件目录之外，包含头文件即可使用接口类型。注册由 Agent 内核实现。v1 插件按源码编译并在启动时显式注册。
 
 | SDK 接口 | 插件要提供的内容 |
 |---|---|
@@ -71,4 +71,4 @@ pikoo::register_plugin_tool(
 
 所有现有开关通过 SDK 的设备描述符管理。音量是 v1 的工具与 Skill 示例，屏幕及会话动作沿用已有注册路径。
 
-[设备配置](configuration.zh-CN.md) · [板型与外设](hardware-profiles.zh-CN.md) · [音量 Skill](../firmware/main/plugins/volume/SKILL.md)
+[设备配置](configuration.zh-CN.md) · [板型与外设](hardware-profiles.zh-CN.md) · [音量 Skill](../firmware/plugins/volume/SKILL.md)

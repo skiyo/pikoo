@@ -227,7 +227,7 @@ def prototype(upstream, output):
             for x in fixtures[:2] for i in range(0, FRAMES, 3))
         target = folder/'prototype.tflite'
         target.write_bytes(converter.convert())
-        static = static_check(target, Path(__file__).parents[1]/'firmware/main/wake_model.cpp', 524288)
+        static = static_check(target, Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp', 524288)
         report = {'ordered_steps': steps, 'parameters': model.count_params(),
             'parity': parity, 'static': static, 'trained': False,
             'calibration': 'synthetic numeric fixtures; NOT final model calibration',
