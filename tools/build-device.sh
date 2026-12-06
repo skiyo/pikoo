@@ -7,6 +7,7 @@ display=
 audio=
 touch=
 rgb=
+sd=
 wake=
 while [[ ${1:-} == --* ]]; do
   case "$1" in
@@ -17,13 +18,14 @@ while [[ ${1:-} == --* ]]; do
     --no-display) display=OFF; touch=OFF; shift ;;
     --no-touch) touch=OFF; shift ;;
     --no-rgb) rgb=OFF; shift ;;
+    --no-sd) sd=OFF; shift ;;
     --no-audio) audio=OFF; wake=OFF; shift ;;
     *) echo "Unknown build option: $1" >&2; exit 1 ;;
   esac
 done
 case "$board" in
   waveshare-dualeye-1.28) build_name=dualeye; wake="${wake:-ON}"; audio="${audio:-ON}"; display="${display:-ON}" ;;
-  waveshare-audio-v1.1) build_name=audio; audio="${audio:-ON}"; display="${display:-ON}"; touch="${touch:-ON}"; rgb="${rgb:-ON}" ;;
+  waveshare-audio-v1.1) build_name=audio; audio="${audio:-ON}"; display="${display:-ON}"; touch="${touch:-ON}"; rgb="${rgb:-ON}"; sd="${sd:-ON}" ;;
   esp32s3-core) build_name=core ;;
   *) echo "Unknown board: $board" >&2; exit 1 ;;
 esac
@@ -71,7 +73,7 @@ case "$build_dir" in /*) ;; *) build_dir="$root/firmware/$build_dir" ;; esac
 mkdir -p "$build_dir"
 build_dir="$(cd "$build_dir" && pwd)"
 cd "$root/firmware"
-build_args=(-DPIKOO_BOARD="$board" -DPIKOO_WAKE="$wake" -DPIKOO_DISPLAY="${display:-OFF}" -DPIKOO_AUDIO="${audio:-OFF}" -DPIKOO_TOUCH="${touch:-OFF}" -DPIKOO_RGB="${rgb:-OFF}" -B "$build_dir" -DSDKCONFIG="$build_dir/sdkconfig" -DPIKOO_WAKE_MODEL="$model" -DPIKOO_WAKE_MAX_BYTES="${PIKOO_WAKE_MAX_BYTES:-524288}" -DPIKOO_AUDIO_CAPTURE_BENCHMARK=OFF -DPIKOO_WAKE_BENCHMARK=OFF -DPIKOO_COMMAND_BENCHMARK=OFF -DPIKOO_VOLUME_BOOT_UPGRADE=OFF "${veto_args[@]}" "${policy_args[@]}" "${trial_args[@]}")
+build_args=(-DPIKOO_BOARD="$board" -DPIKOO_WAKE="$wake" -DPIKOO_DISPLAY="${display:-OFF}" -DPIKOO_AUDIO="${audio:-OFF}" -DPIKOO_TOUCH="${touch:-OFF}" -DPIKOO_RGB="${rgb:-OFF}" -DPIKOO_SD="${sd:-OFF}" -B "$build_dir" -DSDKCONFIG="$build_dir/sdkconfig" -DPIKOO_WAKE_MODEL="$model" -DPIKOO_WAKE_MAX_BYTES="${PIKOO_WAKE_MAX_BYTES:-524288}" -DPIKOO_AUDIO_CAPTURE_BENCHMARK=OFF -DPIKOO_WAKE_BENCHMARK=OFF -DPIKOO_COMMAND_BENCHMARK=OFF -DPIKOO_VOLUME_BOOT_UPGRADE=OFF "${veto_args[@]}" "${policy_args[@]}" "${trial_args[@]}")
 build_args+=(-DPIKOO_AGENT_TRACE=OFF)
 if [ -n "${PIKOO_FIRMWARE_VERSION:-}" ]; then build_args+=("-DPROJECT_VER=$PIKOO_FIRMWARE_VERSION"); fi
 idf.py "${build_args[@]}" build

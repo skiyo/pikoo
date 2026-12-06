@@ -20,6 +20,9 @@ endif()
 if(PIKOO_AUDIO_BOARD)
   list(APPEND PIKOO_MAIN_SRCS audio_board.cpp)
 endif()
+if(PIKOO_SD)
+  list(APPEND PIKOO_MAIN_SRCS audio_board_sd.cpp)
+endif()
 if(PIKOO_RGB)
   list(APPEND PIKOO_MAIN_SRCS audio_board_rgb.cpp)
 endif()
@@ -50,7 +53,11 @@ endif()
 if(PIKOO_AUDIO_CAPTURE_BENCHMARK)
   set(PIKOO_MAIN_SRCS "audio_capture_benchmark.cpp" "board_audio.cpp")
 endif()
-idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "." REQUIRES pikoo_core pikoo_features pikoo_eyes nvs_flash esp_wifi esp_netif esp_event esp_timer json mbedtls esp_driver_i2s esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_driver_rmt esp_driver_usb_serial_jtag esp_lcd app_update tcp_transport efuse esp_hw_support)
+set(sd_dependencies "")
+if("$ENV{PIKOO_DEP_SD}" STREQUAL "1")
+  list(APPEND sd_dependencies fatfs esp_driver_sdmmc)
+endif()
+idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "." REQUIRES pikoo_core pikoo_features pikoo_eyes nvs_flash esp_wifi esp_netif esp_event esp_timer json mbedtls esp_driver_i2s esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_driver_rmt esp_driver_usb_serial_jtag esp_lcd app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${sd_dependencies})
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
   PIKOO_BOARD_NAME="${PIKOO_BOARD}"
   PIKOO_DUALEYE=$<BOOL:${PIKOO_DUALEYE}>
@@ -58,6 +65,7 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
   PIKOO_HAS_AUDIO=$<BOOL:${PIKOO_AUDIO}>
   PIKOO_HAS_DISPLAY=$<BOOL:${PIKOO_DISPLAY}>
   PIKOO_HAS_TOUCH=$<BOOL:${PIKOO_TOUCH}>
+  PIKOO_HAS_SD=$<BOOL:${PIKOO_SD}>
   PIKOO_HAS_RGB=$<BOOL:${PIKOO_RGB}>
   PIKOO_HAS_WAKE=$<BOOL:${PIKOO_WAKE}>)
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)

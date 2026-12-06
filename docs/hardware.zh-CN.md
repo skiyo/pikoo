@@ -4,7 +4,7 @@
 
 ## Audio Board 与最小 Agent
 
-圆形 Audio Board 按微雪 PCB v1.1 适配。在接屏上电前核对 PCB 丝印与屏幕 SKU。显示屏走 J6 的 18 针 FPC，按厂商线序连接。摄像头走独立的 J3 24 针 DVP 接口，安装前须核对到货模组的接口方向、针序和电压。当前台架固件覆盖语音、显示、触控检查与 RGB。相机、电池和充电行为需要分别验证。本文后面的打印外壳与 STL 适用于 DualEye。
+圆形 Audio Board 按微雪 PCB v1.1 适配。在接屏上电前核对 PCB 丝印与屏幕 SKU。显示屏走 J6 的 18 针 FPC，按厂商线序连接。摄像头走独立的 J3 24 针 DVP 接口，安装前须核对到货模组的接口方向、针序和电压。当前台架固件覆盖语音、显示、触控检查、RGB 与可选 microSD。相机、电池和充电行为需要分别验证。本文后面的打印外壳与 STL 适用于 DualEye。
 
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
@@ -13,6 +13,7 @@
 | I²C／I²S | SDA11／SCL10；MCLK12／BCLK13／WS14／ADC15／DAC16 |
 | SKU 30499 屏幕 | 172 × 320 JD9853，SCLK4／MOSI9／CS3／DC7／BL5 |
 | 触控／RGB | AXS5106L 的 I²C 地址为 0x63；WS2812B 灯环接 GPIO38 |
+| microSD | 1 位 SDMMC，CLK40／CMD42／D0 接 GPIO41 |
 
 扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。先在台架验证屏幕、触控、声音和 K2，再核对装壳需求。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
 

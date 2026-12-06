@@ -1,4 +1,7 @@
 #include "agent_http.hpp"
+#if PIKOO_HAS_SD
+#include "audio_board_sd.hpp"
+#endif
 #include "agent_storage.hpp"
 #include "agent_tunnel.hpp"
 #include "board.hpp"
@@ -1202,6 +1205,27 @@ void diagnostics() {
       unsigned(sender_handle ? uxTaskGetStackHighWaterMark(sender_handle) : 0),
       wake_model_identity(), wake_policy_identity());
 }
+std::atomic<bool> sd_enabled{false}, sd_ready{false};
+#if PIKOO_HAS_SD
+TaskHandle_t sd_worker = nullptr;
+std::atomic<uint64_t> sd_bytes{0};
+std::atomic<esp_err_t> sd_error{ESP_OK};
+std::atomic<uint32_t> sd_request{0}, sd_completed{0};
+
+void update_sd(void *) {
+  while (true) {
+    const auto request = sd_request.load();
+    uint64_t capacity = 0;
+    const bool enabled = sd_enabled;
+    auto result = enabled ? board::sd_mount(capacity) : board::sd_unmount();
+    sd_bytes = capacity;
+    sd_error = result;
+    sd_ready = enabled && result == ESP_OK;
+    sd_completed = request;
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  }
+}
+#endif
 struct Extension {
   const char *name;
   bool included;
@@ -1215,6 +1239,7 @@ const Extension extensions[] = {
      button_ready},
     {"touch", bool(PIKOO_HAS_TOUCH), touch_enabled, touch_ready},
     {"rgb", bool(PIKOO_HAS_RGB), rgb_enabled, rgb_ready},
+    {"sd", bool(PIKOO_HAS_SD), sd_enabled, sd_ready},
 };
 void load_extensions() {
   nvs_handle_t nvs;
@@ -1248,6 +1273,12 @@ void report_extensions() {
                           : !display_enabled                    ? "disabled"
                           : display_ready                       ? "ready"
                                           : "unavailable");
+#if PIKOO_HAS_SD
+  cJSON_AddBoolToObject(status.get(), "sd_busy", sd_request.load() != sd_completed.load());
+  cJSON_AddBoolToObject(status.get(), "sd_mounted", sd_ready);
+  cJSON_AddNumberToObject(status.get(), "sd_capacity_bytes", sd_ready ? sd_bytes.load() : 0);
+  cJSON_AddStringToObject(status.get(), "sd_error", esp_err_to_name(sd_error));
+#endif
   cJSON_AddStringToObject(status.get(), "camera", "absent");
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
   cJSON_AddBoolToObject(status.get(), "search_configured",
@@ -1278,6 +1309,13 @@ void setting_extension(const char *command) {
       return;
     }
     e.enabled = on;
+#if PIKOO_HAS_SD
+    if (&e.enabled == &sd_enabled && sd_worker) {
+      ++sd_request;
+      xTaskNotifyGive(sd_worker);
+      ESP_LOGI("pikoo", "SD setting saved; query status after the mount task completes");
+    }
+#endif
     if (&e.enabled == &display_enabled && display_ready)
       board::display_enable(on);
     if (&e.enabled == &audio_enabled && !on) {
@@ -2014,6 +2052,15 @@ extern "C" void app_main() {
                       "available if storage is healthy");
   xTaskCreatePinnedToCore(session_task, "session", 12288, nullptr, 5, nullptr,
                           1);
+#if PIKOO_HAS_SD
+  if (sd_enabled)
+    ++sd_request;
+  if (xTaskCreate(update_sd, "sd", 6144, nullptr, 2, &sd_worker) != pdPASS) {
+    sd_worker = nullptr;
+    sd_error = ESP_ERR_NO_MEM;
+    sd_completed = sd_request.load();
+  }
+#endif
   xTaskCreatePinnedToCore(controls_task, "controls", 6144, nullptr, 9, nullptr,
                           0);
 }

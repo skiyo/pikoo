@@ -13,7 +13,7 @@ Pikoo 是运行在 ESP32-S3 上的硬件 Agent。设备负责会话、本地清�
 | 板型 | 交互方式 |
 |---|---|
 | DualEye 1.28 | 本地 “Hi, Pikoo” 唤醒、BOOT 键、双眼表情 |
-| Audio Board v1.1 | 长按 K2 开启或结束对话，待机停止收音，支持 SKU 30499 屏幕、触控检查和 RGB 状态灯 |
+| Audio Board v1.1 | 长按 K2 开启或结束对话，待机停止收音，支持 SKU 30499 屏幕、触控检查、RGB 状态灯和可选 microSD |
 | 最小 Agent | 具备原生 USB、16 MiB Flash 和 8 MiB Octal PSRAM 的 ESP32-S3，通过 USB 输入文本和验证本地记忆 |
 
 所有板型都内置持久记忆和搜索。启用联网搜索需要配置服务。设备按实际启用且就绪的驱动提供身体工具。将 `agent.language` 设为 `zh-CN` 可用中文对话，DualEye 仍使用英文唤醒词。

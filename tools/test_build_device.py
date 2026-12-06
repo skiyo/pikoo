@@ -76,6 +76,7 @@ class PrivateBuildSafety(unittest.TestCase):
                 audio = 'ON' if board == 'waveshare-audio-v1.1' else 'OFF'
                 self.assertIn('-DPIKOO_AUDIO='+audio, args)
                 self.assertIn('-DPIKOO_DISPLAY='+audio, args)
+                self.assertIn('-DPIKOO_SD='+audio, args)
 
     def test_default_version_keeps_bash32_compatible_build_command(self):
         with tempfile.TemporaryDirectory() as folder:
