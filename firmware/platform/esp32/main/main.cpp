@@ -165,6 +165,9 @@ void fail_queue(int reason) {
 }
 std::atomic<uint64_t> speech_at{0};
 std::atomic<uint64_t> display_pause_until{0};
+#if PIKOO_AUDIO_BOARD
+std::atomic<uint64_t> camera_button_feedback_until{0};
+#endif
 std::atomic<uint32_t> stream_epoch{0};
 // 40 ms of PCM plus Base64/JSON fits inside one 4096-byte TLS record.
 // A lost TCP segment can take 1.5 s to retransmit with this IDF's defaults.
@@ -1100,8 +1103,11 @@ void graphics_task(void *) {
     }
     if (display_ready && display_enabled) {
 #if PIKOO_AUDIO_BOARD
-      board::lcd147::draw({agent_config.name, !strcmp(label, "READY") ? "NO CAMERA" : label,
-                           network_ready(), std::nullopt});
+      if (started < camera_button_feedback_until.load())
+        label = "CAMERA NOT READY";
+      else if (!strcmp(label, "READY"))
+        label = "NO CAMERA";
+      board::lcd147::draw({agent_config.name, label, network_ready(), std::nullopt});
 #else
       board::display_frame(pose, label);
 #endif
@@ -1155,6 +1161,17 @@ void report_rgb() {
 }
 #endif
 [[maybe_unused]] void control_action(pikoo::Button::Action action) {
+#if PIKOO_AUDIO_BOARD
+  if (action == pikoo::Button::Press) {
+    // The camera plugin will replace this branch once capture is supported.
+    camera_button_feedback_until = now() + 2200;
+#if PIKOO_HAS_DISPLAY
+    board::lcd147::show_demo(board::lcd147::Screen::Status);
+#endif
+    rgb_failure();
+    return;
+  }
+#endif
   if (!config_ready) {
     if (PIKOO_AUDIO_BOARD && action == pikoo::Button::Hold)
       rgb_failure();
@@ -1414,6 +1431,10 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "display_rotation", rotation);
 #endif
   cJSON_AddStringToObject(status.get(), "camera", "absent");
+#if PIKOO_AUDIO_BOARD
+  cJSON_AddBoolToObject(status.get(), "camera_button_feedback",
+                        now() < camera_button_feedback_until.load());
+#endif
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
   cJSON_AddBoolToObject(status.get(), "live_configured",
                         agent_ready && !agent_config.live.url.empty());
@@ -1465,6 +1486,11 @@ void controls_task(void *) {
 #if PIKOO_HAS_BUTTON
   pikoo::Button button(PIKOO_AUDIO_BOARD);
 #endif
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_BUTTON
+  uint64_t watch_button_until = 0;
+  bool suppress_button = false, have_button_level = false, watched_down = false;
+  esp_err_t watched_error = ESP_OK;
+#endif
   bool watch_touch = false;
   char command[512]{};
   size_t used = 0;
@@ -1497,7 +1523,33 @@ void controls_task(void *) {
 #if PIKOO_HAS_BUTTON
     if (button_ready && button_enabled) {
 #if PIKOO_AUDIO_BOARD
-      control_action(button.update(board::user_button_down(), now()));
+      bool down = false;
+      const auto at = now();
+      const auto result = board::user_button_read(down);
+      if (at < watch_button_until) {
+        if (result != watched_error) {
+          printf("PIKOO_BUTTON read=%s\n", esp_err_to_name(result));
+          watched_error = result;
+        }
+        if (result == ESP_OK) {
+          const auto action = button.update(down, at);
+          if (!have_button_level || down != watched_down ||
+              action != pikoo::Button::None) {
+            printf("PIKOO_BUTTON down=%d action=%s\n", int(down),
+                   action == pikoo::Button::Press ? "short" :
+                   action == pikoo::Button::Hold ? "long" : "none");
+            watched_down = down;
+            have_button_level = true;
+          }
+        }
+      } else if (result == ESP_OK) {
+        if (!suppress_button)
+          control_action(button.update(down, at));
+        else if (!down) {
+          button = pikoo::Button(true);
+          suppress_button = false;
+        }
+      }
 #elif PIKOO_DUALEYE
       control_action(button.update(!gpio_get_level(board::Button), now()));
 #endif
@@ -1582,6 +1634,23 @@ void controls_task(void *) {
           report_extensions();
         } else if (!strncmp(command, "extension ", 10)) {
           setting_extension(command + 10);
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_BUTTON
+        } else if (!strcmp(command, "button check")) {
+          if (!button_ready || !button_enabled || awake || wake_request) {
+            printf("PIKOO_BUTTON check=%s\n", !button_enabled ? "disabled" :
+                   !button_ready ? "unavailable" : "busy");
+          } else {
+            button = pikoo::Button(true);
+            watch_button_until = now() + 15000;
+            suppress_button = true;
+            have_button_level = false;
+            watched_error = ESP_OK;
+            printf("PIKOO_BUTTON check=armed duration_ms=15000\n");
+          }
+        } else if (!strcmp(command, "button check off")) {
+          watch_button_until = 0;
+          printf("PIKOO_BUTTON check=off\n");
+#endif
 #if PIKOO_HAS_RGB
         } else if (!strcmp(command, "rgb status")) {
           report_rgb();
@@ -2075,7 +2144,9 @@ extern "C" void app_main() {
   load_extensions();
 #if PIKOO_AUDIO_BOARD
   const bool expander_ready = board::expander_init() == ESP_OK;
-  button_ready = PIKOO_HAS_BUTTON && expander_ready;
+#if PIKOO_HAS_BUTTON
+  button_ready = expander_ready && board::user_button_init() == ESP_OK;
+#endif
   if (!expander_ready)
     ESP_LOGW("pikoo", "Audio Board I2C expander unavailable");
 #elif PIKOO_DUALEYE && PIKOO_HAS_BUTTON

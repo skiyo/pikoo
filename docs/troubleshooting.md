@@ -44,7 +44,7 @@ The transfer utility requires muted standby with upload disabled. It requests th
 
 ## Wake and audio diagnosis
 
-Check the board ID and `PIKOO_EXTENSIONS` in `status`. For Audio Board, confirm K2 and audio are ready, then hold K2 and wait for Live. A network drop requires another hold after reconnect. For screen/touch issues, check SKU 30499, orientation and `touch check`. The SPI panel can report ready with the display unplugged. The following wake check is for DualEye.
+Check the board ID and `PIKOO_EXTENSIONS` in `status`. For Audio Board, confirm K2 and audio are ready, then hold K2 and wait for Live. A network drop requires another hold after reconnect. At idle, run `button check` over USB and press K2 within 15 seconds. `PIKOO_BUTTON` reports pin transitions and short or long gestures without starting a session from K2. Use `button check off` to exit early. When USB-C is connected, the battery ON/OFF switch only changes whether the battery is connected. For screen/touch issues, check SKU 30499, orientation and `touch check`. The SPI panel can report ready with the display unplugged. The following wake check is for DualEye.
 
 Test the complete “Hi, Pikoo” phrase in a quiet setting at a natural distance. A short press can distinguish a wake-detection issue from a network/conversation issue. Repeatedly shouting the phrase, changing thresholds blindly or playing synthetic clips does not establish natural wake reliability. Check microphone openings, speaker wiring and final-enclosure acoustics. Sound tests should be explicitly planned; normal desktop checks are silent.
 

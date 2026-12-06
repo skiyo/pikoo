@@ -10,7 +10,8 @@ constexpr gpio_num_t Button = GPIO_NUM_0, Amp = GPIO_NUM_9;
 #if PIKOO_AUDIO_BOARD
 esp_err_t expander_init();
 esp_err_t expander_output(uint8_t bit, bool level);
-bool user_button_down();
+esp_err_t user_button_init();
+esp_err_t user_button_read(bool &down);
 esp_err_t touch_init();
 bool touch_read(uint16_t &x, uint16_t &y);
 #endif

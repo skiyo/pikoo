@@ -12,7 +12,7 @@ Every profile runs the same Agent. The board profile selects the peripherals and
 
 Use the commit and manifest for each source build or GitHub Actions bench package. The published 2.0.0 Release covers the earlier DualEye baseline. See [Verification and publishing](release.md#read-evidence-by-environment) for the evidence and artifact index.
 
-Audio Board starts capture when the voice session is ready. In standby the microphone ADC and I²S receive path are off. A short K2 press is reserved for capture. Capture, preview, confirmed upload and image reasoning are on the roadmap.
+Audio Board starts capture when the voice session is ready. In standby the microphone ADC and I²S receive path are off. A short K2 press currently shows that the camera is unavailable. Capture, preview, confirmed upload and image reasoning are on the roadmap.
 
 ## Choose a build
 

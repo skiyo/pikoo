@@ -8,6 +8,7 @@ namespace board {
 namespace {
 i2c_master_dev_handle_t expander;
 std::mutex io_mutex;
+constexpr uint8_t UserKeyMask = 1 << 2; // TCA9555 P12, active low.
 
 esp_err_t update_bit(uint8_t reg, uint8_t mask, bool high) {
   uint8_t value = 0;
@@ -44,9 +45,21 @@ esp_err_t expander_output(uint8_t bit, bool level) {
   auto status = update_bit(2 + bank, mask, level);
   return status == ESP_OK ? update_bit(6 + bank, mask, false) : status;
 }
-bool user_button_down() {
-  uint8_t value;
-  return expander && i2c::read_register(expander, 1, &value, 1) == ESP_OK &&
-         !(value & (1 << 2)); // K2 is P12, active low.
+esp_err_t user_button_init() {
+  if (!expander)
+    return ESP_ERR_INVALID_STATE;
+  std::lock_guard<std::mutex> lock(io_mutex);
+  const auto status = update_bit(7, UserKeyMask, true);
+  bool pressed;
+  return status == ESP_OK ? user_button_read(pressed) : status;
+}
+esp_err_t user_button_read(bool &down) {
+  if (!expander)
+    return ESP_ERR_INVALID_STATE;
+  uint8_t value = 0;
+  const auto status = i2c::read_register(expander, 1, &value, 1);
+  if (status == ESP_OK)
+    down = !(value & UserKeyMask);
+  return status;
 }
 } // namespace board
