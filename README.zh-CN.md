@@ -40,7 +40,7 @@ flowchart LR
 
 Agent 校验工具并提交本地变更，为后台网络任务设置期限和取消机制。板级驱动声明固件可用的能力。选择服务时，请核对服务端实际实现的协议和事件。
 
-[架构](docs/architecture.zh-CN.md) · [工具契约](docs/family-tools.zh-CN.md) · [开发与测试](docs/development.zh-CN.md) · [验证与发布](docs/release.zh-CN.md)
+[架构](docs/architecture.zh-CN.md) · [工具契约](docs/family-tools.zh-CN.md) · [插件 SDK](docs/plugin-sdk.zh-CN.md) · [开发与测试](docs/development.zh-CN.md) · [验证与发布](docs/release.zh-CN.md)
 
 | 目录 | 内容 |
 |---|---|

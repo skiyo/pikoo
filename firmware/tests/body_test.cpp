@@ -1,4 +1,5 @@
 #include "pikoo_body.hpp"
+#include "pikoo_plugin.hpp"
 #include <cassert>
 #include <iostream>
 using namespace pikoo;
@@ -111,6 +112,68 @@ int main() {
     agent.tools().add(d, [](auto &, auto &, auto) {});
   agent.start("b", "[]", 0);
   assert(request.find("body_set_audio") != std::string::npos);
+  {
+    std::atomic<bool> enabled{true};
+    const Plugin plugin{"volume", true, enabled,
+                        [] { return PluginState::Ready; }};
+    const Plugin absent{"absent", false, enabled,
+                        [] { return PluginState::Ready; }};
+    int executions = 0;
+    int plugin_gain = -24;
+    Body volume_body(
+        [&](int gain) {
+          plugin_gain = gain;
+          return Body::Applied{true, true, gain};
+        },
+        [](int) { return Body::Applied{}; },
+        [](const std::string &) { return false; });
+    volume_body.initialize(plugin_gain, 100);
+    std::string request;
+    uint64_t token = 0;
+    BackendAgent plugin_agent(
+        store,
+        [&](HttpRequest r) {
+          request = r.body;
+          token = r.token;
+        },
+        [](const std::string &, const std::string &) {});
+    config.llm.protocol = "openai_responses";
+    plugin_agent.configure(config);
+    const PluginTool tool{Body::volume_definition(),
+                          [&](const PluginCall &call) {
+                            ++executions;
+                            return volume_body.call(call.id, "body_set_audio",
+                                                    call.arguments, call.now);
+                          },
+                          []() -> uint64_t { return 102; },
+                          "Volume skill fixture"};
+    assert(!register_plugin_tool(plugin_agent, absent, tool));
+    assert(register_plugin_tool(plugin_agent, plugin, tool));
+    assert(!register_plugin_tool(plugin_agent, plugin, tool));
+    plugin_agent.start("plugin-on", "[]", 100);
+    assert(request.find("Volume skill fixture") != std::string::npos);
+    constexpr auto response =
+        R"({"status":"completed","output":[{"type":"function_call","call_id":"sdk-volume","name":"body_set_audio","arguments":"{\"mode\":\"delta_db\",\"value\":3}"}]})";
+    enabled = false;
+    plugin_agent.complete({token, 200, response}, 101);
+    assert(executions == 0 &&
+           request.find("unknown_tool") != std::string::npos);
+    assert(request.find("Volume skill fixture") == std::string::npos);
+    enabled = true;
+    plugin_agent.start("plugin-on-again", "[]", 100);
+    plugin_agent.complete({token, 200, response}, 101);
+    assert(executions == 1 && plugin_gain == -21 &&
+           request.find("previous_gain_db") != std::string::npos);
+    plugin_agent.configure(config);
+    assert(register_plugin_tool(plugin_agent, plugin, tool));
+    plugin_agent.start("plugin-invalid", "[]", 100);
+    plugin_agent.complete(
+        {token, 200,
+         R"({"status":"completed","output":[{"type":"function_call","call_id":"sdk-invalid","name":"body_set_audio","arguments":"[]"}]})"},
+        101);
+    assert(executions == 1 &&
+           request.find("invalid_arguments") != std::string::npos);
+  }
   fail = false;
   save = true;
   call("mode-a", "body_set_audio", R"({"mode":"delta_db","value":3})");

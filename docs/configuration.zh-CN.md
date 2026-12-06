@@ -14,7 +14,7 @@
 
 每次更新提交完整配置，不是局部 JSON 补丁。私密保存源文件，便于轮换密钥或更换网络。校验不调用 API。设备使用可更新的普通 `agent_secret` NVS，家庭数据导出不含这些设置。
 
-Agent 内置 Live、LLM 与 Search。三个服务各自填写 `url`、`model` 和 `api_key`，可使用不同端点和凭证。未配置的服务可以整段省略，离线只用本地记忆时可从 `{"version":1}` 开始。Wi-Fi 由独立插件提供，`wifi` 只在使用该插件时需要配置。板级扩展开关另存于设备。见[板型与外设](hardware-profiles.zh-CN.md)。
+Agent 内置 Live、LLM 与 Search。三个服务各自填写 `url`、`model` 和 `api_key`，可使用不同端点和凭证。未配置的服务可以整段省略，离线只用本地记忆时可从 `{"version":1}` 开始。Wi-Fi 由独立插件提供，`wifi` 只在使用该插件时需要配置。板级扩展的 USB 覆盖开关另存于设备。见[板型与外设](hardware-profiles.zh-CN.md)。
 
 ## 字段与限制
 
@@ -39,6 +39,7 @@ Agent 内置 Live、LLM 与 Search。三个服务各自填写 `url`、`model` �
 | `search.url`、`api_key`、`model` | 支持托管 `web_search` 的完整 Responses HTTPS 地址、独立密钥和模型 |
 | `search.enabled` | 可选布尔值。填写地址即启用，显式设为 `false` 可暂停调用 |
 | `search.protocol` | 默认 `openai_responses` |
+| `plugins.<id>.enabled` | 可选启动设置，布尔值。设备保存的 USB 开关优先，见[插件 SDK](plugin-sdk.zh-CN.md) |
 | `network.proxy_url` | 可选 HTTPS 代理源地址，不带路径或查询参数 |
 | `network.proxy_basic` | 可选 username:password 的 Base64，要求同时配置代理地址 |
 

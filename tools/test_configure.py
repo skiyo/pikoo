@@ -37,6 +37,13 @@ class ConfigTest(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'Invalid search settings'):validate(self.c)
   self.c['search']={'enabled':False}
   validate(self.c)
+ def test_plugin_startup_settings(self):
+  self.c['plugins']={'volume':{'enabled':False},'sd':{'enabled':True}}
+  validate(self.c)
+  for plugins in ({'Volume':{'enabled':True}}, {'volume':{'enabled':1}},
+                  {'volume':{'enabled':True,'gain_db':0}}, ['volume']):
+   self.c['plugins']=plugins
+   with self.assertRaisesRegex(ValueError,'Invalid plugin settings'):validate(self.c)
  def test_extract_origin(self):
   self.c['search']=dict(enabled=True,protocol='tavily',url='https://search.example/search',extract_url='https://other.example/extract',api_key='fake')
   with self.assertRaises(ValueError):validate(self.c)

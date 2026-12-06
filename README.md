@@ -40,7 +40,7 @@ flowchart LR
 
 The Agent validates tools and commits local changes. It applies deadlines and cancellation to network jobs. Board drivers expose the capabilities the firmware can use. Provider compatibility depends on the specific protocol and events the service implements.
 
-[Architecture](docs/architecture.md) · [Tool contract](docs/family-tools.md) · [Development and tests](docs/development.md) · [Verification and publishing](docs/release.md)
+[Architecture](docs/architecture.md) · [Tool contract](docs/family-tools.md) · [Plugin SDK](docs/plugin-sdk.md) · [Development and tests](docs/development.md) · [Verification and publishing](docs/release.md)
 
 | Directory | Contents |
 |---|---|

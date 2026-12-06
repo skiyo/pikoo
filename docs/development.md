@@ -65,6 +65,8 @@ Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focuse
 
 Do not infer protocols from domains or log raw provider bodies, headers, configuration or snapshots. Retrieved text must remain data. Keep network work off realtime audio tasks.
 
+See the [Plugin SDK](plugin-sdk.md) for registering hardware, configuration, model tools and Skills.
+
 ## Add or change a board profile
 
 Select drivers and default extensions in `firmware/board-profile.cmake`. Keep GPIOs, panel dimensions, orientation and codec setup in the board integration. Report extension availability before advertising body tools. Preserve the shared memory/search path when peripherals are disabled. If a driver is optional, test the board without it and with the saved switch turned off.

@@ -14,7 +14,7 @@ Configuration is a complete versioned JSON document, stored privately outside Gi
 
 Supply the complete configuration on each update; this is not a partial JSON patch. Store the source file securely so key rotation or network changes are repeatable. Validation makes no API calls. Settings use ordinary replaceable `agent_secret` NVS; family exports exclude them.
 
-The Agent includes Live, LLM and Search. Set `url`, `model` and `api_key` for each service, with independent endpoints and credentials. Omit any unused service. `{"version":1}` is enough for offline local memory. Wi-Fi is a separate extension and uses the `wifi` section. Hardware switches are stored separately on the device. See [Board profiles](hardware-profiles.md).
+The Agent includes Live, LLM and Search. Set `url`, `model` and `api_key` for each service, with independent endpoints and credentials. Omit any unused service. `{"version":1}` is enough for offline local memory. Wi-Fi is a separate extension and uses the `wifi` section. USB switch overrides are stored separately on the device. See [Board profiles](hardware-profiles.md).
 
 ## Fields and limits
 
@@ -39,6 +39,7 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `search.url`, `api_key`, `model` | Full Responses HTTPS endpoint supporting hosted `web_search`, independent key and model |
 | `search.enabled` | Optional boolean. Providing a URL enables search, and explicit `false` pauses calls |
 | `search.protocol` | Defaults to `openai_responses` |
+| `plugins.<id>.enabled` | Optional boolean startup preference. A saved USB override takes precedence. See the [Plugin SDK](plugin-sdk.md) |
 | `network.proxy_url` | Optional HTTPS proxy origin, without path/query |
 | `network.proxy_basic` | Optional Base64 of username:password; requires proxy URL |
 

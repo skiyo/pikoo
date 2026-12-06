@@ -91,6 +91,24 @@ bool decode_config(const std::string &payload, AgentConfig &out,
     }
   }
   AgentConfig c;
+  if (auto plugins = field(o.get(), "plugins")) {
+    if (!cJSON_IsObject(plugins))
+      return reject("plugin_settings");
+    for (auto entry = plugins->child; entry; entry = entry->next) {
+      std::string id = entry->string ? entry->string : "";
+      auto enabled = field(entry, "enabled");
+      if (c.plugins.size() >= 16 || id.empty() || id.size() > 15 ||
+          id.front() < 'a' || id.front() > 'z' ||
+          id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") !=
+              std::string::npos ||
+          !cJSON_IsObject(entry) || !cJSON_IsBool(enabled) || !entry->child ||
+          entry->child->next ||
+          std::any_of(c.plugins.begin(), c.plugins.end(),
+                      [&](const PluginSetting &p) { return p.id == id; }))
+        return reject("plugin_settings");
+      c.plugins.push_back({std::move(id), cJSON_IsTrue(enabled) != 0});
+    }
+  }
   auto wifi = field(o.get(), "wifi");
   c.ssid = text(wifi, "ssid");
   c.password = text(wifi, "password");

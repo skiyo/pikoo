@@ -65,6 +65,8 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 
 不要从域名推断协议，也不要记录原始服务响应、请求头、配置或快照。检索文本只作为数据，网络工作不能阻塞实时音频任务。
 
+插件的注册、开关、模型工具及 Skill 格式见[插件 SDK](plugin-sdk.zh-CN.md)。
+
 ## 添加或修改板型
 
 在 `firmware/board-profile.cmake` 配置驱动和扩展默认值。引脚、面板尺寸和方向、编解码器配置由板级集成负责。按驱动实际可用状态提供身体工具。外设停用时仍走共享的记忆与搜索路径。可选驱动应验证未编入与设备设置停用两种情况。

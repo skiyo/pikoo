@@ -5,6 +5,7 @@ import base64
 import getpass
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -35,6 +36,15 @@ def validate(c):
         return isinstance(value,str) and '\0' not in value and len(value.encode())<=maximum and (not required or bool(value))
     def secret(value):
         return isinstance(value,str) and (not value or len(value)<=1024 and all(32<ord(ch)<127 for ch in value))
+    plugins = c.get('plugins', {})
+    if not isinstance(plugins, dict) or len(plugins) > 16:
+        raise ValueError('Invalid plugin settings')
+    for plugin, settings in plugins.items():
+        if (not re.fullmatch(r'[a-z][a-z0-9_-]{0,14}', plugin)
+                or not isinstance(settings, dict)
+                or set(settings) != {'enabled'}
+                or type(settings['enabled']) is not bool):
+            raise ValueError('Invalid plugin settings')
     wifi=c.get('wifi',{})
     if 'wifi' in c and (not bounded(wifi.get('ssid'),32) or not bounded(wifi.get('password'),63,False) or wifi['password'] and len(wifi['password'].encode())<8):raise ValueError('Invalid Wi-Fi settings')
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))

@@ -186,7 +186,12 @@ class Services(unittest.TestCase):
         for wire in ['HTTP/1.1 200 OK\r\nContent-Length: 70000\r\n\r\n','HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n','HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n{']:
             self.core.call('http_begin');out=self.core.call('http_feed',data=wire,eof=True);self.assertFalse(out['ok'])
     def test_python_and_firmware_config_validation_agree(self):
-        cases=[config(), {'version':1}]
+        cases=[config(), {'version':1},
+               {'version':1, 'plugins':{'volume':{'enabled':False},
+                                        'sd':{'enabled':True}}},
+               {'version':1, 'plugins':{'volume':{'enabled':1}}},
+               {'version':1, 'plugins':{'Volume':{'enabled':True}}},
+               {'version':1, 'plugins':{'volume':{'enabled':True,'gain_db':0}}}]
         for path,value in [('live.protocol','unknown'),('llm.url','http://not-tls.test'),('live.url','wss://key@host/path'),('llm.api_key','bad\r\nHeader:value'),('live.audio_rate',48000),('wifi.ssid','网'*11),('wifi.password','short'),('version',2),('search.protocol','unknown'),('search.extract_url','https://other.test/extract'),('network.proxy_url','https://proxy.test/path')]:
             c=config();keys=path.split('.');node=c
             for key in keys[:-1]:node=node.setdefault(key,{})

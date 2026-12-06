@@ -40,6 +40,10 @@
 #include "pikoo_button.hpp"
 #include "pikoo_core.hpp"
 #include "pikoo_interaction.hpp"
+#include "pikoo_plugin.hpp"
+#if PIKOO_HAS_VOLUME
+#include "plugins/volume/volume_plugin.hpp"
+#endif
 #include "pikoo_volume.hpp"
 #include "wake_model.hpp"
 #include "websocket_tx.hpp"
@@ -128,9 +132,13 @@ bool network_ready() {
   return false;
 #endif
 }
-bool volume_available() {
-  return volume_enabled && audio_enabled && audio_ready;
+using pikoo::PluginState;
+PluginState readiness(bool ready) {
+  return ready ? PluginState::Ready : PluginState::Unavailable;
 }
+const pikoo::Plugin volume_plugin{
+    "volume", bool(PIKOO_HAS_VOLUME), volume_enabled,
+    [] { return readiness(audio_ready); }, [] { return audio_enabled.load(); }};
 std::mutex capture_policy_mutex;
 
 void sync_capture() {
@@ -350,7 +358,8 @@ std::string execute_body(const std::string &id, const std::string &name,
   const auto action = pikoo::text(request.get(), "action");
   const bool session_action = action == "sleep" || action == "stop_speaking" ||
                               action == "mute_microphone";
-  if ((name == "body_set_audio" && !volume_available()) ||
+  if ((name == "body_set_audio" &&
+       (volume_plugin.state() != PluginState::Ready)) ||
       (name == "body_set_display" && (!display_enabled || !display_ready)) ||
       (name == "body_perform" && !session_action &&
        !(PIKOO_DUALEYE && display_enabled && display_ready)))
@@ -1239,52 +1248,96 @@ void update_sd(void *) {
   }
 }
 #endif
-struct Extension {
-  const char *name;
-  bool included;
-  std::atomic<bool> &enabled, &ready;
+const pikoo::Plugin extensions[] = {
+    {"wifi", bool(PIKOO_HAS_WIFI), wifi_enabled,
+     [] {
+       if (agent_config.ssid.empty())
+         return PluginState::NeedsConfig;
+       if (network_ready())
+         return PluginState::Ready;
+       return wifi_driver_ready ? PluginState::Connecting
+                                : PluginState::Unavailable;
+     },
+     nullptr,
+#if PIKOO_HAS_WIFI
+     [](bool) { apply_wifi(); }
+#else
+     nullptr
+#endif
+    },
+    {"audio", bool(PIKOO_HAS_AUDIO), audio_enabled,
+     [] { return readiness(audio_ready); }, nullptr,
+     [](bool on) {
+       if (!on) {
+         gate_off();
+         board::silence();
+         stop_request = true;
+       }
+     }},
+    volume_plugin,
+    {"wake", bool(PIKOO_HAS_WAKE), wake_enabled,
+     [] { return readiness(wake_ready); }, [] { return audio_enabled.load(); },
+     [](bool on) {
+       if (!on) {
+         wake_request = false;
+         wake_cancel_diagnostics();
+         wake_test_until_ms = 0;
+       }
+     }},
+    {"display", bool(PIKOO_HAS_DISPLAY), display_enabled,
+     [] { return readiness(display_ready); }, nullptr,
+     [](bool on) {
+       if (display_ready)
+         board::display_enable(on);
+     }},
+    {"button", bool(PIKOO_HAS_BUTTON), button_enabled,
+     [] { return readiness(button_ready); }},
+    {"touch", bool(PIKOO_HAS_TOUCH), touch_enabled,
+     [] { return readiness(touch_ready); },
+     [] { return display_enabled.load(); }},
+    {"rgb", bool(PIKOO_HAS_RGB), rgb_enabled,
+     [] { return readiness(rgb_ready); }},
+    {"sd", bool(PIKOO_HAS_SD), sd_enabled, [] { return readiness(sd_ready); },
+     nullptr,
+#if PIKOO_HAS_SD
+     [](bool) {
+       if (sd_worker) {
+         ++sd_request;
+         xTaskNotifyGive(sd_worker);
+         ESP_LOGI(
+             "pikoo",
+             "SD setting saved; query status after the mount task completes");
+       }
+     },
+#else
+     nullptr,
+#endif
+     false},
 };
-const Extension extensions[] = {
-    {"wifi", bool(PIKOO_HAS_WIFI), wifi_enabled, wifi_driver_ready},
-    {"audio", bool(PIKOO_HAS_AUDIO), audio_enabled, audio_ready},
-    {"volume", bool(PIKOO_HAS_VOLUME), volume_enabled, audio_ready},
-    {"wake", bool(PIKOO_HAS_WAKE), wake_enabled, wake_ready},
-    {"display", bool(PIKOO_HAS_DISPLAY), display_enabled, display_ready},
-    {"button", bool(PIKOO_HAS_BUTTON), button_enabled, button_ready},
-    {"touch", bool(PIKOO_HAS_TOUCH), touch_enabled, touch_ready},
-    {"rgb", bool(PIKOO_HAS_RGB), rgb_enabled, rgb_ready},
-    {"sd", bool(PIKOO_HAS_SD), sd_enabled, sd_ready},
-};
+bool plugin_startup_enabled(const pikoo::Plugin &plugin) {
+  for (const auto &config : agent_config.plugins)
+    if (config.id == plugin.id)
+      return config.enabled;
+  return plugin.default_enabled;
+}
 void load_extensions() {
+  for (const auto &e : extensions)
+    e.enabled = e.compiled && plugin_startup_enabled(e);
   nvs_handle_t nvs;
   if (nvs_open("extensions", NVS_READONLY, &nvs) != ESP_OK)
     return;
   for (const auto &e : extensions) {
     uint8_t enabled;
-    if (e.included && nvs_get_u8(nvs, e.name, &enabled) == ESP_OK)
+    if (e.compiled && nvs_get_u8(nvs, e.id, &enabled) == ESP_OK)
       e.enabled = enabled != 0;
   }
   nvs_close(nvs);
 }
 void report_extensions() {
   auto status = pikoo::object();
-  for (const auto &e : extensions) {
-    bool enabled = e.enabled;
-    if (&e.enabled == &wake_enabled || &e.enabled == &volume_enabled)
-      enabled = enabled && audio_enabled;
-    if (!strcmp(e.name, "touch"))
-      enabled = enabled && display_enabled;
-    const bool wifi = &e.enabled == &wifi_enabled;
-    const bool needs_config = wifi && agent_config.ssid.empty();
-    const bool ready = wifi ? network_ready() : e.ready.load();
-    cJSON_AddStringToObject(status.get(), e.name,
-                            !e.included                 ? "absent"
-                            : !enabled                  ? "disabled"
-                            : needs_config              ? "needs_config"
-                            : ready                     ? "ready"
-                            : wifi && wifi_driver_ready ? "connecting"
-                                                        : "unavailable");
-  }
+  for (const auto &e : extensions)
+    cJSON_AddStringToObject(status.get(), e.id,
+                            pikoo::plugin_state_name(e.state()));
   cJSON_AddStringToObject(status.get(), "eyes",
                           !(PIKOO_DUALEYE && PIKOO_HAS_DISPLAY) ? "absent"
                           : !display_enabled                    ? "disabled"
@@ -1308,12 +1361,14 @@ void report_extensions() {
 }
 void setting_extension(const char *command) {
   for (const auto &e : extensions) {
-    const size_t length = strlen(e.name);
-    if (strncmp(command, e.name, length) || command[length] != ' ')
+    const size_t length = strlen(e.id);
+    if (strncmp(command, e.id, length) || command[length] != ' ')
       continue;
-    auto value = command + length + 1;
-    const bool on = !strcmp(value, "on");
-    if ((!on && strcmp(value, "off")) || !e.included) {
+    const auto value = command + length + 1;
+    const bool restore_default = !strcmp(value, "default");
+    const bool on =
+        restore_default ? plugin_startup_enabled(e) : !strcmp(value, "on");
+    if ((!restore_default && !on && strcmp(value, "off")) || !e.compiled) {
       ESP_LOGW("pikoo", "extension change rejected");
       return;
     }
@@ -1322,37 +1377,20 @@ void setting_extension(const char *command) {
       ESP_LOGW("pikoo", "extension setting could not be saved");
       return;
     }
+    const auto updated =
+        restore_default ? nvs_erase_key(nvs, e.id) : nvs_set_u8(nvs, e.id, on);
     const bool saved =
-        nvs_set_u8(nvs, e.name, on) == ESP_OK && nvs_commit(nvs) == ESP_OK;
+        (updated == ESP_OK ||
+         (restore_default && updated == ESP_ERR_NVS_NOT_FOUND)) &&
+        nvs_commit(nvs) == ESP_OK;
     nvs_close(nvs);
     if (!saved) {
       ESP_LOGW("pikoo", "extension setting could not be saved");
       return;
     }
     e.enabled = on;
-#if PIKOO_HAS_WIFI
-    if (&e.enabled == &wifi_enabled)
-      apply_wifi();
-#endif
-#if PIKOO_HAS_SD
-    if (&e.enabled == &sd_enabled && sd_worker) {
-      ++sd_request;
-      xTaskNotifyGive(sd_worker);
-      ESP_LOGI("pikoo", "SD setting saved; query status after the mount task completes");
-    }
-#endif
-    if (&e.enabled == &display_enabled && display_ready)
-      board::display_enable(on);
-    if (&e.enabled == &audio_enabled && !on) {
-      gate_off();
-      board::silence();
-      stop_request = true;
-    }
-    if (&e.enabled == &wake_enabled && !on) {
-      wake_request = false;
-      wake_cancel_diagnostics();
-      wake_test_until_ms = 0;
-    }
+    if (e.on_change)
+      e.on_change(on);
     sync_capture();
     report_extensions();
     return;
@@ -1935,6 +1973,8 @@ extern "C" void app_main() {
     wake_queue = xQueueCreate(4, sizeof(LocalWakeAudio));
   configASSERT(upload_queue && (!PIKOO_HAS_WAKE || wake_queue));
   boot_id = esp_random();
+  family_ready = pikoo::init_family_store(family);
+  agent_ready = family_ready && pikoo::load_agent_config(agent_config);
   load_extensions();
 #if PIKOO_AUDIO_BOARD
   const bool expander_ready = board::expander_init() == ESP_OK;
@@ -1974,8 +2014,6 @@ extern "C" void app_main() {
 #endif
   esp_log_level_set("transport_ws", ESP_LOG_NONE);
   esp_log_level_set("websocket_client", ESP_LOG_NONE);
-  family_ready = pikoo::init_family_store(family);
-  agent_ready = family_ready && pikoo::load_agent_config(agent_config);
   if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) {
     muted = true;
     session.mute();
@@ -1996,9 +2034,21 @@ extern "C" void app_main() {
   }
   config_ready = agent_ready;
   if (agent_ready) {
+#if PIKOO_HAS_VOLUME
+    if (!board::register_volume_tool(
+            backend, volume_plugin,
+            [](const pikoo::PluginCall &call) {
+              return execute_body(call.id, "body_set_audio", call.arguments,
+                                  call.now);
+            },
+            now))
+      ESP_LOGE("body", "volume tool registration failed");
+#endif
     for (const auto &definition : pikoo::Body::definitions()) {
       auto schema = pikoo::parse(definition);
       auto name = pikoo::text(schema.get(), "name");
+      if (name == "body_set_audio")
+        continue;
       if (!backend.tools().add(
               definition,
               [name](const std::string &id, const std::string &args,
@@ -2013,8 +2063,6 @@ extern "C" void app_main() {
                          int(delivered));
               },
               [name] {
-                if (name == "body_set_audio")
-                  return volume_available();
                 if (name == "body_set_display")
                   return bool(display_enabled && display_ready);
                 return bool((audio_enabled && audio_ready) ||
