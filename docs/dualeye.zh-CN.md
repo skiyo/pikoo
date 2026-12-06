@@ -2,6 +2,8 @@
 
 [English](dualeye.md) | **简体中文**
 
+本页对应 DualEye 双眼扩展。两块圆屏及其左右眼动作适用于 DualEye。Audio Board 单屏及方向设置见[板型与外设](hardware-profiles.zh-CN.md)。
+
 两块 240 × 240 圆屏共用 `pikoo_eyes` C++ 绘制器，ESP 与桌面使用同一姿态和像素绘制代码。设备生命周期与输出电平驱动表情；纯预览姿态不改变 Agent 状态。
 
 运行[离线双眼预览](getting-started.zh-CN.md)，不采音、不连接模型。慢浏览器只接收最新姿态，避免无界帧积压。硬件帧率与传输耗时须在目标板测量。

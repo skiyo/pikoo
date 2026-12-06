@@ -22,7 +22,7 @@ Original source and documentation use Apache-2.0. Model weights have separate no
 - All advertised capabilities map to implemented adapters/tools.
 - English is the default; Chinese instructions describe the same configuration and behavior.
 - Links, artifact names and checksums resolve to actual files.
-- Software and hardware results identify their environment and limitations.
+- Firmware claims identify the board profile and the distinction between published Releases and Actions bench artifacts. Hardware results identify firmware and board revision.
 - License, source attribution and model terms accompany relevant assets.
 
 [Security](../SECURITY.md) · [Release process](release.md) · [Contributing](../CONTRIBUTING.md)

@@ -154,7 +154,39 @@ std::string decision(const char *id, const char *choice) {
          R"(","event":{"type":"decision.completed","decision":{"answers":[{"name":"interaction","choice":")" +
          choice + R"("}]}}})";
 }
+void headless_tools() {
+  auto config =
+      pikoo::parse(R"({"version":1,"wifi":{"ssid":"test","password":""},
+    "llm":{"url":"https://fixture.test/reason","model":"test"}})");
+  pikoo::AgentConfig parsed;
+  std::string error;
+  assert(pikoo::decode_config(pikoo::json(config.get()), parsed, error));
+  assert(parsed.live.url.empty());
+
+  pikoo::FamilyStore store([](const std::string &) { return true; });
+  pikoo::BackendAgent backend(
+      store, [](pikoo::HttpRequest) {},
+      [](const std::string &, const std::string &) {});
+  backend.configure(parsed);
+  auto schemas = pikoo::json(backend.tools().schemas().get());
+  assert(schemas.find("family_memory") != std::string::npos);
+  assert(schemas.find("web_search") != std::string::npos);
+  bool attached = false, called = false;
+  assert(backend.tools().add(
+      R"({"type":"function","name":"blink","parameters":{}})",
+      [&](const auto &, const auto &, uint64_t) { called = true; },
+      [&] { return attached; }));
+  assert(pikoo::json(backend.tools().schemas().get()).find("blink") ==
+         std::string::npos);
+  assert(!backend.tools().execute("blink", "test", "{}", 0));
+  attached = true;
+  assert(pikoo::json(backend.tools().schemas().get()).find("blink") !=
+         std::string::npos);
+  assert(backend.tools().execute("blink", "test", "{}", 0) && called);
+}
+
 void run_regressions() {
+  headless_tools();
   Device device;
   const auto pcm = frame();
   device.start(100);

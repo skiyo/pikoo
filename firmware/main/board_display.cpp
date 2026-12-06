@@ -4,6 +4,7 @@
 #include "board.hpp"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
+#include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_gc9a01.h"
 #include "esp_lcd_panel_io.h"
@@ -12,9 +13,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
+#include "status_font.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <mutex>
 namespace board {
 namespace {
 constexpr int StripeRows = 60;
@@ -24,6 +27,8 @@ uint16_t *pixels;
 uint16_t *strip;
 std::atomic<float> fps{0};
 std::atomic<int> backlight{100};
+std::mutex light_mutex;
+bool enabled = true;
 std::atomic<bool> backlight_saved{false};
 std::atomic<int> rotation{90};
 int applied_rotation = -1;
@@ -37,37 +42,6 @@ bool done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(ctx), &woken);
   return woken == pdTRUE;
-}
-// Small original 5x7 Latin status font. No bitmap assets or font dependencies.
-const uint8_t *glyph(char c) {
-  static const uint8_t font[][5] = {{0, 0, 0, 0, 0},
-                                    {0x7e, 0x11, 0x11, 0x11, 0x7e},
-                                    {0x7f, 0x49, 0x49, 0x49, 0x36},
-                                    {0x3e, 0x41, 0x41, 0x41, 0x22},
-                                    {0x7f, 0x41, 0x41, 0x22, 0x1c},
-                                    {0x7f, 0x49, 0x49, 0x49, 0x41},
-                                    {0x7f, 9, 9, 9, 1},
-                                    {0x3e, 0x41, 0x49, 0x49, 0x7a},
-                                    {0x7f, 8, 8, 8, 0x7f},
-                                    {0, 0x41, 0x7f, 0x41, 0},
-                                    {0x20, 0x40, 0x41, 0x3f, 1},
-                                    {0x7f, 8, 0x14, 0x22, 0x41},
-                                    {0x7f, 0x40, 0x40, 0x40, 0x40},
-                                    {0x7f, 2, 0xc, 2, 0x7f},
-                                    {0x7f, 4, 8, 0x10, 0x7f},
-                                    {0x3e, 0x41, 0x41, 0x41, 0x3e},
-                                    {0x7f, 9, 9, 9, 6},
-                                    {0x3e, 0x41, 0x51, 0x21, 0x5e},
-                                    {0x7f, 9, 0x19, 0x29, 0x46},
-                                    {0x46, 0x49, 0x49, 0x49, 0x31},
-                                    {1, 1, 0x7f, 1, 1},
-                                    {0x3f, 0x40, 0x40, 0x40, 0x3f},
-                                    {0x1f, 0x20, 0x40, 0x20, 0x1f},
-                                    {0x7f, 0x20, 0x18, 0x20, 0x7f},
-                                    {0x63, 0x14, 8, 0x14, 0x63},
-                                    {7, 8, 0x70, 8, 7},
-                                    {0x61, 0x51, 0x49, 0x45, 0x43}};
-  return font[c >= 'A' && c <= 'Z' ? c - 'A' + 1 : 0];
 }
 void text(const char *s) {
   if (!s || !*s)
@@ -89,7 +63,7 @@ esp_err_t display_init() {
   gpio_config_t g{};
   g.pin_bit_mask = (1ULL << 46) | (1ULL << 39);
   g.mode = GPIO_MODE_OUTPUT;
-  ESP_ERROR_CHECK(gpio_config(&g));
+  ESP_RETURN_ON_ERROR(gpio_config(&g), "display", "display initialization");
   gpio_set_level(GPIO_NUM_46, 0);
   gpio_set_level(GPIO_NUM_39, 0);
   spi_bus_config_t bus{};
@@ -99,7 +73,8 @@ esp_err_t display_init() {
   bus.quadwp_io_num = -1;
   bus.quadhd_io_num = -1;
   bus.max_transfer_sz = 240 * StripeRows * 2;
-  ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO));
+  ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO),
+                      "display", "display initialization");
   for (int i = 0; i < 2; i++) {
     complete[i] = xSemaphoreCreateBinary();
     if (!complete[i])
@@ -114,17 +89,24 @@ esp_err_t display_init() {
     io.on_color_trans_done = done;
     io.user_ctx = complete[i];
     esp_lcd_panel_io_handle_t handle;
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(SPI2_HOST, &io, &handle));
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi(SPI2_HOST, &io, &handle),
+                        "display", "display initialization");
     esp_lcd_panel_dev_config_t config{};
     config.reset_gpio_num = i ? 8 : 48;
     config.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_BGR;
     config.bits_per_pixel = 16;
-    ESP_ERROR_CHECK(esp_lcd_new_panel_gc9a01(handle, &config, &panels[i]));
-    ESP_ERROR_CHECK(esp_lcd_panel_reset(panels[i]));
-    ESP_ERROR_CHECK(esp_lcd_panel_init(panels[i]));
-    ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panels[i], true));
-    ESP_ERROR_CHECK(esp_lcd_panel_mirror(panels[i], i == 0, i == 1));
-    ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panels[i], true));
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_gc9a01(handle, &config, &panels[i]),
+                        "display", "display initialization");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(panels[i]), "display",
+                        "display initialization");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panels[i]), "display",
+                        "display initialization");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_invert_color(panels[i], true), "display",
+                        "display initialization");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_mirror(panels[i], i == 0, i == 1),
+                        "display", "display initialization");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(panels[i], true), "display",
+                        "display initialization");
   }
   pixels = static_cast<uint16_t *>(heap_caps_malloc(
       pikoo::eyes::EyePixels * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -138,7 +120,8 @@ esp_err_t display_init() {
   timer.timer_num = LEDC_TIMER_0;
   timer.freq_hz = 20000;
   timer.clk_cfg = LEDC_AUTO_CLK;
-  ESP_ERROR_CHECK(ledc_timer_config(&timer));
+  ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), "display",
+                      "display initialization");
   int32_t initial = 100;
   nvs_handle_t saved;
   if (nvs_open("pikoo", NVS_READONLY, &saved) == ESP_OK) {
@@ -154,7 +137,8 @@ esp_err_t display_init() {
     ch.channel = static_cast<ledc_channel_t>(eye);
     ch.timer_sel = LEDC_TIMER_0;
     ch.duty = initial * 1023 / 100;
-    ESP_ERROR_CHECK(ledc_channel_config(&ch));
+    ESP_RETURN_ON_ERROR(ledc_channel_config(&ch), "display",
+                        "display initialization");
   }
   backlight = initial;
   return ESP_OK;
@@ -226,7 +210,19 @@ void display_frame(const pikoo::eyes::Pose &logical_pose, const char *label) {
     frame_start = t;
   }
 }
+void display_sample() {}
+void display_enable(bool on) {
+  std::lock_guard<std::mutex> lock(light_mutex);
+  enabled = on;
+  for (int eye = 0; eye < 2; ++eye)
+    ledc_set_duty_and_update(LEDC_LOW_SPEED_MODE,
+                             static_cast<ledc_channel_t>(eye),
+                             on ? backlight.load() * 1023 / 100 : 0, 0);
+}
 esp_err_t set_brightness(int percent) {
+  std::lock_guard<std::mutex> lock(light_mutex);
+  if (!enabled)
+    return ESP_ERR_INVALID_STATE;
   backlight_saved = false;
   if (percent < 0 || percent > 100)
     return ESP_ERR_INVALID_ARG;

@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -17,6 +18,9 @@ from monitor_control import registered_socket, command as monitor_command
 
 ROOT = Path(__file__).resolve().parents[1]
 FLASH_SIZE = 16 * 1024 * 1024
+DEFAULT_BOARD = 'waveshare-dualeye-1.28'
+BOARDS = (DEFAULT_BOARD, 'waveshare-audio-v1.1', 'esp32s3-core')
+EXTENSIONS = {'wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd'}
 
 
 def partitions(raw):
@@ -39,14 +43,29 @@ def partitions(raw):
     return result
 
 
-def build_files(build):
+def build_marker(build, board):
+    marker = json.loads((build/'pikoo-board.json').read_text())
+    if not isinstance(marker, dict):
+        raise ValueError('Invalid Pikoo board marker')
+    extensions = marker.pop('extensions', None)
+    if marker != {'board': board, 'flash_bytes': FLASH_SIZE, 'layout': 1} or board not in BOARDS:
+        raise ValueError(f'Build marker does not match selected board {board} and layout version 1')
+    if extensions is None and board == DEFAULT_BOARD:
+        extensions = ['audio', 'wake', 'display']
+    if (not isinstance(extensions, list) or
+        any(not isinstance(value, str) or value not in EXTENSIONS for value in extensions) or
+        len(extensions) != len(set(extensions))):
+        raise ValueError('Invalid build extension list')
+    marker['extensions'] = extensions
+    return marker
+
+
+def build_files(build, board=DEFAULT_BOARD):
     build = build.resolve()
     description = json.loads((build/'project_description.json').read_text())
     if description.get('target') != 'esp32s3' or description.get('project_name') != 'pikoo':
-        raise ValueError('Expected Pikoo dual-eye ESP32-S3 build')
-    marker=json.loads((build/'pikoo-board.json').read_text())
-    if marker != {'board':'waveshare-dualeye-1.28','flash_bytes':FLASH_SIZE,'layout':1}:
-        raise ValueError('Expected non-touch DualEye board build and layout version 1')
+        raise ValueError('Expected Pikoo ESP32-S3 build')
+    build_marker(build, board)
     args = json.loads((build/'flasher_args.json').read_text())
     files = []
     for address, name in args['flash_files'].items():
@@ -95,7 +114,7 @@ def write(port, images, keep_download=False):
     print('Flash write and device digest verification passed.')
 
 
-def serial_command(port, command, seconds=3):
+def serial_response(port, command, seconds=3):
     from usb_serial import ConsoleSerial
     s = ConsoleSerial(port=None, baudrate=115200, timeout=.1)
     s.dtr = False
@@ -115,9 +134,22 @@ def serial_command(port, command, seconds=3):
     finally:
         s.close()
     # Diagnostic firmware prints no secrets; exclude general framework logs.
-    for line in raw.decode(errors='replace').splitlines():
-        if 'diag:' in line or 'wake:' in line or 'pikoo:' in line:
+    return raw.decode(errors='replace').splitlines()
+
+
+def serial_command(port, command, seconds=3):
+    for line in serial_response(port, command, seconds):
+        if ('diag:' in line or 'wake:' in line or 'pikoo:' in line or
+            line.startswith(('PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ',
+                             'PIKOO_AGENT_REPLY ', 'PIKOO_TOUCH '))):
             print(line)
+
+
+def diagnose_command(p, value):
+    if ('\n' in value or '\r' in value or '\0' in value or
+        not value or len(value.encode()) > 511):
+        p.error('Choose one USB command of at most 511 bytes')
+    return value
 
 
 def release_monitor(port):
@@ -141,12 +173,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('action', choices=['backup','install', 'upgrade', 'configure', 'restore', 'diagnose'])
     p.add_argument('--port', required=True)
-    p.add_argument('--build', type=Path, default=ROOT/'firmware/build-dualeye')
+    p.add_argument('--board', choices=BOARDS, default=DEFAULT_BOARD)
+    p.add_argument('--build', type=Path)
     p.add_argument('--config', type=Path)
     p.add_argument('--backup', type=Path)
-    p.add_argument('--command', default='status', choices=['status', 'wake', 'stop', 'end', 'mute', 'unmute', 'tone', 'volume low', 'volume normal', 'volume higher','volume louder','volume full','rotate 90','rotate 270']+[f'volume {db}' for db in range(-50,1)])
+    p.add_argument('--command', default='status', help='One USB console command')
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
+    a.command = diagnose_command(p, a.command)
+    if a.build is None:
+        folder = dict(zip(BOARDS, ('build-dualeye', 'build-audio', 'build-core')))
+        a.build = ROOT/'firmware'/folder[a.board]
     os.umask(0o077)
     if a.action=='backup':
         if not a.backup:p.error('--backup must name a new private backup directory')
@@ -169,7 +206,7 @@ def main():
                 print('Command queued through the existing USB monitor; serial connection preserved.')
                 print(json.dumps(result.get('status',{}).get('device',{}),indent=2))
             else:
-                serial_command(a.port, a.command)
+                serial_command(a.port, a.command, 34 if a.command.startswith('agent ask ') else 3)
         return
     backup = None
     if a.action in ('install', 'restore'):
@@ -185,7 +222,7 @@ def main():
         esptool(a.port, '--before', 'no_reset', 'verify_flash', '0x0', backup)
         print('All 16 MiB restored and verified against the factory backup.')
         return
-    if a.action in ('install','configure') or a.config:
+    if a.action == 'configure' or a.config or (a.action == 'install' and a.board == DEFAULT_BOARD):
         from configure import validate
         if not a.config:p.error('Private --config is required')
         validate(json.loads(a.config.read_text()))
@@ -195,11 +232,18 @@ def main():
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision','--config',str(a.config)],check=True)
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'reboot'],check=True)
         return
-    files,table=build_files(a.build)
+    files,table=build_files(a.build, a.board)
     if a.dry_run:
         print('Build, image ranges, partition layout and private inputs validated; no device accessed.')
         return
     release_monitor(a.port)
+    if a.action == 'upgrade':
+        boards = {
+            match.group(1) for line in serial_response(a.port, 'status')
+            if (match := re.search(r'diag: board=(\S+)', line))
+        }
+        if boards != {a.board}:
+            raise ValueError('Running board did not match the requested target. Use the backed-up install flow.')
     # Both operations inspect the device layout first. Installation also proves
     # the current device matches its backup, before overwriting any sectors.
     with tempfile.TemporaryDirectory(prefix='pikoo-usb-') as tmp:

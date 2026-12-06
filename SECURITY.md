@@ -4,7 +4,7 @@
 
 ## Data boundaries
 
-Idle microphone data is used for local wake detection. Active-session audio and the text/context needed for a task are sent to the configured voice, reasoning and search services. Their retention and billing policies apply. Mute disables capture and closes the session; speaker volume is not a privacy control.
+DualEye local wake uses microphone data on the device while the wake extension is enabled. Audio Board standby leaves microphone capture off. The core-only profile has no audio driver. Active voice and task data, including text requests sent over USB for reasoning/search, go to the configured services. Their retention and billing policies apply. Explicit mute stops capture and closes voice. Camera capture and upload are unavailable in this revision.
 
 Configuration and keys live in ordinary replaceable NVS. Secure boot and Flash encryption are not enabled by the default setup. A person with physical Flash access may recover credentials. Keep full-Flash backups and private JSON outside Git, with restricted file permissions. Family exports omit credentials but contain private content.
 

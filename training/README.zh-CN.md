@@ -2,6 +2,8 @@
 
 [English](README.md) | **简体中文**
 
+本页用于本地唤醒模型开发。标准模型用于 DualEye，最小 Agent 和 Audio Board 的默认构建不需要训练。见[板型与外设](../docs/hardware-profiles.zh-CN.md)。
+
 目标为完整 **Hi + piku / piko**，接受自然连读和中国口音。完整 Hi Tikoo/Tiko 的偶发唤醒可以容忍，但不承诺召回。单独 Hi、单独名字和缺词仍为负样本。训练在本机离线进行，不参与在线通话。
 
 ## 当前模型

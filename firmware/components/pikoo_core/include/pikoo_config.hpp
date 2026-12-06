@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 namespace pikoo {
 struct Endpoint {
   std::string host, path;
@@ -18,6 +19,10 @@ struct ServiceConfig {
 struct NetworkConfig {
   std::string proxy_url, proxy_basic;
 };
+struct PluginSetting {
+  std::string id;
+  bool enabled;
+};
 struct AgentConfig {
   static constexpr size_t Limit = 16384;
   std::string ssid, password;
@@ -27,6 +32,7 @@ struct AgentConfig {
   unsigned audio_rate = 16000;
   bool search_enabled = false;
   NetworkConfig network;
+  std::vector<PluginSetting> plugins;
 };
 bool decode_config(const std::string &payload, AgentConfig &out,
                    std::string &error);

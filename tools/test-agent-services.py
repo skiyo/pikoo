@@ -7,8 +7,8 @@ BINARY=sys.argv.pop(1)
 
 def config():
     c=json.loads((Path(__file__).resolve().parents[1]/'examples/device.example.json').read_text())
-    c['live'].update(url='wss://voice.fixture.test:9443/custom/live',api_key='fake-voice-key',model='fixture-live')
-    c['llm'].update(url='https://reason.fixture.test/custom/reason',api_key='fake-reason-key',model='fixture-reason')
+    c['live'].update(protocol='openai_live',url='wss://voice.fixture.test:9443/custom/live',api_key='fake-voice-key',model='fixture-live')
+    c['llm'].update(protocol='openai_responses',url='https://reason.fixture.test/custom/reason',api_key='fake-reason-key',model='fixture-reason')
     c['search']=dict(enabled=True,protocol='tavily',url='https://search.fixture.test/custom/search',api_key='fake-search-key',extract_url='https://search.fixture.test/custom/extract')
     return c
 
@@ -36,6 +36,34 @@ class Services(unittest.TestCase):
     def start(self,c=None):
         c=c or config();self.assertTrue(self.core.call('configure',config=c)['valid'])
         return self.core.call('start',id='delegation-one',history=history(),now=100)['requests'][0]
+    def test_openai_default_configuration_and_search_citations(self):
+        c = config()
+        for service in ('live', 'llm'):
+            del c[service]['protocol']
+        c['search'] = dict(url='https://search.fixture.test/v1/responses',
+                           model='fixture-search', api_key='fake-search-key')
+        request = self.start(c)
+        reasoning = self.complete(request, response('openai_responses', [
+            tool('openai_responses', 'web_search', dict(query='天气'))
+        ]))
+        search = reasoning['requests'][0]
+        self.assertEqual(search['url'], c['search']['url'])
+        body = json.loads(search['body'])
+        self.assertEqual(body['model'], c['search']['model'])
+        self.assertEqual(body['tools'], [{'type': 'web_search'}])
+        self.assertEqual(body['tool_choice'], 'required')
+        provider = response('openai_responses', [
+            dict(type='web_search_call', status='completed'),
+            dict(type='message', role='assistant', content=[
+                dict(type='output_text', text='晴天', annotations=[
+                    dict(type='url_citation', url='https://weather.fixture.test',
+                         title='Forecast')
+                ])
+            ])
+        ])
+        result = self.complete(search, provider)
+        self.assertIn('https://weather.fixture.test', result['requests'][0]['body'])
+
     def test_english_default_chinese_configuration_and_stop_commands(self):
         for language in (None,'en','zh-CN'):
             c=config()
@@ -86,8 +114,8 @@ class Services(unittest.TestCase):
             if i<3:r=out['requests'][0]
         self.assertFalse(out['requests']);self.assertTrue(out['replies']);self.assertFalse(out['busy'])
     def test_search_disabled_does_not_request_search(self):
-        c=config();c['search']=dict(enabled=False);r=self.start(c);self.assertNotIn('web_search',r['body'])
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='天气'))]));self.assertEqual(out['requests'][0]['url'],c['llm']['url']);self.assertIn('unknown_tool',out['requests'][0]['body'])
+        c=config();c['search']=dict(enabled=False);r=self.start(c);self.assertIn('web_search',r['body'])
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='天气'))]));self.assertEqual(out['requests'][0]['url'],c['llm']['url']);self.assertIn('search_unavailable',out['requests'][0]['body'])
     def test_extract_is_capability_gated(self):
         r=self.start();out=self.complete(r,response('openai_responses',[tool('openai_responses','read_webpage',dict(url='https://public.fixture.test/page'))]));r=out['requests'][0]
         self.assertEqual(r['url'],config()['search']['extract_url']);out=self.complete(r,dict(results=[dict(url='https://public.fixture.test/page',raw_content='原文')]))
@@ -158,10 +186,15 @@ class Services(unittest.TestCase):
         for wire in ['HTTP/1.1 200 OK\r\nContent-Length: 70000\r\n\r\n','HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n','HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n{']:
             self.core.call('http_begin');out=self.core.call('http_feed',data=wire,eof=True);self.assertFalse(out['ok'])
     def test_python_and_firmware_config_validation_agree(self):
-        cases=[config()]
+        cases=[config(), {'version':1},
+               {'version':1, 'plugins':{'volume':{'enabled':False},
+                                        'sd':{'enabled':True}}},
+               {'version':1, 'plugins':{'volume':{'enabled':1}}},
+               {'version':1, 'plugins':{'Volume':{'enabled':True}}},
+               {'version':1, 'plugins':{'volume':{'enabled':True,'gain_db':0}}}]
         for path,value in [('live.protocol','unknown'),('llm.url','http://not-tls.test'),('live.url','wss://key@host/path'),('llm.api_key','bad\r\nHeader:value'),('live.audio_rate',48000),('wifi.ssid','网'*11),('wifi.password','short'),('version',2),('search.protocol','unknown'),('search.extract_url','https://other.test/extract'),('network.proxy_url','https://proxy.test/path')]:
             c=config();keys=path.split('.');node=c
-            for key in keys[:-1]:node=node[key]
+            for key in keys[:-1]:node=node.setdefault(key,{})
             node[keys[-1]]=value;cases.append(c)
         for c in cases:
             try:validate(c);valid=True

@@ -2,6 +2,25 @@
 
 [English](hardware.md) | **简体中文**
 
+## Audio Board 与最小 Agent
+
+圆形 Audio Board 按微雪 PCB v1.1 适配。在接屏上电前核对 PCB 丝印与屏幕 SKU。显示屏走 J6 的 18 针 FPC，按厂商线序连接。摄像头走独立的 J3 24 针 DVP 接口，安装前须核对到货模组的接口方向、针序和电压。当前台架固件覆盖语音、显示、触控检查、RGB 与可选 microSD。相机、电池和充电行为需要分别验证。本文后面的打印外壳与 STL 适用于 DualEye。
+
+| Audio Board v1.1 信号 | 驱动映射 |
+|---|---|
+| 用户键 | K2，TCA9555 P12，低电平有效 |
+| 功放／显示复位／触控复位 | TCA9555 P10／P00／P01 |
+| I²C／I²S | SDA11／SCL10；MCLK12／BCLK13／WS14／ADC15／DAC16 |
+| SKU 30499 屏幕 | 172 × 320 JD9853，SCLK4／MOSI9／CS3／DC7／BL5 |
+| 触控／RGB | AXS5106L 的 I²C 地址为 0x63；WS2812B 灯环接 GPIO38 |
+| microSD | 1 位 SDMMC，CLK40／CMD42／D0 接 GPIO41 |
+
+扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。先在台架验证屏幕、触控、声音和 K2，再核对装壳需求。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
+
+最小 Agent 使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
+
+## DualEye 板卡与接线
+
 目标为[微雪 ESP32-S3-DualEye-LCD-1.28](https://docs.waveshare.net/ESP32-S3-DualEye-LCD-1.28/) **非触摸版**：ESP32-S3、16MiB Flash、8MiB PSRAM、两块 GC9A01A 240 × 240 圆屏、ES8311 输出与 ES7210 采集。
 
 准备匹配的喇叭及线材、可传数据的 USB-C 线、稳定 5V USB 电源、2.4GHz Wi-Fi，以及可选的[打印外壳](../hardware/enclosure/README.zh-CN.md)。无需电池、SD 卡或外接麦克风。

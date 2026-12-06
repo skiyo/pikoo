@@ -2,18 +2,17 @@
 
 [English](architecture.md) | **简体中文**
 
-Pikoo 将设备决策与外部推理解耦。ESP32 负责会话生命周期及每次本地数据修改，远端服务返回模型输出或检索信息。凭证、工具和状态不依赖 Pikoo 应用服务器管理。
+所有板型都运行同一个 C++ Agent。内核固定包含 Live、LLM 和 Search 的 OpenAI 协议接口。Wi-Fi 插件提供联网，音频和音量调节由各自的硬件扩展负责。ESP32 负责会话、记忆、搜索编排和本地写入，配置的外部服务提供推理与检索。无需语音通道也能从 USB 访问本地记忆，并在服务配置就绪后提交推理请求。
 
 ```mermaid
 flowchart LR
-    HW[麦克风 / 扬声器 / 双眼 / 按键] <--> Session[ESP 会话与音频任务]
-    Session <--> Core[共享 C++ Agent 核心]
-    Core <--> Live[实时语音适配器]
-    Core <--> Backend[推理与搜索适配器]
-    Live <--> Voice[配置的 WSS 服务]
+    Extension[板级驱动与交互] <--> ESP[ESP 集成]
+    USB[USB 文本与诊断] <--> ESP
+    ESP <--> Core[共享 C++ Agent]
+    Core <--> Voice[Live 适配器]
+    Core <--> Backend[推理和搜索适配器]
     Backend <--> Worker[有界 HTTPS 工作任务]
-    Worker <--> Services[配置的 LLM / 搜索]
-    Core <--> Store[设备存储]
+    Core <--> Store[(设备存储)]
 ```
 
 ## 模块与职责
@@ -28,13 +27,15 @@ flowchart LR
 | `HttpResponse` | 增量解析有界 HTTP | 网络分片与 JSON 含义分开处理 |
 | ESP 网络工作任务 | 验证 TLS 并执行请求 | 返回带标识结果，不拥有家庭状态 |
 | 存储 | 配置与家庭数据双槽快照 | 分区、导出规则独立 |
-| 板级、音频、双眼 | I²S、唤醒前端、显示、按键 | 共享逻辑与 ESP 驱动分离 |
+| 板型与扩展 | 选择驱动、默认开关和交互方式 | 工具注册表在提供和调用身体工具时检查运行时可用性 |
+
+`firmware/board-profile.cmake` 定义板型默认值和构建开关，ESP 层从 NVS 加载设备开关。身体工具取决于板型、开关和驱动初始化。所有板型保留搜索与记忆；搜索服务关闭时，内核返回 `search_unavailable`。见[板型与外设](hardware-profiles.zh-CN.md)。
 
 共享实现在 `firmware/components/pikoo_core`，ESP 集成在 `firmware/main`。原生测试使用同一核心，但桌面执行不能复现 ESP 调度、堆碎片和无线电行为。
 
 ## 一次委派的过程
 
-1. 本地唤醒启动语音连接，就绪后允许上传音频。
+1. 已启用的按键或本地唤醒启动语音连接，就绪后允许上传音频。
 2. Live 发出分类转写和客户端委派请求。
 3. Agent 使用有界上下文和委派标识创建后端任务。
 4. LLM 可以回答或调用注册工具。ESP 校验参数并执行本地修改；搜索由独立适配器处理。
@@ -53,7 +54,7 @@ flowchart LR
 
 ## 网络与内存
 
-所有服务验证 TLS 证书，默认直连。可选 HTTPS CONNECT 建立独立鉴权的外层连接，服务 TLS 仍端到端。API 不跟随重定向。同一委派内，完整消费后的连接仅在同源且代理配置一致时复用；取消、不完整响应、`Connection: close`、新任务或空闲 15 秒会丢弃连接。未收到完整推理响应的传输失败允许在原期限内按同一请求重试一次；取消、HTTP 错误和到期不重试，收到完整响应后才执行工具。
+远程服务连接验证 TLS 证书，默认直连。可选 HTTPS CONNECT 建立独立鉴权的外层连接，服务 TLS 仍端到端。API 不跟随重定向。同一委派内，完整消费后的连接仅在同源且代理配置一致时复用；取消、不完整响应、`Connection: close`、新任务或空闲 15 秒会丢弃连接。未收到完整推理响应的传输失败允许在原期限内按同一请求重试一次；取消、HTTP 错误和到期不重试，收到完整响应后才执行工具。
 
 ESP32-S3 上 cJSON 优先分配 PSRAM，为 Wi-Fi、TLS 和 DMA 留出内部内存。音频为单声道 PCM16，支持 16/24 kHz，使用 900 ms 预缓冲与有界 PSRAM 队列。USB 状态提供内部堆低水位、最大连续块、后端栈余量和队列峰值；这些板上指标与桌面 RSS 不同。
 

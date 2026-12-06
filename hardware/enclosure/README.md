@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README.zh-CN.md) · [Project](../../README.md) · [Website](https://pikoo.lol/)
 
+The printable parts are scoped to the non-touch DualEye assembly. For Audio Board wiring and bench validation, see [Pikoo hardware](../../docs/hardware.md).
+
 Three printed parts house the Waveshare ESP32-S3-DualEye-LCD-1.28 with its original transparent backplate and screws intact. Part 01 integrates the cat face, base and carrier; no separate spring latch or muzzle panel is needed. The release contains the three printable parts.
 
 Each printed build requires fit and functional acceptance. Dedicated drop resistance and long-duration reliability are not certified.
