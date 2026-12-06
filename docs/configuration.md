@@ -6,15 +6,20 @@ Configuration is a complete versioned JSON document, stored privately outside Gi
 
 ## Lifecycle
 
-1. Copy the example or run `python tools/configure.py --init /absolute/private/device.json`.
-2. Configure Wi-Fi and reasoning for online tasks. Add Live for voice and enable a search provider when needed.
-3. Run `python tools/configure.py --config /absolute/private/device.json --dry-run`.
-4. Run `python tools/device.py configure --port PORT --config /absolute/private/device.json`.
-5. The configure command writes service settings and reboots without replacing firmware. Check status afterward. Unmute before using voice.
+Copy the [complete example](../examples/device.example.json) or use `tools/configure.py --init` to create a new private file. Each update supplies the complete JSON document. Family exports exclude service settings. Wi-Fi credentials, service endpoints and models can all be changed through a USB configuration update.
 
-Supply the complete configuration on each update; this is not a partial JSON patch. Store the source file securely so key rotation or network changes are repeatable. Validation makes no API calls. Settings use ordinary replaceable `agent_secret` NVS; family exports exclude them.
+```sh
+python tools/configure.py --config /absolute/private/device.json --dry-run
+python tools/device.py configure --port PORT --config /absolute/private/device.json
+```
 
-The Agent includes Live, LLM and Search. Set `url`, `model` and `api_key` for each service, with independent endpoints and credentials. Omit any unused service. `{"version":1}` is enough for offline local memory. Wi-Fi is a separate extension and uses the `wifi` section. USB switch overrides are stored separately on the device. See [Board profiles](hardware-profiles.md).
+The device reboots after writing settings. Validation checks structure and limits. Online tasks also need a working network, device time and services. The smallest offline configuration is:
+
+```json
+{"version": 1}
+```
+
+Live, LLM and Search each use a configured URL, model and credential. Omit unused service sections. Supply the `wifi` section when configuring the Wi-Fi plugin. See [Quick start](getting-started.md).
 
 ## Fields and limits
 
@@ -39,11 +44,27 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `search.url`, `api_key`, `model` | Full Responses HTTPS endpoint supporting hosted `web_search`, independent key and model |
 | `search.enabled` | Optional boolean. Providing a URL enables search, and explicit `false` pauses calls |
 | `search.protocol` | Defaults to `openai_responses` |
-| `plugins.<id>.enabled` | Optional boolean startup preference. A saved USB override takes precedence. See the [Plugin SDK](plugin-sdk.md) |
+| `plugins.<id>.enabled` | Optional boolean startup preference. See [Plugin switch precedence](#plugin-switch-precedence) |
 | `network.proxy_url` | Optional HTTPS proxy origin, without path/query |
 | `network.proxy_basic` | Optional Base64 of username:password; requires proxy URL |
 
 API keys/proxy credentials are bounded to 1024 non-whitespace printable ASCII characters. URLs cannot embed a username/password or fragment. Do not place keys in URL query parameters. There is no custom-header or custom-CA setting. Keep the example's complete `agent` section when editing individual fields.
+
+### Plugin switch precedence
+
+The [profile and build flags](hardware-profiles.md) determine which plugins are included. For an included plugin, the first available setting in this list wins.
+
+1. Persistent USB override in the device's `extensions` NVS namespace.
+2. `plugins.<id>.enabled` in the private `device.json`.
+3. Board default.
+
+```json
+{"version":1,"plugins":{"volume":{"enabled":false}}}
+```
+
+The optional `plugins` object accepts up to 16 IDs. Use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. Each entry has one boolean `enabled` field. Reprovisioning leaves the USB override in effect. Use `extension <id> default` to clear it for that plugin. See the [User guide](usage.md#usb-settings-and-recovery) for commands.
+
+In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `disabled` means its own switch or a dependency is off. `ready` means the driver is initialized. `unavailable` means the capability is currently unusable. Wi-Fi can also report `needs_config` or `connecting`. Driver readiness and service authentication are separate checks.
 
 ## Adapter compatibility
 

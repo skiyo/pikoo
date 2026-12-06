@@ -2,49 +2,48 @@
 
 [English](architecture.md) | **简体中文**
 
-所有板型都运行同一个 C++ Agent。内核固定包含 Live、LLM 和 Search 的 OpenAI 协议接口。Wi-Fi 插件提供联网，音频和音量调节由各自的硬件扩展负责。ESP32 负责会话、记忆、搜索编排和本地写入，配置的外部服务提供推理与检索。无需语音通道也能从 USB 访问本地记忆，并在服务配置就绪后提交推理请求。
+Pikoo 在 ESP32-S3 上运行一个共享的 C++ Agent。板型配置描述外设怎样接入。硬件插件把这些外设的能力交给同一个 Agent。最小固件通过 USB 验证本地记忆，语音和联网任务可以按需求接上相应插件和服务。
 
 ```mermaid
-flowchart LR
-    Extension[板级驱动与交互] <--> ESP[ESP 集成]
-    USB[USB 文本与诊断] <--> ESP
-    ESP <--> Core[共享 C++ Agent]
-    Core <--> Voice[Live 适配器]
-    Core <--> Backend[推理和搜索适配器]
-    Backend <--> Worker[有界 HTTPS 工作任务]
-    Core <--> Store[(设备存储)]
+flowchart TB
+    Board["板型适配 · 引脚、外设与默认值"] --> Plugins["硬件插件 · 音频、双眼、Wi-Fi 等"]
+    Plugins <--> Platform["ESP32 平台 · ESP-IDF 与设备 I/O"]
+    USB["USB 控制台"] <--> Platform
+    Platform <--> Agent["共享 Agent · 会话、记忆与工具"]
+    Platform <--> Flash["板载 Flash · NVS"]
+    Agent <-->|"经平台传输与 Wi-Fi"| Services["外部服务 · Live、LLM、Search"]
+    SDK["公共 C++ 插件 SDK"] -.-> Plugins
+    SDK -.-> Agent
 ```
 
 ## 模块与职责
 
-| 模块 | 职责 | 边界 |
+| 层 | 位置 | 职责 |
 |---|---|---|
-| `pikoo_config` | 解析校验 AgentConfig 与完整地址 | 连接前拒绝未知协议 |
-| `LiveAgent` | 语音事件、委派、分类上下文 | 服务事件不能直接改 NVS |
-| `Body` | 身体参数校验、回执、临时动作调度 | Agent、USB、按键共用；驱动执行与调度分离 |
-| `BackendAgent` | 推理轮次与工具编排 | 限制期限、轮次、结果大小 |
-| 服务适配器 | Responses、Chat Completions、搜索标准化 | 显式选择协议 |
-| `HttpResponse` | 增量解析有界 HTTP | 网络分片与 JSON 含义分开处理 |
-| ESP 网络工作任务 | 验证 TLS 并执行请求 | 返回带标识结果，不拥有家庭状态 |
-| 存储 | 配置与家庭数据双槽快照 | 分区、导出规则独立 |
-| 板型与扩展 | 选择驱动、默认开关和交互方式 | 工具注册表在提供和调用身体工具时检查运行时可用性 |
+| ESP32-S3 平台 | `firmware/platform/esp32/` | ESP-IDF 启动与任务装配、USB、网络传输、板载存储访问 |
+| Agent 内核 | `firmware/core/` | 会话、短期上下文、持久记忆、工具调度，以及 Live、LLM、Search 协议接口 |
+| 硬件插件 | `firmware/plugins/` | 按能力实现音频、音量、双眼、单屏、Wi-Fi、唤醒、按钮、触控、RGB 和 microSD |
+| 板型适配 | `firmware/boards/` | 外设型号、引脚、共享总线接入与默认选配 |
+| 公共插件 SDK | `sdk/plugin/` | C++ 插件描述、工具注册接口和调用契约，注册由内核实现 |
 
-`firmware/boards/profiles.cmake` 定义板型默认值和构建开关，ESP 层从 NVS 加载设备开关。身体工具取决于板型、开关和驱动初始化。所有板型保留搜索与记忆；搜索服务关闭时，内核返回 `search_unavailable`。见[板型与外设](hardware-profiles.zh-CN.md)。
-
-Agent 实现在 `firmware/core`。硬件按能力放在 `firmware/plugins`，板型选配与接线配置在 `firmware/boards`。公用 C++ 插件 SDK 位于仓库根目录的 `sdk/plugin`。ESP32 启动及传输集成在 `firmware/platform/esp32`。原生测试使用同一核心，板上调度、堆碎片和无线电行为由实机验证。
+同一组接线和外设可共用一个板型配置。换引脚或调整默认选配时修改板型。换屏幕控制器或音频芯片时给对应插件增加驱动，再在板型中组装。Audio Board v1.1 的 K2 经 I²C 扩展器读取，DualEye 使用 BOOT、本地唤醒和双圆屏。两者调用同一个 Agent。板型细节和开发入口见[板型与外设](hardware-profiles.zh-CN.md)和[插件 SDK](plugin-sdk.zh-CN.md)。
 
 ## 一次委派的过程
 
-1. 已启用的按键或本地唤醒启动语音连接，就绪后允许上传音频。
-2. Live 发出分类转写和客户端委派请求。
-3. Agent 使用有界上下文和委派标识创建后端任务。
-4. LLM 可以回答或调用注册工具。ESP 校验参数并执行本地修改；搜索由独立适配器处理。
-5. 工具结果在轮次与总期限内回传 LLM；身体动作每个已应用步骤即时提供真实进度回执，任务可继续完成后续动作。
-6. 最终结果携带同一委派 ID 返回 Live 进行语音输出。失败如实传递，写入失败不能宣称成功。
+### USB 离线记忆
 
-已经提交成功的数据不会因后续语音失败自动撤回。调用 ID 回执在保留窗口内防止重复事件执行，不承诺对所有语义相同的请求全局去重。
+1. 设备进入静音待机后，从 USB 发送 `agent memory`，添加一条明确指定的临时记忆。
+2. Agent 校验操作并提交到板载 Flash 的 `agent_data`。最小 Agent 也可执行此路径。
+3. 重启后通过 USB 列出记忆，读回条目，再删除测试项。完整命令见[使用指南](usage.zh-CN.md#尝试本地工具)。
 
-身体候选路由合并同一段转写，兼容判定结果合并与乱序，并保留否定、引用尾句作为上下文。身体委派等待 2.5 秒静默窗口，再由前台推理任务判断完整意图；关键词不直接操作驱动，也不增加后台模型。
+### 语音调节音量
+
+1. 按键或本地唤醒启动会话。Live 就绪后，Agent 根据转写和客户端委派创建后端任务。
+2. LLM 收到可用工具的参数定义和音量插件的 Skill。用户说「声音大一点」时，模型可调用 `body_set_audio`，传入 `{"mode":"delta_db","value":3}`。
+3. Agent 在派发前检查音量插件是否就绪，设备执行器校验参数及调用 ID，并将增益调整交给驱动。
+4. 驱动返回实际增益、是否生效和是否保存。Agent 将已执行的步骤反馈给 Live，再按同一委派 ID 回传最终结果。执行失败和保存失败有各自的回执。
+
+已提交的数据在后续语音失败后仍然保留。调用 ID 回执在保留窗口内防止重复执行。身体候选路由会合并同一段转写并保留否定和引用尾句。身体委派等待 2.5 秒静默窗口，由前台推理判断完整意图。
 
 ## 调度与取消
 

@@ -2,43 +2,42 @@
 
 **English** | [简体中文](hardware-profiles.zh-CN.md)
 
-Every profile runs the same device-side Agent with identity, sessions, reasoning, persistent memory, search and tool execution. The board profile chooses the drivers and interaction defaults.
+Every profile runs the same Agent. The board profile selects the peripherals and their default plugins. Actual capability depends on the attached hardware, runtime switches and configured services. See [Architecture](architecture.md) and [Hardware](hardware.md).
 
-| Profile | Default hardware and interaction | Artifact |
-|---|---|---|
-| `waveshare-dualeye-1.28` | Non-touch DualEye board, BOOT button, Live voice, two 240 × 240 round displays and local “Hi, Pikoo” wake | Published 2.0.0 is the earlier DualEye baseline. Build this revision for the new extension settings |
-| `waveshare-audio-v1.1` | Waveshare round Audio Board v1.1, K2 button, Live voice, SKU 30499 LCD/touch, RGB ring and optional microSD | Source build or matching GitHub Actions bench ZIP |
-| `esp32s3-core` | ESP32-S3 with 16 MiB Flash, 8 MiB octal PSRAM and native USB. USB text and local memory | Source build or matching GitHub Actions bench ZIP |
+| Profile | Hardware plugins built by default | Requirements | Verification scope |
+|---|---|---|---|
+| `esp32s3-core` | Core firmware and USB console. Use `--wifi` to add Wi-Fi | ESP32-S3 with 16 MiB Flash, 8 MiB octal PSRAM and native USB. Local memory is available over USB | Software checks and firmware build. Check the bench artifact manifest for hardware status |
+| `waveshare-dualeye-1.28` | Wi-Fi, BOOT button, audio, volume, local wake and DualEye display | Waveshare non-touch board, two 240 × 240 round displays, and a matching model and policy for wake. Voice needs network access and Live | Historical voice and body-control results apply to the named images |
+| `waveshare-audio-v1.1` | Wi-Fi, K2, audio, volume, single display, touch, RGB and microSD. microSD starts disabled | Check PCB revision, speaker and optional panel SKU. K2 hold-to-start voice needs network access and Live | The headless SDK bench image passed volume, setting precedence, offline memory and microSD tests. Screen, touch and live-provider tests remain pending |
 
-The Audio Board defaults to button-operated voice. Hold K2 for about one second to start or end a session. The microphone ADC and I²S receive path stay off in standby and start after Live is ready. After a disconnect, hold K2 again once online. A short press is reserved for capture. The current bench firmware has no camera capture, upload or image reasoning. Touch reports raw coordinates for bench checks.
+Use the commit and manifest for each source build or GitHub Actions bench package. The published 2.0.0 Release covers the earlier DualEye baseline. See [Verification and publishing](release.md#read-evidence-by-environment) for the evidence and artifact index.
+
+Audio Board starts capture when the voice session is ready. In standby the microphone ADC and I²S receive path are off. A short K2 press is reserved for capture. Capture, preview, confirmed upload and image reasoning are on the roadmap.
 
 ## Choose a build
 
 Activate ESP-IDF 5.5.5 and run from the repository root.
 
 ```bash
-bash tools/build-device.sh "$PWD/models/hi-pikoo/hi_pikoo.tflite"
-bash tools/build-device.sh --board waveshare-audio-v1.1
 bash tools/build-device.sh --board esp32s3-core
-# Add Wi-Fi to the core profile
 bash tools/build-device.sh --board esp32s3-core --wifi
+bash tools/build-device.sh --board waveshare-dualeye-1.28 "$PWD/models/hi-pikoo/hi_pikoo.tflite"
+bash tools/build-device.sh --board waveshare-audio-v1.1
 ```
 
-The default build directories are `firmware/build-dualeye`, `firmware/build-audio` and `firmware/build-core`. Use `PIKOO_BUILD_DIR` for a separate build directory. Build options include `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-rgb` and `--no-sd`. Omitting display also omits touch. Omitting audio also omits wake and adjustable volume. A wake build uses the model and its matching policy. Follow [Quick start](getting-started.md) for checksums, physical board identification, backup and installation.
+Default output directories are `firmware/build-core`, `firmware/build-dualeye` and `firmware/build-audio`. Set `PIKOO_BUILD_DIR` to keep builds with different plugin selections separate. Wake builds use the model and matching policy.
 
-Panel size, offsets and orientation are profile details. The Audio Board display build targets the 172 × 320 JD9853 panel with AXS5106L touch on SKU 30499. The Audio Board supports `rotate 0` and `rotate 180`. DualEye supports `rotate 90` and `rotate 270`.
+Use `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-rgb` or `--no-sd` to omit a plugin. `--no-display` also omits touch. `--no-audio` also omits wake and volume adjustment. The default board without `--board` is DualEye. See [Quick start](getting-started.md) for installation and artifact verification.
+
+The Audio Board display build targets SKU 30499 with a 172 × 320 JD9853 panel and AXS5106L touch. Check the [physical hardware](hardware.md) first. Audio Board supports `rotate 0` and `rotate 180`. DualEye supports `rotate 90` and `rotate 270`.
 
 ## Change extensions over USB
 
-```bash
-python tools/device.py diagnose --port PORT --command 'status'
-python tools/device.py diagnose --port PORT --command 'extension display off'
-python tools/device.py diagnose --port PORT --command 'extension display on'
-```
+Run `python tools/device.py diagnose --port PORT --command status` to inspect `PIKOO_EXTENSIONS`. See [Configuration](configuration.md#plugin-switch-precedence) for status and precedence and the [User guide](usage.md#usb-settings-and-recovery) for switch commands.
 
-The `PIKOO_EXTENSIONS` response reports `absent`, `disabled`, `ready` or `unavailable`. Wi-Fi can also report `needs_config` or `connecting`. On DualEye, `display` also controls eyes. The supported switches are `wifi`, `audio`, `volume`, `wake`, `display`, `button`, `touch`, `rgb` and `sd` where built in. Settings are saved immediately. Disabling audio closes the voice session and suspends wake. Disabling display suspends touch diagnostics. The SPI panel has no readback in this driver, so `ready` reports driver initialization. Check the screen in person.
-
-`extension wifi off` stops the radio and remote work. USB local memory still works. `extension volume off` disables gain adjustments while the speaker keeps its current gain. Live, LLM and Search are part of the Agent on every profile.
+- On DualEye, `display` controls both eye panels. On Audio Board, disabling display suspends touch diagnostics. The SPI driver's `ready` status reports initialization. Verify panel output and orientation on the device.
+- Turning off Wi-Fi stops the radio and remote work. USB memory remains available. Turning off audio closes the voice session and suspends wake.
+- Turning off volume adjustment leaves the speaker at its current gain.
 
 ## microSD on Audio Board
 
@@ -48,9 +47,12 @@ The extension mounts at `/sdcard`. This revision checks the card and filesystem 
 
 ## Bench acceptance
 
-- On any profile, enter USB muted standby and add a disposable item with `agent memory {"group":"memory","operation":"add","entry":"bench test"}`. Reboot, enter muted standby and read it with the `list` operation. Remove the item with `remove` when done. Local memory needs no service configuration.
-- In muted standby, send `agent ask Search for a current fact and cite a source` after Wi-Fi, device time, reasoning and search are configured. Check the source. With search disabled, the provider is skipped and the reasoning tool receives `search_unavailable`. An offline text request returns unavailable.
-- On Audio Board, use `display sample` to view a 4:3 test pattern with a circle and `touch check` to read one touch. Compare `captured_samples` in two idle `status` responses. Hold K2 to start and end voice, repeat with the screen disabled, and verify that disconnect stops capture. With a test microSD, verify mount, capacity, disable, re-enable and a missing-card failure.
-- On DualEye, check local wake, BOOT gestures, the display and the same memory/search tasks. Record the physical board revision and firmware source or hash. The bench ZIP records build and layout checks, with hardware verification marked pending.
+First follow the [User guide](usage.md#try-the-local-tools) to write, read back across a reboot and remove a disposable USB memory item in muted standby. Add checks for the selected hardware.
+
+- **Core:** verify USB and offline memory. A `--wifi` build can test USB text search after networking, device time, reasoning and search are ready. Check its source links.
+- **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
+- **Audio Board:** compare `captured_samples` and `upload` across two standby status reads. Verify K2 hold to start and end, voice with display disabled, capture stopping on disconnect, the `display sample` image and `touch check` coordinates separately. Use a test card for mount, unmount, recovery and missing-card errors.
+
+Associate results with PCB revision, plugin selection and firmware version plus source commit or binary digest. See [Hardware and build records](release.md#hardware-and-build-records).
 
 [Waveshare Audio Board v1.1 schematic](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [SKU 30499 specifications](https://docs.waveshare.net/1.47inch_Touch_LCD/)

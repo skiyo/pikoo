@@ -2,49 +2,48 @@
 
 **English** | [简体中文](architecture.zh-CN.md)
 
-All board profiles run the same C++ Agent. Its built-in service interfaces are OpenAI Live, LLM and Responses web search. Wi-Fi provides connectivity as a hardware extension. Audio I/O and adjustable speaker gain are separate hardware capabilities. The ESP32 owns sessions, memory, search orchestration and local mutations. Configured services provide model inference and search results. USB is an independent entry point for local memory and configured reasoning. Voice is another way to reach the same Agent.
+Pikoo runs one shared C++ Agent on ESP32-S3. A board profile describes how its peripherals connect. Hardware plugins provide those capabilities to the same Agent. The minimal firmware can verify local memory over USB. Voice and online tasks use the relevant plugins and configured services.
 
 ```mermaid
-flowchart LR
-    Extension[Board drivers and controls] <--> ESP[ESP integration]
-    USB[USB text and diagnostics] <--> ESP
-    ESP <--> Core[Shared C++ Agent]
-    Core <--> Voice[Live adapter]
-    Core <--> Backend[Reasoning and search adapters]
-    Backend <--> Worker[Bounded HTTPS worker]
-    Core <--> Store[(Device storage)]
+flowchart TB
+    Board["Board profile · pins, peripherals and defaults"] --> Plugins["Hardware plugins · audio, eyes, Wi-Fi"]
+    Plugins <--> Platform["ESP32 platform · ESP-IDF and I/O"]
+    USB["USB console"] <--> Platform
+    Platform <--> Agent["Shared Agent · sessions, memory and tools"]
+    Platform <--> Flash["Onboard Flash · NVS"]
+    Agent <-->|"Platform transport over Wi-Fi"| Services["External services · Live, LLM and Search"]
+    SDK["Public C++ plugin SDK"] -.-> Plugins
+    SDK -.-> Agent
 ```
 
 ## Modules and responsibilities
 
-| Module | Responsibility | Boundary |
+| Layer | Location | Responsibility |
 |---|---|---|
-| `pikoo_config` | Parse and validate AgentConfig and full endpoints | Reject unsupported protocols before connecting |
-| `LiveAgent` | Voice events, delegation and classified context | Provider messages cannot directly mutate NVS |
-| `Body` | Body argument validation, receipts and temporary action scheduling | Shared by Agent, USB and buttons; separate from driver execution |
-| `BackendAgent` | Reasoning rounds and tool orchestration | Bounded deadline, rounds and result sizes |
-| Provider adapters | Responses, Chat Completions, search normalization | Protocol selection is explicit |
-| `HttpResponse` | Incremental bounded HTTP parsing | Handles network fragments independently of JSON meaning |
-| ESP network worker | Verified TLS and request execution | Returns tagged results; does not own family state |
-| Storage | Configuration and two-slot family snapshots | Different partitions and export rules |
-| Board profile and extensions | Select drivers, default flags and controls | The tool registry checks runtime availability before advertising and invoking body tools |
+| ESP32-S3 platform | `firmware/platform/esp32/` | ESP-IDF startup and tasks, USB, network transport and onboard storage integration |
+| Agent core | `firmware/core/` | Sessions, recent context, persistent memory, tool dispatch and the Live, LLM and Search protocol interfaces |
+| Hardware plugins | `firmware/plugins/` | Audio, volume, eyes, single display, Wi-Fi, wake, button, touch, RGB and microSD |
+| Board integration | `firmware/boards/` | Peripherals, pin assignments, shared buses and defaults |
+| Public plugin SDK | `sdk/plugin/` | C++ plugin descriptors, tool registration and invocation contracts. The core implements registration. |
 
-Board defaults and build switches live in `firmware/boards/profiles.cmake`. ESP integration loads runtime switches from NVS. Tool availability depends on the selected profile, the saved switches and driver initialization. All profiles retain search and memory. When search is disabled, the core returns `search_unavailable`. See [board profiles](hardware-profiles.md).
-
-The Agent implementation lives in `firmware/core`. Hardware is grouped by capability under `firmware/plugins`, with board wiring and selection in `firmware/boards`. The public C++ plugin SDK lives in `sdk/plugin`. ESP32 startup and service transport live in `firmware/platform/esp32`. Native tests exercise the same core. Desktop execution does not reproduce ESP scheduling, heap fragmentation or radio behavior.
+Reuse a profile for the same wiring and peripherals. Change the profile for pin assignments or defaults. Add driver support in the relevant plugin when a peripheral controller changes, then assemble it in the profile. On Audio Board v1.1 an I²C expander reads K2. DualEye uses BOOT, local wake and two round displays. Both call the same Agent. See [Board profiles](hardware-profiles.md) and the [Plugin SDK](plugin-sdk.md).
 
 ## A delegated turn
 
-1. Local wake transitions to a voice connection; readiness enables audio upload.
-2. Live emits classified transcripts and a client delegation request.
-3. The Agent creates a backend task from bounded context, using the delegation identity.
-4. The configured LLM can answer or request a registered tool. The ESP validates arguments and executes local mutations; search is delegated to the selected search adapter.
-5. Tool results return to the LLM within the task's budget. Each applied body step also sends immediate verified progress while the task continues remaining actions.
-6. The completed result returns to Live under the same delegation ID for speech. Errors remain errors; a failed write is not reported as success.
+### Offline memory over USB
 
-A successful persisted write is not rolled back when subsequent speech fails. Call-ID receipts protect retried events within the retained window. The architecture does not promise global semantic deduplication.
+1. Enter muted standby and send an `agent memory` operation to add a disposable, explicitly named item.
+2. The Agent validates the operation and commits it to the onboard `agent_data` partition. The minimal profile supports this path.
+3. Reboot, list memory over USB to verify the item and remove it. Follow the [User guide](usage.md#try-the-local-tools) for commands.
 
-Body routing accumulates transcript fragments, handles coalesced/out-of-order decisions and retains negation/quotation tails as context. Body delegation waits for a 2.5-second quiet window before foreground reasoning validates the full intent. Keywords never drive hardware directly; no background model is added.
+### Adjust speaker volume through voice
+
+1. A button or local wake starts the session. Once Live is ready, the Agent uses transcripts and client delegation to start a backend task.
+2. The LLM receives available tool definitions and the volume Skill. On “a bit louder,” it can call `body_set_audio` with `{"mode":"delta_db","value":3}`.
+3. The Agent rechecks that the volume plugin is ready before dispatch. The device executor validates the arguments and call ID, then applies the gain through the driver.
+4. The driver reports actual gain, application and persistence. The Agent sends confirmed progress and the final result to Live under the same delegation ID. Hardware and save failures have separate receipts.
+
+Committed changes survive later voice failures. Call-ID receipts suppress repeat execution within their retention window. Body routing combines transcript fragments and retains negation and quotation tails. A body delegation waits for 2.5 seconds of quiet before the foreground task interprets the full request.
 
 ## Scheduling and cancellation
 

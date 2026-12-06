@@ -4,7 +4,7 @@ Describe the concrete behavior or documentation improvement.
 
 ## Verification / 验证
 
-List the tested board profiles, commands and results. Distinguish simulation, synthetic audio, microphone and real-board evidence. State skips and pending checks.
+List affected board IDs, plugin build options, source commit or binary digest, commands and results. Distinguish software checks, mock services, offline hardware and real-provider acceptance. / 列出受影响板型、插件选项、源码提交或镜像哈希、命令及结果。注明验证环境与待验证项目。
 
 ## Contribution checklist / 提交检查
 

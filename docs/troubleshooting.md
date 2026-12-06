@@ -2,7 +2,7 @@
 
 **English** | [简体中文](troubleshooting.zh-CN.md)
 
-Work from the earliest failing layer: USB → configuration → Wi-Fi/TLS → voice → reasoning/tools → playback. Change one setting at a time. Do not erase Flash as a first diagnostic step.
+Start with USB `status`. Check board and build, plugin readiness, network and time, service authentication, then tool receipts. Change one layer at a time.
 
 ## Collect a safe status snapshot
 
@@ -11,7 +11,11 @@ python -m serial.tools.list_ports
 python tools/device.py diagnose --port PORT --command status
 ```
 
-Record the firmware version, state, muted/upload state and error code. Keep API keys, complete configuration and family content out of public reports. Close competing serial monitors before opening a new one.
+Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact private information before sharing the output. Close competing serial monitors.
+
+1. **Board and plugins.** With `absent`, check the selected build and compile flags. With `disabled`, check both the plugin and its dependencies plus USB overrides. With `unavailable`, inspect connections and driver initialization. An SPI panel still needs a physical check after `ready`.
+2. **Network and time.** Wi-Fi `needs_config` calls for network settings. For `connecting`, check SSID, signal and address assignment. After connection, check device time and certificates. Test offline USB memory separately where needed.
+3. **Services and tools.** Check the erroring Live, LLM or Search endpoint, model, credentials and permissions. The `*_configured` flags report configuration. Read tool receipts for actual hardware behavior, including application and persistence.
 
 | Symptom | What to check | Next step |
 |---|---|---|
@@ -30,7 +34,7 @@ Record the firmware version, state, muted/upload state and error code. Keep API 
 | Silent speaker | Mute, volume, connector and supply | Verify wiring/power, unmute; acoustic check only when appropriate |
 | Eyes dark but voice works | Saved brightness, separate microphone state | Query `body_get_state`; set `body_set_display` to `{"percent":100}` |
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
-| Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` |
+| Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye, and `rotate 0` or `rotate 180` on Audio Board |
 | Installation says backup mismatch | Backup does not match present device contents | Stop; retain old backup and create a new verified backup if intentional |
 | Upgrade says partition mismatch | Image/layout not appropriate for this device | Use the documented backed-up installation flow |
 

@@ -9,7 +9,7 @@ body:
     id: environment
     attributes:
       label: Environment / 环境
-      description: Commit, OS, runtime versions, simulator or board model and PCB revision.
+      description: Commit or firmware digest, OS and runtime, board ID and PCB revision, and plugin build options or redacted status. / 填写提交或固件哈希、运行环境、板型与 PCB 修订、插件构建选项或脱敏状态。
     validations:
       required: true
   - type: textarea
@@ -23,4 +23,4 @@ body:
     id: evidence
     attributes:
       label: Verification type / 验证类型
-      description: Distinguish simulation, synthetic audio, real microphone and real hardware. Do not attach private audio.
+      description: Distinguish software, mock services, offline hardware and real-provider evidence. / 区分软件、模拟服务、离线实机及真实服务验证。

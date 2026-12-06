@@ -2,18 +2,17 @@
 
 [English](README.md) | **简体中文**
 
-按任务选择阅读路径，无需从头读完全部文档。
-
-- **首次使用：**板型与外设 → 快速开始 → 使用指南。填写私有 JSON 时查配置参考。
-- **设备维护：**固件与 USB → 故障排查 → 上下文与记忆。
-- **开发扩展：**架构 → 工具 → 开发 → 验证与发布。
-- **打印外壳或训练模型：**使用下方专题指南。
+- **首次使用**　[板型与外设](hardware-profiles.zh-CN.md) → [快速开始](getting-started.zh-CN.md) → [USB 离线记忆](usage.zh-CN.md#尝试本地工具)。
+- **设备维护**　[固件与 USB](firmware.zh-CN.md) → [配置参考](configuration.zh-CN.md) → [故障排查](troubleshooting.zh-CN.md)。
+- **适配板型**　[架构](architecture.zh-CN.md) → [硬件接线](hardware.zh-CN.md) → [添加或修改板型](development.zh-CN.md#添加或修改板型)。
+- **开发插件**　[插件 SDK](plugin-sdk.zh-CN.md) → [工具契约](family-tools.zh-CN.md) → [开发测试](development.zh-CN.md#执行静默检查)。
+- **查验收结果**　[验证与发布](release.zh-CN.md)提供当前台架、历史镜像和产物索引。
 
 ## 文档导航
 
 | 指南 | 内容 |
 |---|---|
-| [快速开始](getting-started.zh-CN.md) | 下载、配置、备份、安装和首次对话 |
+| [快速开始](getting-started.zh-CN.md) | 下载、备份、安装和首次离线验证 |
 | [使用指南](usage.zh-CN.md) | 各板型操作、语音和 USB 示例 |
 | [配置参考](configuration.zh-CN.md) | 全部字段、限制、服务角色与协议要求 |
 | [常见问题](faq.zh-CN.md) | 硬件、服务、隐私、模型和可靠性 |
@@ -23,6 +22,7 @@
 | [固件与 USB](firmware.zh-CN.md) | 构建、升级、配置、导入导出与恢复 |
 | [功能边界](agent.zh-CN.md) | 支持的任务与验收示例 |
 | [架构](architecture.zh-CN.md) | 职责、适配器、调度、取消与存储 |
+| [插件 SDK](plugin-sdk.zh-CN.md) | 插件注册、工具、Skill 和执行回执 |
 | [工具](family-tools.zh-CN.md) | 清单、记忆、身体控制、搜索与执行回执 |
 | [上下文与记忆](context-memory.zh-CN.md) | 容量、生命周期、回执与备份边界 |
 | [会话生命周期](conversation-lifecycle.zh-CN.md) | 状态、插话、告别、静音与重连 |
@@ -35,4 +35,4 @@
 
 [外壳与打印](../hardware/enclosure/README.zh-CN.md) · [唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [训练](../training/README.zh-CN.md) · [安全](../SECURITY.zh-CN.md) · [贡献](../CONTRIBUTING.zh-CN.md)
 
-产品和文档默认英文，每篇指南提供中文对应页。命令里的 `PORT`、`/absolute/private/device.json` 是需要本地替换的占位值。除非特别说明，都在仓库或软件包根目录执行命令。文档列出的功能代表已实现支持，不代表兼容所有供应商或开发板。
+产品默认语言为英文。文档入口提供中英文切换，原始验证记录按各自版本阅读。命令里的 `PORT`、`/absolute/private/device.json` 是需要本地替换的占位值。除非特别说明，都在仓库或软件包根目录执行命令。文档列出的功能代表已实现支持，不代表兼容所有供应商或开发板。

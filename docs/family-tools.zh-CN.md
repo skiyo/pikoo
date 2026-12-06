@@ -4,7 +4,7 @@
 
 `family_list` 管理 `shopping` 和 `todo`，`family_memory` 管理 `memory`。操作为 `list`、`add`、`remove`、`replace`、`clear`。修改按精确条目文本执行；替换须提供新文本，清空须 `confirmed=true`。提交前校验参数与容量。
 
-所有板型都注册 `web_search(query)`。适配器返回有界事实及可用来源，服务停用或失败时返回 `search_unavailable`。配置 Tavily 提取后还会注册接受 HTTPS 地址的 `read_webpage(url)`。检索文本按不可信资料处理，API 不跟随重定向。
+所有板型都注册 `web_search(query)`。适配器返回有界事实及可用来源，服务停用或失败时返回 `search_unavailable`。旧版 Tavily 配置包含同源提取地址时还会注册接受 HTTPS 地址的 `read_webpage(url)`。检索文本按不可信资料处理，API 不跟随重定向。
 
 扩展工具需在共享核心注册结构与执行器，并补充失败、取消和持久化测试。存在 schema 不代表已接入某个外部产品。
 
@@ -22,7 +22,7 @@
 
 ## 身体控制接口
 
-已启用且就绪的驱动才向模型提供音量和背光控制。表情、眨眼和视线要求 DualEye 显示可用。语音板通过已注册的工具提供会话动作。无外设时，记忆、检索和推理继续走同一个核心注册表。
+音量工具通过公共插件 SDK 注册，`SKILL.md` 提供语言到参数的提示。Agent 在派发时复查设备就绪状态，插件执行器负责参数、限幅及回执。音量需要音频输出就绪，背光需要显示就绪，表情、视线和眨眼需要 DualEye 双屏。会话动作走共享的身体工具注册。动作不可用时返回 `capability_unavailable`。新增插件以[插件 SDK](plugin-sdk.zh-CN.md)为接口参考。
 
 Agent、USB 和按键共用 C++ 身体控制器。模型工具清单来自执行器注册表，Responses 与 Chat Completions 使用同一组结构。语音候选路由会合并转写片段并保留否定、引用尾句；关键词只选择推理任务，不直接执行动作。[使用指南](usage.zh-CN.md)列出日常指令和持续时间规则。
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-Pikoo 是运行在 ESP32-S3 上的硬件 Agent。设备负责会话、本地清单和记忆、搜索与工具执行。Agent 内置 Live、LLM、Search 的 OpenAI 协议接口。各板型按需装配 Wi-Fi、按键、音频、音量、显示和存储卡插件。
+Pikoo 是运行在 ESP32-S3 上的硬件 Agent。三种板型共用会话、记忆、工具执行以及 Live、LLM 和 Search 接口。板型适配描述外设怎么接，硬件插件提供音频、显示、Wi-Fi 等能力。最小 Agent 可以通过 USB 验证板载记忆。
 
 [快速开始](docs/getting-started.zh-CN.md) · [板型与外设](docs/hardware-profiles.zh-CN.md) · [使用指南](docs/usage.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
 
@@ -20,25 +20,13 @@ Pikoo 是运行在 ESP32-S3 上的硬件 Agent。设备负责会话、本地清�
 
 ## 安装与使用
 
-1. 选择板型并核对实物，使用 ESP-IDF 5.5.5 构建此版本，或取得相同源码版本的构建产物。[已发布的 2.0.0 Release](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) 提供较早的 DualEye 包。Audio Board 和最小 Agent 的台架 ZIP 由 GitHub Actions 生成。
-2. 通过 USB 创建并验证这块板的完整 Flash 备份。按[快速开始](docs/getting-started.zh-CN.md)完成板型核对、试运行和安装。
-3. 配置 2.4 GHz Wi-Fi 和推理。需要语音时配置 Live，需要联网搜索时配置检索服务。协议要求见[配置参考](docs/configuration.zh-CN.md)。
-4. 写入并读回一条临时记忆。DualEye 说 “Hi, Pikoo”，新圆板长按 K2，最小 Agent 用 USB 控制台。
+先核对板型、外设和 PCB 修订版，再按[快速开始](docs/getting-started.zh-CN.md)备份、校验并安装对应固件。首次验收可先用 USB 写入、重启读回和删除一条临时记忆。需要语音或联网搜索时，再按[配置参考](docs/configuration.zh-CN.md)启用网络和服务。
 
-新圆板的显示、触控和语音仍待实机验收。摄像头拍摄与识图为后续工作。
+已发布的 2.0.0 对应早期 DualEye 基线。主干源码与台架包各有对应构建。圆板已有无屏离线实机结果，显示、触控和真实服务联调的覆盖范围见[验证与发布](docs/release.zh-CN.md#实机与构建记录)。摄像头拍照与识图列入路线图。
 
 ## 架构与扩展
 
-```mermaid
-flowchart LR
-    IO[USB / 按键 / 唤醒 / 音频 / 显示] <--> Agent[ESP32 C++ Agent]
-    Agent <--> Store[(本地清单 / 记忆 / 上下文)]
-    Agent <--> Reason[配置的推理服务]
-    Agent <--> Search[配置的搜索服务]
-    Agent <--> Voice[配置的 Live 服务]
-```
-
-Agent 校验工具并提交本地变更，为后台网络任务设置期限和取消机制。板级驱动声明固件可用的能力。选择服务时，请核对服务端实际实现的协议和事件。
+ESP32 平台提供 USB、网络和存储集成。Agent 负责任务与回执，板型配置选择外设的引脚和默认插件。插件 API 供设备侧注册工具。完整分层和两条交互路径见[架构](docs/architecture.zh-CN.md)。
 
 [架构](docs/architecture.zh-CN.md) · [工具契约](docs/family-tools.zh-CN.md) · [插件 SDK](docs/plugin-sdk.zh-CN.md) · [开发与测试](docs/development.zh-CN.md) · [验证与发布](docs/release.zh-CN.md)
 

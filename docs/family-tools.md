@@ -22,7 +22,7 @@ For example, “replace apples with green apples” needs both strings; “remov
 
 ## Body tools
 
-The Agent exposes audio and display controls when those drivers are enabled and ready. Expressions, eye blinks and gaze require active DualEye display. Session actions are available on voice profiles with the corresponding tool registered. Headless memory, retrieval and reasoning share the same core registry.
+The volume tool registers through the public plugin SDK. Its `SKILL.md` guides the model from a request to tool arguments. The Agent rechecks readiness at dispatch, and the device executor handles validation, limits and receipts. Volume requires ready audio output. Backlight control requires a ready display. Expressions, gaze and blinks require the DualEye displays. Session actions use the shared body tool registration. An unavailable action returns `capability_unavailable`. See the [Plugin SDK](plugin-sdk.md) for extension contracts.
 
 Agent tools, USB and buttons share one C++ body controller. The model tool list comes from the executor registry, with the same schemas for Responses and Chat Completions. Voice routing combines transcript fragments and preserves negation/quotation tails. Keywords select a reasoning task, never directly execute hardware. The [user guide](usage.md) defines everyday commands and duration rules.
 
@@ -45,6 +45,7 @@ python tools/body.py --port PORT body_perform '{"action":"happy","duration_ms":3
 `applied` confirms a setting/action was applied; `saved` confirms preference persistence. Temporary actions normally return `saved:false`. `persistence_failed` means applied now but possibly lost on restart; `hardware_failed` is not success. Each applied step immediately supplies verified progress to voice; later reasoning failure does not erase completed receipts.
 
 The last 64 body call receipts are process-local, unlike persistent list receipts. Same-ID retries do not repeat relative adjustments; conflicting arguments return an error, and reboot clears the cache. Manual USB commands default to new requests; explicitly reuse `--id` for a retry. Cancellation invalidates unexecuted actions without undoing applied settings. Ending a session or reconnecting clears temporary actions; volume and brightness preferences remain.
+
 
 ## Search is external information
 

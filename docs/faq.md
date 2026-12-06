@@ -19,6 +19,10 @@ Use one of the three documented profiles and confirm hardware, Flash, PSRAM and 
 ### Is an enclosure required? Can I use a different printer?
 The electronics can be configured outside an enclosure. Printable parts and an offline illustrated guide are included. A different printer/material requires fit validation; printer profiles and a successful STL import do not prove mechanical fit.
 
+### What belongs to the board profile or a plugin?
+
+A profile describes peripheral wiring, shared buses and defaults. Reusing a controller with different pins typically needs profile changes. A new controller needs driver support in its plugin. All profiles run the same Agent. See [Architecture](architecture.md).
+
 ## Setup and services
 
 ### Which download should I choose?
@@ -67,6 +71,10 @@ Persisted call IDs prevent duplicate execution within the retained receipt windo
 
 ### Does ending a conversation erase lists?
 No. End clears short-term context, while lists and explicit memories remain stored. `forget` removes service configuration, not family data. Import replaces a snapshot; export first when retaining current data matters.
+
+### Why is a plugin unavailable after switching it on?
+
+Check `PIKOO_EXTENSIONS`. The build determines whether a plugin exists, the settings enable it, and driver state determines whether it can run. `extension <id> default` clears its USB override so the file setting or board default takes effect. See [Configuration](configuration.md#plugin-switch-precedence).
 
 ## Reliability, development and terms
 

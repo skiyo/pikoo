@@ -4,7 +4,7 @@
 
 ## Audio Board and core-only
 
-The round Audio Board profile follows Waveshare PCB v1.1. Check the board silkscreen and the screen SKU before powering it with a panel attached. The J6 display connector uses an 18-pin FPC with the vendor’s wiring. The J3 camera connector is a separate 24-pin DVP interface. Compare the actual connector, voltage and pinout before attaching a camera. The bench firmware covers voice, display, touch diagnostics, RGB and optional microSD. Camera and battery/charging behavior require separate validation. The packaged enclosure and STLs below are for DualEye.
+The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscreen, optional panel SKU, ribbon orientation and contacts before connecting power. J6 is the 18-pin display FPC. J3 is the separate 24-pin DVP connector. Verify the camera module pin order, voltages and orientation before connecting a module. Capture, preview, confirmed upload and image reasoning are on the roadmap. Screen and touch verification are tracked separately. The printed enclosure below is for DualEye.
 
 | Audio Board v1.1 signal | Driver mapping |
 |---|---|
@@ -46,13 +46,10 @@ Inspect the board revision and confirm it is the non-touch target. Connect the s
 
 ## Bring-up sequence
 
-1. Verify USB enumeration and both displays before enclosing the board.
-2. Configure the device and check status without immediately raising volume.
-3. Unmute intentionally, test low-volume playback and full-phrase wake.
-4. Install the optional enclosure following its illustrated guide; avoid loading display glass or covering microphone openings.
-5. Repeat wake, interruption, playback and supply checks in the assembled enclosure.
-
-A software simulator does not verify speaker impedance, wiring, power integrity, thermal behavior or acoustics. Pin compatibility alone is insufficient for another board. Porting requires correct codec routing, microphone/reference channel order, display timing and PSRAM/Flash layout.
+1. Use stable USB power and verify the port, board and firmware. Follow [Quick start](getting-started.md) for backup and offline checks.
+2. On DualEye check both panels and BOOT. On Audio Board check K2 and the speaker connector, then check the optional panel SKU and touch. On Core check USB and local memory.
+3. Configure voice services before testing playback at low gain and using wake or K2 to start a session. See [Board profiles](hardware-profiles.md) for panel orientation.
+4. Repeat wiring, thermal, power and acoustic checks in the intended enclosure and record the test conditions.
 
 ## What to record
 

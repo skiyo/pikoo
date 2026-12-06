@@ -9,12 +9,12 @@
 | `backup` | A private full-Flash file on the computer | New backup directory, stable USB |
 | `install` | Checked board images and supplied configuration | Verified backup matching this board, matching build metadata |
 | `upgrade` | Application only for the same partition layout | Matching running board ID and partition table |
-| `configure` | Complete service configuration; then reboot | Valid private JSON |
+| `configure` | Complete private configuration, then reboot | Valid private JSON |
 | Family `export` / `import` | Read / replace family snapshot | Muted standby; private file |
-| `forget` | Remove service configuration including Wi-Fi | Reboot afterward; family data retained |
+| `forget` | Remove private configuration, including Wi-Fi and plugin startup settings | Reboot afterward; family data retained |
 | `restore` | All 16 MiB from backup | Same-board verified backup; overwrites current data |
 
-Follow [Quick start](getting-started.md) for first install. Use the checkout matching the artifact and run the CLI with pyserial and esptool installed. The interactive `tools/usb-setup.py` has DualEye defaults. Use `device.py --board` with the bench targets.
+Use [Quick start](getting-started.md) for first install. For maintenance, `device.py upgrade` replaces the application for a matching layout, and `configure` writes private settings. Pass the board and build directory from [Board profiles](hardware-profiles.md). The older interactive `tools/usb-setup.py` retains DualEye defaults.
 
 ## Build artifacts and partitions
 
@@ -36,14 +36,13 @@ Use the checked installer rather than manually guessing offsets. Routine configu
 Export useful data before an upgrade, then:
 
 ```sh
-python tools/device.py upgrade --port PORT --build firmware/build-dualeye --dry-run
-python tools/device.py upgrade --port PORT --build firmware/build-dualeye
+python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye --dry-run
+python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye
 python tools/device.py configure --port PORT --config /absolute/private/device.json
 python tools/device.py diagnose --port PORT --command status
-python tools/device.py diagnose --port PORT --command unmute
 ```
 
-Run `configure` when settings need updating. The example uses the DualEye build directory. For Audio Board or core, add the appropriate `--board` and point `--build` at the corresponding build or extracted bench ZIP. Same-board application upgrades retain service settings, family data and device preferences, including extension switches. A board or partition mismatch requires investigation and the backed-up first-install flow when appropriate.
+Run `configure` when settings need updating. For Audio Board or Core, substitute the matching `--board` and point `--build` at its build or extracted bench ZIP. Send `unmute` when you intend to resume voice. Same-board application upgrades retain service settings, family data and device preferences, including extension switches. A board or partition mismatch requires investigation and the backed-up first-install flow when appropriate.
 
 ## Export and import data
 
@@ -51,7 +50,6 @@ Run `configure` when settings need updating. The example uses the DualEye build 
 python tools/local-agent-usb.py --port PORT export /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT reboot
-python tools/device.py diagnose --port PORT --command unmute
 ```
 
 Export requires a new output file, excludes service credentials and leaves the device muted. The file still contains private lists/memory/context. Import **replaces** the snapshot; it is not a merge. Export the destination's current data before importing when it must be retained. The import limit is 24 KiB after normalization. Reboot applies imported state; then read back the expected entries.
@@ -63,7 +61,7 @@ python tools/local-agent-usb.py --port PORT forget
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-This removes service settings, including Wi-Fi, while preserving family data. Re-provision to use cloud services again. For full same-board recovery:
+This removes Wi-Fi, service settings and plugin startup settings from the private configuration. Family data and USB-persisted extension overrides stay in their respective partitions. Re-provision to use cloud services again. For full same-board recovery:
 
 ```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup --dry-run

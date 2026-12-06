@@ -4,23 +4,27 @@
 
 ## Read evidence by environment
 
-[verification.json](verification.json) records workload, image identity, units and limitations. Results apply to the measured environment and build, not automatically to every release binary or provider. Use the release manifest and SHA256SUMS to identify downloaded artifacts.
+[verification.json](verification.json) and [Body control acceptance](body-verification.md) are historical records. They preserve measured workloads, image identity, units and limitations. Read the record for the tested image. Use `source_commit`, the firmware label or SHA256, and the plugin list when associating a result with an artifact.
 
-| Layer | What it establishes | What it does not establish |
+| Evidence | Verify | Record |
 |---|---|---|
-| Native core tests | State, tools, cancellation and bounded synthetic playback | Board scheduling or acoustic quality |
-| Local TLS fixtures | Protocol behavior, credential separation, errors/reconnects | Production-provider latency or availability |
-| Accelerated PCM | Eight-hour-equivalent synthetic workload and bounded queues | Eight elapsed hours of board endurance |
-| Board engineering workload | Measured heap, stack, queues and exercised behavior | Universal household wake accuracy or all hardware variants |
-| Archive/public checks | File integrity, local links and selected sensitive patterns | Complete legal review or detection of every possible secret |
+| Native software tests | Sessions, tools, cancellation, config and queues | Source commit, test command and outcome |
+| Mock services over local TLS | Protocol, credentials, HTTP and reconnect behavior | Fixture protocol and cycle count. Production services have separate acceptance |
+| Accelerated PCM | Bounded synthetic audio and backend work | Simulated duration and workload. Board run time uses the actual measured elapsed time |
+| ESP-IDF builds and packages | Compilation, partition fit and artifact integrity | Source commit, board, included plugins and manifest |
+| Offline hardware | Physical input/output, USB, onboard memory and applicable peripherals | PCB revision, firmware label or digest, plugin options and measured operations |
+| Real services and acoustic checks | Provider behavior and actual voice/interaction on the tested board | Service protocol, test board/image, duration and limits |
 
-The earlier recorded software coverage includes 18 service behaviors under ASan/UBSan, 67 Python tool checks, five preview tests, eight enclosure-guide tests, 19 generation-planner tests and 100 network fixture cycles. The accelerated workload covers 28,800 seconds of PCM and backend work with zero virtual underruns. Consult current CI for the exact source revision.
+### Hardware and build records
 
-Board evidence includes voice/list/memory/search operations, restart readback, cancellation, authentication failure/recovery, farewell and mute. The measured streaming window is 120 seconds plus fault scenarios; internal-heap low water is 27,308 bytes, smallest sampled largest free block 23,552 bytes and backend stack headroom 6,256 bytes. The tested image hash and separate source-build identity are explicitly recorded in the JSON. These numbers must not be attached to an untested binary as if it had been flashed.
+| Evidence record | Target and identity | Result and scope |
+|---|---|---|
+| [Historical engineering record](verification.json) and [body-control record](body-verification.md) | DualEye revision and measured image digests in the records | Historical voice, memory, search, body actions and fault outcomes apply to the named images. Partial voice batches and synthetic loads remain identified there |
+| [Audio Board SDK bench](https://github.com/skiyo/pikoo/pull/4) | Audio Board v1.1, SDK revision in PR #4, headless image labelled `2.0.0-sdk1-bench` with display and touch omitted | Physical USB tests passed for gain adjustments, duplicate calls, disabled-volume rejection, configuration precedence, reboot readback and microSD mount/unmount/remount. Standby capture and upload counters stayed at zero. Screen, touch and real Live/LLM/Search integration remain pending |
+| [Firmware layout build](https://github.com/skiyo/pikoo/actions/runs/47636943942) | Directory reorganization at [`5387221`](https://github.com/skiyo/pikoo/commit/5387221983c4a954e899c9989e1a03ffe2958a23), all three default profiles | GitHub software checks and profile builds passed. The earlier offline hardware evidence belongs to the headless SDK image above |
+| [Published 2.0.0](releases/2.0.0.md) | Published DualEye baseline and its release manifest | Use the matching release notes and assets for that binary |
 
-Natural child/household wake performance, subjective listening, final-enclosure AEC, real power-cut recovery and long-duration operation require their own acceptance. Production-provider coverage and fixture-only adapters are listed separately in the evidence.
-
-The [earlier DualEye body and voice record](body-verification.md) applies to the tested images it identifies. The board-profile revision was cross-built for all three profiles and passed host regression and local TLS fixture tests. Flashing and bench acceptance of this revision remain separate. The published 2.0.0 artifacts remain the earlier DualEye baseline.
+Record natural household wake behavior, listening quality, final-enclosure AEC, physical power-cut recovery and long-duration operation as separate acceptance runs. See the commit-specific [Software checks](https://github.com/skiyo/pikoo/actions/workflows/checks.yml) for later builds.
 
 ## Bench artifacts from Software checks
 

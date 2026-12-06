@@ -2,11 +2,9 @@
 
 **English** | [简体中文](local-agent.zh-CN.md)
 
-For the complete design, start with [Architecture](architecture.md). Every board profile includes sessions, persistent memory, search and tool execution. Configured services provide inference. USB permits local memory access without Live.
+Start with [Architecture](architecture.md) for the ESP32-S3 platform, Agent, hardware plugins and board wiring. Every profile shares sessions, memory, tools and search. See [Board profiles](hardware-profiles.md) for connected hardware and switches.
 
-- [Configuration](configuration.md): endpoints and protocol requirements.
-- [Tools](family-tools.md): validated local actions and retrieval.
-- [Memory](context-memory.md): persistence and capacity.
-- [Lifecycle](conversation-lifecycle.md): cancellation, mute and reconnect.
-- [Development](development.md): shared core and tests.
-- [Board profiles](hardware-profiles.md) lists hardware and USB text entry points.
+- [Offline USB memory](usage.md#try-the-local-tools) exercises onboard memory.
+- [Configuration](configuration.md) covers Live, LLM, Search and switch precedence.
+- [Tools](family-tools.md), [Context and memory](context-memory.md) and [Conversation lifecycle](conversation-lifecycle.md) define behavior.
+- [Plugin SDK](plugin-sdk.md) and [Development](development.md) cover new boards and plugins.

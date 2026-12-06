@@ -25,17 +25,31 @@ Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when
 
 ## Try the local tools
 
-- “Add apples to the shopping list.” Then “Read the shopping list without changing it.”
-- “Add water the plants to my todo list.” Then “Remove water the plants from my todo list.”
-- “Remember explicitly that I prefer short answers.” Then “What have I asked you to remember?”
-- “Replace apples with green apples on the shopping list.”
-- “Search the web for …” after enabling a search provider.
+Use USB muted standby to verify offline explicit memory on any profile. Close other serial monitors and substitute a disposable item currently absent from the device. Re-list ports after the reboot if needed.
 
-Check the reply before assuming a write succeeded. A network failure after a successful local commit does not undo that commit; read the list before repeating a request. Clear-all operations require confirmation. Lists are shared by the device; Pikoo does not recognize speakers or maintain separate accounts.
+```sh
+python tools/device.py diagnose --port PORT --command mute
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"add","entry":"bench-check-01"}'
+python tools/local-agent-usb.py --port PORT reboot
+python tools/device.py diagnose --port PORT --command mute
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"list"}'
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"remove","entry":"bench-check-01"}'
+python tools/device.py diagnose --port PORT --command 'agent memory {"group":"memory","operation":"list"}'
+```
+
+Check the `PIKOO_AGENT_MEMORY` receipts for the item in the first post-reboot list and its absence after removal.
+
+Once Wi-Fi, device time and LLM are ready, send a USB text request in muted standby. Search also requires a configured Search service. Check the content and sources in `PIKOO_AGENT_REPLY`.
+
+```sh
+python tools/device.py diagnose --port PORT --command 'agent ask Find the official Espressif ESP-IDF repository and cite the source'
+```
+
+In voice, try “add apples to the shopping list,” “read the list,” or “remember that I prefer short answers.” Read back before retrying after a network error. Committed changes remain stored, and clearing a whole group requires confirmation. See the [Tool contract](family-tools.md).
 
 ## Voice and DualEye display commands
 
-After waking Pikoo, use the commands below. Volume and brightness change and persist only on explicit requests; expressions, blinks and gaze are temporary.
+Use volume and session commands on either voice-enabled board. Audio Board can also adjust the brightness of its single panel when ready. The eye commands apply to DualEye. Volume and brightness change and persist only on explicit requests; expressions, blinks and gaze are temporary.
 
 | Command | Actual behavior |
 |---|---|
@@ -67,6 +81,17 @@ python tools/device.py diagnose --port PORT --command 'rotate 90'
 ```
 
 DualEye orientation supports `rotate 90` and `rotate 270`. Same-layout upgrades retain volume, brightness and mounting orientation. Rotation calibrates the installation; everyday left/right commands move only the gaze. USB and voice share the body executor; see the [tool contract](family-tools.md) for interfaces and receipts.
+
+### Change plugin switches
+
+```sh
+python tools/device.py diagnose --port PORT --command 'extension volume off'
+python tools/device.py diagnose --port PORT --command 'extension volume on'
+python tools/device.py diagnose --port PORT --command 'extension volume default'
+python tools/device.py diagnose --port PORT --command status
+```
+
+Replace `volume` with an ID included in your firmware. Turning off volume adjustment leaves the current gain in effect. Follow the [microSD instructions](hardware-profiles.md#microsd-on-audio-board) before removing a card. See [Configuration](configuration.md#plugin-switch-precedence) for precedence.
 
 ## Everyday expectations
 
