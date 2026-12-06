@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2022-2023 Espressif Systems (Shanghai) CO LTD
 // SPDX-License-Identifier: Apache-2.0
-// Panel register values from Waveshare ESP32-S3-AUDIO-Board ESP-IDF demo.
+// Panel register values from Waveshare 1.47inch Touch LCD ESP-IDF demo.
 #pragma once
 #include <cstdint>
 
@@ -42,6 +42,8 @@ inline constexpr PanelCommand jd9853_init[] = {
     {0xDE, 1, 0, {0x00}},
     {0x35, 1, 0, {0x00}},
     {0x3A, 1, 0, {0x05}},
+    {0x2A, 4, 0, {0x00, 0x22, 0x00, 0xCD}}, // Visible columns: 34–205.
+    {0x2B, 4, 0, {0x00, 0x00, 0x01, 0x3F}}, // Visible rows: 0–319.
     {0xDE, 1, 0, {0x02}},
     {0xE5, 3, 0, {0x00, 0x02, 0x00}},
     {0xDE, 1, 0, {0x00}},
