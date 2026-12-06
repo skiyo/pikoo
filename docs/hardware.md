@@ -9,6 +9,7 @@ The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscre
 | Audio Board v1.1 signal | Driver mapping |
 |---|---|
 | User key | K2, TCA9555 P12, active low |
+| Battery ON/OFF switch | Connects or disconnects battery power. USB-C can still power the board with the switch OFF |
 | Amp / display reset / touch reset | TCA9555 P10 / P00 / P01 |
 | I²C / I²S | SDA11 / SCL10; MCLK12 / BCLK13 / WS14 / ADC15 / DAC16 |
 | SKU 30499 LCD | 172 × 320 JD9853, SCLK4 / MOSI9 / CS3 / DC7 / BL5 |

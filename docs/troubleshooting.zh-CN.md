@@ -44,7 +44,7 @@ python tools/device.py diagnose --port PORT --command status
 
 ## 唤醒与音频诊断
 
-先在 `status` 核对板型和 `PIKOO_EXTENSIONS`。Audio Board 要确认 K2 和音频就绪，再长按 K2 等待 Live；断网重连后需要再次长按。触控或显示异常时核对 SKU 30499、方向和 `touch check`。SPI 屏断开时驱动仍可能报告就绪。下面的唤醒检查适用于 DualEye。
+先在 `status` 核对板型和 `PIKOO_EXTENSIONS`。Audio Board 要确认 K2 和音频就绪，再长按 K2 等待 Live；断网重连后需要再次长按。 待机时通过 USB 发送 `button check`，然后在 15 秒内按 K2。`PIKOO_BUTTON` 会报告引脚变化和短按、长按，此时 K2 不会开启会话。用 `button check off` 可提前结束。插着 USB-C 时，电池 ON/OFF 拨杆只切换电池连接。触控或显示异常时核对 SKU 30499、方向和 `touch check`。SPI 屏断开时驱动仍可能报告就绪。下面的唤醒检查适用于 DualEye。
 
 在安静环境、自然距离下说完整的“Hi, Pikoo”。短按唤醒可以帮助区分唤醒检测问题与网络对话问题。反复大声喊、盲目改阈值或仅播放合成语音，都不能证明自然唤醒可靠性。检查麦克风开孔、扬声器接线和装壳声学效果。声音测试应单独安排，普通桌面检查保持静默。
 

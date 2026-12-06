@@ -9,6 +9,7 @@
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
 | 用户键 | K2，TCA9555 P12，低电平有效 |
+| 电池 ON/OFF 拨杆 | 切换电池供电。拨到 OFF 时，USB-C 仍可给板子供电 |
 | 功放／显示复位／触控复位 | TCA9555 P10／P00／P01 |
 | I²C／I²S | SDA11／SCL10；MCLK12／BCLK13／WS14／ADC15／DAC16 |
 | SKU 30499 屏幕 | 172 × 320 JD9853，SCLK4／MOSI9／CS3／DC7／BL5 |
