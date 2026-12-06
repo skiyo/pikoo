@@ -16,8 +16,11 @@ macOS 按需要将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录；Linux 安装�
 
 | 目录 | 适合修改的内容 |
 |---|---|
-| `firmware/components/pikoo_core` | 配置、协议标准化、会话和工具行为 |
-| `firmware/main` | ESP TLS、NVS、音频、唤醒和板级驱动 |
+| `firmware/core` | 配置、协议标准化、会话和工具行为 |
+| `firmware/plugins` | 音频、音量、双眼、显示、Wi-Fi、唤醒、按键、触控、RGB 与 microSD |
+| `firmware/boards` | 板型、共享引脚和板载 I²C 集成 |
+| `firmware/platform/esp32` | ESP-IDF 启动、传输和存储集成 |
+| `sdk/plugin` | 公共 C++ 插件接口与注册 API |
 | `firmware/simulator` | 原生测试驱动和离线双眼预览 |
 | `tools` | 安装、配置、打包与检查 |
 | `examples` | 只含占位值的公开配置 |
@@ -69,7 +72,7 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 
 ## 添加或修改板型
 
-在 `firmware/board-profile.cmake` 配置驱动和扩展默认值。引脚、面板尺寸和方向、编解码器配置由板级集成负责。按驱动实际可用状态提供身体工具。外设停用时仍走共享的记忆与搜索路径。可选驱动应验证未编入与设备设置停用两种情况。
+在 `firmware/boards/profiles.cmake` 配置驱动和扩展默认值。引脚、面板尺寸和方向、编解码器配置由板级集成负责。按驱动实际可用状态提供身体工具。外设停用时仍走共享的记忆与搜索路径。可选驱动应验证未编入与设备设置停用两种情况。
 
 ## 验证固件修改
 

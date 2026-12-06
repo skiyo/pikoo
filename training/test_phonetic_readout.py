@@ -57,7 +57,7 @@ class PhoneticReadoutTest(unittest.TestCase):
                 for i in range(0,399,3):yield [samples[:1,i:i+3]]
             converter.representative_dataset=representative
             path=Path(directory)/'wake.tflite';path.write_bytes(converter.convert())
-            result=check(path,Path(__file__).parents[1]/'firmware/main/wake_model.cpp',524288)
+            result=check(path,Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp',524288)
             self.assertEqual(result['status'],'static-check-passed')
 
 

@@ -1,5 +1,5 @@
-#include "../main/agent_http.hpp"
-#include "../main/agent_tunnel.hpp"
+#include "../platform/esp32/main/agent_http.hpp"
+#include "../platform/esp32/main/agent_tunnel.hpp"
 #include <cassert>
 #include <cstring>
 #include <iostream>

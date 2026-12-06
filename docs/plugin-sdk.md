@@ -2,16 +2,16 @@
 
 **English** | [简体中文](plugin-sdk.zh-CN.md)
 
-The ESP32 Agent owns sessions, memory, tool dispatch and the Live, LLM and Search services. A board profile includes hardware plugins. A plugin can report readiness, receive a local switch change and optionally supply model tools and Skill text. The [volume plugin](../firmware/main/plugins/volume/volume_plugin.cpp) is the working reference.
+The ESP32 Agent owns sessions, memory, tool dispatch and the Live, LLM and Search services. A board profile includes hardware plugins. A plugin can report readiness, receive a local switch change and optionally supply model tools and Skill text. The [volume plugin](../firmware/plugins/volume/volume_plugin.cpp) is the working reference.
 
 ## Register a plugin
 
-1. Put the plugin interface, implementation and optional `SKILL.md` in `firmware/main/plugins/<id>/`. Existing board drivers can stay in `firmware/main`.
-2. Set build options and dependencies in [board-profile.cmake](../firmware/board-profile.cmake) and add sources in [main/CMakeLists.txt](../firmware/main/CMakeLists.txt). Embed any Skill as text under a plugin-specific filename to avoid duplicate linker symbols.
+1. Put the plugin interface, implementation and optional `SKILL.md` in `firmware/plugins/<id>/`. Keep board wiring and shared I²C integration in `firmware/boards`.
+2. Set build options and dependencies in [board-profile.cmake](../firmware/boards/profiles.cmake) and assemble the selected plugin sources in the [ESP32 CMake entry point](../firmware/platform/esp32/main/CMakeLists.txt). Embed any Skill as text under a plugin-specific filename to avoid duplicate linker symbols.
 3. Add a `pikoo::Plugin` to the ESP startup table `extensions[]`. IDs are unique on the device. Use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. The descriptor and referenced state live for the Agent's lifetime.
 4. For a model-facing tool, call `register_plugin_tool(backend, plugin, tool)` after `backend.configure(...)` and before starting the session task. Input, transport, indicator and storage plugins can register only device status and switches.
 
-The [C++17 header](../firmware/components/pikoo_core/include/pikoo_plugin.hpp) identifies the source SDK as `PluginSdkVersion`. v1 plugins are compiled into the selected firmware and registered explicitly at startup.
+The [C++17 header](../sdk/plugin/include/pikoo_plugin.hpp) identifies the source SDK as `PluginSdkVersion`. The SDK header is outside `firmware/` and can be included without ESP-IDF or Agent internals. The core implements registration. v1 plugins are compiled into the selected firmware and registered explicitly at startup.
 
 | Contract | Plugin supplies |
 |---|---|
@@ -71,4 +71,4 @@ Reuse the call ID to prevent repeated relative mutations. Volume reuses the body
 
 All existing hardware switches use SDK descriptors. Volume is the v1 tool and Skill example. Display and session actions still use their established tool registration.
 
-[Device configuration](configuration.md) · [Board profiles](hardware-profiles.md) · [Volume Skill](../firmware/main/plugins/volume/SKILL.md)
+[Device configuration](configuration.md) · [Board profiles](hardware-profiles.md) · [Volume Skill](../firmware/plugins/volume/SKILL.md)

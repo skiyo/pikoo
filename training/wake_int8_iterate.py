@@ -383,7 +383,7 @@ def export_and_evaluate(model, folder, representative, evaluator, vx, old_info, 
     binary = folder/'hi_pikoo.tflite'
     binary.write_bytes(converter.convert())
     from check_esp32_model import check
-    static = check(binary, Path(__file__).parents[1]/'firmware/main/wake_model.cpp', 524288)
+    static = check(binary, Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp', 524288)
     evaluator.configure(binary)
     cases, negatives, arena = [], [], 0
     with tempfile.TemporaryDirectory(dir=folder) as temporary:

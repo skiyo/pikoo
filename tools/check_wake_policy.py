@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 def frontend_fingerprint():
-    source = (Path(__file__).parents[1]/'firmware/main/wake_model.cpp').read_text()
+    source = (Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp').read_text()
     config = source[source.index('cfg.window.size_ms'):source.index('if (!FrontendPopulateState')]
     return hashlib.sha256(re.sub(r'\s+', '', config).encode()).hexdigest()
 

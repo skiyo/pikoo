@@ -44,8 +44,11 @@ The Agent validates tools and commits local changes. It applies deadlines and ca
 
 | Directory | Contents |
 |---|---|
-| `firmware/components/pikoo_core` | Shared C++ session, configuration, tools and adapters |
-| `firmware/main` | ESP networking, storage, audio and board integration |
+| `firmware/core` | Shared C++ session, configuration, tools and adapters |
+| `firmware/plugins` | Audio, volume, DualEye, display, Wi-Fi, wake, buttons, touch, RGB and microSD |
+| `firmware/boards` | Board profiles, shared pins and board I²C integration |
+| `firmware/platform/esp32` | ESP-IDF entry point, transport and storage integration |
+| `sdk/plugin` | Public C++ plugin contracts and registration API |
 | `firmware/simulator` | Native test driver and offline eye preview |
 | `tools` | Build, USB setup, validation and packaging |
 | `models/hi-pikoo` | TFLite weights, checkpoint, policy and model documentation |

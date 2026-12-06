@@ -244,7 +244,7 @@ def main():
     converter.inference_input_type, converter.inference_output_type = tf.int8, tf.uint8
     converter.representative_dataset = representative
     (a.output/'nihao_pikoo.tflite').write_bytes(converter.convert())
-    compatibility = check(a.output/'nihao_pikoo.tflite', Path(__file__).parents[1]/'firmware/main/wake_model.cpp', 524288)
+    compatibility = check(a.output/'nihao_pikoo.tflite', Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp', 524288)
     (a.output/'esp32-static-check.json').write_text(json.dumps(compatibility, indent=2)+'\n')
     report = {'status': 'experimental-final-fixed-epoch-not-evaluated-or-flashed',
         'epochs': a.epochs, 'filters': 128, 'first_filters': 64, 'kernels': [5, 9, 13, 21, 31, 43],

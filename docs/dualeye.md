@@ -4,7 +4,7 @@
 
 This guide covers the DualEye display extension. Its two round panels and rendered eye controls are specific to the DualEye profile. For the Audio Board single panel and its orientation, see [Board profiles](hardware-profiles.md).
 
-Two circular 240 × 240 panels share the C++ renderer in `pikoo_eyes`. ESP and desktop use the same pose and pixel drawing code. Device lifecycle and output level drive expressions; preview-only poses never change Agent state.
+Two circular 240 × 240 panels share the C++ renderer in `firmware/plugins/eyes`. ESP and desktop use the same pose and pixel drawing code. Device lifecycle and output level drive expressions; preview-only poses never change Agent state.
 
 Run the offline [eye preview](getting-started.md). It does not capture audio or contact providers. A slow browser receives the latest pose instead of an unbounded frame backlog. Hardware frame rate and transfer time must be measured on the target board.
 

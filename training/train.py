@@ -408,7 +408,7 @@ def main():
     binary=converter.convert();(a.output/'nihao_pikoo.tflite').write_bytes(binary)
     report['dense_weight_quantization']='per-tensor; pinned reference-kernel portability'
     from check_esp32_model import check
-    compatibility=check(a.output/'nihao_pikoo.tflite',Path(__file__).parents[1]/'firmware/main/wake_model.cpp',a.max_model_bytes)
+    compatibility=check(a.output/'nihao_pikoo.tflite',Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp',a.max_model_bytes)
     (a.output/'esp32-static-check.json').write_text(json.dumps(compatibility,indent=2)+'\n')
     model_json={'type':'micro','wake_word':'你好皮酷','author':'Pikoo contributors','model':'nihao_pikoo.tflite','trained_languages':['zh'],'version':2,'micro':{'probability_cutoff':.90,'sliding_window_size':5,'feature_step_size':10,'tensor_arena_size':262144,'minimum_esphome_version':'2024.7'},'status':'experimental-not-hardware-validated'}
     if any(r.get('pronunciation')=='mixed-pi1-ku1' and r['label'] and r['split']=='train' for r in manifest):

@@ -277,7 +277,7 @@ def main():
         target = folder/'hi_pikoo.tflite'
         target.write_bytes(converter.convert())
         from check_esp32_model import check as static_check
-        static = static_check(target, Path(__file__).parents[1]/'firmware/main/wake_model.cpp', 524288)
+        static = static_check(target, Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp', 524288)
         from streaming_runtime import interpreter
         # Full old DEV, fixed policy; no substituted synthetic or household test.
         cases = [{**meta, 'probabilities': replay(interpreter(target), data)[:meta['valid_steps']]}
