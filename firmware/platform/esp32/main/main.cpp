@@ -1113,6 +1113,7 @@ void graphics_task(void *) {
 #endif
 #if PIKOO_HAS_RGB
 void rgb_task(void *) {
+  TickType_t next = xTaskGetTickCount();
   while (true) {
     board::rgb::Snapshot state;
     state.enabled = rgb_enabled;
@@ -1126,7 +1127,7 @@ void rgb_task(void *) {
     state.speaker = board::speaker_level();
     state.thinking = voice_connected && backend_scope.load() != 0;
     board::rgb::tick(state, now());
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelayUntil(&next, pdMS_TO_TICKS(board::rgb::RefreshMs));
   }
 }
 void report_rgb() {

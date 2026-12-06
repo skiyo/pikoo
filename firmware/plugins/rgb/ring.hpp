@@ -10,14 +10,50 @@ namespace board::rgb {
 constexpr unsigned Pixels = 7;
 constexpr uint8_t MaxChannel = 46; // 18% of 255, rounded down.
 constexpr uint64_t TestDurationMs = 5000;
+constexpr unsigned RefreshMs = 4;
+constexpr unsigned Substeps = 256;
 
-struct Color {
-  uint8_t r = 0, g = 0, b = 0;
-  bool operator==(const Color &other) const {
+template <typename Channel> struct Rgb {
+  Channel r = 0, g = 0, b = 0;
+  bool operator==(const Rgb &other) const {
     return r == other.r && g == other.g && b == other.b;
   }
 };
+using Color = Rgb<uint8_t>;
+using Light = Rgb<uint16_t>;
 using Frame = std::array<Color, Pixels>;
+using LightFrame = std::array<Light, Pixels>;
+
+// Keep fractional brightness through the animation. Stagger the residual
+// phases around the ring so adjacent pulses do not step in unison.
+class Dither {
+public:
+  Dither() {
+    for (unsigned i = 0; i < Pixels; ++i) {
+      const auto phase = i * Substeps / Pixels;
+      residual_[i] = {uint8_t(phase), uint8_t(phase + Substeps / 3),
+                      uint8_t(phase + 2 * Substeps / 3)};
+    }
+  }
+
+  Frame next(const LightFrame &frame) {
+    auto quantize = [](uint16_t value, uint8_t &residual) {
+      const unsigned accumulated = std::min<unsigned>(value, MaxChannel * Substeps) + residual;
+      residual = accumulated % Substeps;
+      return uint8_t(accumulated / Substeps);
+    };
+    Frame pixels;
+    for (unsigned i = 0; i < Pixels; ++i) {
+      pixels[i] = {quantize(frame[i].r, residual_[i].r),
+                   quantize(frame[i].g, residual_[i].g),
+                   quantize(frame[i].b, residual_[i].b)};
+    }
+    return pixels;
+  }
+
+private:
+  Frame residual_{};
+};
 
 enum class PhotoStage { Idle, Review, Paused, Sending };
 enum class Feedback { None, Mute, Failure };
@@ -81,10 +117,10 @@ namespace detail {
 constexpr Color Warm{255, 155, 75}, Ice{98, 195, 255}, Mint{42, 255, 142},
     Lilac{202, 108, 255}, White{255, 255, 255}, Amber{255, 93, 0};
 
-inline Color scale(Color color, float intensity) {
+inline Light scale(Color color, float intensity) {
   auto channel = [intensity](uint8_t value) {
-    return uint8_t(std::min<unsigned>(MaxChannel,
-                                      unsigned(value * intensity + 0.5f)));
+    return uint16_t(std::min<unsigned>(
+        MaxChannel * Substeps, unsigned(value * intensity * Substeps + 0.5f)));
   };
   return {channel(color.r), channel(color.g), channel(color.b)};
 }
@@ -95,12 +131,12 @@ inline float breath(uint64_t elapsed, uint64_t period) {
 inline float pulse(uint64_t elapsed, uint64_t duration) {
   return elapsed < duration ? breath(elapsed, duration) : 0.0f;
 }
-inline void opposing(Frame &frame, unsigned first, Color color) {
+inline void opposing(LightFrame &frame, unsigned first, Light color) {
   frame[first] = frame[first + 3] = color;
 }
 
-inline Frame preview_colors(uint64_t elapsed) {
-  Frame frame{};
+inline LightFrame preview_colors(uint64_t elapsed) {
+  LightFrame frame{};
   constexpr Color channels[]{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
   if (elapsed < 2400) {
     const auto step = elapsed / 800;
@@ -113,10 +149,10 @@ inline Frame preview_colors(uint64_t elapsed) {
 }
 } // namespace detail
 
-inline Frame decoration(const Snapshot &state, Effect effect, uint64_t now,
-                        uint64_t elapsed) {
+inline LightFrame decoration(const Snapshot &state, Effect effect, uint64_t now,
+                             uint64_t elapsed) {
   using namespace detail;
-  Frame frame{};
+  LightFrame frame{};
   switch (effect) {
   case Effect::Off:
     return frame;
@@ -164,7 +200,7 @@ inline Frame decoration(const Snapshot &state, Effect effect, uint64_t now,
   return frame;
 }
 
-inline void indicate(Frame &frame, const Snapshot &state, Effect effect,
+inline void indicate(LightFrame &frame, const Snapshot &state, Effect effect,
                      uint64_t now) {
   using namespace detail;
   if (effect == Effect::Off || effect == Effect::Colors)

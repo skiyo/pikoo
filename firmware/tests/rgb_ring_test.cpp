@@ -3,11 +3,22 @@
 
 using namespace board::rgb;
 
+static Frame rounded(const LightFrame &light) {
+  Frame pixels;
+  for (unsigned i = 0; i < Pixels; ++i) {
+    const auto convert = [](uint16_t value) {
+      return uint8_t((value + Substeps / 2) / Substeps);
+    };
+    pixels[i] = {convert(light[i].r), convert(light[i].g), convert(light[i].b)};
+  }
+  return pixels;
+}
+
 static Frame frame(const Snapshot &state, uint64_t now, uint64_t elapsed = 0) {
   const auto effect = choose(state, now);
   auto pixels = decoration(state, effect, now, elapsed);
   indicate(pixels, state, effect, now);
-  return pixels;
+  return rounded(pixels);
 }
 
 static void count(const Frame &frame, unsigned greens, unsigned whites) {
@@ -76,8 +87,28 @@ int main() {
   const auto diagnostic = test_state(Effect::Preview, 5000, 200);
   count(frame(diagnostic, 5200), 2, 2);
   for (unsigned i = 0; i < Pixels; ++i) {
-    const auto test = decoration(diagnostic, Effect::Colors, 0, 2570 + 340 * i);
+    const auto test = rounded(decoration(diagnostic, Effect::Colors, 0,
+                                         2570 + 340 * i));
     count(test, 0, 1);
     assert(test[i].r == 31);
   }
+
+  Dither dither;
+  LightFrame low;
+  low.fill({4 * Substeps + Substeps / 4, 2 * Substeps, MaxChannel * Substeps});
+  std::array<unsigned, Pixels> red_total{};
+  for (unsigned step = 0; step < Substeps; ++step) {
+    const auto pixels = dither.next(low);
+    unsigned extra = 0;
+    for (unsigned i = 0; i < Pixels; ++i) {
+      assert(pixels[i].r == 4 || pixels[i].r == 5);
+      assert(pixels[i].g == 2 && pixels[i].b == MaxChannel);
+      red_total[i] += pixels[i].r;
+      extra += pixels[i].r - 4;
+    }
+    assert(extra == 1 || extra == 2);
+  }
+  for (const auto total : red_total)
+    assert(total == 4 * Substeps + Substeps / 4);
+  assert(dither.next({}) == Frame{});
 }

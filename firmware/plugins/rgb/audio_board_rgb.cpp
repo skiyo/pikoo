@@ -21,9 +21,9 @@ bool blends(Effect effect) {
          effect == Effect::Review || effect == Effect::Sending;
 }
 
-void blend(Frame &target, const Frame &from, unsigned elapsed) {
-  auto mix = [elapsed](uint8_t prior, uint8_t next) {
-    return uint8_t((prior * (100 - elapsed) + next * elapsed + 50) / 100);
+void blend(LightFrame &target, const LightFrame &from, unsigned elapsed) {
+  auto mix = [elapsed](uint16_t prior, uint16_t next) {
+    return uint16_t((prior * (100 - elapsed) + next * elapsed + 50) / 100);
   };
   for (unsigned i = 0; i < Pixels; ++i) {
     target[i] = {mix(from[i].r, target[i].r), mix(from[i].g, target[i].g),
@@ -81,7 +81,8 @@ esp_err_t write(const Frame &frame) {
 void tick(Snapshot state, uint64_t now) {
   static Effect previous = Effect::Off;
   static uint64_t entered = 0;
-  static Frame old_decoration{}, transition_from{};
+  static LightFrame old_decoration{}, transition_from{};
+  static Dither dither;
   static float playback_level = 0;
   static bool was_test = false;
 
@@ -113,7 +114,7 @@ void tick(Snapshot state, uint64_t now) {
 
   if (next.effect != previous || next.test != was_test) {
     transition_from = next.test == was_test && blends(previous)
-                          ? old_decoration : Frame{};
+                          ? old_decoration : LightFrame{};
     previous = next.effect;
     entered = now;
     was_test = next.test;
@@ -132,14 +133,15 @@ void tick(Snapshot state, uint64_t now) {
     blend(rendered, transition_from, elapsed);
   old_decoration = rendered;
   indicate(rendered, state, next.effect, now);
+  const auto pixels = dither.next(rendered);
 
   const auto prior = status();
   next.writes = prior.writes;
   next.errors = prior.errors;
   next.frame = prior.frame;
-  if (rendered != prior.frame) {
-    if (write(rendered) == ESP_OK) {
-      next.frame = rendered;
+  if (pixels != prior.frame) {
+    if (write(pixels) == ESP_OK) {
+      next.frame = pixels;
       ++next.writes;
     } else {
       ++next.errors;
