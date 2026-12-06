@@ -4,6 +4,9 @@
 #endif
 #include "agent_storage.hpp"
 #include "agent_tunnel.hpp"
+#if PIKOO_HAS_RGB
+#include "audio_board_rgb.hpp"
+#endif
 #include "board.hpp"
 #include "board_audio.hpp"
 #include "cJSON.h"
@@ -211,6 +214,11 @@ esp_afe_sr_data_t *afe_data;
 #endif
 uint64_t now() { return esp_timer_get_time() / 1000; }
 void cancel_backend();
+void rgb_failure() {
+#if PIKOO_HAS_RGB
+  board::rgb::notify(board::rgb::Feedback::Failure, now());
+#endif
+}
 void enqueue_backend(const std::string &, const std::string &, uint64_t);
 bool enqueue_control(std::string json);
 void play_local_audio(const std::string &b64);
@@ -308,6 +316,14 @@ pikoo::BackendAgent backend(
       agent.body_progress(result);
     });
 void gate_off();
+void mute_capture() {
+  [[maybe_unused]] const bool changed = !muted.exchange(true);
+  gate_off();
+#if PIKOO_HAS_RGB
+  if (changed && !board::microphone_active())
+    board::rgb::notify(board::rgb::Feedback::Mute, now());
+#endif
+}
 std::mutex body_mutex;
 pikoo::Body body(
     [](int db) {
@@ -329,9 +345,7 @@ pikoo::Body body(
         finish_request = true;
         stop_request = true;
       } else if (action == "mute_microphone") {
-        muted = true;
-        gate_off();
-        sync_capture();
+        mute_capture();
         stop_request = true;
       }
       return true;
@@ -643,15 +657,21 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   }
 }
 void begin() {
-  if (local_wake_test() || !audio_ready || !audio_enabled)
+  if (local_wake_test())
     return;
+  if (!audio_ready || !audio_enabled) {
+    rgb_failure();
+    return;
+  }
   if (muted || !network_ready() || time(nullptr) < 1700000000) {
     session.state = muted ? State::Muted : State::Offline;
+    rgb_failure();
     return;
   }
   end_socket();
   if (!agent_ready || agent_config.live.url.empty()) {
     session.state = State::AuthError;
+    rgb_failure();
     return;
   }
   close_code = 0;
@@ -1093,28 +1113,52 @@ void graphics_task(void *) {
 #endif
 #if PIKOO_HAS_RGB
 void rgb_task(void *) {
-  uint8_t prior_green = 255, prior_blue = 255;
   while (true) {
-    uint8_t green = 0, blue = 0;
-    if (rgb_enabled && voice_connected && capture_active && audio_enabled &&
-        !muted) {
-      int phase = now() / 40 % 48;
-      green = 3 + std::min(phase, 48 - phase);
-      if (visual_state == State::Speaking)
-        blue = 18;
-    }
-    if (green != prior_green || blue != prior_blue) {
-      board::rgb_frame(green, blue);
-      prior_green = green;
-      prior_blue = blue;
-    }
-    vTaskDelay(pdMS_TO_TICKS(40));
+    board::rgb::Snapshot state;
+    state.enabled = rgb_enabled;
+    state.ready = rgb_ready;
+#if PIKOO_HAS_DISPLAY
+    state.screen_visible = display_ready && display_enabled &&
+                           board::lcd147::screen_visible();
+#endif
+    state.connecting = awake && !muted && visual_state == State::Connecting;
+    state.microphone = board::microphone_active();
+    state.speaker = board::speaker_level();
+    state.thinking = voice_connected && backend_scope.load() != 0;
+    board::rgb::tick(state, now());
+    vTaskDelay(pdMS_TO_TICKS(20));
   }
+}
+void report_rgb() {
+  const auto status = board::rgb::status();
+  auto payload = pikoo::object();
+  cJSON_AddStringToObject(payload.get(), "effect",
+                          board::rgb::name(status.effect).data());
+  cJSON_AddBoolToObject(payload.get(), "ready", rgb_ready);
+  cJSON_AddBoolToObject(payload.get(), "enabled", rgb_enabled);
+  cJSON_AddBoolToObject(payload.get(), "microphone", status.microphone);
+  cJSON_AddBoolToObject(payload.get(), "preview", status.preview);
+  cJSON_AddBoolToObject(payload.get(), "test", status.test);
+  cJSON_AddNumberToObject(payload.get(), "writes", status.writes);
+  cJSON_AddNumberToObject(payload.get(), "errors", status.errors);
+  char pixels[6 * board::rgb::Pixels + 1]{};
+  for (unsigned i = 0; i < status.frame.size(); ++i) {
+    const auto &pixel = status.frame[i];
+    std::snprintf(pixels + i * 6, 7, "%02x%02x%02x", unsigned(pixel.r),
+                  unsigned(pixel.g), unsigned(pixel.b));
+  }
+  cJSON_AddStringToObject(payload.get(), "pixels", pixels);
+  const auto wire = "PIKOO_RGB " + pikoo::json(payload.get()) + "\n";
+  std::lock_guard<std::mutex> lock(usb_output_mutex);
+  usb_serial_jtag_write_bytes(wire.data(), wire.size(), pdMS_TO_TICKS(100));
 }
 #endif
 [[maybe_unused]] void control_action(pikoo::Button::Action action) {
-  if (!config_ready)
+  if (!config_ready) {
+    if (PIKOO_AUDIO_BOARD && action == pikoo::Button::Hold)
+      rgb_failure();
     return;
+  }
   if (PIKOO_AUDIO_BOARD) {
     if (action == pikoo::Button::Hold) {
       if (awake) {
@@ -1123,6 +1167,8 @@ void rgb_task(void *) {
         stop_request = true;
       } else if (!muted) {
         wake_request = true;
+      } else {
+        rgb_failure();
       }
     }
     return;
@@ -1535,6 +1581,20 @@ void controls_task(void *) {
           report_extensions();
         } else if (!strncmp(command, "extension ", 10)) {
           setting_extension(command + 10);
+#if PIKOO_HAS_RGB
+        } else if (!strcmp(command, "rgb status")) {
+          report_rgb();
+        } else if (!strncmp(command, "rgb test ", 9)) {
+          const std::string_view effect(command + 9);
+          if (effect == "off" ||
+              (rgb_ready && rgb_enabled && !awake && !wake_request &&
+               !board::microphone_active() && board::speaker_level() == 0)) {
+            if (!board::rgb::test(effect, now()))
+              ESP_LOGW("rgb", "Unknown effect");
+          } else {
+            ESP_LOGW("rgb", "RGB test requires an enabled idle ring");
+          }
+#endif
         } else if (usb_safe && !strncmp(command, "agent memory ", 13)) {
           queue_body("usb_memory", command + 13);
         } else if (usb_safe && !strncmp(command, "agent ask ", 10)) {
@@ -1606,8 +1666,7 @@ void controls_task(void *) {
           finish_request = true;
           stop_request = true;
         } else if (!strcmp(command, "mute")) {
-          muted = true;
-          gate_off();
+          mute_capture();
           board::silence();
           stop_request = true;
         } else if (!strcmp(command, "unmute")) {
@@ -1763,6 +1822,8 @@ void session_task(void *) {
       bool farewell = interaction.closing();
       end_socket();
       session.ready = false;
+      if (!farewell)
+        rgb_failure();
       if (farewell) {
         interaction.reset();
         session.stop();
@@ -2039,11 +2100,6 @@ extern "C" void app_main() {
                             1);
   }
 #endif
-#if PIKOO_HAS_RGB
-  rgb_ready = board::rgb_init() == ESP_OK;
-  if (rgb_ready)
-    xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, nullptr);
-#endif
 #if PIKOO_AUDIO_BOARD && PIKOO_HAS_TOUCH
   touch_ready = display_ready && board::touch_init() == ESP_OK;
 #endif
@@ -2147,6 +2203,11 @@ extern "C" void app_main() {
     sd_error = ESP_ERR_NO_MEM;
     sd_completed = sd_request.load();
   }
+#endif
+#if PIKOO_HAS_RGB
+  rgb_ready = board::rgb::init() == ESP_OK;
+  if (rgb_ready && xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, nullptr) != pdPASS)
+    rgb_ready = false;
 #endif
   xTaskCreatePinnedToCore(controls_task, "controls", 6144, nullptr, 9, nullptr,
                           0);

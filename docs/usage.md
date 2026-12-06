@@ -93,6 +93,12 @@ python tools/device.py diagnose --port PORT --command status
 
 Replace `volume` with an ID included in your firmware. Turning off volume adjustment leaves the current gain in effect. Follow the [microSD instructions](hardware-profiles.md#microsd-on-audio-board) before removing a card. See [Configuration](configuration.md#plugin-switch-precedence) for precedence.
 
+### Audio Board status ring
+
+The seven LEDs breathe warm white while the 1.47-inch screen is lit and Pikoo is idle. Ice blue indicates a voice connection or actual playback, and mint green indicates microphone capture. If the microphone stays on during playback, two green LEDs stay visible alongside the blue. Lilac indicates a delegated Agent task in progress. One amber pulse confirms muting, and two flag a failed operation. The separate charging indicator follows the battery charger.
+
+Use `rgb status` over USB to read the current effect, actual capture and preview flags, and the last RGB frame. While idle, `rgb test colors` plays red, green and blue and then lights each LED in sequence. Other samples include `rgb test listening`, `rgb test speaking`, `rgb test preview`, `rgb test shutter`, `rgb test review` and `rgb test sending`. Samples stop in five seconds, at the start of a real operation, or with `rgb test off`. They control the ring only. The OV5640 preview, shutter and submission indications await camera integration. `extension rgb off` turns the ring off, including its microphone indicator.
+
 ## Everyday expectations
 
 Pikoo needs network model services for conversation. Local wake and stored data do not turn the ESP into an offline language model. Search is built in and needs a configured provider; webpage reading is offered only with configured Tavily extraction. Audio/text sent during an active session is processed by your providers. Use explicit memory instructions and back up useful lists through USB.

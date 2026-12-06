@@ -12,3 +12,5 @@ firmware/build-host/wake-replay-test
 firmware/build-host/websocket-frame-test
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/plugins/wake/include firmware/tests/wake_decision_test.cpp -o firmware/build-host/wake-decision-test
 firmware/build-host/wake-decision-test
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/plugins/rgb firmware/tests/rgb_ring_test.cpp -o firmware/build-host/rgb-ring-test
+firmware/build-host/rgb-ring-test

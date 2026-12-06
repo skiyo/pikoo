@@ -93,6 +93,12 @@ python tools/device.py diagnose --port PORT --command status
 
 将 `volume` 换成当前固件已编入的插件 ID。停用音量只关闭增益调节。拔卡前按[存储卡操作](hardware-profiles.zh-CN.md#audio-board-存储卡)卸载。覆盖顺序见[配置参考](configuration.zh-CN.md#插件开关的生效顺序)。
 
+### Audio Board 状态灯环
+
+1.47 寸屏亮着且 Pikoo 待机时，7 颗灯暖白慢呼吸。冰蓝表示正在连接语音或实际播报，薄荷绿表示麦克风正在采音。播报时如果麦克风仍开启，会保留两颗绿灯。淡紫表示已派发的 Agent 任务正在处理。琥珀色亮一次表示静音生效，亮两次表示操作失败。独立充电指示灯由充电电路控制。
+
+通过 USB 发送 `rgb status` 可查看当前灯效、实际采音与取景标志，以及最近一次输出的颜色。待机时发送 `rgb test colors`，灯环依次显示红、绿、蓝，再逐颗点亮。还可运行 `rgb test listening`、`rgb test speaking`、`rgb test preview`、`rgb test shutter`、`rgb test review` 和 `rgb test sending`。样例只驱动灯环，5 秒后结束，真实操作启动时会让出，也可用 `rgb test off` 结束。取景、快门和发送灯效待 OV5640 接入后绑定。用 `extension rgb off` 可关闭整个灯环，包括麦克风提示。
+
 ## 使用边界
 
 对话依赖网络模型服务，本地唤醒和数据存储不代表 ESP 内运行了离线大语言模型。搜索内置在 Agent 中，联网检索需配置服务；配置 Tavily 提取地址后才提供网页读取。活动会话中的语音和文本由对应服务商处理。长期记忆应明确提出，重要清单建议通过 USB 备份。

@@ -28,7 +28,7 @@ esp_lcd_panel_io_handle_t io;
 SemaphoreHandle_t sent;
 uint16_t *strip;
 std::atomic<int> level{70}, angle{90};
-std::atomic<bool> saved{false};
+std::atomic<bool> saved{false}, backlight_visible{false};
 std::atomic<int64_t> demo_until{0};
 std::atomic<lcd147::Screen> demo_mode{lcd147::Screen::Status};
 std::atomic<uint32_t> render_us{0}, transfer_us{0};
@@ -60,8 +60,12 @@ bool color_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
 }
 esp_err_t backlight(int percent) {
   // All callers hold light_mutex, so an immediate update needs no fade service.
-  const auto status = ledc_set_duty(mode, channel, percent * 1023 / 100);
-  return status == ESP_OK ? ledc_update_duty(mode, channel) : status;
+  auto status = ledc_set_duty(mode, channel, percent * 1023 / 100);
+  if (status == ESP_OK)
+    status = ledc_update_duty(mode, channel);
+  if (status == ESP_OK)
+    backlight_visible = percent > 0;
+  return status;
 }
 esp_err_t address(lcd147::Panel size, int y, int height) {
   const int x_first = size.x_offset, x_last = x_first + size.width - 1;
@@ -330,6 +334,7 @@ Screen demo() {
 }
 
 int rotation() { return angle; }
+bool screen_visible() { return backlight_visible; }
 } // namespace lcd147
 
 void display_frame(const pikoo::eyes::Pose &, const char *status) {
