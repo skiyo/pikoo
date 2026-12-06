@@ -99,4 +99,5 @@ void draw(const Scene &scene);
 void show_demo(Screen mode);
 Screen demo();
 int rotation();
+bool screen_visible();
 } // namespace board::lcd147

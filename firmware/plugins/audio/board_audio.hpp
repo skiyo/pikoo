@@ -15,6 +15,10 @@ float reference_level();
 float microphone_peak();
 float reference_peak();
 float output_level();
+#if PIKOO_HAS_RGB
+bool microphone_active();
+float speaker_level();
+#endif
 uint32_t capture_errors();
 uint32_t playback_errors();
 esp_err_t set_volume(int db);

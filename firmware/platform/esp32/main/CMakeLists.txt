@@ -81,7 +81,7 @@ endif()
 idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
   PRIV_INCLUDE_DIRS "${boards_dir}" "${plugins_dir}/audio" "${plugins_dir}/audio/include"
     "${plugins_dir}/body/include" "${plugins_dir}/button/include" "${plugins_dir}/display"
-    "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"
+    "${plugins_dir}/rgb" "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"
     "${plugins_dir}/wake" "${plugins_dir}/wake/include" "${plugins_dir}/wifi"
   REQUIRES core features eyes nvs_flash esp_timer json mbedtls esp_driver_i2s esp_driver_i2c esp_driver_spi esp_driver_gpio esp_driver_ledc esp_driver_rmt esp_driver_usb_serial_jtag esp_lcd app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${extension_dependencies})
 target_compile_definitions(${COMPONENT_LIB} PRIVATE

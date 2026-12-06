@@ -11,6 +11,10 @@ float reference_level() { return 0; }
 float microphone_peak() { return 0; }
 float reference_peak() { return 0; }
 float output_level() { return 0; }
+#if PIKOO_HAS_RGB
+bool microphone_active() { return false; }
+float speaker_level() { return 0; }
+#endif
 uint32_t capture_errors() { return 0; }
 uint32_t playback_errors() { return 0; }
 esp_err_t set_volume(int) { return ESP_ERR_NOT_SUPPORTED; }

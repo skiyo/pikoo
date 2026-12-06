@@ -19,6 +19,10 @@ namespace board {
 static i2s_chan_handle_t tx, rx;
 static const audio_codec_if_t *dac, *adc;
 static std::atomic<uint32_t> epoch{0};
+#if PIKOO_HAS_RGB
+static std::atomic<uint32_t> output_epoch{UINT32_MAX};
+static std::atomic<float> written_level{0};
+#endif
 static std::atomic<bool> collecting{false};
 static std::atomic<float> mic_level{0}, ref_level{0}, out_level{0};
 static std::atomic<float> mic_max{0}, ref_max{0};
@@ -257,7 +261,8 @@ bool play(const int16_t *mono, size_t samples, uint32_t expected) {
       stereo[2 * j] = stereo[2 * j + 1] = pikoo::dac_slot(mono[i + j]);
       power += float(mono[i + j]) * mono[i + j];
     }
-    out_level = std::sqrt(power / count) / 32768.f;
+    const float level = std::sqrt(power / count) / 32768.f;
+    out_level = level;
     size_t sent = 0;
     if (i2s_channel_write(tx, stereo, count * 8, &sent, 100) != ESP_OK ||
         sent != count * 8) {
@@ -265,6 +270,10 @@ bool play(const int16_t *mono, size_t samples, uint32_t expected) {
       silence();
       return false;
     }
+#if PIKOO_HAS_RGB
+    written_level = level;
+    output_epoch = expected;
+#endif
     last_write = esp_timer_get_time();
   }
   return expected == generation();
@@ -274,6 +283,15 @@ float reference_level() { return ref_level; }
 float microphone_peak() { return mic_max.exchange(0); }
 float reference_peak() { return ref_max.exchange(0); }
 float output_level() { return out_level; }
+#if PIKOO_HAS_RGB
+bool microphone_active() { return collecting; }
+float speaker_level() {
+  return amp_on && output_epoch == generation() &&
+                 esp_timer_get_time() - last_write < 60000
+             ? written_level.load()
+             : 0.0f;
+}
+#endif
 uint32_t capture_errors() { return read_errors; }
 uint32_t playback_errors() { return write_errors; }
 esp_err_t apply_speaker_gain(int db) {
