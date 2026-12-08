@@ -41,13 +41,11 @@ struct View {
   std::array<char, 10> agent{};
   std::array<char, 21> title{};
   bool wifi, usb_host, sample;
-  std::optional<uint8_t> battery;
 
   bool operator==(const View &other) const {
     return rotation == other.rotation && screen == other.screen &&
            agent == other.agent && title == other.title && wifi == other.wifi &&
-           usb_host == other.usb_host && sample == other.sample &&
-           battery == other.battery;
+           usb_host == other.usb_host && sample == other.sample;
   }
 };
 std::optional<View> previous;
@@ -140,15 +138,15 @@ uint16_t sample_pixel(lcd147::Point point, lcd147::Rect area) {
 struct StatusBadge {
   std::string_view agent;
   lcd147::Rect box;
-  int wifi_x, power_x;
+  int wifi_x, usb_x;
 };
 
 StatusBadge status_badge(lcd147::Panel size, std::string_view agent) {
   const int right = size.width - 6;
-  const int power_x = right - 42;
-  const int wifi_x = power_x - 28;
+  const int usb_x = right - 30;
+  const int wifi_x = right - 70;
   const int left = wifi_x - 20 - int(agent.size()) * 12;
-  return {agent, {left, 5, right - left, 28}, wifi_x, power_x};
+  return {agent, {left, 5, right - left, 28}, wifi_x, usb_x};
 }
 
 bool badge_contains(lcd147::Rect box, lcd147::Point p) {
@@ -169,30 +167,31 @@ uint16_t status_pixel(lcd147::Point p, const StatusBadge &badge,
     if (lcd147::Rect{badge.wifi_x + 6 * bar, 25 - height, 3, height}.contains(p))
       return view.wifi ? Accent : Muted;
   }
-  const int x = p.x - badge.power_x - 7;
-  const int y = p.y - 11;
-  if (x >= 0 && x < 24 && y >= 0 && y < 15) {
-    const bool corner = (x == 0 || x == 23) && (y == 0 || y == 14);
-    if (corner)
-      return Overlay;
-    if (x < 2 || x >= 22 || y < 2 || y >= 13)
+  if (view.usb_host) {
+    static constexpr std::string_view usb_symbol[]{
+        "........#........",
+        ".......###.......",
+        "......#####......",
+        "........#........",
+        "...#....#....###.",
+        "..###...#....###.",
+        "...#....#....###.",
+        "...#....#.....#..",
+        "...#....#....#...",
+        "...##...#...#....",
+        "....##..#.##.....",
+        ".....#####.......",
+        "........#........",
+        ".......###.......",
+        "......#####......",
+        "......#####......",
+        ".......###.......",
+    };
+    const int x = p.x - badge.usb_x, y = p.y - 10;
+    if (y >= 0 && y < int(std::size(usb_symbol)) && x >= 0 &&
+        x < int(usb_symbol[y].size()) && usb_symbol[y][x] == '#')
       return White;
-    if (view.usb_host) {
-      const bool prongs = y >= 3 && y < 6 &&
-                          ((x >= 8 && x < 10) || (x >= 14 && x < 16));
-      const bool head = (y >= 6 && y < 9 && x >= 6 && x < 18) ||
-                        (y == 9 && x >= 7 && x < 17);
-      const bool tail = y >= 10 && y < 12 && x >= 11 && x < 13;
-      return prongs || head || tail ? White : Overlay;
-    }
-    if (view.battery && x - 3 < int(*view.battery) * 18 / 100 &&
-        x >= 3 && x < 21 && y >= 3 && y < 12)
-      return Accent;
-    if (!view.battery && x >= 8 && x < 16 && y >= 7 && y < 9)
-      return Muted;
   }
-  if (x >= 24 && x < 27 && y >= 5 && y < 10)
-    return White;
   return Overlay;
 }
 
@@ -336,7 +335,7 @@ void draw(const Scene &scene) {
   const auto size = panel(angle);
   View view{angle, sample ? demo_screen : scene.screen,
             name(scene.agent, size.width > size.height), {}, scene.wifi,
-            scene.usb_host, sample, scene.battery};
+            scene.usb_host, sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
   if (!scene.frame && !previous_frame && previous && view == *previous)
     return;
@@ -389,7 +388,7 @@ bool screen_visible() { return backlight_visible; }
 } // namespace lcd147
 
 void display_frame(const pikoo::eyes::Pose &, const char *status) {
-  lcd147::draw({"PIKOO", status, false, std::nullopt});
+  lcd147::draw({"PIKOO", status, false});
 }
 void display_sample() { lcd147::show_demo(lcd147::Screen::Preview); }
 void display_enable(bool on) {

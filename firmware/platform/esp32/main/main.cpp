@@ -1107,7 +1107,7 @@ void graphics_task(void *) {
         label = "CAMERA NOT READY";
       else if (!strcmp(label, "READY"))
         label = "NO CAMERA";
-      board::lcd147::draw({agent_config.name, label, network_ready(), std::nullopt,
+      board::lcd147::draw({agent_config.name, label, network_ready(),
                            usb_serial_jtag_is_connected()});
 #else
       board::display_frame(pose, label);
