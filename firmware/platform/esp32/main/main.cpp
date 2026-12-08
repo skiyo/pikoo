@@ -137,21 +137,23 @@ std::atomic<bool> wifi_enabled{PIKOO_HAS_WIFI}, wifi_driver_ready{false},
 #if PIKOO_AUDIO_BOARD
 using RoundPhase = board::round::Phase;
 using RoundPrompt = board::round::Prompt;
+using board::round::PromptMask;
 std::atomic<RoundPhase> round_phase{RoundPhase::Boot};
 std::atomic<bool> round_network{false}, photo_press{false};
-std::atomic<uint32_t> prompt_request{0}, prompt_complete{0};
-std::array<std::atomic<uint32_t>, 4> prompts_played{};
+std::atomic<uint32_t> prompt_request{0}, prompt_complete{0}, prompt_played{0};
+std::array<std::atomic<uint32_t>, unsigned(RoundPrompt::Connected) + 1> prompts_played{};
 board::round::Inactivity round_inactivity;
 uint64_t round_deadline = 0;
 uint64_t round_close_at = 0;
+uint64_t ringback_at = 0;
 
 void request_prompt(RoundPrompt prompt) {
   const auto previous = prompt_request.load();
-  prompt_request = ((previous & ~3u) + 4) | unsigned(prompt);
+  prompt_request = ((previous & ~PromptMask) + PromptMask + 1) | unsigned(prompt);
 }
 bool prompt_pending() {
   const auto request = prompt_request.load();
-  return (request & 3u) && request != prompt_complete.load();
+  return (request & PromptMask) && request != prompt_complete.load();
 }
 #endif
 bool network_ready() {
@@ -267,6 +269,16 @@ void enqueue_backend(const std::string &, const std::string &, uint64_t);
 bool enqueue_control(std::string json);
 void play_local_audio(const std::string &b64);
 void clear_audio(bool notify);
+void start_listening() {
+#if PIKOO_AUDIO_BOARD
+  round_phase = RoundPhase::Chat;
+  round_inactivity.start(now());
+#endif
+  capture_active = network_ready() && audio_enabled && !muted;
+  sync_capture();
+  uploading = capture_active.load();
+  session.state = State::Listening;
+}
 pikoo::LiveAgent
     agent(family, {enqueue_control,
                    [](unsigned rate) {
@@ -283,14 +295,15 @@ pikoo::LiveAgent
                      voice_connected = true;
                      interaction.greeting_sent();
 #if PIKOO_AUDIO_BOARD
-                     round_phase = RoundPhase::Chat;
-                     round_inactivity.start(now());
+                     if (ringback_at) {
+                       ringback_at = 0;
+                       round_phase = RoundPhase::Greeting;
+                       session.state = State::Speaking;
+                       request_prompt(RoundPrompt::Connected);
+                       return;
+                     }
 #endif
-                     capture_active =
-                         network_ready() && audio_enabled && !muted;
-                     sync_capture();
-                     uploading = capture_active.load();
-                     session.state = State::Listening;
+                     start_listening();
                    },
                    play_local_audio,
                    [](int code) {
@@ -704,7 +717,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
     fragment.clear();
   }
 }
-void begin() {
+void begin(bool replace_socket = true) {
   if (local_wake_test())
     return;
   if (!audio_ready || !audio_enabled) {
@@ -716,7 +729,8 @@ void begin() {
     rgb_failure();
     return;
   }
-  end_socket();
+  if (replace_socket)
+    end_socket();
   if (!agent_ready || agent_config.live.url.empty()) {
     session.state = State::AuthError;
     rgb_failure();
@@ -784,6 +798,10 @@ void begin() {
   esp_websocket_client_start(ws);
 }
 void play_local_audio(const std::string &b64) {
+#if PIKOO_AUDIO_BOARD
+  if (round_phase == RoundPhase::Greeting)
+    return;
+#endif
   if (!session.ready || !active || muted || b64.size() > 60 * 1024)
     return;
   std::vector<int16_t> pcm((b64.size() * 3 / 4 + 4) / 2);
@@ -817,6 +835,60 @@ void play_local_audio(const std::string &b64) {
   playback_peak_samples =
       std::max(playback_peak_samples.load(), playback.queued());
 }
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_AUDIO
+struct PromptClip {
+  const uint8_t *start, *end;
+};
+
+bool play_round_clip(PromptClip clip, uint32_t request, uint32_t generation) {
+  for (auto frame = clip.start; frame < clip.end;) {
+    if (prompt_request != request || !audio_enabled)
+      return false;
+    const auto samples = std::min<size_t>((clip.end - frame) / 2, 160);
+    if (!samples)
+      return false;
+    int16_t pcm[160];
+    std::memcpy(pcm, frame, samples * sizeof(int16_t));
+    if (!board::play(pcm, samples, generation))
+      return false;
+    frame += samples * sizeof(int16_t);
+  }
+  return true;
+}
+
+void play_round_prompt(uint32_t request) {
+  extern const uint8_t hello_start[] asm("_binary_round_hello_pcm_start");
+  extern const uint8_t hello_end[] asm("_binary_round_hello_pcm_end");
+  extern const uint8_t awake_start[] asm("_binary_round_awake_pcm_start");
+  extern const uint8_t awake_end[] asm("_binary_round_awake_pcm_end");
+  extern const uint8_t goodbye_start[] asm("_binary_round_goodbye_pcm_start");
+  extern const uint8_t goodbye_end[] asm("_binary_round_goodbye_pcm_end");
+  extern const uint8_t ringback_start[] asm("_binary_round_ringback_pcm_start");
+  extern const uint8_t ringback_end[] asm("_binary_round_ringback_pcm_end");
+  extern const uint8_t connected_start[] asm("_binary_round_connected_pcm_start");
+  extern const uint8_t connected_end[] asm("_binary_round_connected_pcm_end");
+  const PromptClip hello{hello_start, hello_end};
+  const PromptClip clips[]{
+      {nullptr, nullptr}, hello, {awake_start, awake_end},
+      {goodbye_start, goodbye_end}, {ringback_start, ringback_end},
+      {connected_start, connected_end}};
+  static_assert(std::size(clips) == prompts_played.size());
+  const auto index = request & PromptMask;
+  const auto generation = board::generation();
+  bool played = play_round_clip(clips[index], request, generation);
+  if (played && index == unsigned(RoundPrompt::Connected)) {
+    board::drain();
+    vTaskDelay(pdMS_TO_TICKS(45));
+    played = play_round_clip(hello, request, generation);
+  }
+  board::drain();
+  if (played && board::generation() == generation && prompt_request == request) {
+    ++prompts_played[index];
+    prompt_played = request;
+  }
+  prompt_complete = request;
+}
+#endif
 [[maybe_unused]] void playback_task(void *) {
   pikoo::Resampler converter;
   uint32_t current = UINT32_MAX;
@@ -862,39 +934,10 @@ void play_local_audio(const std::string &b64) {
                board::microphone_peak(), board::reference_peak(),
                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
     }
-#if PIKOO_AUDIO_BOARD
+#if PIKOO_AUDIO_BOARD && PIKOO_HAS_AUDIO
     const auto request = prompt_request.load();
-    if ((request & 3u) && request != prompt_complete.load()) {
-      extern const uint8_t hello_start[] asm("_binary_round_hello_pcm_start");
-      extern const uint8_t hello_end[] asm("_binary_round_hello_pcm_end");
-      extern const uint8_t awake_start[] asm("_binary_round_awake_pcm_start");
-      extern const uint8_t awake_end[] asm("_binary_round_awake_pcm_end");
-      extern const uint8_t goodbye_start[] asm("_binary_round_goodbye_pcm_start");
-      extern const uint8_t goodbye_end[] asm("_binary_round_goodbye_pcm_end");
-      auto clip = static_cast<RoundPrompt>(request & 3u);
-      const uint8_t *begin = clip == RoundPrompt::Hello ? hello_start
-                            : clip == RoundPrompt::Awake ? awake_start
-                                                        : goodbye_start;
-      const uint8_t *end = clip == RoundPrompt::Hello ? hello_end
-                          : clip == RoundPrompt::Awake ? awake_end
-                                                      : goodbye_end;
-      const auto generation = board::generation();
-      auto frame = begin;
-      while (frame < end && prompt_request == request) {
-        const auto samples = std::min<size_t>((end - frame) / 2, 160);
-        if (!samples || !audio_enabled)
-          break;
-        int16_t pcm[160];
-        std::memcpy(pcm, frame, samples * sizeof(int16_t));
-        if (!board::play(pcm, samples, generation))
-          break;
-        frame += samples * sizeof(int16_t);
-      }
-      board::drain();
-      if (frame == end && board::generation() == generation && prompt_request == request)
-        ++prompts_played[unsigned(clip)];
-      prompt_complete = request;
-    }
+    if ((request & PromptMask) && request != prompt_complete.load())
+      play_round_prompt(request);
 #endif
     const bool keep_output_ready = awake.load() && !muted.load();
     if (keep_output_ready)
@@ -1165,6 +1208,7 @@ void set_round_network(bool enabled) {
 
 void round_standby() {
   round_close_at = 0;
+  ringback_at = 0;
   request_prompt(RoundPrompt::None);
   end_socket();
   interaction.reset();
@@ -1183,12 +1227,16 @@ void round_connect(RoundPrompt prompt, uint64_t at) {
   session.stop();
   session.state = State::Connecting;
   round_deadline = at + board::round::Inactivity::ConnectMs;
+  ringback_at = prompt == RoundPrompt::Ringback
+                    ? at + board::round::RingbackPeriodMs
+                    : 0;
   request_prompt(audio_ready && audio_enabled ? prompt : RoundPrompt::None);
   set_round_network(!muted && audio_enabled && !agent_config.live.url.empty());
 }
 
 void round_offline(uint64_t at) {
   round_phase = RoundPhase::Offline;
+  ringback_at = 0;
   request_prompt(RoundPrompt::None);
   end_socket();
   set_round_network(false);
@@ -1621,6 +1669,10 @@ void report_extensions() {
                          prompts_played[unsigned(RoundPrompt::Awake)].load());
   cJSON_AddNumberToObject(status.get(), "standby_prompts",
                          prompts_played[unsigned(RoundPrompt::Goodbye)].load());
+  cJSON_AddNumberToObject(status.get(), "ringback_bursts",
+                         prompts_played[unsigned(RoundPrompt::Ringback)].load());
+  cJSON_AddNumberToObject(status.get(), "connected_greetings",
+                         prompts_played[unsigned(RoundPrompt::Connected)].load());
 #endif
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
   cJSON_AddBoolToObject(status.get(), "live_configured",
@@ -2083,7 +2135,7 @@ void session_task(void *) {
       if (round_phase == RoundPhase::Standby ||
           round_phase == RoundPhase::Offline ||
           round_phase == RoundPhase::Farewell)
-        round_connect(RoundPrompt::Awake, at);
+        round_connect(RoundPrompt::Ringback, at);
       camera_button_feedback_until = at + 2200;
 #if PIKOO_HAS_DISPLAY
       board::lcd147::show_demo(board::lcd147::Screen::Status);
@@ -2094,14 +2146,26 @@ void session_task(void *) {
       round_connect(RoundPrompt::None, now());
     if (round_phase == RoundPhase::Connecting) {
       const auto at = now();
-      if (at >= round_deadline)
+      if (at >= round_deadline) {
         round_offline(at);
-      else if (!active && !prompt_pending()) {
-        if (!round_network || !wifi_enabled || !agent_ready || !audio_ready)
-          round_offline(at);
-        else if (network_ready() && time(nullptr) >= 1700000000)
-          begin();
+      } else {
+        if (ringback_at && at >= ringback_at && !prompt_pending()) {
+          request_prompt(RoundPrompt::Ringback);
+          ringback_at = at + board::round::RingbackPeriodMs;
+        }
+        if (!active && (ringback_at || !prompt_pending())) {
+          if (!round_network || !wifi_enabled || !agent_ready || !audio_ready)
+            round_offline(at);
+          else if (network_ready() && time(nullptr) >= 1700000000)
+            begin(false);
+        }
       }
+    } else if (round_phase == RoundPhase::Greeting && !prompt_pending() &&
+               !net_down && voice_connected) {
+      if (prompt_played == prompt_request)
+        start_listening();
+      else
+        round_offline(now());
     } else if (round_phase == RoundPhase::Farewell) {
       if (round_close_at && (now() >= round_close_at || net_down))
         round_finish_retiring();
@@ -2207,7 +2271,11 @@ void session_task(void *) {
       }
     }
     session.last_activity = std::max(session.last_activity, speech_at.load());
-    if (session.ready)
+    if (session.ready
+#if PIKOO_AUDIO_BOARD
+        && round_phase != RoundPhase::Greeting
+#endif
+        )
       session.state =
           board::output_level() > .003f ? State::Speaking : State::Listening;
     {

@@ -12,6 +12,7 @@ int main() {
   static_assert(microphone(Phase::Standby, true, true, true) == Microphone::Off);
   static_assert(microphone(Phase::Standby, false, false, false) == Microphone::Off);
   static_assert(microphone(Phase::Connecting, false, true, true) == Microphone::Off);
+  static_assert(microphone(Phase::Greeting, false, true, true) == Microphone::Off);
   static_assert(microphone(Phase::Chat, false, true, false) == Microphone::Off);
   static_assert(microphone(Phase::Chat, false, true, true) == Microphone::Live);
   static_assert(microphone(Phase::Farewell, false, true, true) == Microphone::Off);

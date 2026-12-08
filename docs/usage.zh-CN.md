@@ -4,7 +4,7 @@
 
 ## 按板型选择操作
 
-- **Audio Board：** 电池供电时拨到 ON，等本地问候播完、Live 就绪后说话。安静 30 秒后设备关闭 Live，播报退场提示并回到本地唤醒待机。喊「Hi, Pikoo」继续。K2 用作快门。接入相机前，短按会唤醒待机设备并提示 `CAMERA NOT READY`。若明确静音，先通过 USB 发 `unmute`。单屏横屏用 `rotate 90` 或 `rotate 270`，竖屏用 `rotate 0` 或 `rotate 180`。触控检查见[板型与外设](hardware-profiles.zh-CN.md#audio-board-147-寸显示)。
+- **Audio Board：** 电池供电时拨到 ON，等本地问候播完、Live 就绪后说话。安静 30 秒后设备关闭 Live，播报退场提示并回到本地唤醒待机。喊「Hi, Pikoo」继续。K2 用作快门。接入相机前，短按会唤醒待机设备并提示 `CAMERA NOT READY`。K2 唤醒时先播放电话回铃。Live 就绪后播成功音和问候，播完才打开会话麦克风。若明确静音，先通过 USB 发 `unmute`。单屏横屏用 `rotate 90` 或 `rotate 270`，竖屏用 `rotate 0` 或 `rotate 180`。触控检查见[板型与外设](hardware-profiles.zh-CN.md#audio-board-147-寸显示)。
 - **最小 Agent：** 静音时，通过 USB 的 `agent memory` 操作本地记忆，配好服务后用 `agent ask` 发文本任务或搜索。见[板型与外设](hardware-profiles.zh-CN.md)。
 - **DualEye：** 使用下列唤醒词和 BOOT 按键操作。
 

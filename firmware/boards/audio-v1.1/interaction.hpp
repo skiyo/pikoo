@@ -3,14 +3,17 @@
 #include <cstdint>
 
 namespace board::round {
-enum class Phase { Boot, Connecting, Chat, Farewell, Offline, Standby };
-enum class Prompt { None, Hello, Awake, Goodbye };
+enum class Phase { Boot, Connecting, Greeting, Chat, Farewell, Offline, Standby };
+enum class Prompt { None, Hello, Awake, Goodbye, Ringback, Connected };
+constexpr unsigned PromptMask = 7;
+constexpr uint64_t RingbackPeriodMs = 5000;
 enum class Microphone { Off, LocalWake, Live };
 
 constexpr const char *name(Phase phase) {
   switch (phase) {
   case Phase::Boot: return "boot";
   case Phase::Connecting: return "connecting";
+  case Phase::Greeting: return "greeting";
   case Phase::Chat: return "chat";
   case Phase::Farewell: return "farewell";
   case Phase::Offline: return "offline";

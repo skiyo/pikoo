@@ -4,7 +4,7 @@
 
 ## Choose the controls for your board
 
-- **Audio Board:** Switch ON on battery power and wait for the greeting and Live readiness. After 30 seconds of quiet, the board closes Live, plays the local farewell and enters local-wake standby. Say “Hi, Pikoo” to resume. K2 is the shutter button. Until a camera is supported, a short press wakes the device if needed and reports `CAMERA NOT READY`. If explicitly muted, run USB `unmute` before starting a session. Use `rotate 90` or `rotate 270` for landscape, or `rotate 0` or `rotate 180` for portrait. Touch is available for diagnostics.
+- **Audio Board:** Switch ON on battery power and wait for the greeting and Live readiness. After 30 seconds of quiet, the board closes Live, plays the local farewell and enters local-wake standby. Say “Hi, Pikoo” to resume. K2 is the shutter button. Until a camera is supported, a short press wakes the device if needed and reports `CAMERA NOT READY`. On a K2 wake, the board plays a phone ringback while connecting, then a success chime and greeting when Live is ready. The microphone opens after the greeting. If explicitly muted, run USB `unmute` before starting a session. Use `rotate 90` or `rotate 270` for landscape, or `rotate 0` or `rotate 180` for portrait. Touch is available for diagnostics.
 - **Core only:** Use USB `agent memory` while muted for local data and `agent ask` for configured reasoning and search. See [Board profiles](hardware-profiles.md).
 - **DualEye:** Use the wake phrase and BOOT controls below.
 
