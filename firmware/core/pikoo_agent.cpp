@@ -802,12 +802,13 @@ bool LiveAgent::sleep_due(uint64_t now, bool playing) const {
   if (!ready_)
     return false;
   if (farewell_at_)
-    return now - farewell_at_ >= 20000 ||
-           // Live sends continuous silence too. The board's playing signal
-           // tracks voiced samples and actual drain; packet arrival cannot mark
-           // speech.
-           (!playing && now - farewell_at_ >= 5000);
+    return farewell_due(now, playing);
   return !playing && delegation_.empty() && now - effective_ >= 60000;
+}
+bool LiveAgent::farewell_due(uint64_t now, bool playing) const {
+  // Only voiced playback and its drain hold the farewell open.
+  return ready_ && farewell_at_ &&
+         (now - farewell_at_ >= 20000 || (!playing && now - farewell_at_ >= 5000));
 }
 void LiveAgent::reset() {
   ready_ = false;

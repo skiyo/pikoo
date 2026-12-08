@@ -6,8 +6,8 @@ Every profile uses the same device-side Agent. It owns sessions, onboard memory 
 
 | Capability | Device behavior |
 |---|---|
-| Interaction and privacy | DualEye local wake, Audio Board K2 with standby capture off, or headless USB. Mute disables capture |
-| Conversation | Greeting, follow-up context, interrupt/cancel, 60-second idle timeout and farewell drain |
+| Interaction and privacy | Local standby wake on DualEye and Audio Board. Headless profiles use USB. Mute disables capture |
+| Conversation | Greeting, follow-up context, interrupt/cancel, board-specific idle timeout and farewell drain |
 | Local organization | Shopping/todo lists and explicitly requested memory changes |
 | Body control | Explicit gain/backlight adjustments, timed expressions, single-eye blinks and gaze, reported from actual receipts |
 | Retrieval | Built-in search tool with replaceable providers and source links. Webpage extraction depends on its adapter |

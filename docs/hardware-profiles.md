@@ -8,11 +8,11 @@ Every profile runs the same Agent. The board profile selects the peripherals and
 |---|---|---|---|
 | `esp32s3-core` | Core firmware and USB console. Use `--wifi` to add Wi-Fi | ESP32-S3 with 16 MiB Flash, 8 MiB octal PSRAM and native USB. Local memory is available over USB | Software checks and firmware build. Check the bench artifact manifest for hardware status |
 | `waveshare-dualeye-1.28` | Wi-Fi, BOOT button, audio, volume, local wake and DualEye display | Waveshare non-touch board, two 240 × 240 round displays, and a matching model and policy for wake. Voice needs network access and Live | Historical voice and body-control results apply to the named images |
-| `waveshare-audio-v1.1` | Wi-Fi, K2, audio, volume, single display, touch, RGB and microSD. microSD starts disabled | Check PCB revision, speaker and optional panel SKU. K2 hold-to-start voice needs network access and Live | The headless SDK bench image passed volume, setting precedence, offline memory and microSD tests. Screen, touch and live-provider tests remain pending |
+| `waveshare-audio-v1.1` | Wi-Fi, K2, audio, volume, local wake, single display, touch, RGB and microSD. microSD starts disabled | Check PCB revision, speaker and optional panel SKU. Active conversation needs network access and Live | The headless SDK bench image passed volume, setting precedence, offline memory and microSD tests. Screen, touch and live-provider tests remain pending |
 
 Use the commit and manifest for each source build or GitHub Actions bench package. The published 2.0.0 Release covers the earlier DualEye baseline. See [Verification and publishing](release.md#read-evidence-by-environment) for the evidence and artifact index.
 
-Audio Board starts capture when the voice session is ready. In standby the microphone ADC and I²S receive path are off. A short K2 press currently shows that the camera is unavailable. Capture, preview, confirmed upload and image reasoning are on the roadmap.
+Audio Board greets on a cold start and starts conversation capture once Live is ready. After 30 seconds without conversation it closes Live, plays a local farewell and turns off the radio, screen and ring. Standby audio feeds the bundled Hi Pikoo model locally. A short K2 press can wake the board and report that the camera is unavailable. Capture, preview, confirmed upload and image reasoning require camera integration.
 
 ## Choose a build
 
@@ -65,7 +65,7 @@ First follow the [User guide](usage.md#try-the-local-tools) to write, read back 
 
 - **Core:** verify USB and offline memory. A `--wifi` build can test USB text search after networking, device time, reasoning and search are ready. Check its source links.
 - **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
-- **Audio Board:** compare `captured_samples` and `upload` across two standby status reads. Verify K2 hold to start and end, voice with display disabled, capture stopping on disconnect, the `display sample` image and `touch check` coordinates separately. Use a test card for mount, unmount, recovery and missing-card errors.
+- **Audio Board:** compare `uploaded_samples` across two standby status reads and check `microphone_mode: local_wake` and `live_open: false`. Verify cold-start audio, local wake, short K2 feedback, voice with the display disabled, and disconnect recovery. Run the panel and touch demos while the screen is active. Use a test card for mount, unmount, recovery and missing-card errors.
 
 Associate results with PCB revision, plugin selection and firmware version plus source commit or binary digest. See [Hardware and build records](release.md#hardware-and-build-records).
 

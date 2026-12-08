@@ -8,11 +8,11 @@
 |---|---|---|---|
 | `esp32s3-core` | 核心固件与 USB 控制台。Wi-Fi 可用 `--wifi` 加入 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM、原生 USB。离线记忆通过 USB 操作 | 软件检查与固件构建。对应台架包的实机状态见其清单 |
 | `waveshare-dualeye-1.28` | Wi-Fi、BOOT 键、音频、音量、本地唤醒和双眼显示 | 微雪非触控版、两块 240 × 240 圆屏，唤醒使用匹配的模型与策略。语音需要网络和 Live | 历史 DualEye 语音与身体控制数据对应具体镜像 |
-| `waveshare-audio-v1.1` | Wi-Fi、K2、音频、音量、单屏、触控、RGB 和 microSD。microSD 启动默认关闭 | 核对圆板修订版、扬声器和可选屏幕 SKU。K2 长按语音需要网络和 Live | 无屏 SDK 台架镜像验证了音量、配置优先级、离线记忆及 microSD。屏幕、触控及真实 Live／LLM／Search 联调待验 |
+| `waveshare-audio-v1.1` | Wi-Fi、K2、音频、音量、本地唤醒、单屏、触控、RGB 和 microSD。microSD 启动默认关闭 | 核对圆板修订版、扬声器和可选屏幕 SKU。活动对话需要网络和 Live | 无屏 SDK 台架镜像验证了音量、配置优先级、离线记忆及 microSD。屏幕、触控及真实 Live／LLM／Search 联调待验 |
 
 主干源码和 GitHub Actions 台架包以各自的提交与清单为准。已发布的 2.0.0 对应较早的 DualEye 基线。证据和产物索引见[验证与发布](release.zh-CN.md#按环境理解证据)。
 
-圆板语音会话就绪后开始采音，待机关闭麦克风 ADC 与 I²S 接收。当前短按 K2 会提示摄像头未就绪。拍照、预览、确认上传及识图列入路线图。
+圆板冷开机先本地问候，Live 就绪后开始对话采音。连续 30 秒无交流后关闭 Live，播放本地退场语音，再关闭 Wi-Fi、屏幕和灯环。待机音频只供内置 Hi Pikoo 唤醒模型使用。短按 K2 可以唤醒圆板并提示摄像头未就绪。拍照、预览、确认上传和识图需接入相机。
 
 ## 选择构建
 
@@ -65,7 +65,7 @@ python tools/device.py diagnose --port PORT --command 'touch check'
 
 - **最小 Agent：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
 - **DualEye：** 检查本地唤醒、BOOT 手势、两眼显示、音量及独立左右动作。记录模型策略和镜像。
-- **Audio Board：** 比较两次待机状态的 `captured_samples` 与 `upload`。K2 长按开始和结束、关屏对话、断网停采样、`display sample` 图样和 `touch check` 原始坐标须分别验证。用测试卡检查挂载、卸载、恢复和缺卡报错。
+- **Audio Board：** 比较两次待机状态的 `uploaded_samples`，并确认 `microphone_mode: local_wake` 与 `live_open: false`。分别验证冷启动问候、本地唤醒、K2 短按提示、关屏对话和断网回退。显示与触控样例在屏幕点亮时检查。用测试卡检查挂载、卸载、恢复和缺卡报错。
 
 将结果关联到 PCB 修订、插件组合、固件版本及源码提交或镜像哈希。查阅已记录的[实机证据](release.zh-CN.md#实机与构建记录)。
 

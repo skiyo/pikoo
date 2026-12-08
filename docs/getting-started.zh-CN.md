@@ -87,7 +87,7 @@ python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
 如需联网，再运行 `python tools/device.py configure --port PORT --config /absolute/private/device.json` 写入完整私有配置并重启。确认 Wi-Fi 已连接、设备时间有效，且任务所需服务已配置。最小 Agent 联网需先按[板型页](hardware-profiles.zh-CN.md#选择构建)选用带 Wi-Fi 的构建。
 
 - **DualEye 语音**使用 `unmute` 解除静音后，说完整的 **“Hi, Pikoo”**。
-- **圆板语音**使用 `unmute` 解除静音后，长按 K2 约一秒开启会话。等待 Live 就绪后说话，再长按结束。
+- **圆板语音**电池供电时拨到 ON，等本地问候播完、Live 就绪后说话。待机时喊「Hi, Pikoo」。若手动静音，先通过 USB 发送 `unmute`。
 - **USB 文本与搜索**保持静音待机，先配置 LLM。需要搜索时再配置 Search，并按[使用指南](usage.zh-CN.md#尝试本地工具)检查返回的来源。
 
 升级和恢复见[固件与 USB](firmware.zh-CN.md)。首轮检查失败时从[故障排查](troubleshooting.zh-CN.md)的 `status` 开始。

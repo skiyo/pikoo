@@ -100,4 +100,5 @@ void show_demo(Screen mode);
 Screen demo();
 int rotation();
 bool screen_visible();
+void suspend(bool sleeping);
 } // namespace board::lcd147

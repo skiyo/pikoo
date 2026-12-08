@@ -4,7 +4,7 @@
 
 ## 按板型选择操作
 
-- **Audio Board：** 长按 K2 约一秒开启或结束 Live 会话，就绪后再说话。待机停采。短按会在已开启的屏幕上显示 `CAMERA NOT READY`，已开启的灯环给两次琥珀提示。短按不会改变麦克风采集状态。若明确静音，先通过 USB 发 `unmute`。单屏横屏用 `rotate 90` 或 `rotate 270`，竖屏用 `rotate 0` 或 `rotate 180`。触控检查见[板型与外设](hardware-profiles.zh-CN.md#audio-board-147-寸显示)。
+- **Audio Board：** 电池供电时拨到 ON，等本地问候播完、Live 就绪后说话。安静 30 秒后设备关闭 Live，播报退场提示并回到本地唤醒待机。喊「Hi, Pikoo」继续。K2 用作快门。接入相机前，短按会唤醒待机设备并提示 `CAMERA NOT READY`。若明确静音，先通过 USB 发 `unmute`。单屏横屏用 `rotate 90` 或 `rotate 270`，竖屏用 `rotate 0` 或 `rotate 180`。触控检查见[板型与外设](hardware-profiles.zh-CN.md#audio-board-147-寸显示)。
 - **最小 Agent：** 静音时，通过 USB 的 `agent memory` 操作本地记忆，配好服务后用 `agent ask` 发文本任务或搜索。见[板型与外设](hardware-profiles.zh-CN.md)。
 - **DualEye：** 使用下列唤醒词和 BOOT 按键操作。
 
@@ -21,7 +21,7 @@
 | 语音插话 | 识别后取消当前任务和排队语音 |
 | 说再见 | 播完告别语后回到本地待机 |
 
-自然语言识别可能出错。需要明确停止时，使用 BOOT 或 USB 的 `stop`、`end` 命令。静音会清空播放并关闭会话。无活动会话在 60 秒后关闭；明确结束会清除短期上下文，普通空闲休眠保留有界上下文。
+自然语言识别可能出错。需要明确停止时，使用 BOOT 或 USB 的 `stop`、`end` 命令。静音会清空播放并关闭会话。DualEye 空闲 60 秒后关闭会话。明确结束会清除短期上下文，普通空闲休眠保留有界上下文。
 
 ## 尝试本地工具
 

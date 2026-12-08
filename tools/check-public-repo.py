@@ -14,6 +14,11 @@ import subprocess
 
 REVIEWED_WEIGHTS={'models/hi-pikoo/hi_pikoo.tflite','models/hi-pikoo/checkpoint.weights.h5'}
 AUDIO={'.wav','.pcm','.aiff','.mp3','.m4a','.flac'}
+PUBLIC_PROMPTS={
+    'firmware/boards/audio-v1.1/prompts/round_awake.pcm': '06c6b05b5e271bf24ad4b39374ebb8a8f9bd7d988ea7eb7fbbaae8fd2bc22e05',
+    'firmware/boards/audio-v1.1/prompts/round_goodbye.pcm': '53d0a0e032b0610731294daa699c221ae23c90a99c16bbcb88dfd97b202e7161',
+    'firmware/boards/audio-v1.1/prompts/round_hello.pcm': '7c731fd5581fc4fe0fc4d50ca86f102ab90a4dffc13673e897c246aca3d21199',
+}
 SECRETS=[
     ('private_key',re.compile(rb'(?m)^\s*-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),
     ('openai_key',re.compile(rb'\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{40,}')),
@@ -24,7 +29,9 @@ SECRETS=[
 def check_file(name,data):
     p=Path(name);issues=[]
     def issue(kind):issues.append({'file':name,'kind':kind})
-    if (p.suffix.lower() in AUDIO or name.endswith('.nvs.bin') or p.name in ('factory-full.bin','before-full.bin')
+    if p.suffix.lower() in AUDIO and PUBLIC_PROMPTS.get(name)!=hashlib.sha256(data).hexdigest():
+        issue('private_or_generated_artifact')
+    if (name.endswith('.nvs.bin') or p.name in ('factory-full.bin','before-full.bin')
         or p.name in ('USER.md','MEMORY.md') or p.name.startswith('.env') and p.name!='.env.example'
         or any(part in ('node_modules','managed_components','__pycache__','private') for part in p.parts)):
         issue('private_or_generated_artifact')

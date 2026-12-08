@@ -33,7 +33,7 @@ std::atomic<int64_t> demo_until{0};
 std::atomic<lcd147::Screen> demo_mode{lcd147::Screen::Status};
 std::atomic<uint32_t> render_us{0}, transfer_us{0};
 std::mutex light_mutex;
-bool enabled = true;
+bool enabled = true, suspended = false;
 
 struct View {
   int rotation;
@@ -325,6 +325,34 @@ esp_err_t display_init() {
 }
 
 namespace lcd147 {
+void suspend(bool sleeping) {
+  if (suspended == sleeping)
+    return;
+  // Both drawing and LCD sleep commands run on the graphics task.
+  static int64_t sleep_at = 0;
+  if (sleeping) {
+    {
+      std::lock_guard<std::mutex> lock(light_mutex);
+      suspended = true;
+      backlight(0);
+    }
+    esp_lcd_panel_io_tx_param(io, 0x28, nullptr, 0);
+    esp_lcd_panel_io_tx_param(io, 0x10, nullptr, 0);
+    sleep_at = esp_timer_get_time();
+  } else {
+    const auto elapsed_ms = (esp_timer_get_time() - sleep_at) / 1000;
+    if (elapsed_ms < 120)
+      vTaskDelay(pdMS_TO_TICKS(120 - elapsed_ms));
+    esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0);
+    vTaskDelay(pdMS_TO_TICKS(120));
+    esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
+    previous.reset();
+    std::lock_guard<std::mutex> lock(light_mutex);
+    suspended = false;
+    backlight(enabled ? level.load() : 0);
+  }
+}
+
 void draw(const Scene &scene) {
   const auto started = esp_timer_get_time();
   const auto demo_screen = demo();
@@ -394,14 +422,14 @@ void display_sample() { lcd147::show_demo(lcd147::Screen::Preview); }
 void display_enable(bool on) {
   std::lock_guard<std::mutex> lock(light_mutex);
   enabled = on;
-  backlight(on ? level.load() : 0);
+  backlight(on && !suspended ? level.load() : 0);
 }
 esp_err_t set_brightness(int percent) {
   std::lock_guard<std::mutex> lock(light_mutex);
   saved = false;
   if (!enabled || percent < 0 || percent > 100)
     return ESP_ERR_INVALID_ARG;
-  auto status = backlight(percent);
+  auto status = suspended ? ESP_OK : backlight(percent);
   if (status != ESP_OK)
     return status;
   level = percent;

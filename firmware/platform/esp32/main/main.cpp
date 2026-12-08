@@ -8,6 +8,9 @@
 #include "audio_board_rgb.hpp"
 #endif
 #include "board.hpp"
+#if PIKOO_AUDIO_BOARD
+#include "audio-v1.1/interaction.hpp"
+#endif
 #include "board_audio.hpp"
 #include "cJSON.h"
 #include "driver/usb_serial_jtag.h"
@@ -131,6 +134,26 @@ std::atomic<bool> audio_ready{false}, wake_ready{false}, button_ready{false},
 std::atomic<bool> capture_active{false}, network_lost{false};
 std::atomic<bool> wifi_enabled{PIKOO_HAS_WIFI}, wifi_driver_ready{false},
     volume_enabled{PIKOO_HAS_VOLUME};
+#if PIKOO_AUDIO_BOARD
+using RoundPhase = board::round::Phase;
+using RoundPrompt = board::round::Prompt;
+std::atomic<RoundPhase> round_phase{RoundPhase::Boot};
+std::atomic<bool> round_network{false}, photo_press{false};
+std::atomic<uint32_t> prompt_request{0}, prompt_complete{0};
+std::array<std::atomic<uint32_t>, 4> prompts_played{};
+board::round::Inactivity round_inactivity;
+uint64_t round_deadline = 0;
+uint64_t round_close_at = 0;
+
+void request_prompt(RoundPrompt prompt) {
+  const auto previous = prompt_request.load();
+  prompt_request = ((previous & ~3u) + 4) | unsigned(prompt);
+}
+bool prompt_pending() {
+  const auto request = prompt_request.load();
+  return (request & 3u) && request != prompt_complete.load();
+}
+#endif
 bool network_ready() {
 #if PIKOO_HAS_WIFI
   return wifi_enabled && pikoo::wifi::connected();
@@ -147,12 +170,30 @@ const pikoo::Plugin volume_plugin{
     [] { return readiness(audio_ready); }, [] { return audio_enabled.load(); }};
 std::mutex capture_policy_mutex;
 
+bool local_wake_capture() {
+  if (!audio_enabled || muted || !wake_ready || !wake_enabled)
+    return false;
+#if PIKOO_AUDIO_BOARD
+  return round_phase == RoundPhase::Standby;
+#else
+  return !awake;
+#endif
+}
+
 void sync_capture() {
   std::lock_guard<std::mutex> lock(capture_policy_mutex);
-  if (audio_ready)
+  if (audio_ready) {
+#if PIKOO_AUDIO_BOARD
+    const auto mode = board::round::microphone(
+        round_phase, muted || !audio_enabled, wake_ready && wake_enabled,
+        capture_active && network_ready());
+    board::capture_enabled(mode != board::round::Microphone::Off);
+#else
     board::capture_enabled(
         audio_enabled && !muted &&
         ((wake_enabled && wake_ready) || (capture_active && network_ready())));
+#endif
+  }
 }
 std::atomic<int> close_code{0}, overflow_reason{0};
 std::atomic<uint32_t> send_max_us{0}, send_last_us{0};
@@ -241,6 +282,10 @@ pikoo::LiveAgent
                      session.voice_ready(now());
                      voice_connected = true;
                      interaction.greeting_sent();
+#if PIKOO_AUDIO_BOARD
+                     round_phase = RoundPhase::Chat;
+                     round_inactivity.start(now());
+#endif
                      capture_active =
                          network_ready() && audio_enabled && !muted;
                      sync_capture();
@@ -530,9 +575,9 @@ void gate_off() {
   wake_verifier_invalidate();
 #endif
   wake_cancel_diagnostics();
+  uploading = false;
   capture_active = false;
   sync_capture();
-  uploading = false;
   ++stream_epoch;
   xQueueReset(upload_queue);
 }
@@ -817,6 +862,40 @@ void play_local_audio(const std::string &b64) {
                board::microphone_peak(), board::reference_peak(),
                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
     }
+#if PIKOO_AUDIO_BOARD
+    const auto request = prompt_request.load();
+    if ((request & 3u) && request != prompt_complete.load()) {
+      extern const uint8_t hello_start[] asm("_binary_round_hello_pcm_start");
+      extern const uint8_t hello_end[] asm("_binary_round_hello_pcm_end");
+      extern const uint8_t awake_start[] asm("_binary_round_awake_pcm_start");
+      extern const uint8_t awake_end[] asm("_binary_round_awake_pcm_end");
+      extern const uint8_t goodbye_start[] asm("_binary_round_goodbye_pcm_start");
+      extern const uint8_t goodbye_end[] asm("_binary_round_goodbye_pcm_end");
+      auto clip = static_cast<RoundPrompt>(request & 3u);
+      const uint8_t *begin = clip == RoundPrompt::Hello ? hello_start
+                            : clip == RoundPrompt::Awake ? awake_start
+                                                        : goodbye_start;
+      const uint8_t *end = clip == RoundPrompt::Hello ? hello_end
+                          : clip == RoundPrompt::Awake ? awake_end
+                                                      : goodbye_end;
+      const auto generation = board::generation();
+      auto frame = begin;
+      while (frame < end && prompt_request == request) {
+        const auto samples = std::min<size_t>((end - frame) / 2, 160);
+        if (!samples || !audio_enabled)
+          break;
+        int16_t pcm[160];
+        std::memcpy(pcm, frame, samples * sizeof(int16_t));
+        if (!board::play(pcm, samples, generation))
+          break;
+        frame += samples * sizeof(int16_t);
+      }
+      board::drain();
+      if (frame == end && board::generation() == generation && prompt_request == request)
+        ++prompts_played[unsigned(clip)];
+      prompt_complete = request;
+    }
+#endif
     const bool keep_output_ready = awake.load() && !muted.load();
     if (keep_output_ready)
       board::prepare_playback(board::generation());
@@ -914,11 +993,17 @@ void capture_task(void *) {
   uint32_t sequence = 0;
   configASSERT(count <= 512);
   while (true) {
+    const auto epoch = stream_epoch.load();
+    const bool wake_only = local_wake_capture();
     if (board::capture(pcm.data(), count)) {
       captured_samples += count;
-      afe->feed(afe_data, pcm.data());
-      if (wake_ready && wake_enabled && wake_queue && !awake && !muted) {
-        local.epoch = stream_epoch.load();
+      if (PIKOO_AUDIO_BOARD && (epoch != stream_epoch ||
+          wake_only != local_wake_capture()))
+        continue;
+      if (!PIKOO_AUDIO_BOARD || !wake_only)
+        afe->feed(afe_data, pcm.data());
+      if (wake_queue && wake_only) {
+        local.epoch = epoch;
         local.sequence = ++sequence;
         local.count = count;
         for (int i = 0; i < count; ++i)
@@ -940,23 +1025,9 @@ void processing_task(void *) {
   std::vector<int16_t> packet(upload_samples);
   size_t used = 0;
   uint32_t packet_epoch = 0;
-  while (true) {
-    auto r = afe->fetch_with_delay(afe_data, pdMS_TO_TICKS(100));
-    if (!r || r->ret_value != ESP_OK)
-      continue;
-    size_t samples = r->data_size / 2;
-    processed_samples += samples;
-    float power = 0;
-    for (size_t j = 0; j < samples; j++)
-      power += float(r->data[j]) * r->data[j];
-    processed_level = samples ? std::sqrt(power / samples) / 32768.f : 0;
-    const bool a = awake;
-    const auto epoch = stream_epoch.load();
-    if (muted) {
-      used = 0;
-      continue;
-    }
-    if (wake_queue && wake_ready && wake_enabled && !a) {
+  const auto process_wake = [&](uint32_t epoch) {
+    const bool listening = wake_queue && local_wake_capture();
+    if (listening) {
       if (was_awake) {
         wake_reset();
 #ifdef PIKOO_WAKE_VETO
@@ -968,7 +1039,7 @@ void processing_task(void *) {
       pikoo::pump_bounded(
           2, [&] { return xQueueReceive(wake_queue, &local, 0) == pdTRUE; },
           [&] {
-            if (local.epoch != epoch)
+            if (local.epoch != epoch || !local_wake_capture())
               return;
             if (wake_epoch != local.epoch ||
                 (wake_sequence && local.sequence != wake_sequence + 1)) {
@@ -993,7 +1064,38 @@ void processing_task(void *) {
       xQueueReset(wake_queue);
       wake_sequence = 0;
     }
-    was_awake = a || !wake_enabled;
+    was_awake = !listening;
+  };
+  while (true) {
+#if PIKOO_AUDIO_BOARD
+    const auto fetch_epoch = stream_epoch.load();
+    process_wake(fetch_epoch);
+    if (!uploading) {
+      used = 0;
+      vTaskDelay(pdMS_TO_TICKS(5));
+      continue;
+    }
+#endif
+    auto r = afe->fetch_with_delay(afe_data, pdMS_TO_TICKS(100));
+    if (!r || r->ret_value != ESP_OK)
+      continue;
+#if PIKOO_AUDIO_BOARD
+    if (fetch_epoch != stream_epoch || !uploading)
+      continue;
+#endif
+    size_t samples = r->data_size / 2;
+    processed_samples += samples;
+    float power = 0;
+    for (size_t j = 0; j < samples; j++)
+      power += float(r->data[j]) * r->data[j];
+    processed_level = samples ? std::sqrt(power / samples) / 32768.f : 0;
+    const auto epoch = stream_epoch.load();
+    if (muted) {
+      used = 0;
+      continue;
+    }
+    if (!PIKOO_AUDIO_BOARD)
+      process_wake(epoch);
     if (uploading) {
       if (r->vad_state == VAD_SPEECH && board::microphone_level() > .001f)
         speech_at = now();
@@ -1026,21 +1128,95 @@ void processing_task(void *) {
 }
 #endif
 #if PIKOO_HAS_WIFI
+std::mutex wifi_policy_mutex;
 void on_network_lost() {
+#if PIKOO_AUDIO_BOARD
+  if (!round_network || !awake)
+    return;
+#endif
   gate_off();
   network_lost = true;
   net_down = true;
   board::silence();
 }
 void apply_wifi() {
+  std::lock_guard<std::mutex> lock(wifi_policy_mutex);
   if (!agent_ready || agent_config.ssid.empty())
     return;
-  if (!wifi_driver_ready && wifi_enabled)
+  bool enabled = wifi_enabled;
+#if PIKOO_AUDIO_BOARD
+  enabled = enabled && round_network;
+#endif
+  if (!wifi_driver_ready && enabled)
     wifi_driver_ready =
         pikoo::wifi::configure(agent_config.ssid, agent_config.password,
                                on_network_lost) == ESP_OK;
-  if (wifi_driver_ready && pikoo::wifi::set_enabled(wifi_enabled) != ESP_OK)
+  if (wifi_driver_ready && pikoo::wifi::set_enabled(enabled) != ESP_OK)
     ESP_LOGW("pikoo", "Could not apply the Wi-Fi setting");
+}
+#endif
+#if PIKOO_AUDIO_BOARD
+void set_round_network(bool enabled) {
+  round_network = enabled;
+#if PIKOO_HAS_WIFI
+  apply_wifi();
+#endif
+}
+
+void round_standby() {
+  round_close_at = 0;
+  request_prompt(RoundPrompt::None);
+  end_socket();
+  interaction.reset();
+  muted ? session.mute() : session.stop();
+  next_retry = 0;
+  set_round_network(false);
+  round_phase = RoundPhase::Standby;
+  sync_capture();
+}
+
+void round_connect(RoundPrompt prompt, uint64_t at) {
+  round_close_at = 0;
+  round_phase = RoundPhase::Connecting;
+  end_socket();
+  interaction.reset();
+  session.stop();
+  session.state = State::Connecting;
+  round_deadline = at + board::round::Inactivity::ConnectMs;
+  request_prompt(audio_ready && audio_enabled ? prompt : RoundPrompt::None);
+  set_round_network(!muted && audio_enabled && !agent_config.live.url.empty());
+}
+
+void round_offline(uint64_t at) {
+  round_phase = RoundPhase::Offline;
+  request_prompt(RoundPrompt::None);
+  end_socket();
+  set_round_network(false);
+  session.stop();
+  session.state = State::Offline;
+  round_deadline = at + 1800;
+  rgb_failure();
+}
+
+void round_retire(uint64_t at) {
+  round_phase = RoundPhase::Farewell;
+  gate_off();
+  session.ready = false;
+  voice_connected = false;
+  clear_audio(false);
+  if (enqueue_control(stringify(event("session.close")))) {
+    round_close_at = at + 250;
+  } else {
+    round_close_at = at;
+  }
+}
+
+void round_finish_retiring() {
+  round_close_at = 0;
+  end_socket();
+  session.stop();
+  request_prompt(audio_ready && audio_enabled ? RoundPrompt::Goodbye
+                                              : RoundPrompt::None);
 }
 #endif
 void publish_state() { visual_state = session.state; }
@@ -1050,6 +1226,15 @@ void graphics_task(void *) {
   while (true) {
     auto started = now();
     auto state = visual_state.load();
+#if PIKOO_AUDIO_BOARD
+    const bool standby = round_phase == RoundPhase::Standby;
+    if (display_ready)
+      board::lcd147::suspend(standby);
+    if (standby) {
+      vTaskDelay(pdMS_TO_TICKS(50));
+      continue;
+    }
+#endif
     // USB-only A/B diagnosis; automatically recover animation after two
     // minutes. Does not change audio, model, volume or persistent
     // configuration.
@@ -1105,6 +1290,8 @@ void graphics_task(void *) {
 #if PIKOO_AUDIO_BOARD
       if (started < camera_button_feedback_until.load())
         label = "CAMERA NOT READY";
+      else if (round_phase == RoundPhase::Farewell)
+        label = "SEE YOU SOON";
       else if (!strcmp(label, "READY"))
         label = "NO CAMERA";
       board::lcd147::draw({agent_config.name, label, network_ready(),
@@ -1130,9 +1317,13 @@ void rgb_task(void *) {
                            board::lcd147::screen_visible();
 #endif
     state.connecting = awake && !muted && visual_state == State::Connecting;
-    state.microphone = board::microphone_active();
+    state.microphone = uploading && board::microphone_active();
     state.speaker = board::speaker_level();
     state.thinking = voice_connected && backend_scope.load() != 0;
+#if PIKOO_AUDIO_BOARD
+    if (round_phase == RoundPhase::Standby)
+      state.enabled = false;
+#endif
     board::rgb::tick(state, now());
     vTaskDelayUntil(&next, pdMS_TO_TICKS(board::rgb::RefreshMs));
   }
@@ -1163,35 +1354,12 @@ void report_rgb() {
 #endif
 [[maybe_unused]] void control_action(pikoo::Button::Action action) {
 #if PIKOO_AUDIO_BOARD
-  if (action == pikoo::Button::Press) {
-    // The camera plugin will replace this branch once capture is supported.
-    camera_button_feedback_until = now() + 2200;
-#if PIKOO_HAS_DISPLAY
-    board::lcd147::show_demo(board::lcd147::Screen::Status);
-#endif
-    rgb_failure();
+  // Without a camera the shutter wakes the device and reports unavailability.
+  if (action == pikoo::Button::Press)
+    photo_press = true;
+#else
+  if (!config_ready)
     return;
-  }
-#endif
-  if (!config_ready) {
-    if (PIKOO_AUDIO_BOARD && action == pikoo::Button::Hold)
-      rgb_failure();
-    return;
-  }
-  if (PIKOO_AUDIO_BOARD) {
-    if (action == pikoo::Button::Hold) {
-      if (awake) {
-        gate_off();
-        board::silence();
-        stop_request = true;
-      } else if (!muted) {
-        wake_request = true;
-      } else {
-        rgb_failure();
-      }
-    }
-    return;
-  }
   if (action == pikoo::Button::Double) {
     board::silence();
     gate_off();
@@ -1211,6 +1379,7 @@ void report_rgb() {
       sync_capture();
     stop_request = true;
   }
+#endif
 }
 void diagnostics() {
 #ifdef PIKOO_WAKE_VETO
@@ -1432,11 +1601,26 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "display_rotation", rotation);
   cJSON_AddBoolToObject(status.get(), "display_usb_host",
                         usb_serial_jtag_is_connected());
+  cJSON_AddBoolToObject(status.get(), "display_visible", board::lcd147::screen_visible());
 #endif
   cJSON_AddStringToObject(status.get(), "camera", "absent");
 #if PIKOO_AUDIO_BOARD
   cJSON_AddBoolToObject(status.get(), "camera_button_feedback",
                         now() < camera_button_feedback_until.load());
+  cJSON_AddStringToObject(status.get(), "interaction", board::round::name(round_phase));
+  cJSON_AddStringToObject(status.get(), "microphone_mode",
+                          !board::microphone_active() ? "off"
+                          : uploading ? "live" : "local_wake");
+  cJSON_AddBoolToObject(status.get(), "live_open", voice_connected);
+#if PIKOO_HAS_WIFI
+  cJSON_AddBoolToObject(status.get(), "wifi_radio", pikoo::wifi::radio_running());
+#endif
+  cJSON_AddNumberToObject(status.get(), "boot_greetings",
+                         prompts_played[unsigned(RoundPrompt::Hello)].load());
+  cJSON_AddNumberToObject(status.get(), "wake_greetings",
+                         prompts_played[unsigned(RoundPrompt::Awake)].load());
+  cJSON_AddNumberToObject(status.get(), "standby_prompts",
+                         prompts_played[unsigned(RoundPrompt::Goodbye)].load());
 #endif
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
   cJSON_AddBoolToObject(status.get(), "live_configured",
@@ -1845,6 +2029,15 @@ void controls_task(void *) {
 }
 void session_task(void *) {
   uint32_t usb_memory_counter = 0;
+#if PIKOO_AUDIO_BOARD
+  std::string deferred_usb_ask;
+  uint64_t usb_join_until = 0;
+  bool usb_link = false;
+  if (esp_reset_reason() == ESP_RST_POWERON)
+    round_connect(RoundPrompt::Hello, now());
+  else
+    round_standby();
+#endif
   while (true) {
     ++session_steps;
     if (network_lost.exchange(false)) {
@@ -1855,8 +2048,16 @@ void session_task(void *) {
         !interaction.closing())
       uploading = true;
     if (stop_request.exchange(false)) {
+#if PIKOO_AUDIO_BOARD
+      if (!deferred_usb_ask.empty())
+        printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
+      deferred_usb_ask.clear();
+      usb_link = false;
+      round_standby();
+#else
       end_socket();
       interaction.reset();
+#endif
       if (finish_request.exchange(false)) {
         if (agent_ready)
           family.clear_context();
@@ -1873,6 +2074,43 @@ void session_task(void *) {
       wake_request = true;
     }
 #endif
+#if PIKOO_AUDIO_BOARD
+    if (wake_request.exchange(false) && !muted &&
+        round_phase == RoundPhase::Standby)
+      round_connect(RoundPrompt::Awake, now());
+    if (photo_press.exchange(false)) {
+      const auto at = now();
+      if (round_phase == RoundPhase::Standby ||
+          round_phase == RoundPhase::Offline ||
+          round_phase == RoundPhase::Farewell)
+        round_connect(RoundPrompt::Awake, at);
+      camera_button_feedback_until = at + 2200;
+#if PIKOO_HAS_DISPLAY
+      board::lcd147::show_demo(board::lcd147::Screen::Status);
+#endif
+      rgb_failure();
+    }
+    if (cancel_request.exchange(false) && round_phase == RoundPhase::Chat)
+      round_connect(RoundPrompt::None, now());
+    if (round_phase == RoundPhase::Connecting) {
+      const auto at = now();
+      if (at >= round_deadline)
+        round_offline(at);
+      else if (!active && !prompt_pending()) {
+        if (!round_network || !wifi_enabled || !agent_ready || !audio_ready)
+          round_offline(at);
+        else if (network_ready() && time(nullptr) >= 1700000000)
+          begin();
+      }
+    } else if (round_phase == RoundPhase::Farewell) {
+      if (round_close_at && (now() >= round_close_at || net_down))
+        round_finish_retiring();
+      else if (!round_close_at && !prompt_pending())
+        round_standby();
+    } else if (round_phase == RoundPhase::Offline && now() >= round_deadline) {
+      round_standby();
+    }
+#else
     if (wake_request.exchange(false) && !muted && !active &&
         session.state != State::AuthError) {
       next_retry = 0;
@@ -1881,6 +2119,7 @@ void session_task(void *) {
     }
     if (cancel_request.exchange(false) && active)
       begin();
+#endif
     if (net_open.exchange(false))
       agent.start(now(), interaction.greeting_pending(),
                   agent_config.audio_rate);
@@ -1891,6 +2130,12 @@ void session_task(void *) {
                unsigned(uxQueueMessagesWaiting(upload_queue)));
     }
     if (net_down.exchange(false) && active) {
+#if PIKOO_AUDIO_BOARD
+      if (round_phase == RoundPhase::Farewell)
+        round_finish_retiring();
+      else
+        round_offline(now());
+#else
       int code = close_code;
       bool farewell = interaction.closing();
       end_socket();
@@ -1906,16 +2151,14 @@ void session_task(void *) {
         session.state = State::AuthError;
       else {
         session.state = State::Offline;
-        next_retry =
-            PIKOO_AUDIO_BOARD
-                ? 0
-                : now() +
-                      (code == 429 ? 60000
-                                   : std::min<unsigned>(
-                                         30000, 1000u << std::min<unsigned>(
-                                                    retries++, 5))) +
-                      esp_random() % 500;
+        next_retry = now() +
+                     (code == 429 ? 60000
+                                  : std::min<unsigned>(
+                                        30000, 1000u << std::min<unsigned>(
+                                                   retries++, 5))) +
+                     esp_random() % 500;
       }
+#endif
     }
     if (next_retry && now() >= next_retry && network_ready() && !muted) {
       next_retry = 0;
@@ -1940,6 +2183,10 @@ void session_task(void *) {
           return true;
         },
         [&] {
+#if PIKOO_AUDIO_BOARD
+          if (round_phase == RoundPhase::Farewell)
+            return;
+#endif
           auto started = esp_timer_get_time();
           agent.receive(message, now());
           receive_max_us = std::max(receive_max_us.load(),
@@ -1978,6 +2225,17 @@ void session_task(void *) {
         std::lock_guard<std::mutex> lock(body_queue_mutex);
         requests.swap(body_queue);
       }
+#if PIKOO_AUDIO_BOARD
+      if (!deferred_usb_ask.empty()) {
+        if (now() >= usb_join_until || !muted || round_phase != RoundPhase::Standby) {
+          deferred_usb_ask.clear();
+          printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
+        } else if (network_ready() && time(nullptr) >= 1700000000) {
+          requests.push_front({"usb_ask", std::move(deferred_usb_ask), {}});
+          deferred_usb_ask.clear();
+        }
+      }
+#endif
       for (const auto &r : requests) {
         if (r.name == "usb_memory") {
           if (family_ready && muted && !awake) {
@@ -1989,6 +2247,22 @@ void session_task(void *) {
             printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
         } else if (r.name == "body_probe" || r.name == "usb_ask") {
           bool usb = r.name == "usb_ask";
+#if PIKOO_AUDIO_BOARD
+          if (usb && agent_ready && !agent_config.llm.url.empty() && muted &&
+              round_phase == RoundPhase::Standby && wifi_enabled &&
+              !agent_config.ssid.empty() && !backend.busy() &&
+              (!network_ready() || time(nullptr) < 1700000000)) {
+            if (deferred_usb_ask.empty()) {
+              deferred_usb_ask = r.args;
+              usb_join_until = now() + board::round::Inactivity::ConnectMs;
+              usb_link = true;
+              set_round_network(true);
+            } else {
+              printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
+            }
+            continue;
+          }
+#endif
           if (usb && (!agent_ready || agent_config.llm.url.empty() || !muted ||
                       awake || !network_ready() || time(nullptr) < 1700000000 ||
                       backend.busy())) {
@@ -2019,6 +2293,13 @@ void session_task(void *) {
       }
     }
     backend.tick(now());
+#if PIKOO_AUDIO_BOARD
+    if (usb_link && deferred_usb_ask.empty() && !backend.busy()) {
+      usb_link = false;
+      if (round_phase == RoundPhase::Standby)
+        set_round_network(false);
+    }
+#endif
     backend_token = backend.token();
     backend_scope = backend.scope();
     bool playing;
@@ -2034,12 +2315,24 @@ void session_task(void *) {
     }
     if (active) {
       agent.tick(now());
+#if PIKOO_AUDIO_BOARD
+      if (round_phase == RoundPhase::Chat) {
+        const auto at = now();
+        if (agent.farewell_due(at, playing))
+          round_standby();
+        else if (round_inactivity.due(at, agent.last_addressed_at(), playing,
+                                      backend.busy() || agent.working(),
+                                      agent.recent_input(at)))
+          round_retire(at);
+      }
+#else
       if (agent.sleep_due(now(), playing)) {
         end_socket();
         interaction.reset();
         next_retry = 0;
         session.stop();
       }
+#endif
     }
     publish_state();
     vTaskDelay(pdMS_TO_TICKS(10));

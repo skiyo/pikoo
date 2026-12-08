@@ -8,7 +8,7 @@
 No. ESP32 runs wake detection, conversation state, orchestration, tools and storage. Voice and reasoning models run at your configured endpoints. This is a device-owned Agent with cloud inference.
 
 ### Does Pikoo work without Internet?
-USB can read local memory without service access. Voice, model reasoning and web search require their configured network services. DualEye wake stays local, and Audio Board capture stays off in standby.
+USB can read local memory without service access. Voice, model reasoning and web search require their configured network services. Standby wake runs locally on DualEye and Audio Board.
 
 ### Do I need a separate Pikoo server?
 No application server is required. Configure the voice and reasoning providers directly. Optional standard transport configuration is described in the configuration reference.
@@ -55,7 +55,7 @@ No. Update the complete private JSON and provision it over USB. Configuration is
 The transfer utility deliberately mutes the device before maintenance. Export leaves it muted. Run `device.py diagnose --port PORT --command unmute` when ready; do not reflash just to remove MIC OFF.
 
 ### Does idle audio leave the device?
-DualEye performs standby wake locally. Audio Board keeps microphone capture off in standby and starts it when the Live session is ready. Active voice and task data are sent to the configured services. Explicit mute stops capture and the session.
+DualEye and Audio Board perform standby wake locally. Active voice and task data are sent to the configured services. Explicit mute stops capture and the session.
 
 ### Are keys encrypted? Is a family export safe to publish?
 The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes list/memory/context content, so it is still private data.

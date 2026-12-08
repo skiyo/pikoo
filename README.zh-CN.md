@@ -13,7 +13,7 @@ Pikoo 是运行在 ESP32-S3 上的硬件 Agent。三种板型共用会话、记�
 | 板型 | 交互方式 |
 |---|---|
 | DualEye 1.28 | 本地 “Hi, Pikoo” 唤醒、BOOT 键、双眼表情 |
-| Audio Board v1.1 | 长按 K2 开启或结束对话，待机停止收音，支持 SKU 30499 屏幕、触控检查、RGB 状态灯和可选 microSD |
+| Audio Board v1.1 | 拨杆开机问候，待机本地唤醒，K2 为快门键，支持 SKU 30499 屏幕、触控检查、RGB 状态灯和可选 microSD |
 | 最小 Agent | 具备原生 USB、16 MiB Flash 和 8 MiB Octal PSRAM 的 ESP32-S3，通过 USB 输入文本和验证本地记忆 |
 
 所有板型都内置持久记忆和搜索。启用联网搜索需要配置服务。设备按实际启用且就绪的驱动提供身体工具。将 `agent.language` 设为 `zh-CN` 可用中文对话，DualEye 仍使用英文唤醒词。
@@ -47,7 +47,7 @@ ESP32 平台提供 USB、网络和存储集成。Agent 负责任务与回执，�
 
 已发布的 DualEye Release 提供固件和模型 ZIP、应用 BIN、清单及 SHA256SUMS。两个台架 ZIP 是 GitHub Actions 对应构建的产物。DualEye 唤醒权重随 Git 仓库提供，详见[模型说明](models/hi-pikoo/README.zh-CN.md)。
 
-DualEye 待机音频只用于本地唤醒，新圆板待机停采。活动会话的语音和网络任务数据交给配置的服务商。应妥善保管私有 NVS 和导出文件。见[安全与隐私](SECURITY.zh-CN.md)。
+DualEye 和 Audio Board 的待机音频只用于本地唤醒。活动会话的语音和网络任务数据交给配置的服务商。应妥善保管私有 NVS 和导出文件。见[安全与隐私](SECURITY.zh-CN.md)。
 
 原创源码、文档和 Pikoo 原创图形采用 **Apache-2.0**；唤醒权重及包含权重的固件另受**非商业模型条款**和第三方限制约束。再分发时保留声明和署名。
 

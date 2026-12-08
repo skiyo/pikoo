@@ -4,7 +4,7 @@
 
 ## Data boundaries
 
-Explicit memory and family lists live in onboard Flash. USB local memory works offline. With local wake enabled, DualEye processes standby audio on the device. Audio Board keeps capture off in standby. Once voice is active, audio and task inputs go to the configured Live, LLM or Search service. Online USB text goes to the relevant services as well. Mute stops capture and closes voice.
+Explicit memory and family lists live in onboard Flash. USB local memory works offline. With local wake enabled, DualEye and Audio Board process standby audio on the device. Once voice is active, audio and task inputs go to the configured Live, LLM or Search service. Online USB text goes to the relevant services as well. Mute stops capture and closes voice.
 
 `agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, memory and context. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.
 

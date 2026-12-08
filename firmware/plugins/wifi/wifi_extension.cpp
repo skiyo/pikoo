@@ -108,6 +108,7 @@ esp_err_t set_enabled(bool enabled) {
   return ESP_OK;
 }
 
+bool radio_running() { return running; }
 bool connected() { return running && has_ip; }
 int rssi() {
   wifi_ap_record_t ap{};

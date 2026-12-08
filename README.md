@@ -13,7 +13,7 @@ Pikoo is a hardware Agent on ESP32-S3. Every profile shares sessions, memory, to
 | Profile | Interaction |
 |---|---|
 | DualEye 1.28 | Local “Hi, Pikoo” wake, BOOT button and expressive dual eyes |
-| Audio Board v1.1 | Hold K2 to start or end Live voice. Standby capture stays off. SKU 30499 LCD, touch diagnostics, RGB status and optional microSD |
+| Audio Board v1.1 | Battery power-on greeting, local standby wake and K2 shutter input. SKU 30499 LCD, touch diagnostics, RGB status and optional microSD |
 | Core only | USB text and local memory on an ESP32-S3 with native USB, 16 MiB Flash and 8 MiB octal PSRAM |
 
 All profiles include persistent memory and search. Search needs a configured provider. Optional body tools depend on the drivers enabled and ready on the device. Set `agent.language` to `zh-CN` for Chinese dialogue. The DualEye wake phrase remains English.
@@ -47,7 +47,7 @@ The ESP32 platform provides USB, transport and storage. The Agent owns tasks and
 
 The published DualEye Release includes firmware/model ZIPs, an application BIN, a manifest and SHA256SUMS. The two bench ZIPs are per-build Actions artifacts. The DualEye wake weights are tracked in Git. See [model documentation](models/hi-pikoo/README.md).
 
-DualEye standby wake audio stays local. Audio Board standby keeps capture off. Active-session audio and network task data go to the configured providers. Private NVS and exports require careful handling. See [security and privacy](SECURITY.md).
+DualEye and Audio Board standby wake audio stays on the device. Active-session audio and network task data go to the configured providers. Private NVS and exports require careful handling. See [security and privacy](SECURITY.md).
 
 Original source, documentation and Pikoo-authored artwork use **Apache-2.0**. Wake weights and firmware containing them retain **separate non-commercial model terms** and third-party restrictions. Preserve notices and attribution when redistributing.
 

@@ -65,6 +65,12 @@ public:
   void receive(const std::string &message, uint64_t now);
   void tick(uint64_t now);
   bool sleep_due(uint64_t now, bool playing) const;
+  bool farewell_due(uint64_t now, bool playing) const;
+  uint64_t last_addressed_at() const { return addressed_at_; }
+  bool recent_input(uint64_t now) const {
+    return input_at_ && now >= input_at_ && now - input_at_ < 1800;
+  }
+  bool working() const { return !delegation_.empty(); }
   void reset();
   void flush_context();
   static constexpr size_t MessageLimit = 64 * 1024;

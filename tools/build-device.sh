@@ -32,7 +32,7 @@ while [[ ${1:-} == --* ]]; do
 done
 case "$board" in
   waveshare-dualeye-1.28) build_name=dualeye; wifi="${wifi:-ON}"; button="${button:-ON}"; wake="${wake:-ON}"; audio="${audio:-ON}"; display="${display:-ON}" ;;
-  waveshare-audio-v1.1) build_name=audio; wifi="${wifi:-ON}"; button="${button:-ON}"; audio="${audio:-ON}"; display="${display:-ON}"; touch="${touch:-ON}"; rgb="${rgb:-ON}"; sd="${sd:-ON}" ;;
+  waveshare-audio-v1.1) build_name=audio; wifi="${wifi:-ON}"; button="${button:-ON}"; wake="${wake:-ON}"; audio="${audio:-ON}"; display="${display:-ON}"; touch="${touch:-ON}"; rgb="${rgb:-ON}"; sd="${sd:-ON}" ;;
   esp32s3-core) build_name=core ;;
   *) echo "Unknown board: $board" >&2; exit 1 ;;
 esac
@@ -48,6 +48,9 @@ trial_args=(-DPIKOO_WAKE_ALLOW_TRIAL=OFF)
 veto_args=(-DPIKOO_WAKE_VETO=OFF)
 if [[ "$wake" == ON ]]; then
   model="${1:-${PIKOO_WAKE_MODEL:-}}"
+  if [[ -z "$model" && "$board" == waveshare-audio-v1.1 ]]; then
+    model="$root/models/hi-pikoo/hi_pikoo.tflite"
+  fi
   if [ -z "$model" ] || [ ! -f "$model" ]; then
     echo 'Provide an absolute path to an authorized wake model: tools/build-device.sh /private/model.tflite' >&2
     exit 1
