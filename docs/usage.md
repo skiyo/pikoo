@@ -21,7 +21,7 @@ With valid configuration and an unmuted device, say **“Hi, Pikoo”**. Wake de
 | Spoken interruption | Cancel the current work and queued speech when recognized |
 | Farewell | Finish goodbye playback and return to local standby |
 
-Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when an immediate explicit action is needed. Mute clears playback and closes the session. Inactive sessions close after 60 seconds. Explicit End clears recent context; ordinary idle sleep retains bounded context.
+Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when an immediate explicit action is needed. Mute clears playback and closes the session. Inactive DualEye sessions close after 60 seconds. Audio Board enters local standby after 30 seconds of quiet. Explicit End clears recent context; ordinary idle sleep retains bounded context.
 
 ## Try the local tools
 
