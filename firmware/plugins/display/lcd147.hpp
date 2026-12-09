@@ -6,7 +6,7 @@
 #include <string_view>
 
 namespace board::lcd147 {
-enum class Screen { Status, Preview, Review };
+enum class Screen { Status, Preview, Review, Sending, Answer };
 
 // The producer owns this native-endian RGB565 buffer until draw() returns.
 struct Frame {
@@ -24,6 +24,8 @@ struct Scene {
   bool usb_host = false;
   Screen screen = Screen::Status;
   Frame frame{};
+  uint64_t frame_id = 0;
+  std::string_view answer{};
 };
 
 struct Panel {
@@ -67,8 +69,10 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
   }
 }
 
-enum class Action { None, Retake, Send };
+enum class Action { None, Retake, Send, Cancel };
 constexpr Rect review_button(Panel size, Action action) {
+  if (action == Action::Cancel)
+    return {size.width - 48, size.height - 126, 48, 54};
   return {action == Action::Retake ? 0 : size.width - 48,
           size.height - 66, 48, 62};
 }
@@ -77,7 +81,8 @@ constexpr Action review_action(Panel size, Point point) {
     return Action::Retake;
   if (review_button(size, Action::Send).contains(point))
     return Action::Send;
-  return Action::None;
+  return review_button(size, Action::Cancel).contains(point)
+             ? Action::Cancel : Action::None;
 }
 
 constexpr Rect fit(Rect window, Frame frame) {
@@ -95,7 +100,7 @@ constexpr Rect fit(Rect window, Frame frame) {
           window.width, height};
 }
 
-void draw(const Scene &scene);
+bool draw(const Scene &scene);
 void show_demo(Screen mode);
 Screen demo();
 int rotation();

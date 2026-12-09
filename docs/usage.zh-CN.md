@@ -99,10 +99,18 @@ python tools/device.py diagnose --port PORT --command status
 
 1.47 寸屏亮着且 Pikoo 待机时，7 颗灯暖白慢呼吸。冰蓝表示正在连接语音或实际播报，薄荷绿表示麦克风正在采音。播报时如果麦克风仍开启，会保留两颗绿灯。淡紫表示已派发的 Agent 任务正在处理。琥珀色亮一次表示静音生效，亮两次表示操作失败。独立充电指示灯由充电电路控制。低亮度时灯环每 4 毫秒刷新一次，在各灯珠之间交错输出相邻亮度，减轻慢呼吸的台阶感。
 
-通过 USB 发送 `rgb status` 可查看当前灯效、实际采音与取景标志，以及最近一次输出的颜色。待机时发送 `rgb test colors`，灯环依次显示红、绿、蓝，再逐颗点亮。还可运行 `rgb test listening`、`rgb test speaking`、`rgb test preview`、`rgb test shutter`、`rgb test review` 和 `rgb test sending`。样例只驱动灯环，5 秒后结束，真实操作启动时会让出，也可用 `rgb test off` 结束。取景、快门和发送灯效待 OV5640 接入后绑定。用 `extension rgb off` 可关闭整个灯环，包括麦克风提示。
+通过 USB 发送 `rgb status` 可查看当前灯效、实际采音与取景标志，以及最近一次输出的颜色。待机时发送 `rgb test colors`，灯环依次显示红、绿、蓝，再逐颗点亮。还可运行 `rgb test listening`、`rgb test speaking`、`rgb test preview`、`rgb test shutter`、`rgb test review` 和 `rgb test sending`。样例只驱动灯环，5 秒后结束，真实操作启动时会让出，也可用 `rgb test off` 结束。取景、快门和发送灯效跟随相机当前动作。用 `extension rgb off` 可关闭整个灯环，包括麦克风提示。
 
 ## 使用边界
 
 对话依赖网络模型服务，本地唤醒和数据存储不代表 ESP 内运行了离线大语言模型。搜索内置在 Agent 中，联网检索需配置服务；配置 Tavily 提取地址后才提供网页读取。活动会话中的语音和文本由对应服务商处理。长期记忆应明确提出，重要清单建议通过 USB 备份。
 
 [常见问题](faq.zh-CN.md) · [故障排查](troubleshooting.zh-CN.md) · [数据备份](firmware.zh-CN.md)
+
+## 摄像头
+
+接好 OV5640 和背屏后，短按 K2 拍照。在背屏上点 **RETAKE** 重拍、**SEND** 发送或 **CANCEL** 取消。复核时短按 K2 也能重拍，长按约 1 秒发送。识图中短按 K2 取消请求。复核最长 30 秒。
+
+横屏预览为 320 × 240，目标每秒最多 5 帧。拍照先尝试 1024 × 768，必要时在进入复核前降至 640 × 480。复核与发送使用同一份 JPEG，上限 256 KiB。照片保留在内存，缺卡也能拍和识图。拍照前识别到与画面有关的最近一个问题时，Pikoo 用它提问，否则请模型简短描述画面。发送需要 Wi-Fi，以及 `llm` 中支持图像输入的 Responses 模型。
+
+设备在第一次拍照或取景时探测相机。USB `status` 可以查看 `photo_stage`、`camera_error` 和取景、拍摄、确认请求的计数。用 `extension camera off` 停用已编入的相机，`default` 恢复配置的启动选项。 [会话时序](conversation-lifecycle.zh-CN.md)

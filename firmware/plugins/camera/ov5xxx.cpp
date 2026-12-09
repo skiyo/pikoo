@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "ov5xxx.hpp"
+#include "hardware_io.hpp"
+#include "hardware_profile.hpp"
+#include "esp_camera.h"
+#include "esp_heap_caps.h"
+#include "esp_timer.h"
+#include "img_converters.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <atomic>
+#include <cstring>
+#include <mutex>
+
+namespace pikoo::camera {
+namespace {
+using namespace pikoo::hardware;
+enum class Mode { Off, Preview, Photo };
+Mode mode = Mode::Off; // Only the worker owns the sensor and driver buffers.
+TaskHandle_t worker = nullptr;
+std::atomic<bool> preview_requested{false}, sensor_ok{false};
+std::atomic<uint32_t> shot{0}, previews{0}, photos{0};
+std::atomic<const char *> last_error{"not_probed"};
+std::mutex frames;
+std::shared_ptr<const Image> preview_image;
+Capture completed;
+
+uint64_t now() { return esp_timer_get_time() / 1000; }
+
+template<class T> std::shared_ptr<T> allocate(size_t count) {
+  auto *p = static_cast<T *>(heap_caps_malloc(count * sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  return p ? std::shared_ptr<T>(p, heap_caps_free) : nullptr;
+}
+
+void close() {
+  if (mode != Mode::Off)
+    esp_camera_deinit();
+  mode = Mode::Off;
+  write(Camera.power_down, true);
+}
+
+bool open(Mode requested, framesize_t size) {
+  if (mode != Mode::Off)
+    close();
+  i2c_master_bus_handle_t bus = nullptr;
+  if (i2c_bus(Camera.control, bus) != ESP_OK ||
+      write(Camera.power_down, true) != ESP_OK ||
+      write(Camera.select, true) != ESP_OK) {
+    last_error = "control_bus";
+    sensor_ok = false;
+    return false;
+  }
+  vTaskDelay(pdMS_TO_TICKS(10));
+  if (write(Camera.power_down, false) != ESP_OK) {
+    last_error = "power_control";
+    sensor_ok = false;
+    return false;
+  }
+  vTaskDelay(pdMS_TO_TICKS(10));
+  camera_config_t config{};
+  config.pin_pwdn = config.pin_reset = -1;
+  config.pin_sccb_sda = config.pin_sccb_scl = -1;
+  config.sccb_i2c_port = Camera.control.port;
+  config.pin_xclk = Camera.xclk;
+  config.pin_pclk = Camera.pclk;
+  config.pin_vsync = Camera.vsync;
+  config.pin_href = Camera.href;
+  config.pin_d0 = Camera.data[0];
+  config.pin_d1 = Camera.data[1];
+  config.pin_d2 = Camera.data[2];
+  config.pin_d3 = Camera.data[3];
+  config.pin_d4 = Camera.data[4];
+  config.pin_d5 = Camera.data[5];
+  config.pin_d6 = Camera.data[6];
+  config.pin_d7 = Camera.data[7];
+  config.xclk_freq_hz = Camera.xclk_hz;
+  config.ledc_timer = LEDC_TIMER_1;
+  config.ledc_channel = LEDC_CHANNEL_1;
+  config.pixel_format = PIXFORMAT_JPEG;
+  config.frame_size = size;
+  config.jpeg_quality = 12;
+  config.jpeg_buffer_size = requested == Mode::Photo ? MaxJpegBytes : 64 * 1024;
+  config.fb_location = CAMERA_FB_IN_PSRAM;
+  config.fb_count = requested == Mode::Preview ? 2 : 1;
+  config.grab_mode = requested == Mode::Preview ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
+  const auto result = esp_camera_init(&config);
+  const auto *sensor = result == ESP_OK ? esp_camera_sensor_get() : nullptr;
+  if (!sensor || sensor->id.PID != 0x5640 || sensor->slv_addr != Camera.address) {
+    last_error = result == ESP_OK ? "unexpected_sensor" : esp_err_to_name(result);
+    if (result == ESP_OK)
+      esp_camera_deinit();
+    close();
+    sensor_ok = false;
+    return false;
+  }
+  sensor_ok = true;
+  mode = requested;
+  return true;
+}
+
+class Frame {
+public:
+  Frame() : value(esp_camera_fb_get()) {}
+  ~Frame() { if (value) esp_camera_fb_return(value); }
+  camera_fb_t *const value;
+};
+
+std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain) {
+  if (!raw || raw->format != PIXFORMAT_JPEG || raw->len < 4 ||
+      raw->len > MaxJpegBytes || raw->width == 0 || raw->height == 0 ||
+      raw->width > 1024 || raw->height > 768 || raw->buf[0] != 0xff ||
+      raw->buf[1] != 0xd8 || raw->buf[raw->len - 2] != 0xff ||
+      raw->buf[raw->len - 1] != 0xd9)
+    return nullptr;
+  auto image = std::make_shared<Image>();
+  const int divisor = retain ? 2 : 1;
+  image->width = raw->width / divisor;
+  image->height = raw->height / divisor;
+  const auto count = size_t(image->width) * image->height;
+  image->pixels = allocate<uint16_t>(count);
+  if (!image->pixels ||
+      !jpg2rgb565_bounded(raw->buf, raw->len,
+                          reinterpret_cast<uint8_t *>(image->pixels.get()),
+                          count * sizeof(uint16_t), retain ? JPG_SCALE_2X : JPG_SCALE_NONE))
+    return nullptr;
+  if (retain) {
+    image->jpeg = allocate<uint8_t>(raw->len);
+    if (!image->jpeg)
+      return nullptr;
+    std::memcpy(image->jpeg.get(), raw->buf, raw->len);
+    image->bytes = raw->len;
+    image->jpeg_width = raw->width;
+    image->jpeg_height = raw->height;
+  }
+  image->at = now();
+  return image;
+}
+
+std::shared_ptr<Image> capture(uint32_t id) {
+  for (auto size : {FRAMESIZE_XGA, FRAMESIZE_VGA}) {
+    if (shot != id || !open(Mode::Photo, size))
+      return nullptr;
+    { const Frame warmup; }
+    if (shot != id)
+      return nullptr;
+    const Frame frame;
+    if (auto image = decode(frame.value, true)) {
+      last_error = "none";
+      return image;
+    }
+  }
+  last_error = "invalid_jpeg";
+  return nullptr;
+}
+
+void run(void *) {
+  close(); // Assert PWDN before the first use after a cold boot.
+  uint32_t previous_shot = 0;
+  uint64_t next_preview = 0;
+  while (true) {
+    const auto id = shot.load();
+    if (id && id != previous_shot) {
+      previous_shot = id;
+      auto image = capture(id);
+      close();
+      std::lock_guard<std::mutex> lock(frames);
+      if (shot == id) {
+        if (image)
+          ++photos;
+        completed = {id, std::move(image)};
+      }
+    } else if (preview_requested && !id && now() >= next_preview) {
+      const auto at = now();
+      if (mode != Mode::Preview && !open(Mode::Preview, FRAMESIZE_QVGA)) {
+        next_preview = now() + 3000;
+      } else {
+        std::shared_ptr<Image> image;
+        {
+          const Frame frame;
+          image = decode(frame.value, false);
+        }
+        if (!image) {
+          last_error = "preview_frame";
+          close();
+        }
+        if (image && preview_requested && !shot) {
+          last_error = "none";
+          ++previews;
+          std::lock_guard<std::mutex> lock(frames);
+          preview_image = std::move(image);
+        }
+        next_preview = at + 200;
+      }
+    } else if ((!preview_requested || id) && mode == Mode::Preview) {
+      close();
+    }
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(25));
+  }
+}
+
+void notify() {
+  if (worker)
+    xTaskNotifyGive(worker);
+}
+} // namespace
+
+bool start() {
+  return xTaskCreatePinnedToCore(run, "camera", 8192, nullptr, 2, &worker, 1) == pdPASS;
+}
+void preview(bool enabled) {
+  if (preview_requested.exchange(enabled) == enabled)
+    return;
+  if (!enabled) {
+    std::lock_guard<std::mutex> lock(frames);
+    preview_image.reset();
+  }
+  notify();
+}
+std::shared_ptr<const Image> latest(uint64_t at) {
+  std::lock_guard<std::mutex> lock(frames);
+  return preview_requested && preview_image && at < preview_image->at + 1000
+             ? preview_image : nullptr;
+}
+void snap(uint32_t id) {
+  preview(false);
+  {
+    std::lock_guard<std::mutex> lock(frames);
+    completed = {};
+    shot = id;
+  }
+  notify();
+}
+void cancel() { snap(0); }
+Capture take() {
+  std::lock_guard<std::mutex> lock(frames);
+  auto result = std::move(completed);
+  completed = {};
+  if (result.id == shot)
+    shot = 0;
+  return result;
+}
+bool detected() { return sensor_ok; }
+uint32_t preview_frames() { return previews; }
+uint32_t captured_frames() { return photos; }
+const char *error() { return last_error; }
+} // namespace pikoo::camera

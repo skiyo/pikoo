@@ -10,9 +10,11 @@ Audio Board `camera_companion` has three entry points:
 |---|---|
 | Cold power-on on battery | Play the local greeting while Wi-Fi can connect. The microphone starts after the greeting and Live readiness |
 | “Hi, Pikoo” in standby | Play the local acknowledgment and open the microphone once Live is ready |
-| Short K2 press in standby | Wake, briefly show `CAMERA NOT READY` and flash amber twice. Ringback repeats one second on and four seconds off during connection. Once connected, the success cue and greeting finish before the microphone opens |
+| Short K2 press in standby | Wake the display, start Wi-Fi in parallel and capture a local still. Keep the microphone off through review |
 
-An active K2 press displays the camera-unavailable feedback. Shipped firmware reports the camera as `absent`. The OV5640 fixture verifies registration and readiness. Physical preview, capture, confirmation, upload and image recognition are planned.
+During chat the active rear display shows local 4:3 preview. Short K2 pauses the reply, stops microphone upload and closes Live before shooting. The local review lasts up to 30 seconds. Short K2 retakes and a one-second hold confirms Send. Touch also provides Cancel. If camera or display initialization fails, K2 briefly shows `CAMERA NOT READY` and flashes amber twice. In standby this falls back to the ringback, success cue and greeting sequence before opening the microphone.
+
+Send uses the configured image-capable `llm` Responses endpoint once per confirmation. A short K2 press during a request cancels it. A service or network failure returns to the same local review with an error and a fresh confirmation is required. The screen displays the returned short answer first. A new Live connection receives the answer as text for playback, then opens the microphone for follow-up once playback drains. Cancel or review timeout also resumes chat when Live is available. [Camera controls](usage.md#camera)
 
 Audio Board retires after 30 seconds without effective interaction, once the active utterance, playback or task settles. It stops cloud capture and closes Live before playing the local farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context; ordinary standby retains bounded context.
 

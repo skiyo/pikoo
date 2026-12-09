@@ -34,7 +34,7 @@ pikoo::register_plugin_tool(
 
 Change a [board JSON](hardware-profiles.md#add-a-board-profile) when pins, addresses or input roles change, and validate it with the profile resolver. To support a new chip, implement the driver under its capability, register the build dependencies and readiness probe, then bind its parameters to platform bus interfaces. The `volume` tool still checks readiness, applies gain through the selected audio driver and returns actual gain and persistence. Its `SKILL.md` explains how a model calls the tool and interprets the receipt.
 
-Use [host regression](development.md#simulate-a-profile-and-shutter) to test switching a wired driver. The fake camera exercises registration; the real OV5640 driver and capture flow are planned.
+Use [host regression](development.md#simulate-a-profile-and-shutter) to test switching a wired driver. The fake camera verifies registration and readiness. The Audio Board `ov5xxx` driver acquires frames in its own worker.
 
 ## Device configuration
 
@@ -44,7 +44,7 @@ The profile selects built-in plugins. Private `device.json` provides startup set
 
 Write `SKILL.md` to explain when to call a tool, how phrases map to arguments, when to ask a question and how to interpret actual results. The volume Skill maps “a bit louder” to +3 dB and “half” to 50 percent. It explains how to report a limit or a saving failure.
 
-The registrar attaches up to 1024 bytes of Skill text to the matching model tool description. The SDK checks for JSON objects and the executor validates fields, units, ranges and prerequisites. The Agent caps tool arguments at 2 KiB and the SDK caps JSON results at 16 KiB. v1 executors run synchronously on the session task. Longer or user-confirmed workflows belong to device-managed tasks. For example, photo upload requires device confirmation. Camera support is still pending.
+The registrar attaches up to 1024 bytes of Skill text to the matching model tool description. The SDK checks for JSON objects and the executor validates fields, units, ranges and prerequisites. The Agent caps tool arguments at 2 KiB and the SDK caps JSON results at 16 KiB. v1 executors run synchronously on the session task. Longer or user-confirmed workflows belong to device-managed tasks. For example, photo upload requires device confirmation.
 
 Reuse the call ID to prevent repeated relative mutations. Volume reuses the body controller's receipt cache and deduplication. Skills are built from trusted firmware sources. Device code enforces availability, argument bounds and confirmation gates.
 
@@ -59,7 +59,7 @@ Reuse the call ID to prevent repeated relative mutations. Volume reuses the body
 | `button`, `wake` | Physical button or local wake input | Start the shared Agent session |
 | `touch`, `rgb` | Touch diagnostics and status lights | Device-side operation |
 | `sd` | Mount, unmount and capacity | USB maintenance |
-| `camera` | The OV5xxx/OV5640 fixture verifies registration and readiness; shipped firmware reports `absent` | Capture, review, upload and image recognition are planned |
+| `camera` | OV5xxx/OV5640 driver on Audio Board. Capture requires the rear review screen | Physical controls authorize capture and submission. The Agent can guide the user |
 
 Volume is the complete SDK v1 tool and Skill example. Display, eyes and session actions use the established body tool registration. See [Board profiles](hardware-profiles.md) for capabilities and prerequisites.
 

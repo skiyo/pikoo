@@ -23,6 +23,8 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 
 Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的服务段。给 Wi-Fi 插件提供网络凭证时填写 `wifi` 段。详细操作见[快速开始](getting-started.zh-CN.md)。
 
+圆板的拍照识图复用 `llm`，发送需使用 `openai_responses` 和支持图片输入的模型。相机启动开关可设 `"plugins":{"camera":{"enabled":false}}`。
+
 ## 字段与限制
 
 普通字符串限制按 UTF-8 字节计算，另行注明的除外；规范化后的完整文档上限 16 KiB。

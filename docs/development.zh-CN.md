@@ -80,7 +80,7 @@ python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/prof
 bash tools/test-core.sh
 ```
 
-回归用真实圆板配置和[模拟板型](../firmware/simulator/profiles/simulator-gpio-shutter.json)运行同一套 C++ 状态机。模拟板型把直连 GPIO4 设为快门，复用 GPIO38 上的七灯 WS2812 配置，OV5640 由假驱动提供注册和就绪测试。通过时两套配置分别输出 `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`。测试验证回铃和问候期间不上传音频、30 秒空闲退场和失败回退。网页双眼预览检查表情；这组状态机测试由终端运行。
+回归用真实圆板配置和[模拟板型](../firmware/simulator/profiles/simulator-gpio-shutter.json)运行同一套 C++ 状态机。模拟板型把直连 GPIO4 设为快门，复用 GPIO38 上的七灯 WS2812 配置，OV5640 由假驱动提供注册和就绪测试。通过时两套配置分别输出 `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`。测试覆盖回铃和问候期间零音频上传、30 秒退场、照片重拍、单次确认和迟到结果丢弃。HTTP 请求格式、识图回执和板载记忆隔离由 `tools/test-body.sh` 检查。网页双眼预览检查表情；这组状态机测试由终端运行。
 
 要将同一思路用于新板，从出货板型 JSON 派生一个文件，修改唯一的 `id` 和 `build_name`，核对 GPIO、总线、地址和角色，再用 `python3 tools/hardware_profiles.py --board <id>` 和 `bash tools/build-device.sh --board <id>` 校验和构建。生产配置使用已支持的芯片实例，模拟的 OV5640 只放在模拟板型。台架安装预检始终显式指定 `--board` 和 `--build`。
 

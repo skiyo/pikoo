@@ -59,8 +59,10 @@ public:
 
   LiveAgent(FamilyStore &store, Output output);
   void configure(const AgentConfig &config) { config_ = config; }
-  void start(uint64_t now, bool greet, unsigned rate = Rate);
+  void start(uint64_t now, bool greet, unsigned rate = Rate,
+             bool photo_controls = false, const std::string &photo_answer = {});
   void result(const std::string &id, const std::string &content);
+  std::string recent_visual_question(uint64_t now) const;
   void body_progress(const std::string &receipt);
   void receive(const std::string &message, uint64_t now);
   void tick(uint64_t now);
@@ -100,7 +102,8 @@ private:
     bool stop_phrase;
   };
   std::vector<Input> inputs_;
-  std::string reply_;
+  std::string reply_, last_utterance_, photo_observation_;
+  uint64_t utterance_at_ = 0;
   std::string input_window_;
   std::string interrupt_event_;
   uint64_t effective_ = 0, turn_at_ = 0, farewell_at_ = 0, audio_at_ = 0;

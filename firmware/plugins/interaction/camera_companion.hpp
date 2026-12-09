@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace pikoo::camera_companion {
-enum class Phase { Boot, Connecting, Greeting, Chat, Farewell, Offline, Standby };
+enum class Phase { Boot, Connecting, Greeting, Chat, Photo, Farewell, Offline, Standby };
 enum class Prompt { None, Hello, Awake, Goodbye, Ringback, Connected };
 constexpr unsigned PromptMask = 7;
 constexpr uint64_t RingbackPeriodMs = 5000;
@@ -26,6 +26,7 @@ constexpr const char *name(Phase phase) {
   case Phase::Boot: return "boot";
   case Phase::Connecting: return "connecting";
   case Phase::Greeting: return "greeting";
+  case Phase::Photo: return "photo";
   case Phase::Chat: return "chat";
   case Phase::Farewell: return "farewell";
   case Phase::Offline: return "offline";
@@ -91,6 +92,8 @@ public:
                 current == Phase::Farewell,
             !camera_ready};
   }
+
+  void pause_for_photo() { phase_ = Phase::Photo; }
 
   void standby() {
     phase_ = Phase::Standby;

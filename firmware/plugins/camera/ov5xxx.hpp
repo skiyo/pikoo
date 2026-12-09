@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
+namespace pikoo::camera {
+constexpr size_t MaxJpegBytes = 256 * 1024;
+struct Image {
+  std::shared_ptr<uint16_t> pixels;
+  std::shared_ptr<uint8_t> jpeg;
+  size_t bytes = 0;
+  uint16_t width = 0, height = 0; // Decoded display size.
+  uint16_t jpeg_width = 0, jpeg_height = 0;
+  uint64_t at = 0;
+};
+
+struct Capture {
+  uint32_t id = 0;
+  std::shared_ptr<const Image> image;
+};
+
+bool start();
+void preview(bool enabled);
+std::shared_ptr<const Image> latest(uint64_t now);
+void snap(uint32_t id);
+void cancel();
+Capture take();
+bool detected();
+uint32_t preview_frames();
+uint32_t captured_frames();
+const char *error();
+} // namespace pikoo::camera

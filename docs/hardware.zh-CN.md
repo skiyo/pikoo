@@ -4,7 +4,7 @@
 
 ## Audio Board 与最小 Agent
 
-圆形板型按微雪 Audio Board PCB v1.1 适配。先核对丝印、可选面板 SKU、排线方向及触点。接线前先断电。J6 是 18 针显示 FPC，J3 是独立的 24 针 DVP 接口。拟接摄像头时核对模组针序、电压和方向。当前固件的拍照、预览、确认上传与识图列入路线图，屏幕与触控的实测单独记录。本文下方的打印外壳适用于 DualEye。
+圆形板型按微雪 Audio Board PCB v1.1 适配。先核对丝印、可选面板 SKU、排线方向及触点。接线前先断电。J6 是 18 针显示 FPC，J3 是独立的 24 针 DVP 接口。拟接摄像头时核对模组针序、电压和方向。圆板配置使用 TY-OV5640-100MM-13-V1.0，背屏承担取景、复核与确认。本文下方的打印外壳适用于 DualEye。
 
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
@@ -20,7 +20,7 @@
 
 最小 Agent 使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
-[圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。K2 的输入映射为 TCA9555 `line: 10`、低电平有效，交互角色为 `shutter`。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。模拟 OV5640 使用假驱动，接实物前按 PCB 修订和模组核对接口。
+[圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。K2 的输入映射为 TCA9555 `line: 10`、低电平有效，交互角色为 `shutter`。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。实物 OV5640 共用板载 I²C，总线地址为 `0x3c`。当前 DVP 接线保留原生 USB。
 
 ## DualEye 板卡与接线
 

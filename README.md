@@ -24,7 +24,7 @@ All profiles include persistent memory and search. Search needs a configured pro
 
 Follow the [quick start](docs/getting-started.md) to select firmware and installer from the same commit, back up the board, run the preflight and install. First write a temporary memory over USB, restart, read it back and remove it. Then configure Wi-Fi, voice or search as needed.
 
-All three profiles have separate GitHub Actions bench ZIPs. Commit `1701f4b` passed simulator, firmware build and artifact checks. Hardware acceptance for its images is pending. Release 2.0.0 is the earlier DualEye baseline. Camera registration and readiness are verified in the simulator. [Verification and publishing](docs/release.md#hardware-and-build-records)
+All three profiles have separate GitHub Actions bench ZIPs. Commit `1701f4b` passed simulator, firmware build and artifact checks. Hardware acceptance for its images is pending. Release 2.0.0 is the earlier DualEye baseline. See [camera controls](docs/usage.md#camera) for the Audio Board OV5640 workflow. [Verification and publishing](docs/release.md#hardware-and-build-records)
 
 ## Architecture and extension
 

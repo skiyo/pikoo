@@ -38,6 +38,10 @@ def package(build, board, dest):
             ROOT, files[application.relative_to(build).as_posix()])
         manifest.update(wake_manifest)
         files.update(wake_files)
+    if 'camera' in marker['extensions']:
+        fonts = ROOT/'firmware/plugins/display/fonts'
+        for notice in ('LICENSE-OFL.txt', 'NOTICE.txt'):
+            files[f'licenses/photo-font/{notice}'] = (fonts/notice).read_bytes()
     names = ('license', 'copying', 'notice')
     for name, directory in zip(description['build_components'], description['build_component_paths']):
         path = Path(directory)

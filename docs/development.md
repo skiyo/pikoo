@@ -80,7 +80,7 @@ python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/prof
 bash tools/test-core.sh
 ```
 
-The real Audio Board profile and [simulated profile](../firmware/simulator/profiles/simulator-gpio-shutter.json) run through the same C++ state machine. The fixture uses GPIO4 as the shutter, the seven-pixel WS2812 layout on GPIO38, and a fake OV5640 for registration and readiness checks. Each profile prints `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`. Tests cover zero microphone upload during ringback and the greeting, the 30-second inactivity timeout and failure recovery. Use the separate eye preview to inspect expressions.
+The real Audio Board profile and [simulated profile](../firmware/simulator/profiles/simulator-gpio-shutter.json) run through the same C++ state machine. The fixture uses GPIO4 as the shutter, the seven-pixel WS2812 layout on GPIO38, and a fake OV5640 for registration and readiness checks. Each profile prints `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`. Tests cover zero microphone upload during ringback and greeting, the 30-second inactivity timeout, capture replacement, single confirmation and stale result rejection. Run `tools/test-body.sh` to check the vision request, response and device-memory boundary. Use the separate eye preview to inspect expressions.
 
 For a new board, copy a shipped profile, set a unique `id` and `build_name`, verify pins, buses, addresses and roles, then run `python3 tools/hardware_profiles.py --board <id>` and `bash tools/build-device.sh --board <id>`. Select supported chip instances in production and keep the OV5640 fixture in the simulator profile. Pass both `--board` and `--build` for an installer preflight.
 

@@ -13,6 +13,9 @@
 #include "lcd147.hpp"
 #include "nvs.h"
 #include "status_font.hpp"
+#if PIKOO_HAS_CAMERA
+#include "photo_text.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -52,7 +55,7 @@ struct View {
   }
 };
 std::optional<View> previous;
-bool previous_frame = false;
+uint64_t previous_frame = 0;
 
 bool color_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
                 void *) {
@@ -212,17 +215,31 @@ uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
                ? White : Background;
   }
 
-  if (view.screen == lcd147::Screen::Review) {
-    for (const auto action : {lcd147::Action::Retake, lcd147::Action::Send}) {
+  if (view.screen == lcd147::Screen::Review || view.screen == lcd147::Screen::Sending) {
+    const bool pending = view.screen == lcd147::Screen::Sending;
+    const std::string_view banner = pending ? "ANALYZING" : view.title.data();
+    const int width = int(banner.size()) * 6;
+    if (width && lcd147::Rect{(size.width - width) / 2 - 6,
+                              size.height - 22, width + 12, 19}.contains(p))
+      return text_at(p, banner, (size.width - width) / 2, size.height - 16)
+                 ? White : Overlay;
+    for (const auto action : {lcd147::Action::Retake, lcd147::Action::Send,
+                              lcd147::Action::Cancel}) {
+      if (pending && action != lcd147::Action::Cancel)
+        continue;
       const auto box = lcd147::review_button(size, action);
       if (!box.contains(p))
         continue;
       const bool sending = action == lcd147::Action::Send;
-      const std::string_view label = sending ? "SEND" : "RETAKE";
+      const bool cancelling = action == lcd147::Action::Cancel;
+      const std::string_view label = cancelling ? "CANCEL" : sending ? "SEND" : "RETAKE";
       const int x = p.x - box.x - box.width / 2, y = p.y - box.y - 24;
       if (x * x + y * y <= 15 * 15) {
         const int radius = x * x + y * y;
         // A light check and a circular return arrow stay legible at 320x172.
+        if (cancelling)
+          return (std::abs(x - y) <= 1 || std::abs(x + y) <= 1) &&
+                         std::abs(x) <= 6 && std::abs(y) <= 6 ? White : Overlay;
         if (sending)
           return (x >= -7 && x <= -2 && std::abs(y - x - 6) <= 1) ||
                          (x >= -3 && x <= 8 && std::abs(y + x - 1) <= 1)
@@ -356,10 +373,11 @@ void suspend(bool sleeping) {
   }
 }
 
-void draw(const Scene &scene) {
+bool draw(const Scene &scene) {
   const auto started = esp_timer_get_time();
   const auto demo_screen = demo();
-  const bool sample = demo_screen != Screen::Status && !scene.frame &&
+  const bool sample = demo_screen != Screen::Status && scene.screen == Screen::Status &&
+      !scene.frame &&
       std::strcmp(scene.status, "LISTENING") != 0 &&
       std::strcmp(scene.status, "SPEAKING") != 0;
   const auto angle = rotation();
@@ -368,14 +386,18 @@ void draw(const Scene &scene) {
             name(scene.agent, size.width > size.height), {}, scene.wifi,
             scene.usb_host, sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
-  if (!scene.frame && !previous_frame && previous && view == *previous)
-    return;
+  if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
+      previous && view == *previous)
+    return true;
   const auto badge = status_badge(size, view.agent.data());
   if (!previous || view.rotation != previous->rotation) {
     if (esp_lcd_panel_io_tx_param(io, 0x36, &size.madctl, 1) != ESP_OK)
-      return;
+      return false;
   }
   const auto image = fit(viewport(size), scene.frame);
+#if PIKOO_HAS_CAMERA
+  const PhotoText answer(scene.answer, size.width, size.height);
+#endif
   int64_t rendering = 0;
   for (int y = 0; y < size.height; y += rows) {
     const int count = std::min(rows, size.height - y);
@@ -385,24 +407,29 @@ void draw(const Scene &scene) {
         strip[j * size.width + x] =
             __builtin_bswap16(artwork({x, y + j}, size, view, badge,
                                         scene.frame, image, sample));
+#if PIKOO_HAS_CAMERA
+    if (scene.screen == Screen::Answer)
+      answer.draw(strip, size.width, y, count, __builtin_bswap16(White));
+#endif
     rendering += esp_timer_get_time() - slice;
     if (address(size, y, count) != ESP_OK ||
         esp_lcd_panel_io_tx_color(
             io, 0x2c, strip, size.width * count * sizeof(uint16_t)) != ESP_OK) {
       previous.reset();
-      return;
+      return false;
     }
     // Do not reuse the DMA buffer before its transaction completes.
     xSemaphoreTake(sent, portMAX_DELAY);
   }
   // A frame producer may overwrite the same buffer with its next image.
   previous = view;
-  previous_frame = bool(scene.frame);
+  previous_frame = scene.frame_id;
   render_us = rendering;
   transfer_us = esp_timer_get_time() - started;
   std::lock_guard<std::mutex> lock(light_mutex);
   if (enabled)
     backlight(level);
+  return true;
 }
 
 void show_demo(Screen screen) {

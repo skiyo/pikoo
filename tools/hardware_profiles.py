@@ -8,7 +8,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'firmware' / 'boards'
 DEFAULT_BOARD = 'waveshare-dualeye-1.28'
-FEATURES = ('wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd')
+FEATURES = ('wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd', 'camera')
 DRIVERS = {
     'microphone': {'es7210'}, 'speaker': {'es8311'},
     'expander': {'tca9555'}, 'button': {'gpio', 'tca9555'},
@@ -148,8 +148,22 @@ def validate(profile, *, simulation=False):
         if name == 'sd':
             for key in ('clk', 'cmd', 'd0'):
                 pin(spec[key], f'sd.{key}')
-        if name == 'camera' and (not simulation or spec.get('model') != 'ov5640'):
-            raise ValueError('OV5xxx is currently available only as an OV5640 simulator fixture')
+        if name == 'camera':
+            if spec.get('model') != 'ov5640':
+                raise ValueError('Unsupported OV5xxx model')
+            if 'control' not in spec:
+                if not simulation:
+                    raise ValueError('A simulator fixture cannot select a production camera')
+                continue
+            address(spec['control'], spec['address'])
+            if spec['address'] != 60 or len(spec['data']) != 8 or not 0 < spec['xclk_hz'] <= 24000000:
+                raise ValueError('Invalid OV5640 DVP configuration')
+            for name in ('xclk', 'pclk', 'vsync', 'href'):
+                pin(spec[name], f'camera.{name}')
+            for index, gpio in enumerate(spec['data']):
+                pin(gpio, f'camera.d{index}')
+            for name in ('power_down', 'select'):
+                wire(spec[name], f'camera.{name}')
 
 
 def resolve(profile, overrides=None):
@@ -159,7 +173,7 @@ def resolve(profile, overrides=None):
     features.update(overrides or {})
     required = {
         'audio': ('microphone', 'speaker'), 'display': ('display',),
-        'button': ('button',), 'touch': ('touch',), 'rgb': ('rgb',), 'sd': ('sd',),
+        'button': ('button',), 'touch': ('touch',), 'rgb': ('rgb',), 'sd': ('sd',), 'camera': ('camera',),
     }
     for extension, dependencies in required.items():
         if features[extension] and not all(name in devices for name in dependencies):
@@ -168,6 +182,10 @@ def resolve(profile, overrides=None):
         raise ValueError('Wake and volume require audio')
     if features['touch'] and (not features['display'] or devices['display']['driver'] != 'jd9853'):
         raise ValueError('Touch requires a JD9853 display with the current coordinate mapper')
+    if features['camera'] and (not features['display'] or
+                               devices['display']['driver'] != 'jd9853' or
+                               profile['interaction'] != 'camera_companion'):
+        raise ValueError('Camera requires the JD9853 review display and camera_companion interaction')
     if features['audio']:
         mic, speaker = devices['microphone'], devices['speaker']
         if mic['pcm'] != speaker['pcm'] or mic['control'] != speaker['control']:
@@ -181,12 +199,12 @@ def generate(profile, features, directory):
                               if features[name]))
     if features['audio']:
         selected.update(dict.fromkeys(('microphone', 'speaker')))
-    if 'camera' in devices:
+    if features['camera'] or ('camera' in devices and 'control' not in devices['camera']):
         selected['camera'] = None
     wires = []
     for name in selected:
         device = devices[name]
-        wires.extend(device[key] for key in ('pin', 'enable', 'reset') if key in device)
+        wires.extend(device[key] for key in ('pin', 'enable', 'reset', 'power_down', 'select') if key in device)
         wires.extend(panel['reset'] for panel in device.get('panels', []))
     using_expander = any('expander' in wire for wire in wires)
     if using_expander:
@@ -251,6 +269,12 @@ def generate(profile, features, directory):
         lines.append('inline constexpr LedRing Ring{' + values(devices['rgb'], 'gpio pixels') + '};')
     if features['sd']:
         lines.append('inline constexpr Sdmmc Sd{' + values(devices['sd'], 'clk cmd d0') + '};')
+    if features['camera'] and 'control' in devices['camera']:
+        d = devices['camera']
+        data = ', '.join(map(str, d['data']))
+        lines.append('inline constexpr Dvp Camera{' + bus(d['control'], 'i2c') + ', ' +
+                     values(d, 'xclk pclk vsync href xclk_hz address') + ', {' + data + '}, ' +
+                     wire(d['power_down']) + ', ' + wire(d['select']) + '};')
     lines.append('inline constexpr Driver Drivers[]{')
     for name in selected:
         chip = driver(name)

@@ -1,5 +1,6 @@
 #include "pikoo_body.hpp"
 #include "pikoo_plugin.hpp"
+#include "pikoo_vision.hpp"
 #include <cassert>
 #include <iostream>
 using namespace pikoo;
@@ -101,6 +102,47 @@ int main() {
   AgentConfig config;
   config.llm = {"openai_responses", "https://llm.fixture.test/v1/responses",
                 "", "fixture-llm"};
+  {
+    const auto visual = visual_question("帮我读一下这页");
+    assert(!visual.empty() && visual_question("What time is it?").empty());
+    auto photo = vision_request(config, 7, 25000, visual, "/9j/2Q==");
+    assert(photo.token == 7 && !photo.retry_transport);
+    auto wire = parse(photo.body);
+    assert(wire && cJSON_IsFalse(field(wire.get(), "store")));
+    auto user = cJSON_GetArrayItem(field(wire.get(), "input"), 0);
+    auto parts = field(user, "content");
+    assert(cJSON_GetArraySize(parts) == 2);
+    auto image = cJSON_GetArrayItem(parts, 1);
+    assert(std::string_view(cJSON_GetStringValue(field(image, "type"))) == "input_image");
+    assert(std::string_view(cJSON_GetStringValue(field(image, "image_url"))) ==
+           "data:image/jpeg;base64,/9j/2Q==");
+    const HttpResult ok{7, 200, R"({"status":"completed","output":[
+      {"type":"reasoning"},
+      {"type":"message","content":[{"type":"output_text","text":"这是一只猫。"}]}]})"};
+    assert(vision_answer(ok) == "这是一只猫。");
+    assert(vision_answer({7, 401, ok.body}).empty());
+    assert(vision_answer({7, 200, R"({"status":"incomplete","output":[]})"}).empty());
+    config.llm.protocol = "openai_chat_completions";
+    assert(!vision_request(config, 8, 25000, visual, "/9j/2Q==").token);
+    config.llm.protocol = "openai_responses";
+
+    FamilyStore temporary([](const std::string &) { return true; });
+    std::string sent;
+    LiveAgent live(temporary, {[&](const std::string &message) {
+      sent = message;
+      return true;
+    }, [](unsigned) {}, [](const std::string &) {}, [](int) {}});
+    live.configure(config);
+    live.start(1, false, LiveAgent::Rate, true, "这是一只猫。");
+    assert(sent.find("session.start") != std::string::npos);
+    assert(sent.find(R"("role":"developer")") != std::string::npos);
+    assert(sent.find("这是一只猫。") != std::string::npos);
+    assert(sent.find("input_image") == std::string::npos);
+    live.receive(R"({"type":"session.started"})", 2);
+    live.receive(R"({"type":"session.output_transcript.delta","delta":"这是一只猫。" })", 3);
+    live.flush_context();
+    assert(temporary.snapshot().find("这是一只猫。") == std::string::npos);
+  }
   agent.configure(config);
   for (auto &d : Body::definitions())
     assert(agent.tools().add(d, [](auto &, auto &, auto) {}));

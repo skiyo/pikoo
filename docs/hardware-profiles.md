@@ -8,7 +8,7 @@ Every profile runs the same Agent. The board profile selects the peripherals and
 |---|---|---|---|
 | `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB; `1701f4b` built and packaged |
 | `waveshare-dualeye-1.28` | `wifi`, `button`, `audio`, `volume`, `wake`, `display` | All enabled by default; voice needs provisioning and unmute | Non-touch board with BOOT, two GC9A01 panels, ES7210 and ES8311; historical hardware evidence applies to the named images |
-| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd` | All enabled by default except `sd`; camera reports `absent` | TCA9555 K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC; hardware acceptance for `1701f4b` is pending |
+| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd`, `camera` | All enabled by default except `sd` | TCA9555 K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC; hardware acceptance for `1701f4b` is pending |
 
 The startup column applies to builds without device overrides. Wiring, a mounted card and service credentials affect readiness. Audio Board uses `camera_companion`. DualEye and the minimal Agent use `companion`. See the documented interaction and each image's verification scope. [Lifecycle](conversation-lifecycle.md) · [Verification and publishing](release.md#hardware-and-build-records)
 
@@ -35,7 +35,7 @@ Add a JSON file under [`firmware/boards/`](../firmware/boards/) and build with `
 
 - To rewire a supported device, change the JSON. The `shutter` button role can use either `gpio` or `tca9555`.
 - Display configuration covers controller, wiring, panel count, native geometry and default rotation. The current views support a GC9A01 pair and one JD9853 panel. Audio binds ES7210 and ES8311 to their shared buses, and `sdmmc` uses the existing one-bit bus.
-- USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. The OV5xxx/OV5640 fixture exercises registration and readiness in the simulator.
+- USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. Audio Board uses the `ov5xxx` driver for OV5640. Build with `--no-camera` to omit it.
 
 The board ID matches the JSON filename. Control I²C addresses use seven bits. Audio Board `line: 10` means TCA9555 P12. `display_view` selects a supported display layout, rotation controls presentation, and `shutter` identifies an input role. Use the JSON to check wiring and USB status to check what is running.
 
@@ -53,7 +53,7 @@ Check `drivers.<instance>.driver` and `model`, then `interaction_preset` and `di
 
 The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper-right badge shows the configured Agent name and Wi-Fi bars. A standalone USB symbol appears when the board detects a USB data host, as reported by `display_usb_host`. Battery-only operation and power-only USB connections leave that spot blank. The USB icon reports a data host. The board’s separate charge LED indicates charging.
 
-Use the following USB diagnostics to inspect the layout. The two display commands show a local test pattern for 15 seconds. The review controls indicate positions for future camera actions. These commands display local patterns and report touch coordinates.
+Use the following USB diagnostics to inspect the layout. The two display commands show a local test pattern for 15 seconds. The sample review checks the touch positions used by the camera controls. These commands display local patterns and report touch coordinates.
 
 ```sh
 python tools/device.py diagnose --port PORT --command 'display sample'
@@ -61,7 +61,7 @@ python tools/device.py diagnose --port PORT --command 'display review'
 python tools/device.py diagnose --port PORT --command 'touch check'
 ```
 
-`PIKOO_TOUCH` reports original sensor coordinates. `PIKOO_SCREEN_TOUCH` gives coordinates in the selected orientation and, on the review test view, the control hit. The landscape viewport is 224 × 168 inside the 320 × 172 screen. The panel accepts a borrowed RGB565 frame with a pixel stride for the duration of a synchronous draw. A separate camera extension can provide preview or still frames and own capture, file storage, confirmation and upload.
+`PIKOO_TOUCH` reports original sensor coordinates. `PIKOO_SCREEN_TOUCH` gives coordinates in the selected orientation and, on the review test view, the control hit. The landscape viewport is 224 × 168 inside the 320 × 172 screen. The panel accepts a borrowed RGB565 frame with a pixel stride for the duration of a synchronous draw. The camera supplies preview and still frames. The device interaction owns review and confirmation, and the Agent handles vision inference.
 
 ## microSD on Audio Board
 

@@ -14,7 +14,28 @@ endif()
 get_filename_component(firmware_dir "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 set(plugins_dir "${firmware_dir}/plugins")
 set(profile_headers "${CMAKE_BINARY_DIR}/hardware")
+if(PIKOO_CAMERA_DIAGNOSTIC)
+  if(NOT PIKOO_BOARD STREQUAL "waveshare-audio-v1.1" OR NOT PIKOO_DRIVER_JD9853 OR
+     NOT PIKOO_CAMERA OR PIKOO_AUDIO OR PIKOO_WIFI OR PIKOO_WAKE OR PIKOO_WAKE_BENCHMARK OR
+     PIKOO_COMMAND_BENCHMARK OR PIKOO_AUDIO_CAPTURE_BENCHMARK)
+    message(FATAL_ERROR "Select the Audio Board and JD9853 with audio, Wi-Fi, wake and other diagnostics disabled")
+  endif()
+  idf_component_register(
+    SRCS "camera_diagnostic.cpp" "hardware_io.cpp"
+         "${plugins_dir}/camera/ov5xxx.cpp" "${plugins_dir}/io/tca9555.cpp" "${plugins_dir}/display/jd9853.cpp"
+    INCLUDE_DIRS "."
+    PRIV_INCLUDE_DIRS "${profile_headers}" "${plugins_dir}/io" "${plugins_dir}/display"
+                      "${plugins_dir}/camera"
+    PRIV_REQUIRES eyes nvs_flash esp_timer esp_driver_gpio esp_driver_i2c esp_driver_spi
+                  esp_driver_ledc esp_lcd esp_driver_usb_serial_jtag esp32-camera)
+  target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE PIKOO_DRIVER_TCA9555=1)
+  return()
+endif()
 set(PIKOO_MAIN_SRCS "main.cpp" "agent_tunnel.cpp" "agent_storage.cpp" "agent_http.cpp" "websocket_tx.cpp")
+if(PIKOO_CAMERA)
+  list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/camera/ov5xxx.cpp")
+endif()
 if(PIKOO_WIFI)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/wifi/wifi_extension.cpp")
 endif()
@@ -109,6 +130,7 @@ idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
     "${plugins_dir}/wake" "${plugins_dir}/wake/include" "${plugins_dir}/wifi"
   REQUIRES core features eyes nvs_flash esp_timer json mbedtls esp_driver_usb_serial_jtag app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${extension_dependencies})
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
+  PIKOO_HAS_CAMERA=$<BOOL:${PIKOO_CAMERA}>
   PIKOO_CAMERA_COMPANION=$<BOOL:${PIKOO_CAMERA_COMPANION}>
   PIKOO_VIEW_EYES=$<BOOL:${PIKOO_VIEW_EYES}>
   PIKOO_VIEW_STATUS=$<BOOL:${PIKOO_VIEW_STATUS}>
@@ -125,6 +147,10 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
   PIKOO_HAS_RGB=$<BOOL:${PIKOO_RGB}>
   PIKOO_HAS_WAKE=$<BOOL:${PIKOO_WAKE}>)
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+if(PIKOO_CAMERA)
+  target_add_binary_data(${COMPONENT_LIB}
+    "${plugins_dir}/display/fonts/pikoo_photo_font.bin" BINARY)
+endif()
 if(DEFINED volume_skill)
   target_add_binary_data(${COMPONENT_LIB} "${volume_skill}" TEXT)
 endif()

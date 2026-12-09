@@ -20,6 +20,8 @@ Versions below describe the current pinned integration, not a claim that all com
 | [KissFFT](https://github.com/mborgerding/kissfft) | Source bundled with the pinned feature implementation | Vendored FFT used by microfrontend | Retained BSD-3-Clause notice, Copyright Mark Borgerding, in source headers |
 | [esp_codec_dev](https://github.com/espressif/esp-adf-libs/tree/master/esp_codec_dev) | 1.5.11 | Installed ES8311/ES7210 codec dependency | Apache-2.0 |
 | [esp_lcd_gc9a01](https://components.espressif.com/components/espressif/esp_lcd_gc9a01/versions/2.0.4) | 2.0.4 | Installed dual circular panel driver; Pikoo board integration is original | Apache-2.0 |
+| [esp32-camera](https://github.com/espressif/esp32-camera) | 2.2.0 | OV5640 DVP driver, camera builds only | Apache-2.0 |
+| [GNU Unifont](https://unifoundry.com/pub/unifont/unifont-16.0.04/) | 16.0.04 | Bitmap subset for photo answers on the rear screen | [SIL OFL 1.1](firmware/plugins/display/fonts/LICENSE-OFL.txt), [provenance and credits](firmware/plugins/display/fonts/NOTICE.txt) |
 | [ESP-NN](https://github.com/espressif/esp-nn) | 1.4.1 | Resolved optimized inference dependency; physical acceptance remains workload-specific | Apache-2.0 |
 | [ws](https://github.com/websockets/ws) | 8.22.0 in simulator lockfile | Installed Node WebSocket dependency used by local simulator | MIT |
 | [TensorFlow](https://github.com/tensorflow/tensorflow) | 2.18.1 | Optional training/inference dependency | Apache-2.0 plus bundled third-party notices |

@@ -20,7 +20,7 @@ from monitor_control import registered_socket, command as monitor_command
 ROOT = Path(__file__).resolve().parents[1]
 FLASH_SIZE = 16 * 1024 * 1024
 BOARDS = board_ids()
-EXTENSIONS = {'wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd'}
+EXTENSIONS = {'wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd', 'camera'}
 
 
 def partitions(raw):

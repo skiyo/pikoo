@@ -12,6 +12,7 @@ wifi=
 button=
 volume=
 wake=
+camera=
 while [[ ${1:-} == --* ]]; do
   case "$1" in
     --board)
@@ -19,10 +20,11 @@ while [[ ${1:-} == --* ]]; do
       shift 2 ;;
     --wifi) wifi=ON; shift ;;
     --no-wifi) wifi=OFF; shift ;;
+    --no-camera) camera=OFF; shift ;;
     --no-button) button=OFF; shift ;;
     --no-volume) volume=OFF; shift ;;
     --no-wake) wake=OFF; shift ;;
-    --no-display) display=OFF; touch=OFF; shift ;;
+    --no-display) display=OFF; touch=OFF; camera=OFF; shift ;;
     --no-touch) touch=OFF; shift ;;
     --no-rgb) rgb=OFF; shift ;;
     --no-sd) sd=OFF; shift ;;
@@ -31,11 +33,11 @@ while [[ ${1:-} == --* ]]; do
   esac
 done
 settings=()
-for feature in wifi button audio volume wake display touch rgb sd; do
+for feature in wifi button audio volume wake display touch rgb sd camera; do
   if [[ -n "${!feature}" ]]; then settings+=(--setting "$feature=${!feature}"); fi
 done
 resolved="$(python3 "$root/tools/hardware_profiles.py" --board "$board" ${settings[@]+"${settings[@]}"})"
-read -r build_name default_model wifi button audio volume wake display touch rgb sd <<< "$resolved"
+read -r build_name default_model wifi button audio volume wake display touch rgb sd camera <<< "$resolved"
 if [[ $# -gt 1 || ( "$wake" == OFF && $# != 0 ) ]]; then
   echo 'A positional model path is supported only for wake builds.' >&2
   exit 1
@@ -82,7 +84,7 @@ case "$build_dir" in /*) ;; *) build_dir="$root/firmware/$build_dir" ;; esac
 mkdir -p "$build_dir"
 build_dir="$(cd "$build_dir" && pwd)"
 cd "$root/firmware"
-build_args=(-DPIKOO_BOARD="$board" -DPIKOO_WIFI="${wifi:-OFF}" -DPIKOO_BUTTON="${button:-OFF}" -DPIKOO_VOLUME="${volume:-OFF}" -DPIKOO_WAKE="$wake" -DPIKOO_DISPLAY="${display:-OFF}" -DPIKOO_AUDIO="${audio:-OFF}" -DPIKOO_TOUCH="${touch:-OFF}" -DPIKOO_RGB="${rgb:-OFF}" -DPIKOO_SD="${sd:-OFF}" -B "$build_dir" -DSDKCONFIG="$build_dir/sdkconfig" -DPIKOO_WAKE_MODEL="$model" -DPIKOO_WAKE_MAX_BYTES="${PIKOO_WAKE_MAX_BYTES:-524288}" -DPIKOO_AUDIO_CAPTURE_BENCHMARK=OFF -DPIKOO_WAKE_BENCHMARK=OFF -DPIKOO_COMMAND_BENCHMARK=OFF -DPIKOO_VOLUME_BOOT_UPGRADE=OFF "${veto_args[@]}" "${policy_args[@]}" "${trial_args[@]}")
+build_args=(-DPIKOO_BOARD="$board" -DPIKOO_WIFI="${wifi:-OFF}" -DPIKOO_BUTTON="${button:-OFF}" -DPIKOO_VOLUME="${volume:-OFF}" -DPIKOO_WAKE="$wake" -DPIKOO_DISPLAY="${display:-OFF}" -DPIKOO_AUDIO="${audio:-OFF}" -DPIKOO_TOUCH="${touch:-OFF}" -DPIKOO_RGB="${rgb:-OFF}" -DPIKOO_SD="${sd:-OFF}" -DPIKOO_CAMERA="${camera:-OFF}" -DPIKOO_CAMERA_DIAGNOSTIC=OFF -B "$build_dir" -DSDKCONFIG="$build_dir/sdkconfig" -DPIKOO_WAKE_MODEL="$model" -DPIKOO_WAKE_MAX_BYTES="${PIKOO_WAKE_MAX_BYTES:-524288}" -DPIKOO_AUDIO_CAPTURE_BENCHMARK=OFF -DPIKOO_WAKE_BENCHMARK=OFF -DPIKOO_COMMAND_BENCHMARK=OFF -DPIKOO_VOLUME_BOOT_UPGRADE=OFF "${veto_args[@]}" "${policy_args[@]}" "${trial_args[@]}")
 build_args+=(-DPIKOO_AGENT_TRACE=OFF)
 if [ -n "${PIKOO_FIRMWARE_VERSION:-}" ]; then build_args+=("-DPROJECT_VER=$PIKOO_FIRMWARE_VERSION"); fi
 idf.py "${build_args[@]}" build

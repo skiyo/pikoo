@@ -4,7 +4,7 @@
 
 ## Audio Board and core-only
 
-The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscreen, optional panel SKU, ribbon orientation and contacts before connecting power. J6 is the 18-pin display FPC. J3 is the separate 24-pin DVP connector. Verify the camera module pin order, voltages and orientation before connecting a module. Capture, preview, confirmed upload and image reasoning are on the roadmap. Screen and touch verification are tracked separately. The printed enclosure below is for DualEye.
+The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscreen, optional panel SKU, ribbon orientation and contacts before connecting power. J6 is the 18-pin display FPC. J3 is the separate 24-pin DVP connector. Verify the camera module pin order, voltages and orientation before connecting a module. The round profile uses the TY-OV5640-100MM-13-V1.0 sensor module and the rear display for framing, review and confirmation. The printed enclosure below is for DualEye.
 
 | Audio Board v1.1 signal | Driver mapping |
 |---|---|
@@ -20,7 +20,7 @@ Use the connector marked for the board’s speaker. Its bridge-tied speaker outp
 
 Core-only uses native USB, 16 MiB Flash and 8 MiB octal PSRAM. No screen, audio or button driver is required.
 
-The [Audio Board JSON](../firmware/boards/waveshare-audio-v1.1.json) records the wiring used for builds. K2 is active-low on TCA9555 `line: 10` and binds to `shutter`. The USB icon indicates a data host. The battery switch controls battery input, and the onboard charge light reports charger status. The simulated OV5640 uses a fake driver. Verify the PCB revision and module interface before attaching a camera.
+The [Audio Board JSON](../firmware/boards/waveshare-audio-v1.1.json) records the wiring used for builds. K2 is active-low on TCA9555 `line: 10` and binds to `shutter`. The USB icon indicates a data host. The battery switch controls battery input, and the onboard charge light reports charger status. OV5640 shares the board I²C bus at `0x3c`. The DVP wiring preserves native USB.
 
 ## DualEye board and wiring
 

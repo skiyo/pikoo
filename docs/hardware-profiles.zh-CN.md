@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB；`1701f4b` 的构建和打包已验 |
 | `waveshare-dualeye-1.28` | `wifi`、`button`、`audio`、`volume`、`wake`、`display` | 这些插件默认启用；语音需配置并解除静音 | 非触摸版，BOOT、两块 GC9A01 圆屏，ES7210／ES8311；历史实机见对应镜像 |
-| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd` | 除 `sd` 默认关闭外，其余默认启用；相机当前为 `absent` | K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC；`1701f4b` 的实机待验 |
+| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 默认关闭外，其余默认启用 | K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC；`1701f4b` 的实机待验 |
 
 表中的启用值适用于没有设备覆盖的默认构建。接线、插卡和服务鉴权各自影响就绪状态。圆板用 `camera_companion`，DualEye 和最小 Agent 用 `companion`。详细协议、旧镜像实测和新镜像验证分开记录。 [会话时序](conversation-lifecycle.zh-CN.md) · [验证与发布](release.zh-CN.md#实机与构建记录)
 
@@ -35,7 +35,7 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 - 换接线时只改 JSON。K2 对应 `button` 的 `shutter` 角色，输入可选 `gpio` 或 `tca9555`。
 - 屏幕配置注明驱动、引脚、面板数量、原生尺寸和默认方向。当前视图分别支持 GC9A01 双圆屏和 JD9853 单屏。音频配置注明 ES7210／ES8311 及共享总线；`sdmmc` 为现有单线 SD 总线。
-- `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。OV5xxx／OV5640 先用模拟配置验证注册和就绪。
+- `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。圆板使用 `ov5xxx` 驱动 OV5640，`--no-camera` 可在构建时移除相机。
 
 板型 ID 与 JSON 文件名相同。控制 I²C 的地址按 7 位填写。圆板 `line: 10` 表示 TCA9555 的 P12。`display_view` 选择受支持的面板布局，屏幕方向改的是呈现，`shutter` 改的是输入角色。核对连接资源用 JSON，核对实际运行用 USB 状态。
 
@@ -53,7 +53,7 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 沿用 `display` 构建和运行开关。USB 状态显示 `display_panel: jd9853-1.47`、当前宽高和角度。右上角显示 Agent 名称和 Wi-Fi 信号。识别到电脑等 USB 数据主机时，会单独显示 USB 图标，串口状态也会报告 `display_usb_host`。只靠电池运行或使用仅供电的 USB 连接时，这个位置留空。屏幕的 USB 图标只报告数据主机连接。充电状态由板载充电灯指示。
 
-以下命令用于检查页面。两条显示命令各打开 15 秒本地测试图，复核页两侧的控件用于验证未来相机流程的触控位置。诊断期间只显示本地图案并报告坐标。
+以下命令用于检查页面。两条显示命令各打开 15 秒本地测试图，复核测试页可以检查相机操作按钮的触控位置。诊断期间只显示本地图案并报告坐标。
 
 ```sh
 python tools/device.py diagnose --port PORT --command 'display sample'
@@ -61,7 +61,7 @@ python tools/device.py diagnose --port PORT --command 'display review'
 python tools/device.py diagnose --port PORT --command 'touch check'
 ```
 
-`PIKOO_TOUCH` 继续报告传感器原始坐标。新增的 `PIKOO_SCREEN_TOUCH` 报告当前方向下的逻辑坐标，复核测试页也会报告命中的控件。横屏的 4:3 图像区为 224 × 168。插件同步读取带像素步长的 RGB565 帧，以便后续相机插件提供预览及照片。采集、保存、确认和上传由独立的相机流程负责。
+`PIKOO_TOUCH` 继续报告传感器原始坐标。新增的 `PIKOO_SCREEN_TOUCH` 报告当前方向下的逻辑坐标，复核测试页也会报告命中的控件。横屏的 4:3 图像区为 224 × 168。显示插件同步读取相机的 RGB565 帧。设备交互负责复核和确认，Agent 负责识图请求。
 
 ## Audio Board 存储卡
 

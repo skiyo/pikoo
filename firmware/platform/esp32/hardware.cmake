@@ -5,7 +5,7 @@ set(profile_tool "${CMAKE_CURRENT_LIST_DIR}/../../../tools/hardware_profiles.py"
 set(profile_dir "${CMAKE_CURRENT_LIST_DIR}/../../boards")
 set(profile_output "${CMAKE_BINARY_DIR}/hardware")
 set(profile_flags "")
-foreach(extension WIFI BUTTON AUDIO VOLUME WAKE DISPLAY TOUCH RGB SD)
+foreach(extension WIFI BUTTON AUDIO VOLUME WAKE DISPLAY TOUCH RGB SD CAMERA)
   if(DEFINED PIKOO_${extension})
     if(PIKOO_${extension})
       list(APPEND profile_flags --setting "${extension}=ON")

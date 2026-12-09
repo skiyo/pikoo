@@ -99,10 +99,18 @@ Replace `volume` with an ID included in your firmware. Turning off volume adjust
 
 The seven LEDs breathe warm white while the 1.47-inch screen is lit and Pikoo is idle. Ice blue indicates a voice connection or actual playback, and mint green indicates microphone capture. If the microphone stays on during playback, two green LEDs stay visible alongside the blue. Lilac indicates a delegated Agent task in progress. One amber pulse confirms muting, and two flag a failed operation. The separate charging indicator follows the battery charger. At low brightness, the ring refreshes every 4 ms and alternates adjacent values across the LEDs to smooth the fade.
 
-Use `rgb status` over USB to read the current effect, actual capture and preview flags, and the last RGB frame. While idle, `rgb test colors` plays red, green and blue and then lights each LED in sequence. Other samples include `rgb test listening`, `rgb test speaking`, `rgb test preview`, `rgb test shutter`, `rgb test review` and `rgb test sending`. Samples stop in five seconds, at the start of a real operation, or with `rgb test off`. They control the ring only. The OV5640 preview, shutter and submission indications await camera integration. `extension rgb off` turns the ring off, including its microphone indicator.
+Use `rgb status` over USB to read the current effect, actual capture and preview flags, and the last RGB frame. While idle, `rgb test colors` plays red, green and blue and then lights each LED in sequence. Other samples include `rgb test listening`, `rgb test speaking`, `rgb test preview`, `rgb test shutter`, `rgb test review` and `rgb test sending`. Samples stop in five seconds, at the start of a real operation, or with `rgb test off`. They control the ring only. The preview, shutter and submission indications follow the current camera operation. `extension rgb off` turns the ring off, including its microphone indicator.
 
 ## Everyday expectations
 
 Pikoo needs network model services for conversation. Local wake and stored data do not turn the ESP into an offline language model. Search is built in and needs a configured provider; webpage reading is offered only with configured Tavily extraction. Audio/text sent during an active session is processed by your providers. Use explicit memory instructions and back up useful lists through USB.
 
 [FAQ](faq.md) · [Troubleshooting](troubleshooting.md) · [Backup](firmware.md)
+
+## Camera
+
+With the OV5640 and rear display connected, short K2 takes a photo. During review, tap **Retake**, **Send** or **Cancel**. K2 also retakes on a short press and confirms on a one-second hold. During analysis, short K2 cancels the request. Review expires after 30 seconds.
+
+Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. It stays in RAM and does not require a microSD card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
+
+The device probes the camera on first capture or preview. Use USB `status` to inspect `photo_stage`, `camera_error`, and frame/capture/confirmation counters. Use `extension camera off` to disable the built-in camera. `default` restores the configured startup choice. [Lifecycle](conversation-lifecycle.md)

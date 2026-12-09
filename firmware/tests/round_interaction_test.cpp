@@ -1,6 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "camera_companion.hpp"
 #include "camera_plugin.hpp"
+#include "photo_flow.hpp"
 #include "hardware_profile.hpp"
 #include "pikoo_button.hpp"
 #include <cassert>
@@ -18,6 +19,48 @@ using pikoo::camera_companion::Microphone;
 using pikoo::camera_companion::Phase;
 using pikoo::camera_companion::microphone;
 
+void simulate_photo() {
+  using pikoo::camera_companion::PhotoFlow;
+  using pikoo::camera_companion::PhotoStage;
+  PhotoFlow flow;
+  Policy policy;
+  policy.standby();
+  assert(flow.capture(0, 100));
+  auto first = flow.photo();
+  policy.pause_for_photo();
+  assert(microphone(policy.phase(), false, true, true) == Microphone::Off);
+  assert(!flow.send(first, 101));
+  assert(!flow.review(first + 1, 102));
+  assert(flow.review(first, 200));
+  assert(flow.capture(first, 300)); // Retake before confirmation.
+  auto current = flow.photo();
+  assert(current != first);
+  assert(flow.review(current, 400));
+  assert(!flow.send(first, 401));
+  assert(flow.send(current, 402));
+  auto failed = flow.request();
+  assert(!flow.send(current, 403)); // A queued second confirmation is ignored.
+  assert(flow.complete(failed, false, 404));
+  assert(flow.stage() == PhotoStage::Review && flow.photo() == current);
+  assert(flow.send(current, 500));
+  assert(!flow.complete(failed, true, 501)); // Late failure/reply from the prior request.
+  auto cancelled = flow.request();
+  flow.clear();
+  assert(!flow.complete(cancelled, true, 502));
+  assert(flow.capture(0, 503));
+  assert(flow.review(flow.photo(), 600));
+  assert(!flow.send(flow.photo(), 30600)); // Review expires at 30 seconds.
+  flow.clear();
+  assert(flow.capture(0, 30601) && flow.review(flow.photo(), 30700));
+  assert(flow.send(flow.photo(), 30800));
+  assert(flow.complete(flow.request(), true, 30900));
+  assert(flow.stage() == PhotoStage::Answer);
+  assert(microphone(policy.phase(), false, true, true) == Microphone::Off);
+  flow.clear();
+  policy.listen(31000);
+  assert(microphone(policy.phase(), false, true, true) == Microphone::Live);
+}
+
 void simulate_shutter() {
   const auto *button_driver = find_driver("button");
   const auto *rgb_driver = find_driver("rgb");
@@ -27,7 +70,7 @@ void simulate_shutter() {
   assert(std::string_view(rgb_driver->driver) == "ws2812");
 
   pikoo::hardware::CameraPlugin camera(find_driver("camera"));
-  assert(camera.state() == (fixture ? PluginState::Unavailable : PluginState::Absent));
+  assert(camera.state() == PluginState::Unavailable);
   camera.initialize([](const auto &) { return false; });
   assert(camera.state() != PluginState::Ready);
 
@@ -118,16 +161,16 @@ void simulate_shutter() {
     return std::string_view(driver.driver) == "ov5xxx" &&
            std::string_view(driver.model) == "ov5640";
   });
-  assert(camera.state() == (fixture ? PluginState::Ready : PluginState::Absent));
-  if (fixture)
-    assert(camera.state(false) == PluginState::Disabled);
-  assert(policy.shutter(camera.state() == PluginState::Ready).unavailable == !fixture);
+  assert(camera.state() == PluginState::Ready);
+  assert(camera.state(false) == PluginState::Disabled);
+  assert(!policy.shutter(camera.state() == PluginState::Ready).unavailable);
   std::cout << "PASS: " << pikoo::hardware::Name
             << " shutter, ringback, greeting gate, inactivity and camera readiness\n";
 }
 
 int main() {
   simulate_shutter();
+  simulate_photo();
   static_assert(microphone(Phase::Standby, false, true, true) == Microphone::LocalWake);
   static_assert(microphone(Phase::Standby, true, true, true) == Microphone::Off);
   static_assert(microphone(Phase::Standby, false, false, false) == Microphone::Off);

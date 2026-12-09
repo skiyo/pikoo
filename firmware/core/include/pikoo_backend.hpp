@@ -6,6 +6,7 @@ struct HttpRequest {
   uint64_t token = 0, deadline = 0;
   std::string url, authorization, body;
   uint64_t scope = 0; // Stable across HTTP rounds; changes on new delegation.
+  bool retry_transport = true;
 };
 struct HttpResult {
   uint64_t token = 0;

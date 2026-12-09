@@ -64,6 +64,9 @@ static HttpResult service_request_once(const HttpRequest &r,
   if (!transport)
     return result;
   bool reusable = false;
+  const char *stage = "connect";
+  int transport_code = 0, header_status = 0;
+  size_t sent_bytes = 0;
   std::string wire =
       "POST " + url.path + " HTTP/1.1\r\nHost: " + host +
       "\r\nContent-Type: application/json\r\nAccept: "
@@ -71,23 +74,37 @@ static HttpResult service_request_once(const HttpRequest &r,
       "keep-alive\r\n" +
       (r.authorization.empty() ? ""
                                : "Authorization: " + r.authorization + "\r\n") +
-      "Content-Length: " + std::to_string(r.body.size()) + "\r\n\r\n" + r.body;
+      "Content-Length: " + std::to_string(r.body.size()) + "\r\n\r\n";
   auto now = uint64_t(esp_timer_get_time() / 1000);
   int timeout =
       now < r.deadline ? int(std::min<uint64_t>(r.deadline - now, 15000)) : 0;
   if (current == r.token && timeout &&
-      (reused || esp_transport_connect(transport, url.host.c_str(), url.port,
-                                       timeout) == 0)) {
-    size_t sent = 0;
-    while (sent < wire.size() && remaining()) {
-      int count = esp_transport_write(
-          transport, wire.data() + sent,
-          std::min<size_t>(4096, wire.size() - sent), remaining());
-      if (count <= 0)
-        break;
-      sent += count;
-    }
-    if (sent == wire.size()) {
+      (reused || (transport_code = esp_transport_connect(
+                       transport, url.host.c_str(), url.port, timeout)) == 0)) {
+    stage = "write";
+    const auto send = [&](const std::string &part) {
+      size_t sent = 0;
+      while (sent < part.size()) {
+        const int budget = remaining();
+        if (!budget)
+          return false;
+        const int count = esp_transport_write(
+            transport, part.data() + sent,
+            std::min<size_t>(4096, part.size() - sent), budget);
+        if (count < 0) {
+          transport_code = count;
+          return false;
+        }
+        // A TLS write may wait for socket readiness while retaining a record.
+        // Resume that write with the same pointer and size, without restarting
+        // the HTTP request or advancing the cursor on a zero return.
+        sent += count;
+        sent_bytes += count;
+      }
+      return true;
+    };
+    if (send(wire) && send(r.body)) {
+      stage = "read";
       HttpResponse response;
       char buffer[2048];
       bool valid = true;
@@ -99,14 +116,17 @@ static HttpResult service_request_once(const HttpRequest &r,
           break;
         }
         if (count < 0) {
+          transport_code = count;
           valid = false;
           break;
         }
         if (count && !response.feed(buffer, count)) {
+          stage = "http_framing";
           valid = false;
           break;
         }
       }
+      header_status = response.status();
       if (valid && response.done() && current == r.token) {
         result.status = response.status();
         result.body = response.body();
@@ -114,6 +134,11 @@ static HttpResult service_request_once(const HttpRequest &r,
       }
     }
   }
+  if (!result.status && current == r.token)
+    ESP_LOGW("pikoo", "backend transport stage=%s sent=%u code=%d "
+                      "proxy_http=%d header_http=%d",
+             stage, unsigned(sent_bytes), transport_code,
+             tunnel_status(transport), header_status);
   mbedtls_platform_zeroize(wire.data(), wire.size());
   if (reusable && current == r.token) {
     connection.transport = transport;
@@ -137,7 +162,7 @@ HttpResult service_request(const HttpRequest &r, const NetworkConfig &network,
   // No complete inference response has been delivered and no tool from this
   // response has executed. Retry transport failure once using the same request.
   // Never retry a cancellation, an HTTP error, or an expired task.
-  if (result.status == 0 && current == r.token && now < r.deadline &&
+  if (r.retry_transport && result.status == 0 && current == r.token && now < r.deadline &&
       r.deadline - now > 1500) {
     ESP_LOGW("pikoo", "backend transport retry=1");
     connection.reset();

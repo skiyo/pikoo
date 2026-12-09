@@ -5,7 +5,7 @@
   "interaction": "camera_companion",
   "display_view": "status",
   "default_wake_model": "hi-pikoo",
-  "extensions": {"wifi": true, "button": true, "audio": true, "volume": true, "wake": true, "display": true, "touch": true, "rgb": true, "sd": false},
+  "extensions": {"wifi": true, "button": true, "audio": true, "volume": true, "wake": true, "display": true, "touch": true, "rgb": true, "sd": false, "camera": true},
   "buses": {
     "control": {"type": "i2c", "port": 0, "sda": 11, "scl": 10},
     "pcm": {"type": "i2s", "port": 0, "mclk": 12, "bclk": 13, "ws": 14, "din": 15, "dout": 16},
@@ -20,6 +20,10 @@
       "panels": [{"cs": 3, "backlight": 5, "reset": {"expander": "expander", "line": 0, "active_low": true}}]},
     "touch": {"driver": "axs5106l", "bus": "control", "address": 99, "reset": {"expander": "expander", "line": 1, "active_low": true}},
     "rgb": {"driver": "ws2812", "gpio": 38, "pixels": 7},
+    "camera": {"driver": "ov5xxx", "model": "ov5640", "control": "control", "address": 60,
+      "xclk": 43, "pclk": 44, "vsync": 21, "href": 1, "data": [2, 17, 18, 39, 45, 46, 47, 48], "xclk_hz": 12000000,
+      "power_down": {"expander": "expander", "line": 5},
+      "select": {"expander": "expander", "line": 6}},
     "sd": {"driver": "sdmmc", "clk": 40, "cmd": 42, "d0": 41}
   }
 }

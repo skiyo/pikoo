@@ -11,6 +11,12 @@ struct Display { int dc, clock_hz, width, height, rotation; };
 struct Panel { int cs, backlight; Wire reset; };
 struct LedRing { int gpio, pixels; };
 struct Sdmmc { int clk, cmd, d0; };
+struct Dvp {
+  I2c control;
+  int xclk, pclk, vsync, href, xclk_hz, address;
+  int data[8];
+  Wire power_down, select;
+};
 struct Driver { const char *instance, *driver, *model; };
 struct Default { const char *extension; bool enabled; };
 } // namespace pikoo::hardware

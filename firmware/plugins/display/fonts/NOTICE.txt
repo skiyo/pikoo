@@ -1,0 +1,14 @@
+Pikoo Photo Bitmap is a subset and binary repacking of GNU Unifont 16.0.04.
+Copyright 1998–2025 Roman Czyborra, Paul Hardy, Qianqian Fang, Andrew Miller,
+Johnnie Weaver, David Corbett, Ella Chiana Moskopp, Rebecca Bettencourt, and
+other GNU Unifont contributors. See https://unifoundry.com/unifont/ for credits.
+The bitmap data is distributed under the SIL Open Font License 1.1.
+
+Source:
+https://unifoundry.com/pub/unifont/unifont-16.0.04/font-builds/unifont-16.0.04.hex.gz
+Source SHA-256:
+f9c8c7802453f47be02677176aeac2342ee96d354fad7a26cedcce48e68e1d9f
+
+The binary contains 16 rows of two bytes for each glyph in photo_text.hpp
+block order. Original narrow glyphs use the first byte in each row and a
+zero in the second byte. Missing glyph entries are zero-filled.

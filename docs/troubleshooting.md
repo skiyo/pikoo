@@ -35,7 +35,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | Eyes dark but voice works | Saved brightness, separate microphone state | Query `body_get_state`; set `body_set_display` to `{"percent":100}` |
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
 | Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye. Audio Board also accepts `rotate 0` and `rotate 180` |
-| K2 shows `CAMERA NOT READY` | `camera: absent` and `interaction_preset: camera_companion` | Expected shutter feedback. Use `button check` to verify the physical input |
+| K2 shows `CAMERA NOT READY` | Inspect `camera`, `camera_error`, display readiness and brightness | Power off before checking the J3 ribbon and module. Use `button check` to verify the physical input |
 | USB powers the board but no icon appears | `display_usb_host`, cable data support and panel brightness | Test a data cable directly. The onboard light indicates charging |
 | Card does not mount | `sd`, `sd_error` and `sd_busy` | Enable `sd` and check again after the mount attempt |
 | Installation says backup mismatch | Backup does not match present device contents | Stop; retain old backup and create a new verified backup if intentional |

@@ -4,6 +4,8 @@
 
 板级集成参考微雪 DualEye 与 Audio Board 文档。JD9853 屏幕初始化表保留来源署名与 Apache-2.0 声明。各固件只使用所选板型和扩展需要的驱动。[第三方来源与依赖详情](THIRD_PARTY.md)
 
+圆板相机使用 [esp32-camera](https://github.com/espressif/esp32-camera) 2.2.0。识图短答使用 GNU Unifont 16.0.04 的位图子集，按照 [SIL OFL 1.1](firmware/plugins/display/fonts/LICENSE-OFL.txt) 分发，保留[来源与署名](firmware/plugins/display/fonts/NOTICE.txt)。
+
 原创代码、图形和文档采用 Apache-2.0，上游软件、模型和数据保留各自条款。[英文依赖表](THIRD_PARTY.md)列出固定版本、用途、官方来源与许可；[NOTICE](NOTICE)保留复制源码声明，二进制包随附实际依赖许可正文。
 
 Muse 仅参考视觉节奏与模拟器组织，未复制 Muse 代码或 Jollybot 素材。微雪文档和示例用于硬件集成参考，保留供应商权利。

@@ -23,6 +23,8 @@ The device reboots after writing settings. Validation checks structure and limit
 
 Live, LLM and Search each use a configured URL, model and credential. Omit unused service sections. Supply the `wifi` section when configuring the Wi-Fi plugin. See [Quick start](getting-started.md).
 
+Audio Board uses the existing `llm` settings for photo analysis. Sending requires `openai_responses` and an image-capable model. Use `"plugins":{"camera":{"enabled":false}}` to disable the built-in camera at startup.
+
 ## Fields and limits
 
 Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normalized complete document is limited to 16 KiB.

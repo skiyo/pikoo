@@ -8,7 +8,7 @@
 
 `agent_secret` 使用可更新的普通 NVS。完整 Flash 备份和私有 JSON 含敏感配置，请放在 Git 之外并限制权限。家庭导出排除凭证，仍含私有清单、记忆和上下文。默认设备配置未启用 Flash 加密或安全启动，物理读取 Flash 可能暴露凭证。
 
-USB `status` 的 `drivers`、`interaction_preset`、`display_view` 和就绪字段可用于排查。分享时仅保留板型、固件身份和相关字段，移除网络信息、用户内容和设备可识别信息。配置更新写入完整私有 JSON；应用升级保留板载私有分区；整机恢复写回备份中的 Flash 内容。圆板在 K2 回铃和问候结束后才打开会话麦克风。出货固件的相机为 `absent`。 [USB 维护](docs/firmware.zh-CN.md)
+USB `status` 的 `drivers`、`interaction_preset`、`display_view` 和就绪字段可用于排查。分享时仅保留板型、固件身份和相关字段，移除网络信息、用户内容和设备可识别信息。配置更新写入完整私有 JSON；应用升级保留板载私有分区；整机恢复写回备份中的 Flash 内容。圆板拍照前关闭 Live 和麦克风。照片留在内存，只有在设备上确认后才经 HTTPS 发给配置的 `llm` 服务。Live 只接收识图文字。取消会停止后续处理，已发出的字节无法撤回。照片与识图上下文不进入板载记忆，明确要求记住的文字除外。 [USB 维护](docs/firmware.zh-CN.md)
 
 ## 网络与工具边界
 
