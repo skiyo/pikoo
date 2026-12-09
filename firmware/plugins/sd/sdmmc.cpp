@@ -1,5 +1,6 @@
-// Waveshare ESP32-S3-AUDIO-Board v1.1 microSD, wired for one-bit SDMMC.
-#include "audio_board_sd.hpp"
+// One-bit SDMMC storage.
+#include "sdmmc.hpp"
+#include "hardware_profile.hpp"
 #include "driver/sdmmc_host.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -30,9 +31,9 @@ esp_err_t sd_mount(uint64_t &capacity_bytes) {
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 1;
-    slot.clk = GPIO_NUM_40;
-    slot.cmd = GPIO_NUM_42;
-    slot.d0 = GPIO_NUM_41;
+    slot.clk = static_cast<gpio_num_t>(pikoo::hardware::Sd.clk);
+    slot.cmd = static_cast<gpio_num_t>(pikoo::hardware::Sd.cmd);
+    slot.d0 = static_cast<gpio_num_t>(pikoo::hardware::Sd.d0);
     slot.d1 = slot.d2 = slot.d3 = GPIO_NUM_NC;
     slot.cd = slot.wp = GPIO_NUM_NC;
 

@@ -63,7 +63,7 @@ Place service protocol adapters in `firmware/core/` and keep transport and stora
 ## Add or change a board profile
 
 1. Check the ESP32-S3 Flash, octal PSRAM, native USB, PCB revision, controllers and pin assignments. Equivalent hardware and wiring can reuse an existing profile.
-2. Keep wiring, shared buses and defaults in `firmware/boards/`. Pin, orientation and default selection changes belong to board integration. For a different controller, add driver support in the relevant plugin before selecting it in the profile.
+2. Add a JSON file under `firmware/boards/` with device instances, wiring, shared buses, logical roles and extension defaults. Run `python3 tools/hardware_profiles.py --board <id>` to validate the wiring and dependencies. Register any new controller driver before selecting it in the profile.
 3. Build the profile, validate the artifact manifest and USB offline memory, then record evidence for each peripheral or service exercised. See [Board profiles](hardware-profiles.md).
 
 ### Add or change a plugin

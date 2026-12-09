@@ -57,13 +57,12 @@ jobs:
           source "$IDF_PATH/export.sh"
           if [[ "$BOARD" == waveshare-dualeye-1.28 ]]; then
             bash tools/build-device.sh --board "$BOARD" "$PWD/models/hi-pikoo/hi_pikoo.tflite"
-            python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$PIKOO_BUILD_DIR" --dry-run
           else
             bash tools/build-device.sh --board "$BOARD"
-            python tools/package-target.py --board "$BOARD" --build "$PIKOO_BUILD_DIR" --output dist
           fi
+          python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$PIKOO_BUILD_DIR" --dry-run
+          python tools/package-target.py --board "$BOARD" --build "$PIKOO_BUILD_DIR" --output dist
       - uses: actions/upload-artifact@v4
-        if: matrix.board != 'waveshare-dualeye-1.28'
         with:
           name: pikoo-${{ matrix.board }}
           path: dist/*.zip

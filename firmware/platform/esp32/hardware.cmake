@@ -1,0 +1,25 @@
+# Resolve the same profile used by the build wrapper and installer before ESP-IDF scans dependencies.
+set(PIKOO_BOARD "waveshare-dualeye-1.28" CACHE STRING "Pikoo hardware profile")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(profile_tool "${CMAKE_CURRENT_LIST_DIR}/../../../tools/hardware_profiles.py")
+set(profile_dir "${CMAKE_CURRENT_LIST_DIR}/../../boards")
+set(profile_output "${CMAKE_BINARY_DIR}/hardware")
+set(profile_flags "")
+foreach(extension WIFI BUTTON AUDIO VOLUME WAKE DISPLAY TOUCH RGB SD)
+  if(DEFINED PIKOO_${extension})
+    if(PIKOO_${extension})
+      list(APPEND profile_flags --setting "${extension}=ON")
+    else()
+      list(APPEND profile_flags --setting "${extension}=OFF")
+    endif()
+  endif()
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${profile_dir}/${PIKOO_BOARD}.json" "${profile_tool}")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${profile_tool}"
+  --profiles "${profile_dir}" --board "${PIKOO_BOARD}" --output "${profile_output}" ${profile_flags}
+  RESULT_VARIABLE profile_result)
+if(NOT profile_result EQUAL 0)
+  message(FATAL_ERROR "Could not resolve hardware profile ${PIKOO_BOARD}")
+endif()
+include("${profile_output}/hardware_profile.cmake")

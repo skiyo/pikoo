@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+import copy
+import unittest
+
+from hardware_profiles import PROFILES, board_ids, load_profile, resolve, validate
+
+
+class HardwareProfilesTest(unittest.TestCase):
+    def setUp(self):
+        self.audio = load_profile('waveshare-audio-v1.1')
+
+    def test_all_shipped_profiles_resolve(self):
+        for name in board_ids():
+            with self.subTest(name=name):
+                profile = load_profile(name)
+                resolve(profile)
+        self.assertTrue(resolve(self.audio)['sd'])
+        self.assertFalse(self.audio['extensions']['sd'])
+        self.assertFalse(resolve(load_profile('esp32s3-core'))['wifi'])
+        self.assertTrue(resolve(load_profile('esp32s3-core'), {'wifi': True})['wifi'])
+
+    def test_rejects_unknown_chip_and_conflicting_wiring(self):
+        mutations = (
+            ('unknown driver', lambda p: p['devices']['rgb'].update(driver='fantasy-chip')),
+            ('GPIO 38 conflict', lambda p: p['devices']['display']['panels'][0].update(cs=38)),
+            ('Expander line 0 conflict', lambda p: p['devices']['touch']['reset'].update(line=0)),
+            ('conflicting I2C address', lambda p: p['devices']['touch'].update(address=32)),
+        )
+        for error, mutate in mutations:
+            with self.subTest(error=error):
+                profile = copy.deepcopy(self.audio)
+                mutate(profile)
+                with self.assertRaisesRegex(ValueError, '(?i)' + error):
+                    validate(profile)
+
+    def test_rejects_missing_driver_dependency_and_unsafe_profile_id(self):
+        for flags, error in (({'audio': False}, 'require audio'),
+                             ({'display': False}, 'requires a JD9853')):
+            with self.subTest(flags=flags), self.assertRaisesRegex(ValueError, error):
+                resolve(self.audio, flags)
+        del self.audio['devices']['microphone']
+        with self.assertRaisesRegex(ValueError, 'audio requires configured devices'):
+            resolve(self.audio)
+        with self.assertRaisesRegex(ValueError, 'Invalid hardware profile ID'):
+            load_profile('../esp32s3-core')
+
+    def test_camera_fixture_cannot_enter_a_production_build(self):
+        fixtures = PROFILES.parent / 'simulator' / 'profiles'
+        fixture = load_profile('simulator-gpio-shutter', fixtures, simulation=True)
+        self.assertEqual(fixture['devices']['camera']['model'], 'ov5640')
+        with self.assertRaisesRegex(ValueError, 'simulator fixture'):
+            load_profile('simulator-gpio-shutter', fixtures)

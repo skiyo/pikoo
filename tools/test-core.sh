@@ -14,5 +14,16 @@ firmware/build-host/websocket-frame-test
 firmware/build-host/wake-decision-test
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/plugins/rgb firmware/tests/rgb_ring_test.cpp -o firmware/build-host/rgb-ring-test
 firmware/build-host/rgb-ring-test
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/boards firmware/tests/round_interaction_test.cpp -o firmware/build-host/round-interaction-test
-firmware/build-host/round-interaction-test
+for profile in waveshare-audio-v1.1 simulator-gpio-shutter; do
+  generated="firmware/build-host/$profile"
+  profile_args=()
+  if [[ "$profile" == simulator-gpio-shutter ]]; then
+    profile_args=(--simulate --profiles firmware/simulator/profiles)
+  fi
+  python3 tools/hardware_profiles.py --board "$profile" --output "$generated" ${profile_args[@]+"${profile_args[@]}"}
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+    -I"$generated" -Ifirmware/platform/esp32/main -Isdk/plugin/include \
+    -Ifirmware/plugins/interaction -Ifirmware/plugins/camera -Ifirmware/plugins/button/include \
+    firmware/tests/round_interaction_test.cpp -o "$generated/interaction-test"
+  "$generated/interaction-test"
+done

@@ -1,7 +1,7 @@
 #include "board_display_mapping.hpp"
-// Original board integration; pin assignments follow the Waveshare non-touch
-// board.
-#include "board.hpp"
+#include "display.hpp"
+#include "hardware_profile.hpp"
+#include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -19,6 +19,7 @@
 #include <cstring>
 #include <mutex>
 namespace board {
+using namespace pikoo::hardware;
 namespace {
 constexpr int StripeRows = 60;
 esp_lcd_panel_handle_t panels[2];
@@ -30,7 +31,7 @@ std::atomic<int> backlight{100};
 std::mutex light_mutex;
 bool enabled = true;
 std::atomic<bool> backlight_saved{false};
-std::atomic<int> rotation{90};
+std::atomic<int> rotation{Screen.rotation};
 int applied_rotation = -1;
 std::atomic<uint32_t> render_us{0}, transfer_us{0};
 uint64_t frame_start = 0;
@@ -61,38 +62,38 @@ void text(const char *s) {
 } // namespace
 esp_err_t display_init() {
   gpio_config_t g{};
-  g.pin_bit_mask = (1ULL << 46) | (1ULL << 39);
+  g.pin_bit_mask = (1ULL << Panels[0].backlight) | (1ULL << Panels[1].backlight);
   g.mode = GPIO_MODE_OUTPUT;
   ESP_RETURN_ON_ERROR(gpio_config(&g), "display", "display initialization");
-  gpio_set_level(GPIO_NUM_46, 0);
-  gpio_set_level(GPIO_NUM_39, 0);
+  gpio_set_level(static_cast<gpio_num_t>(Panels[0].backlight), 0);
+  gpio_set_level(static_cast<gpio_num_t>(Panels[1].backlight), 0);
   spi_bus_config_t bus{};
-  bus.mosi_io_num = 42;
+  bus.mosi_io_num = DisplayBus.mosi;
   bus.miso_io_num = -1;
-  bus.sclk_io_num = 41;
+  bus.sclk_io_num = DisplayBus.sck;
   bus.quadwp_io_num = -1;
   bus.quadhd_io_num = -1;
   bus.max_transfer_sz = 240 * StripeRows * 2;
-  ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO),
+  ESP_RETURN_ON_ERROR(spi_bus_initialize((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &bus, SPI_DMA_CH_AUTO),
                       "display", "display initialization");
   for (int i = 0; i < 2; i++) {
     complete[i] = xSemaphoreCreateBinary();
     if (!complete[i])
       return ESP_ERR_NO_MEM;
     esp_lcd_panel_io_spi_config_t io{};
-    io.cs_gpio_num = i ? 38 : 47;
-    io.dc_gpio_num = 45;
-    io.pclk_hz = 80000000;
+    io.cs_gpio_num = Panels[i].cs;
+    io.dc_gpio_num = Screen.dc;
+    io.pclk_hz = Screen.clock_hz;
     io.lcd_cmd_bits = 8;
     io.lcd_param_bits = 8;
     io.trans_queue_depth = 1;
     io.on_color_trans_done = done;
     io.user_ctx = complete[i];
     esp_lcd_panel_io_handle_t handle;
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi(SPI2_HOST, &io, &handle),
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &io, &handle),
                         "display", "display initialization");
     esp_lcd_panel_dev_config_t config{};
-    config.reset_gpio_num = i ? 8 : 48;
+    config.reset_gpio_num = Panels[i].reset.gpio;
     config.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_BGR;
     config.bits_per_pixel = 16;
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_gc9a01(handle, &config, &panels[i]),
@@ -132,7 +133,7 @@ esp_err_t display_init() {
   }
   for (int eye = 0; eye < 2; ++eye) {
     ledc_channel_config_t ch{};
-    ch.gpio_num = eye ? 39 : 46;
+    ch.gpio_num = Panels[eye].backlight;
     ch.speed_mode = LEDC_LOW_SPEED_MODE;
     ch.channel = static_cast<ledc_channel_t>(eye);
     ch.timer_sel = LEDC_TIMER_0;

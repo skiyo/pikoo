@@ -1,0 +1,20 @@
+{
+  "id": "waveshare-dualeye-1.28",
+  "platform": "esp32s3",
+  "build_name": "dualeye",
+  "interaction": "companion",
+  "display_view": "eyes",
+  "extensions": {"wifi": true, "button": true, "audio": true, "volume": true, "wake": true, "display": true},
+  "buses": {
+    "control": {"type": "i2c", "port": 0, "sda": 11, "scl": 10},
+    "pcm": {"type": "i2s", "port": 0, "mclk": 12, "bclk": 13, "ws": 14, "din": 15, "dout": 16},
+    "lcd": {"type": "spi", "port": 2, "sck": 41, "mosi": 42}
+  },
+  "devices": {
+    "microphone": {"driver": "es7210", "control": "control", "pcm": "pcm", "address": 64},
+    "speaker": {"driver": "es8311", "control": "control", "pcm": "pcm", "address": 24, "enable": {"gpio": 9}},
+    "button": {"driver": "gpio", "role": "primary", "pin": {"gpio": 0, "active_low": true}},
+    "display": {"driver": "gc9a01", "bus": "lcd", "dc": 45, "clock_hz": 80000000, "width": 240, "height": 240, "rotation": 90,
+      "panels": [{"cs": 47, "backlight": 46, "reset": {"gpio": 48, "active_low": true}}, {"cs": 38, "backlight": 39, "reset": {"gpio": 8, "active_low": true}}]}
+  }
+}

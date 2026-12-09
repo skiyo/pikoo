@@ -1,0 +1,14 @@
+{
+  "id": "simulator-gpio-shutter",
+  "platform": "esp32s3",
+  "build_name": "simulation",
+  "interaction": "camera_companion",
+  "display_view": "none",
+  "extensions": {"button": true, "rgb": true},
+  "buses": {},
+  "devices": {
+    "button": {"driver": "gpio", "role": "shutter", "pin": {"gpio": 4, "active_low": true}},
+    "rgb": {"driver": "ws2812", "gpio": 38, "pixels": 7},
+    "camera": {"driver": "ov5xxx", "model": "ov5640"}
+  }
+}

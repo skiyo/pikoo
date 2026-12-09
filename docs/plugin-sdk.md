@@ -6,8 +6,8 @@ The ESP32 Agent owns sessions, memory, tool dispatch and the Live, LLM and Searc
 
 ## Register a plugin
 
-1. Put the plugin interface, implementation and optional `SKILL.md` in `firmware/plugins/<id>/`. Keep board wiring and shared I²C integration in `firmware/boards`.
-2. Set build options and dependencies in [profiles.cmake](../firmware/boards/profiles.cmake) and assemble the selected plugin sources in the [ESP32 CMake entry point](../firmware/platform/esp32/main/CMakeLists.txt). Embed any Skill as text under a plugin-specific filename to avoid duplicate linker symbols.
+1. Keep each capability, its chip or bus drivers and optional `SKILL.md` under `firmware/plugins/<id>/`. Drivers share the platform I²C and GPIO interfaces.
+2. Register the driver and its dependencies in the [profile resolver](../tools/hardware_profiles.py), select its sources in the [ESP32 build](../firmware/platform/esp32/main/CMakeLists.txt), and bind an instance in the board JSON. Use a plugin-specific filename for embedded Skill text.
 3. Add a `pikoo::Plugin` to the ESP startup table `extensions[]`. IDs are unique on the device. Use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. The descriptor and referenced state live for the Agent's lifetime.
 4. For a model-facing tool, call `register_plugin_tool(backend, plugin, tool)` after `backend.configure(...)` and before starting the session task. Input, transport, indicator and storage plugins can register only device status and switches.
 

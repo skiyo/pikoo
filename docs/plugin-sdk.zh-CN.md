@@ -6,8 +6,8 @@ ESP32 上的 Agent 管理会话、记忆、工具调度和 Live、LLM、Search�
 
 ## 注册一个插件
 
-1. 在 `firmware/plugins/<id>/` 放插件接口、实现和可选的 `SKILL.md`。板型接线和共享 I²C 接口放在 `firmware/boards`，由插件调用。
-2. 在 [profiles.cmake](../firmware/boards/profiles.cmake) 定义构建选项与板型默认值。在 [ESP32 构建入口](../firmware/platform/esp32/main/CMakeLists.txt) 按该选项添加源码，按需把 Skill 作为文本嵌入固件。嵌入时使用带插件名的文件名，避免链接符号冲突。
+1. 在 `firmware/plugins/<id>/` 放能力接口、按芯片或总线命名的驱动及可选的 `SKILL.md`。驱动使用平台的 I²C 和 GPIO 接口。
+2. 在[配置解析器](../tools/hardware_profiles.py)登记驱动和依赖，在[ESP32 构建入口](../firmware/platform/esp32/main/CMakeLists.txt)添加驱动源码，再从板型 JSON 绑定驱动实例。Skill 使用包含插件名的嵌入文件名。
 3. 在 ESP 启动代码的 `extensions[]` 登记 `pikoo::Plugin`。固定 ID 由 1–15 个小写字母、数字、下划线或连字符组成，以字母开头，设备内唯一。描述符和它引用的状态应与 Agent 同寿命。
 4. 需要供模型调用时，在 `backend.configure(...)` 之后、启动会话任务之前调用 `register_plugin_tool(backend, plugin, tool)`。仅提供板级输入、网络、灯效或存储的插件可以只注册设备侧状态与开关。
 

@@ -1,6 +1,6 @@
 // Offline corpus replay only: private cases are embedded or sent over USB.
 // No microphone, speaker initialization, Wi-Fi, credentials or cloud access.
-#include "board.hpp"
+#include "display.hpp"
 #include "pikoo_phonetic.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"

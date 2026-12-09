@@ -1,6 +1,7 @@
-// Original Pikoo integration for Waveshare ESP32-S3-DualEye-LCD-1.28.
+// Shared-clock ES7210 capture and ES8311 playback.
 #include "board_audio.hpp"
-#include "board.hpp"
+#include "hardware_io.hpp"
+#include "hardware_profile.hpp"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
 #include "esp_check.h"
@@ -33,40 +34,19 @@ static uint32_t primed = UINT32_MAX;
 static std::mutex rx_mutex;
 static std::atomic<int> volume{DefaultSpeakerGain}, volume_reg{-1};
 static esp_err_t amplifier(bool enabled) {
-#if PIKOO_AUDIO_BOARD
-  return expander_output(8, enabled);
-#else
-  return gpio_set_level(Amp, enabled);
-#endif
+  return pikoo::hardware::write(pikoo::hardware::SpeakerEnable, enabled);
 }
 esp_err_t audio_init(bool idle_capture) {
-#if !PIKOO_AUDIO_BOARD
-  gpio_config_t g{};
-  g.pin_bit_mask = 1ULL << Amp;
-  g.mode = GPIO_MODE_OUTPUT;
-  ESP_RETURN_ON_ERROR(gpio_config(&g), "audio", "audio initialization");
-#endif
+  using namespace pikoo::hardware;
   ESP_RETURN_ON_ERROR(amplifier(false), "audio", "amplifier");
   i2c_master_bus_handle_t bus;
-#if PIKOO_AUDIO_BOARD
-  ESP_RETURN_ON_ERROR(i2c_master_get_bus_handle(I2C_NUM_0, &bus), "audio",
-                      "I2C bus");
-#else
-  i2c_master_bus_config_t b{};
-  b.i2c_port = I2C_NUM_0;
-  b.sda_io_num = Sda;
-  b.scl_io_num = Scl;
-  b.clk_source = I2C_CLK_SRC_DEFAULT;
-  b.glitch_ignore_cnt = 7;
-  b.flags.enable_internal_pullup = true;
-  ESP_RETURN_ON_ERROR(i2c_new_master_bus(&b, &bus), "audio",
+  ESP_RETURN_ON_ERROR(i2c_bus(AudioControl, bus), "audio", "I2C bus");
+  ESP_RETURN_ON_ERROR(i2c_master_probe(bus, SpeakerAddress, 100), "audio",
                       "audio initialization");
-#endif
-  ESP_RETURN_ON_ERROR(i2c_master_probe(bus, 0x18, 100), "audio",
+  ESP_RETURN_ON_ERROR(i2c_master_probe(bus, MicAddress, 100), "audio",
                       "audio initialization");
-  ESP_RETURN_ON_ERROR(i2c_master_probe(bus, 0x40, 100), "audio",
-                      "audio initialization");
-  i2s_chan_config_t ch = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+  i2s_chan_config_t ch = I2S_CHANNEL_DEFAULT_CONFIG(
+      static_cast<i2s_port_t>(AudioPcm.port), I2S_ROLE_MASTER);
   ch.dma_desc_num = 4;
   ch.dma_frame_num = 160;
   ch.auto_clear = true;
@@ -78,30 +58,30 @@ esp_err_t audio_init(bool idle_capture) {
   // mode each left slot contains ADC1 then ADC3, not ADC1 then ADC2.
   cfg.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_32BIT,
                                                      I2S_SLOT_MODE_STEREO);
-  cfg.gpio_cfg.mclk = Mclk;
-  cfg.gpio_cfg.bclk = Bclk;
-  cfg.gpio_cfg.ws = Ws;
-  cfg.gpio_cfg.dout = Dout;
-  cfg.gpio_cfg.din = Din;
+  cfg.gpio_cfg.mclk = static_cast<gpio_num_t>(AudioPcm.mclk);
+  cfg.gpio_cfg.bclk = static_cast<gpio_num_t>(AudioPcm.bclk);
+  cfg.gpio_cfg.ws = static_cast<gpio_num_t>(AudioPcm.ws);
+  cfg.gpio_cfg.dout = static_cast<gpio_num_t>(AudioPcm.dout);
+  cfg.gpio_cfg.din = static_cast<gpio_num_t>(AudioPcm.din);
   ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &cfg), "audio",
                       "audio initialization");
   ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &cfg), "audio",
                       "audio initialization");
   ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), "audio", "audio initialization");
   audio_codec_i2c_cfg_t cc{};
-  cc.port = 0;
+  cc.port = AudioControl.port;
   cc.bus_handle = bus;
-  cc.addr = ES8311_CODEC_DEFAULT_ADDR;
+  cc.addr = SpeakerAddress << 1;
   es8311_codec_cfg_t dc{};
   dc.ctrl_if = audio_codec_new_i2c_ctrl(&cc);
   dc.codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC;
   dc.pa_pin = -1;
   dc.use_mclk = true;
   dac = es8311_codec_new(&dc);
-  cc.addr = ES7210_CODEC_DEFAULT_ADDR;
+  cc.addr = MicAddress << 1;
   es7210_codec_cfg_t ac{};
   ac.ctrl_if = audio_codec_new_i2c_ctrl(&cc);
-  // Board schematic: MIC1=physical microphone, MIC3=attenuated amplifier output
+  // Capture wiring: MIC1=physical microphone, MIC3=attenuated amplifier output
   // reference. Selecting four ADCs enables TDM I2S in esp_codec_dev. ADC2/4 are
   // unused.
   ac.mic_selected =

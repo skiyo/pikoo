@@ -1,4 +1,4 @@
-# Audio Board local prompts
+# Camera companion local prompts
 
 These fixed synthetic clips contain no user audio. The spoken clips were generated locally with [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) (Apache-2.0), voice `zf_001`, speed `0.96`. The built-in name is pronounced 皮酷. The firmware embeds signed 16-bit little-endian PCM at 16 kHz, mono.
 

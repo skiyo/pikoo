@@ -1,6 +1,6 @@
 // Synthetic-only development image. No microphone/audio initialization,
 // Wi-Fi, credentials, household recordings or cloud sessions are used.
-#include "board.hpp"
+#include "display.hpp"
 #include "wake_model.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"

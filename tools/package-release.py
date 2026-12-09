@@ -13,6 +13,7 @@ import zipfile
 from device import DEFAULT_BOARD, build_files, build_marker
 from check_wake_policy import validate
 from wake_distribution import require_model_clearance
+from public_prompts import PUBLIC_PROMPTS
 
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -42,7 +43,9 @@ def main():
         for f in files:
             p=ROOT/f
             if not p.is_file():continue
-            if p.suffix in {'.wav','.pcm','.aiff','.jsonl'} or '.env.local' in f or '.nvs.bin' in f:raise ValueError('Private source file in release index')
+            if (p.suffix in {'.wav', '.pcm', '.aiff'} and PUBLIC_PROMPTS.get(f) != sha(p)
+                or p.suffix == '.jsonl' or '.env.local' in f or '.nvs.bin' in f):
+                raise ValueError('Private source file in release index')
             copy(p,firmware/f)
         dest=firmware/'firmware/build-dualeye'
         for _,p in images:copy(p,dest/p.relative_to(a.build.resolve()))

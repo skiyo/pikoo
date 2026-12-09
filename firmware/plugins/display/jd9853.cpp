@@ -1,5 +1,7 @@
-// Waveshare JD9853 1.47-inch Audio Board display plugin (SKU 30499).
-#include "board.hpp"
+// JD9853 panel and status/preview view.
+#include "display.hpp"
+#include "hardware_io.hpp"
+#include "hardware_profile.hpp"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -20,6 +22,7 @@
 #include <mutex>
 
 namespace board {
+using namespace pikoo::hardware;
 namespace {
 constexpr int rows = 16;
 constexpr auto mode = LEDC_LOW_SPEED_MODE;
@@ -27,7 +30,7 @@ constexpr auto channel = LEDC_CHANNEL_0;
 esp_lcd_panel_io_handle_t io;
 SemaphoreHandle_t sent;
 uint16_t *strip;
-std::atomic<int> level{70}, angle{90};
+std::atomic<int> level{70}, angle{Screen.rotation};
 std::atomic<bool> saved{false}, backlight_visible{false};
 std::atomic<int64_t> demo_until{0};
 std::atomic<lcd147::Screen> demo_mode{lcd147::Screen::Status};
@@ -256,24 +259,24 @@ esp_err_t display_init() {
     ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), "display",
                         "backlight timer");
     ledc_channel_config_t light{};
-    light.gpio_num = GPIO_NUM_5;
+    light.gpio_num = Panels[0].backlight;
     light.speed_mode = mode;
     light.channel = channel;
     light.timer_sel = LEDC_TIMER_0;
     return ledc_channel_config(&light);
   };
   ESP_RETURN_ON_ERROR(config_backlight(), "display", "backlight");
-  ESP_RETURN_ON_ERROR(expander_output(0, false), "display", "panel reset");
+  ESP_RETURN_ON_ERROR(write(Panels[0].reset, true), "display", "panel reset");
   vTaskDelay(pdMS_TO_TICKS(20));
-  ESP_RETURN_ON_ERROR(expander_output(0, true), "display", "panel reset");
+  ESP_RETURN_ON_ERROR(write(Panels[0].reset, false), "display", "panel reset");
   vTaskDelay(pdMS_TO_TICKS(50));
   spi_bus_config_t bus{};
-  bus.mosi_io_num = GPIO_NUM_9;
+  bus.mosi_io_num = DisplayBus.mosi;
   bus.miso_io_num = GPIO_NUM_NC;
-  bus.sclk_io_num = GPIO_NUM_4;
+  bus.sclk_io_num = DisplayBus.sck;
   bus.quadwp_io_num = bus.quadhd_io_num = GPIO_NUM_NC;
-  bus.max_transfer_sz = 320 * rows * sizeof(uint16_t);
-  ESP_RETURN_ON_ERROR(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO),
+  bus.max_transfer_sz = std::max(Screen.width, Screen.height) * rows * sizeof(uint16_t);
+  ESP_RETURN_ON_ERROR(spi_bus_initialize((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &bus, SPI_DMA_CH_AUTO),
                       "display", "SPI bus");
   sent = xSemaphoreCreateBinary();
   strip = static_cast<uint16_t *>(
@@ -281,13 +284,13 @@ esp_err_t display_init() {
   if (!sent || !strip)
     return ESP_ERR_NO_MEM;
   esp_lcd_panel_io_spi_config_t config{};
-  config.cs_gpio_num = GPIO_NUM_3;
-  config.dc_gpio_num = GPIO_NUM_7;
-  config.pclk_hz = 20 * 1000 * 1000;
+  config.cs_gpio_num = Panels[0].cs;
+  config.dc_gpio_num = Screen.dc;
+  config.pclk_hz = Screen.clock_hz;
   config.trans_queue_depth = 1;
   config.lcd_cmd_bits = config.lcd_param_bits = 8;
   config.on_color_trans_done = color_done;
-  ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi(SPI2_HOST, &config, &io),
+  ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &config, &io),
                       "display", "SPI panel");
   // After the external reset, initialize the controller as in the board demo.
   ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x01, nullptr, 0),

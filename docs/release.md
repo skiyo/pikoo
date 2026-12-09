@@ -28,7 +28,7 @@ Record natural household wake behavior, listening quality, final-enclosure AEC, 
 
 ## Bench artifacts from Software checks
 
-The firmware matrix builds all three profiles. After the core-only and Audio Board builds, `tools/package-target.py` packages images, install metadata, notices, the source commit, board/extension list and SHA256SUMS. These appear as per-run Actions artifacts. The manifest marks hardware verification as pending. Use the manifest’s source commit to select the repository checkout for the installer. When wake is enabled, the packager verifies that the application embeds the approved Hi Pikoo model and frozen policy. The archive records both hashes and includes the model terms and attribution.
+The firmware matrix builds all three profiles. For each profile, `tools/package-target.py` packages images, install metadata, notices, the source commit, board/extension list and SHA256SUMS. These appear as per-run Actions artifacts. The manifest marks hardware verification as pending. Use the manifest’s source commit to select the repository checkout for the installer. When wake is enabled, the packager verifies that the application embeds the approved Hi Pikoo model and frozen policy. The archive records both hashes and includes the model terms and attribution.
 
 ```sh
 python tools/package-target.py --board waveshare-audio-v1.1 --build firmware/build-audio --output dist

@@ -63,7 +63,7 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 ## 添加或修改板型
 
 1. 核对 ESP32-S3 的 Flash、Octal PSRAM、原生 USB、PCB 修订、外围控制器和引脚。兼容接线和外设可复用已有板型。
-2. 在 `firmware/boards/` 维护接线、共享总线和默认选配。只调整引脚、方向或默认开关时修改对应的板型集成。更换控制芯片时先完成驱动支持，再更新板型选配。
+2. 在 `firmware/boards/` 添加同名 JSON，填写实例、引脚、共享总线、逻辑角色和默认扩展。可用 `python3 tools/hardware_profiles.py --board <id>` 检查配线和依赖。更换芯片时先注册相应驱动，再在 JSON 中选用。
 3. 构建目标板型，检查产物清单和 USB 离线记忆，并记录需要的外设和服务证据。板型选择与命令见[板型与外设](hardware-profiles.zh-CN.md)。
 
 ### 增加或修改插件

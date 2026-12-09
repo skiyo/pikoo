@@ -20,13 +20,15 @@ flowchart TB
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| ESP32-S3 platform | `firmware/platform/esp32/` | ESP-IDF startup and tasks, USB, network transport and onboard storage integration |
+| ESP32-S3 platform | `firmware/platform/esp32/` | ESP-IDF startup and tasks, USB, network transport, onboard storage and shared I²C |
 | Agent core | `firmware/core/` | Sessions, recent context, persistent memory, tool dispatch and the Live, LLM and Search protocol interfaces |
 | Hardware plugins | `firmware/plugins/` | Audio, volume, eyes, single display, Wi-Fi, wake, button, touch, RGB and microSD |
-| Board integration | `firmware/boards/` | Peripherals, pin assignments, shared buses and defaults |
+| Hardware profiles | `firmware/boards/` | JSON for chip instances, pins, roles and defaults |
 | Public plugin SDK | `sdk/plugin/` | C++ plugin descriptors, tool registration and invocation contracts. The core implements registration. |
 
 Reuse a profile for the same wiring and peripherals. Change the profile for pin assignments or defaults. Add driver support in the relevant plugin when a peripheral controller changes, then assemble it in the profile. On Audio Board v1.1 an I²C expander reads K2. DualEye uses BOOT, local wake and two round displays. Both call the same Agent. See [Board profiles](hardware-profiles.md) and the [Plugin SDK](plugin-sdk.md).
+
+The `camera_companion` preset owns ringback, the local greeting, microphone gating and standby. The `companion` preset keeps the established two-eye interaction. The shutter role can be wired through the TCA9555 or direct GPIO. The host simulator uses the same profile resolver and wearable state machine.
 
 ## A delegated turn
 

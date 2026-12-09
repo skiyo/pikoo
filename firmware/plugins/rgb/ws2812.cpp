@@ -1,5 +1,6 @@
-// Waveshare Audio Board v1.1 onboard WS2812B ring (GPIO38).
-#include "audio_board_rgb.hpp"
+// WS2812 RGB transport and status effects.
+#include "ws2812.hpp"
+#include "hardware_profile.hpp"
 #include "driver/rmt_tx.h"
 #include "esp_check.h"
 #include <atomic>
@@ -34,7 +35,8 @@ void blend(LightFrame &target, const LightFrame &from, unsigned elapsed) {
 
 esp_err_t init() {
   rmt_tx_channel_config_t config{};
-  config.gpio_num = GPIO_NUM_38;
+  static_assert(Pixels == pikoo::hardware::Ring.pixels);
+  config.gpio_num = static_cast<gpio_num_t>(pikoo::hardware::Ring.gpio);
   config.clk_src = RMT_CLK_SRC_DEFAULT;
   config.resolution_hz = 20000000;
   config.mem_block_symbols = 64;

@@ -1,25 +1,28 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
-#include "board.hpp"
-#include "board_i2c.hpp"
+#include "touch_driver.hpp"
+#include "hardware_i2c.hpp"
+#include "hardware_io.hpp"
+#include "hardware_profile.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 namespace board {
+using namespace pikoo::hardware;
 namespace {
 i2c_master_dev_handle_t touch;
 }
 esp_err_t touch_init() {
-  auto status = expander_output(1, false);
+  auto status = write(TouchReset, true);
   if (status != ESP_OK)
     return status;
   vTaskDelay(pdMS_TO_TICKS(20));
-  status = expander_output(1, true);
+  status = write(TouchReset, false);
   if (status != ESP_OK)
     return status;
   vTaskDelay(pdMS_TO_TICKS(100));
   i2c_master_bus_handle_t bus;
-  status = i2c_master_get_bus_handle(I2C_NUM_0, &bus);
-  return status == ESP_OK ? i2c::connect(bus, 0x63, touch) : status;
+  status = i2c_bus(TouchBus, bus);
+  return status == ESP_OK ? i2c::connect(bus, TouchAddress, touch) : status;
 }
 bool touch_read(uint16_t &x, uint16_t &y) {
   constexpr uint8_t touch_points = 0x01;

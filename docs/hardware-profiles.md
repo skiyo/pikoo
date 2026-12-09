@@ -31,6 +31,14 @@ Use `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--
 
 The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106L touch. It defaults to 320 × 172 at 90° when there is no saved orientation. Use `rotate 90` or `rotate 270` for landscape and `rotate 0` or `rotate 180` for portrait. An existing orientation setting remains in effect. Check the [physical hardware](hardware.md) first. DualEye supports `rotate 90` and `rotate 270`.
 
+## Add a board profile
+
+Add a JSON file under [`firmware/boards/`](../firmware/boards/) and build with `--board <id>`. The profile describes `platform`, `buses`, and `devices`, and selects `interaction` and `display_view`. See the [Audio Board profile](../firmware/boards/waveshare-audio-v1.1.json) for a complete example. Keys under `extensions` select default build inputs. A value of `false` keeps the extension compiled but disabled at startup. The current platform baseline is ESP32-S3 with 16 MiB flash, octal PSRAM and native USB.
+
+- To rewire a supported device, change the JSON. The `shutter` button role can use either `gpio` or `tca9555`.
+- Display configuration covers controller, wiring, panel count, native geometry and default rotation. The current views support a GC9A01 pair and one JD9853 panel. Audio binds ES7210 and ES8311 to their shared buses, and `sdmmc` uses the existing one-bit bus.
+- USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. The OV5xxx/OV5640 fixture exercises registration and readiness in the simulator.
+
 ## Change extensions over USB
 
 Run `python tools/device.py diagnose --port PORT --command status` to inspect `PIKOO_EXTENSIONS`. See [Configuration](configuration.md#plugin-switch-precedence) for status and precedence and the [User guide](usage.md#usb-settings-and-recovery) for switch commands.

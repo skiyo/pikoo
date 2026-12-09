@@ -30,14 +30,12 @@ while [[ ${1:-} == --* ]]; do
     *) echo "Unknown build option: $1" >&2; exit 1 ;;
   esac
 done
-case "$board" in
-  waveshare-dualeye-1.28) build_name=dualeye; wifi="${wifi:-ON}"; button="${button:-ON}"; wake="${wake:-ON}"; audio="${audio:-ON}"; display="${display:-ON}" ;;
-  waveshare-audio-v1.1) build_name=audio; wifi="${wifi:-ON}"; button="${button:-ON}"; wake="${wake:-ON}"; audio="${audio:-ON}"; display="${display:-ON}"; touch="${touch:-ON}"; rgb="${rgb:-ON}"; sd="${sd:-ON}" ;;
-  esp32s3-core) build_name=core ;;
-  *) echo "Unknown board: $board" >&2; exit 1 ;;
-esac
-wake="${wake:-OFF}"
-if [[ "${audio:-OFF}" == ON ]]; then volume="${volume:-ON}"; fi
+settings=()
+for feature in wifi button audio volume wake display touch rgb sd; do
+  if [[ -n "${!feature}" ]]; then settings+=(--setting "$feature=${!feature}"); fi
+done
+resolved="$(python3 "$root/tools/hardware_profiles.py" --board "$board" ${settings[@]+"${settings[@]}"})"
+read -r build_name default_model wifi button audio volume wake display touch rgb sd <<< "$resolved"
 if [[ $# -gt 1 || ( "$wake" == OFF && $# != 0 ) ]]; then
   echo 'A positional model path is supported only for wake builds.' >&2
   exit 1
@@ -48,7 +46,7 @@ trial_args=(-DPIKOO_WAKE_ALLOW_TRIAL=OFF)
 veto_args=(-DPIKOO_WAKE_VETO=OFF)
 if [[ "$wake" == ON ]]; then
   model="${1:-${PIKOO_WAKE_MODEL:-}}"
-  if [[ -z "$model" && "$board" == waveshare-audio-v1.1 ]]; then
+  if [[ -z "$model" && "$default_model" == hi-pikoo ]]; then
     model="$root/models/hi-pikoo/hi_pikoo.tflite"
   fi
   if [ -z "$model" ] || [ ! -f "$model" ]; then

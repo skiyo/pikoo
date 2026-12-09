@@ -14,12 +14,12 @@ import subprocess
 import sys
 import tempfile
 import time
+from hardware_profiles import DEFAULT_BOARD, board_ids, load_profile
 from monitor_control import registered_socket, command as monitor_command
 
 ROOT = Path(__file__).resolve().parents[1]
 FLASH_SIZE = 16 * 1024 * 1024
-DEFAULT_BOARD = 'waveshare-dualeye-1.28'
-BOARDS = (DEFAULT_BOARD, 'waveshare-audio-v1.1', 'esp32s3-core')
+BOARDS = board_ids()
 EXTENSIONS = {'wifi', 'button', 'audio', 'volume', 'wake', 'display', 'touch', 'rgb', 'sd'}
 
 
@@ -44,6 +44,7 @@ def partitions(raw):
 
 
 def build_marker(build, board):
+    load_profile(board)
     marker = json.loads((build/'pikoo-board.json').read_text())
     if not isinstance(marker, dict):
         raise ValueError('Invalid Pikoo board marker')

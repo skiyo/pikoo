@@ -1,0 +1,10 @@
+{
+  "id": "esp32s3-core",
+  "platform": "esp32s3",
+  "build_name": "core",
+  "interaction": "companion",
+  "display_view": "none",
+  "extensions": {},
+  "buses": {},
+  "devices": {}
+}

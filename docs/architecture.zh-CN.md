@@ -2,7 +2,7 @@
 
 [English](architecture.md) | **简体中文**
 
-Pikoo 在 ESP32-S3 上运行一个共享的 C++ Agent。板型配置描述外设怎样接入。硬件插件把这些外设的能力交给同一个 Agent。最小固件通过 USB 验证本地记忆，语音和联网任务可以按需求接上相应插件和服务。
+Pikoo 在 ESP32-S3 上运行一个共享的 C++ Agent。每个固件用一份 JSON 组装 ESP32-S3 的接线、外设驱动和默认插件。硬件插件通过稳定的能力接口交给同一个 Agent。最小固件通过 USB 验证本地记忆，语音和联网任务可以按需求接上相应插件和服务。
 
 ```mermaid
 flowchart TB
@@ -20,13 +20,15 @@ flowchart TB
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| ESP32-S3 平台 | `firmware/platform/esp32/` | ESP-IDF 启动与任务装配、USB、网络传输、板载存储访问 |
+| ESP32-S3 平台 | `firmware/platform/esp32/` | ESP-IDF 启动、任务、USB、网络传输、板载存储与共享 I²C 总线 |
 | Agent 内核 | `firmware/core/` | 会话、短期上下文、持久记忆、工具调度，以及 Live、LLM、Search 协议接口 |
-| 硬件插件 | `firmware/plugins/` | 按能力实现音频、音量、双眼、单屏、Wi-Fi、唤醒、按钮、触控、RGB 和 microSD |
-| 板型适配 | `firmware/boards/` | 外设型号、引脚、共享总线接入与默认选配 |
+| 硬件插件 | `firmware/plugins/` | 按能力组织，由 ES7210／ES8311、JD9853、GC9A01、TCA9555、AXS5106L、WS2812 和 SDMMC 等实现 |
+| 硬件配置 | `firmware/boards/` | JSON 描述芯片、实例、引脚、逻辑角色和默认开关 |
 | 公共插件 SDK | `sdk/plugin/` | C++ 插件描述、工具注册接口和调用契约，注册由内核实现 |
 
 同一组接线和外设可共用一个板型配置。换引脚或调整默认选配时修改板型。换屏幕控制器或音频芯片时给对应插件增加驱动，再在板型中组装。Audio Board v1.1 的 K2 经 I²C 扩展器读取，DualEye 使用 BOOT、本地唤醒和双圆屏。两者调用同一个 Agent。板型细节和开发入口见[板型与外设](hardware-profiles.zh-CN.md)和[插件 SDK](plugin-sdk.zh-CN.md)。
+
+挂件的 `camera_companion` 管理回铃、问候、开麦和退场；`companion` 保留双眼交互。K2 经 TCA9555 接入只是配线方式，同一快门角色也能绑定 GPIO。模拟器使用同一份配置解析器和挂件状态机。
 
 ## 一次委派的过程
 
