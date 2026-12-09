@@ -9,16 +9,15 @@ import tempfile
 import zipfile
 
 from device import BOARDS, build_files, build_marker
+from wake_distribution import public_wake_files
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def package(build, board, dest):
-    images, _ = build_files(build, board)
+    images, table = build_files(build, board)
     build = build.resolve()
     marker = build_marker(build, board)
-    if 'wake' in marker['extensions']:
-        raise ValueError('Use package-release.py and its model validation for wake firmware')
     description = json.loads((build/'project_description.json').read_text())
     manifest = {
         **marker,
@@ -30,6 +29,15 @@ def package(build, board, dest):
         'nvs_included': False,
     }
     files = {image.relative_to(build).as_posix(): image.read_bytes() for _, image in images}
+    if 'wake' in marker['extensions']:
+        application = next((image for offset, image in images
+                            if offset == table['factory']['offset']), None)
+        if application is None:
+            raise ValueError('Missing application image for wake firmware')
+        wake_manifest, wake_files = public_wake_files(
+            ROOT, files[application.relative_to(build).as_posix()])
+        manifest.update(wake_manifest)
+        files.update(wake_files)
     names = ('license', 'copying', 'notice')
     for name, directory in zip(description['build_components'], description['build_component_paths']):
         path = Path(directory)

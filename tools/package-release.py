@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 from device import DEFAULT_BOARD, build_files, build_marker
 from check_wake_policy import validate
+from wake_distribution import require_model_clearance
 
 ROOT=Path(__file__).resolve().parents[1]
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -22,15 +23,6 @@ def zip_tree(root,path):
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
         for p in sorted(root.rglob('*')):
             if p.is_file():z.write(p,p.relative_to(root))
-def require_model_clearance(root):
-    status=json.loads((root/'models/hi-pikoo/distribution-status.json').read_text())
-    model=root/'models/hi-pikoo/hi_pikoo.tflite'
-    evidence=status.get('clearance_evidence',[])
-    permitted=status.get('status') in ('cleared','maintainer_confirmed')
-    if (not permitted or not evidence
-        or not all(Path(x).name==x and (root/'models/hi-pikoo'/x).is_file() for x in evidence)
-        or status.get('model_sha256')!=sha(model)):
-        raise ValueError('Model redistribution permission is unresolved; public model/firmware packaging is blocked. See models/hi-pikoo/distribution-status.json')
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     for n in ('build','model','checkpoint','idf','output'):ap.add_argument('--'+n,type=Path,required=True)

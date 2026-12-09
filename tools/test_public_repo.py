@@ -44,3 +44,25 @@ class PublicArtifacts(unittest.TestCase):
     status['status']='maintainer_confirmed'
     (folder/'distribution-status.json').write_text(json.dumps(status));release.require_model_clearance(root)
   finally:sys.path.pop(0)
+
+
+class BenchWakePackageTests(unittest.TestCase):
+    def test_archive_requires_the_approved_model_and_policy_in_the_application(self):
+        from hashlib import sha256
+        from wake_distribution import PUBLIC_WAKE_DIR, public_wake_files
+
+        root = Path(__file__).resolve().parents[1]
+        folder = root / PUBLIC_WAKE_DIR
+        model = (folder / 'hi_pikoo.tflite').read_bytes()
+        model_hash = sha256(model).hexdigest()
+        policy_hash = sha256((folder / 'wake-policy.json').read_bytes()).hexdigest()
+        identity = (model_hash + '\0' + policy_hash + '\0').encode()
+        manifest, files = public_wake_files(root, model + identity)
+        self.assertEqual(manifest['model_sha256'], model_hash)
+        self.assertEqual(manifest['policy_sha256'], policy_hash)
+        self.assertIn(manifest['model_terms'], files)
+        self.assertIn(str(PUBLIC_WAKE_DIR / 'ATTRIBUTION.md'), files)
+        self.assertIn(str(PUBLIC_WAKE_DIR / 'PERMISSION.md'), files)
+        for invalid in (identity, model + model_hash.encode() + b'\0'):
+            with self.subTest(size=len(invalid)), self.assertRaisesRegex(ValueError, 'model/policy pair'):
+                public_wake_files(root, invalid)

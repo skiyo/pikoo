@@ -24,7 +24,7 @@ class PrivateBuildSafety(unittest.TestCase):
             'IDF_PATH': str(root/'unused-idf'), 'FAKE_IDF_VERSION': version,
             'FAKE_BUILD_REQUEST': str(root/'request.json'), 'PIKOO_BUILD_DIR': str(output),
             'PIKOO_FIRMWARE_VERSION': '0.2.2-dev-fixture', 'PIKOO_ALLOW_TRIAL_WAKE': '0'}
-        for name in ('PIKOO_WAKE_POLICY', 'PIKOO_WAKE_VETO_PACK'):
+        for name in ('PIKOO_WAKE_MODEL', 'PIKOO_WAKE_POLICY', 'PIKOO_WAKE_VETO_PACK'):
             env.pop(name, None)
         if not artifact_version: env.pop('PIKOO_FIRMWARE_VERSION', None)
         build_args = ['--board', board, *extensions] if board else [str(model)]
@@ -64,22 +64,34 @@ class PrivateBuildSafety(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertFalse((root/'request.json').exists())
 
-    def test_core_and_wearable_build_without_a_wake_model(self):
+    def test_board_defaults_use_the_expected_wake_configuration(self):
+        public_model_dir = Path(__file__).resolve().parents[1] / 'models/hi-pikoo'
         for board in ('esp32s3-core', 'waveshare-audio-v1.1'):
             with self.subTest(board=board), tempfile.TemporaryDirectory() as folder:
                 result, root, _ = self.run_build(folder, policy=False, board=board)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 args = json.loads((root/'request.json').read_text())
                 self.assertIn('-DPIKOO_BOARD='+board, args)
-                self.assertIn('-DPIKOO_WAKE=OFF', args)
-                self.assertIn('-DPIKOO_WAKE_MODEL=', args)
-                audio = 'ON' if board == 'waveshare-audio-v1.1' else 'OFF'
-                self.assertIn('-DPIKOO_AUDIO='+audio, args)
-                self.assertIn('-DPIKOO_DISPLAY='+audio, args)
-                self.assertIn('-DPIKOO_SD='+audio, args)
-                for flag in ('WIFI', 'BUTTON', 'VOLUME'):
-                    self.assertIn('-DPIKOO_'+flag+'='+audio, args)
+                audio_board = board == 'waveshare-audio-v1.1'
+                enabled = 'ON' if audio_board else 'OFF'
+                for flag in ('AUDIO', 'DISPLAY', 'SD', 'WIFI', 'BUTTON', 'VOLUME', 'WAKE'):
+                    self.assertIn(f'-DPIKOO_{flag}={enabled}', args)
+                model = public_model_dir / 'hi_pikoo.tflite' if audio_board else ''
+                policy = public_model_dir / 'wake-policy.json' if audio_board else ''
+                self.assertIn(f'-DPIKOO_WAKE_MODEL={model}', args)
+                self.assertIn(f'-DPIKOO_WAKE_POLICY={policy}', args)
                 self.assertFalse(any(arg.startswith('-DPIKOO_LIVE=') for arg in args))
+
+    def test_audio_board_can_explicitly_omit_wake(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result, root, _ = self.run_build(folder, board='waveshare-audio-v1.1',
+                                             extensions=('--no-wake',))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = json.loads((root/'request.json').read_text())
+            self.assertIn('-DPIKOO_AUDIO=ON', args)
+            self.assertIn('-DPIKOO_WAKE=OFF', args)
+            self.assertIn('-DPIKOO_WAKE_MODEL=', args)
+            self.assertIn('-DPIKOO_WAKE_POLICY=', args)
 
     def test_wifi_and_volume_select_independently_of_audio(self):
         profiles = (

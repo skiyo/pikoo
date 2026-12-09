@@ -28,7 +28,7 @@
 
 ## Software checks 台架产物
 
-流水线构建三种板型。最小 Agent 和 Audio Board 构建完成后由 `tools/package-target.py` 打包镜像、安装元数据、声明、源码提交、板型和扩展清单及 SHA256SUMS，作为该次 Actions 运行的产物。这些清单将实机验证标为待完成。安装时使用对应提交里的安装器。
+流水线构建三种板型。最小 Agent 和 Audio Board 构建完成后由 `tools/package-target.py` 打包镜像、安装元数据、声明、源码提交、板型和扩展清单及 SHA256SUMS，作为该次 Actions 运行的产物。这些清单将实机验证标为待完成。安装时使用对应提交里的安装器。 构建启用唤醒时，打包器会核对应用镜像里实际嵌入的已批准 Hi Pikoo 模型和冻结策略。压缩包记录两者的哈希，并附上模型使用条款和来源署名。
 
 ```sh
 python tools/package-target.py --board waveshare-audio-v1.1 --build firmware/build-audio --output dist
