@@ -9,7 +9,7 @@ body:
     id: environment
     attributes:
       label: Environment / 环境
-      description: Commit or firmware digest, OS and runtime, board ID and PCB revision, and plugin build options or redacted status. / 填写提交或固件哈希、运行环境、板型与 PCB 修订、插件构建选项或脱敏状态。
+      description: Commit or firmware digest, board ID and PCB revision, installed driver, interaction preset and redacted plugin status. / 填写提交或固件哈希、板型与 PCB 修订、驱动、交互预设和脱敏插件状态。
     validations:
       required: true
   - type: textarea

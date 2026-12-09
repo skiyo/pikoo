@@ -20,6 +20,8 @@ Use the connector marked for the board’s speaker. Its bridge-tied speaker outp
 
 Core-only uses native USB, 16 MiB Flash and 8 MiB octal PSRAM. No screen, audio or button driver is required.
 
+The [Audio Board JSON](../firmware/boards/waveshare-audio-v1.1.json) records the wiring used for builds. K2 is active-low on TCA9555 `line: 10` and binds to `shutter`. The USB icon indicates a data host. The battery switch controls battery input, and the onboard charge light reports charger status. The simulated OV5640 uses a fake driver. Verify the PCB revision and module interface before attaching a camera.
+
 ## DualEye board and wiring
 
 Target: [Waveshare ESP32-S3-DualEye-LCD-1.28](https://docs.waveshare.net/ESP32-S3-DualEye-LCD-1.28/), non-touch, ESP32-S3, 16 MiB Flash, 8 MiB PSRAM, two GC9A01A 240 × 240 round displays, ES8311 output codec and ES7210 ADC.

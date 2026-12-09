@@ -4,6 +4,8 @@
 
 Configuration is a complete versioned JSON document, stored privately outside Git and provisioned over USB. Start from [device.example.json](../examples/device.example.json). Example domains and `YOUR_...` strings are placeholders, not operational service settings.
 
+The source-controlled board JSON selects hardware and build defaults. Private `device.json` configures Agent identity, network, services and installed plugins. USB `extension` commands store a separate override on the device.
+
 ## Lifecycle
 
 Copy the [complete example](../examples/device.example.json) or use `tools/configure.py --init` to create a new private file. Each update supplies the complete JSON document. Family exports exclude service settings. Wi-Fi credentials, service endpoints and models can all be changed through a USB configuration update.
@@ -52,7 +54,7 @@ API keys/proxy credentials are bounded to 1024 non-whitespace printable ASCII ch
 
 ### Plugin switch precedence
 
-The [profile and build flags](hardware-profiles.md) determine which plugins are included. For an included plugin, the first available setting in this list wins.
+The default build compiles the keys listed under `extensions` in the board JSON. Each value sets the startup default. Audio Board `"sd": false` ships the microSD plugin with startup disabled. `--no-sd` omits it. USB and `device.json` can switch an included plugin. The first applicable setting wins.
 
 1. Persistent USB override in the device's `extensions` NVS namespace.
 2. `plugins.<id>.enabled` in the private `device.json`.
@@ -65,6 +67,8 @@ The [profile and build flags](hardware-profiles.md) determine which plugins are 
 The optional `plugins` object accepts up to 16 IDs. Use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. Each entry has one boolean `enabled` field. Reprovisioning leaves the USB override in effect. Use `extension <id> default` to clear it for that plugin. See the [User guide](usage.md#usb-settings-and-recovery) for commands.
 
 In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `disabled` means its own switch or a dependency is off. `ready` means the driver is initialized. `unavailable` means the capability is currently unusable. Wi-Fi can also report `needs_config` or `connecting`. Driver readiness and service authentication are separate checks.
+
+`drivers` lists compiled instances. `interaction_preset` and `display_view` identify the selected behavior and presentation. Check the runtime switches, readiness and service configuration separately.
 
 ## Adapter compatibility
 

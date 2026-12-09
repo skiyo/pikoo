@@ -13,7 +13,7 @@ python tools/device.py diagnose --port PORT --command status
 
 Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact private information before sharing the output. Close competing serial monitors.
 
-1. **Board and plugins.** With `absent`, check the selected build and compile flags. With `disabled`, check both the plugin and its dependencies plus USB overrides. With `unavailable`, inspect connections and driver initialization. An SPI panel still needs a physical check after `ready`.
+1. **Profile, drivers and readiness.** Identify the board and image commit, then read driver instances and models in `drivers`, `interaction_preset` and `display_view`. For `absent`, check build selection. For `disabled`, inspect USB overrides, `device.json` and dependency switches. For `unavailable`, check wiring, initialization and card presence. Visually verify an SPI panel that reports `ready`.
 2. **Network and time.** Wi-Fi `needs_config` calls for network settings. For `connecting`, check SSID, signal and address assignment. After connection, check device time and certificates. Test offline USB memory separately where needed.
 3. **Services and tools.** Check the erroring Live, LLM or Search endpoint, model, credentials and permissions. The `*_configured` flags report configuration. Read tool receipts for actual hardware behavior, including application and persistence.
 
@@ -34,7 +34,10 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | Silent speaker | Mute, volume, connector and supply | Verify wiring/power, unmute; acoustic check only when appropriate |
 | Eyes dark but voice works | Saved brightness, separate microphone state | Query `body_get_state`; set `body_set_display` to `{"percent":100}` |
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
-| Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye, and `rotate 0` or `rotate 180` on Audio Board |
+| Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye. Audio Board also accepts `rotate 0` and `rotate 180` |
+| K2 shows `CAMERA NOT READY` | `camera: absent` and `interaction_preset: camera_companion` | Expected shutter feedback. Use `button check` to verify the physical input |
+| USB powers the board but no icon appears | `display_usb_host`, cable data support and panel brightness | Test a data cable directly. The onboard light indicates charging |
+| Card does not mount | `sd`, `sd_error` and `sd_busy` | Enable `sd` and check again after the mount attempt |
 | Installation says backup mismatch | Backup does not match present device contents | Stop; retain old backup and create a new verified backup if intentional |
 | Upgrade says partition mismatch | Image/layout not appropriate for this device | Use the documented backed-up installation flow |
 

@@ -14,7 +14,7 @@ USB can read local memory without service access. Voice, model reasoning and web
 No application server is required. Configure the voice and reasoning providers directly. Optional standard transport configuration is described in the configuration reference.
 
 ### Can I use any ESP32 board?
-Use one of the three documented profiles and confirm hardware, Flash, PSRAM and native USB. The earlier published Release targets DualEye. Core-only and Audio Board have separate bench builds. See [Board profiles](hardware-profiles.md).
+Start with one of the three shipped profiles, or add a JSON profile using supported drivers. Check ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Each shipped profile has a CI bench ZIP. The published 2.0.0 Release is the earlier DualEye image. See [Board profiles](hardware-profiles.md).
 
 ### Is an enclosure required? Can I use a different printer?
 The electronics can be configured outside an enclosure. Printable parts and an offline illustrated guide are included. A different printer/material requires fit validation; printer profiles and a successful STL import do not prove mechanical fit.

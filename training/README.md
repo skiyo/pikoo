@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-This guide covers local wake model development. The standard model is used by the DualEye profile. Training is independent of the core-only and Audio Board builds. [Board profiles](../docs/hardware-profiles.md)
+This guide covers local wake-model development. Current DualEye and Audio Board firmware both compile `wake` by default. Audio Board selects the approved Hi Pikoo model by default, and the DualEye build takes an explicit model path. Training is a separate workflow. [Board profiles](../docs/hardware-profiles.md)
 
 Target: complete **Hi + piku / piko**, naturally connected or spoken with Chinese-accented Hi. Incidental full Hi Tikoo/Tiko triggers are tolerated, not a recall promise. Hi alone, an isolated name and incomplete phrases remain negative. This pipeline runs offline and is not part of live dialogue.
 
@@ -12,7 +12,7 @@ Target: complete **Hi + piku / piko**, naturally connected or spoken with Chines
 
 The package contains `hi_pikoo.tflite`, `checkpoint.weights.h5`, `model-config.json`, `wake-policy.json` and checksums. Source weights are 98,064 bytes; family recordings and raw datasets are excluded. The checkpoint configuration is 96 channels, 64 head units, 72 ordered context steps, no batch normalization, seed 42. Reconstruct with `hi_pikoo_model.build(upstream, **configuration)` using only its supported arguments; the JSON also contains metadata, not all fields are function arguments.
 
-The model belongs to the local wake plugin. To build with published weights, use the wake-enabled DualEye target in [Board profiles](../docs/hardware-profiles.md#choose-a-build). Model training and evaluation apply to the named model and policy. Firmware builds and board acceptance have their own records.
+The model belongs to the local wake plugin. To build with published weights, choose a wake-enabled board build in [Board profiles](../docs/hardware-profiles.md#choose-a-build). Model training and evaluation apply to the named model and policy. Firmware builds and board acceptance have their own records.
 
 ## Training environment
 

@@ -31,6 +31,8 @@ Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use match
 
 Use the checked installer rather than manually guessing offsets. Routine configuration does not require full erase, Flash encryption provisioning or eFuse changes.
 
+The bench `release-manifest.json` identifies the source commit and compiled extensions. `pikoo-board.json` identifies the board and flash layout. Pass `--board` and `--build` explicitly and use the installer from that source commit. Read driver and readiness fields from USB `status`. The dry run checks local files, metadata and partition ranges; the write flow checks the connected device and its flash layout.
+
 ## Upgrade and configuration update
 
 Export useful data before an upgrade, then:
@@ -73,6 +75,8 @@ Restore overwrites all Flash, including newly created data and credentials. The 
 ## Diagnostic commands
 
 Use `status` for board identity and `PIKOO_EXTENSIONS`. In muted standby, `agent memory` uses the local store and `agent ask` uses the configured reasoning provider. See [Board profiles](hardware-profiles.md) for commands and per-board controls. For replies such as `PIKOO_AGENT_REPLY` or `PIKOO_TOUCH`, close other serial monitors or read the response in the monitor that owns USB.
+
+Check the board, `drivers`, `interaction_preset`, `display_view`, plugin readiness and service configuration in order. The screen USB icon indicates a data host. The separate onboard light indicates charging. [Status walkthrough](troubleshooting.md)
 
 `tools/body.py` queries and controls the body through the shared executor. See the [user guide](usage.md) for commands and [tool contract](family-tools.md) for arguments and receipts.
 

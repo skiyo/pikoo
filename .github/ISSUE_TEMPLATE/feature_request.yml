@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposed behavior / 期望行为
-      description: Describe the behavior, relevant module, constraints and alternatives.
+      description: Describe the intended behavior and affected board profile, driver, capability or interaction preset. / 描述预期行为及相关板型、驱动、能力或交互预设。
     validations:
       required: true
   - type: textarea

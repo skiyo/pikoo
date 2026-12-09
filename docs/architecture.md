@@ -2,17 +2,28 @@
 
 **English** | [简体中文](architecture.zh-CN.md)
 
-Pikoo runs one shared C++ Agent on ESP32-S3. A board profile describes how its peripherals connect. Hardware plugins provide those capabilities to the same Agent. The minimal firmware can verify local memory over USB. Voice and online tasks use the relevant plugins and configured services.
+Pikoo shares a C++ Agent and ESP32-S3 platform across profiles. A board JSON selects drivers, wiring, logical roles and the interaction preset at build time. The minimal firmware serves onboard memory over USB.
 
 ```mermaid
 flowchart TB
-    Board["Board profile · pins, peripherals and defaults"] --> Plugins["Hardware plugins · audio, eyes, Wi-Fi"]
-    Plugins <--> Platform["ESP32 platform · ESP-IDF and I/O"]
-    USB["USB console"] <--> Platform
-    Platform <--> Agent["Shared Agent · sessions, memory and tools"]
-    Platform <--> Flash["Onboard Flash · NVS"]
-    Agent <-->|"Platform transport over Wi-Fi"| Services["External services · Live, LLM and Search"]
-    SDK["Public C++ plugin SDK"] -.-> Plugins
+    Profile["Board JSON · wiring and extension defaults"]
+    Preset["Interaction preset · shutter and session timing"]
+    Drivers["Chip drivers · TCA9555 or GPIO"]
+    Plugins["Capability plugins · button audio volume"]
+    Platform["ESP32-S3 platform · tasks USB buses storage"]
+    Agent["Shared Agent · sessions memory tool dispatch"]
+    Services["Services · Live LLM Search"]
+    SDK["Public plugin SDK · tools and Skills"]
+    Profile --> Drivers
+    Profile --> Preset
+    Drivers <--> Platform
+    Drivers <--> Plugins
+    Plugins --> Preset
+    Preset <--> Agent
+    Plugins <--> Agent
+    Platform <--> Agent
+    Agent <--> Services
+    SDK -.-> Plugins
     SDK -.-> Agent
 ```
 
@@ -20,15 +31,16 @@ flowchart TB
 
 | Layer | Location | Responsibility |
 |---|---|---|
-| ESP32-S3 platform | `firmware/platform/esp32/` | ESP-IDF startup and tasks, USB, network transport, onboard storage and shared I²C |
-| Agent core | `firmware/core/` | Sessions, recent context, persistent memory, tool dispatch and the Live, LLM and Search protocol interfaces |
-| Hardware plugins | `firmware/plugins/` | Audio, volume, eyes, single display, Wi-Fi, wake, button, touch, RGB and microSD |
-| Hardware profiles | `firmware/boards/` | JSON for chip instances, pins, roles and defaults |
-| Public plugin SDK | `sdk/plugin/` | C++ plugin descriptors, tool registration and invocation contracts. The core implements registration. |
+| ESP32-S3 platform | `firmware/platform/esp32/` | Boot, tasks, USB, transport, onboard storage and shared buses |
+| Agent core | `firmware/core/` | Sessions, context, durable memory, tool dispatch and the Live, LLM and Search interfaces |
+| Hardware plugins and drivers | `firmware/plugins/` | Capability interfaces and chip implementations, such as ES7210/ES8311 for `audio` and JD9853 or GC9A01 for `display` |
+| Hardware profiles | `firmware/boards/` | JSON for buses, addresses, pins, instances, logical roles and defaults |
+| Interaction presets | `firmware/plugins/interaction/` | Input handling and wearable ringback, greeting, microphone and standby timing |
+| Public plugin SDK | `sdk/plugin/` | C++ plugin readiness, tool registration, Skills and execution receipts |
 
-Reuse a profile for the same wiring and peripherals. Change the profile for pin assignments or defaults. Add driver support in the relevant plugin when a peripheral controller changes, then assemble it in the profile. On Audio Board v1.1 an I²C expander reads K2. DualEye uses BOOT, local wake and two round displays. Both call the same Agent. See [Board profiles](hardware-profiles.md) and the [Plugin SDK](plugin-sdk.md).
+The Audio Board marks its physical shutter key K2. It uses TCA9555 P12 and binds to the `shutter` role. Direct GPIO can serve the same role under `camera_companion`. The `companion` preset keeps the DualEye BOOT and gaze interaction. The hardware profile selects the display controller, native panel layout and `display_view` separately for the supported dual-round and single-panel layouts.
 
-The `camera_companion` preset owns ringback, the local greeting, microphone gating and standby. The `companion` preset keeps the established two-eye interaction. The shutter role can be wired through the TCA9555 or direct GPIO. The host simulator uses the same profile resolver and wearable state machine.
+The first platform baseline is ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 
 ## A delegated turn
 

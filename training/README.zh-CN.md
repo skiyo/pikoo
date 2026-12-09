@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-本页用于本地唤醒模型开发。标准模型用于 DualEye，最小 Agent 和 Audio Board 的默认构建不需要训练。见[板型与外设](../docs/hardware-profiles.zh-CN.md)。
+本页用于本地唤醒模型开发。当前 DualEye 和 Audio Board 的默认固件都编入 `wake`。圆板构建默认选择已审核的 Hi Pikoo 模型，DualEye 构建传入模型路径；训练是独立流程。 [板型与外设](../docs/hardware-profiles.zh-CN.md)
 
 目标为完整 **Hi + piku / piko**，接受自然连读和中国口音。完整 Hi Tikoo/Tiko 的偶发唤醒可以容忍，但不承诺召回。单独 Hi、单独名字和缺词仍为负样本。训练在本机离线进行，不参与在线通话。
 
@@ -12,7 +12,7 @@
 
 包内包含 `hi_pikoo.tflite`、`checkpoint.weights.h5`、`model-config.json`、`wake-policy.json` 和摘要。推理权重 98,064 字节，不分发家庭录音和原始语料。网络配置：96 通道、64 单元分类头、72 步有序上下文、无 BatchNorm、种子 42。`hi_pikoo_model.build` 可重建结构；JSON 中的元数据不能全部直接当函数参数。
 
-唤醒模型属于本地唤醒插件。使用已发布权重构建固件，按[板型页](../docs/hardware-profiles.zh-CN.md#选择构建)选择带唤醒的 DualEye 配置。训练和模型评估的结果对应指定模型及策略，固件构建和实机验证分别记录。
+唤醒模型属于本地唤醒插件。使用已发布权重构建固件，按[板型页](../docs/hardware-profiles.zh-CN.md#选择构建)选择带唤醒的板型。训练和模型评估的结果对应指定模型及策略，固件构建和实机验证分别记录。
 
 ## 环境
 

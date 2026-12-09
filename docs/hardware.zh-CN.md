@@ -20,6 +20,8 @@
 
 最小 Agent 使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
+[圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。K2 的输入映射为 TCA9555 `line: 10`、低电平有效，交互角色为 `shutter`。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。模拟 OV5640 使用假驱动，接实物前按 PCB 修订和模组核对接口。
+
 ## DualEye 板卡与接线
 
 目标为[微雪 ESP32-S3-DualEye-LCD-1.28](https://docs.waveshare.net/ESP32-S3-DualEye-LCD-1.28/) **非触摸版**：ESP32-S3、16MiB Flash、8MiB PSRAM、两块 GC9A01A 240 × 240 圆屏、ES8311 输出与 ES7210 采集。

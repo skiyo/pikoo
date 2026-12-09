@@ -6,6 +6,8 @@
 
 两块 240 × 240 圆屏共用 `firmware/plugins/eyes` 的 C++ 绘制器，ESP 与桌面使用同一姿态和像素绘制代码。设备生命周期与输出电平驱动表情；纯预览姿态不改变 Agent 状态。
 
+DualEye 的 JSON 选择两块 GC9A01、`display_view: eyes` 和 `interaction: companion`。前者接入面板，视图选择双眼绘制，交互预设提供 BOOT 与待机行为。调整支持的接线或默认方向时先改板型 JSON。 [板型与外设](hardware-profiles.zh-CN.md)
+
 运行[离线双眼预览](#启动预览)，不采音、不连接模型。慢浏览器只接收最新姿态，避免无界帧积压。硬件帧率与传输耗时须在目标板测量。
 
 ## 启动预览

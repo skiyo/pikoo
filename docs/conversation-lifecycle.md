@@ -2,9 +2,19 @@
 
 **English** | [简体中文](conversation-lifecycle.zh-CN.md)
 
-All profiles share Agent sessions. DualEye uses local wake in standby. Audio Board runs the wake model locally in standby. A cold start or local wake plays an embedded prompt before opening Live capture. Core uses USB for local memory and configured text reasoning. Voice capture and playback run independently of backend HTTP.
+All profiles share the Agent. Core supports offline memory and configured text reasoning over USB. The voice interaction preset governs connection, microphone and standby timing. Audio processing runs independently of backend HTTP.
 
-Voice moves from idle through connecting and active back to idle. Interruption cancels work and queued playback. The complete transcript determines whether to stop. Explicit End clears recent context. Audio Board goes to standby after 30 seconds of quiet, after active playback and backend work have finished. DualEye uses a 60-second idle timeout. Bounded context survives an ordinary timeout. Farewell cancels backend work and drains goodbye audio. A clearly addressed new question can resume the interaction.
+Audio Board `camera_companion` has three entry points:
+
+| Entry | Sequence |
+|---|---|
+| Cold power-on on battery | Play the local greeting while Wi-Fi can connect. The microphone starts after the greeting and Live readiness |
+| “Hi, Pikoo” in standby | Play the local acknowledgment and open the microphone once Live is ready |
+| Short K2 press in standby | Wake, briefly show `CAMERA NOT READY` and flash amber twice. Ringback repeats one second on and four seconds off during connection. Once connected, the success cue and greeting finish before the microphone opens |
+
+An active K2 press displays the camera-unavailable feedback. Shipped firmware reports the camera as `absent`. The OV5640 fixture verifies registration and readiness. Physical preview, capture, confirmation, upload and image recognition are planned.
+
+Audio Board retires after 30 seconds without effective interaction, once the active utterance, playback or task settles. It stops cloud capture and closes Live before playing the local farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context; ordinary standby retains bounded context.
 
 ## State guide
 
@@ -12,7 +22,7 @@ Voice moves from idle through connecting and active back to idle. Interruption c
 |---|---|---|
 | Unconfigured | No voice session | Provision over USB |
 | Idle | Local wake audio stays on the device. Audio Board turns off Wi-Fi, display and ring | Say “Hi, Pikoo”. DualEye also supports BOOT. Audio Board K2 wakes the shutter flow |
-| Connecting | TLS/session setup; wait for readiness | Wait for greeting or inspect a failure |
+| Connecting / greeting | TLS, session setup and local cues. Audio Board upload stays at zero | Wait for the complete cue, or inspect failure status |
 | Active | Capture/upload and playback follow session events | Ask, follow up, interrupt |
 | Farewell | Backend cancelled; goodbye drains | Wait, or address a new question |
 | Muted | Capture/upload disabled; queue cleared | Hold BOOT on DualEye or send USB `unmute` |

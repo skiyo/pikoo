@@ -4,15 +4,13 @@
 
 Every profile runs the same Agent. The board profile selects the peripherals and their default plugins. Actual capability depends on the attached hardware, runtime switches and configured services. See [Architecture](architecture.md) and [Hardware](hardware.md).
 
-| Profile | Hardware plugins built by default | Requirements | Verification scope |
+| Board ID | Compiled by default | Default startup | Wiring and evidence |
 |---|---|---|---|
-| `esp32s3-core` | Core firmware and USB console. Use `--wifi` to add Wi-Fi | ESP32-S3 with 16 MiB Flash, 8 MiB octal PSRAM and native USB. Local memory is available over USB | Software checks and firmware build. Check the bench artifact manifest for hardware status |
-| `waveshare-dualeye-1.28` | Wi-Fi, BOOT button, audio, volume, local wake and DualEye display | Waveshare non-touch board, two 240 × 240 round displays, and a matching model and policy for wake. Voice needs network access and Live | Historical voice and body-control results apply to the named images |
-| `waveshare-audio-v1.1` | Wi-Fi, K2, audio, volume, local wake, single display, touch, RGB and microSD. microSD starts disabled | Check PCB revision, speaker and optional panel SKU. Active conversation needs network access and Live | The headless SDK bench image passed volume, setting precedence, offline memory and microSD tests. Screen, touch and live-provider tests remain pending |
+| `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB; `1701f4b` built and packaged |
+| `waveshare-dualeye-1.28` | `wifi`, `button`, `audio`, `volume`, `wake`, `display` | All enabled by default; voice needs provisioning and unmute | Non-touch board with BOOT, two GC9A01 panels, ES7210 and ES8311; historical hardware evidence applies to the named images |
+| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd` | All enabled by default except `sd`; camera reports `absent` | TCA9555 K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC; hardware acceptance for `1701f4b` is pending |
 
-Use the commit and manifest for each source build or GitHub Actions bench package. The published 2.0.0 Release covers the earlier DualEye baseline. See [Verification and publishing](release.md#read-evidence-by-environment) for the evidence and artifact index.
-
-Audio Board greets on a cold start and starts conversation capture once Live is ready. After 30 seconds without conversation it closes Live, plays a local farewell and turns off the radio, screen and ring. Standby audio feeds the bundled Hi Pikoo model locally. A short K2 press can wake the board and report that the camera is unavailable. Capture, preview, confirmed upload and image reasoning require camera integration.
+The startup column applies to builds without device overrides. Wiring, a mounted card and service credentials affect readiness. Audio Board uses `camera_companion`. DualEye and the minimal Agent use `companion`. See the documented interaction and each image's verification scope. [Lifecycle](conversation-lifecycle.md) · [Verification and publishing](release.md#hardware-and-build-records)
 
 ## Choose a build
 
@@ -39,9 +37,13 @@ Add a JSON file under [`firmware/boards/`](../firmware/boards/) and build with `
 - Display configuration covers controller, wiring, panel count, native geometry and default rotation. The current views support a GC9A01 pair and one JD9853 panel. Audio binds ES7210 and ES8311 to their shared buses, and `sdmmc` uses the existing one-bit bus.
 - USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. The OV5xxx/OV5640 fixture exercises registration and readiness in the simulator.
 
+The board ID matches the JSON filename. Control I²C addresses use seven bits. Audio Board `line: 10` means TCA9555 P12. `display_view` selects a supported display layout, rotation controls presentation, and `shutter` identifies an input role. Use the JSON to check wiring and USB status to check what is running.
+
 ## Change extensions over USB
 
 Run `python tools/device.py diagnose --port PORT --command status` to inspect `PIKOO_EXTENSIONS`. See [Configuration](configuration.md#plugin-switch-precedence) for status and precedence and the [User guide](usage.md#usb-settings-and-recovery) for switch commands.
+
+Check `drivers.<instance>.driver` and `model`, then `interaction_preset` and `display_view`. Finally check that each capability reports `ready`. The driver inventory describes the compiled instances.
 
 - On DualEye, `display` controls both eye panels. On Audio Board, disabling display suspends touch diagnostics. The SPI driver's `ready` status reports initialization. Verify panel output and orientation on the device.
 - Turning off Wi-Fi stops the radio and remote work. USB memory remains available. Turning off audio closes the voice session and suspends wake.
@@ -49,7 +51,7 @@ Run `python tools/device.py diagnose --port PORT --command status` to inspect `P
 
 ### Audio Board 1.47-inch display
 
-The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper-right badge shows the configured Agent name and Wi-Fi bars. A standalone USB symbol appears when the board detects a USB data host, as reported by `display_usb_host`. Battery-only operation and power-only USB connections leave that spot blank. The board’s separate charge LED indicates charging.
+The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper-right badge shows the configured Agent name and Wi-Fi bars. A standalone USB symbol appears when the board detects a USB data host, as reported by `display_usb_host`. Battery-only operation and power-only USB connections leave that spot blank. The USB icon reports a data host. The board’s separate charge LED indicates charging.
 
 Use the following USB diagnostics to inspect the layout. The two display commands show a local test pattern for 15 seconds. The review controls indicate positions for future camera actions. These commands display local patterns and report touch coordinates.
 

@@ -4,6 +4,8 @@
 
 配置是一份完整、有版本号的 JSON，保存在 Git 仓库外，通过 USB 写入设备。从 [device.example.json](../examples/device.example.json) 开始；示例域名和 `YOUR_...` 只是占位内容，不是可直接使用的服务。
 
+板型 JSON 随源码，用于构建；`device.json` 在设备上配置 Agent、网络、服务及已编入的插件。USB `extension` 命令单独保存本机覆盖。三处配置各自生效。
+
 ## 配置流程
 
 私有配置可以从[完整示例](../examples/device.example.json)另存，或用 `tools/configure.py --init` 创建一个新文件。配置更新以完整 JSON 作为输入，导出家庭数据时会排除服务配置。Wi-Fi、服务端点和模型可以在 USB 配置更新时一起修改。找出对应字段后校验并写入设备。
@@ -52,7 +54,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 
 ### 插件开关的生效顺序
 
-[板型和构建选项](hardware-profiles.zh-CN.md)决定插件是否编入固件。已编入插件按以下顺序取值，第一项优先级最高。
+默认构建编入板型 JSON 的 `extensions` 键，值是启动默认值。例如圆板 `"sd": false` 表示已编入但启动关闭。`--no-sd` 会裁去该插件。USB 和 `device.json` 只能停用或恢复已编入的插件。运行时按以下顺序取第一个设置。
 
 1. 通过 USB 保存的开关覆盖，记录在设备的 `extensions` NVS 命名空间。
 2. 私有 `device.json` 中的 `plugins.<id>.enabled`。
@@ -65,6 +67,8 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 `plugins` 可省略，最多 16 项。ID 长 1–15 字符，以小写字母开头，可用小写字母、数字、下划线和连字符。每项只有布尔型 `enabled` 字段。重新写入 `device.json` 后，USB 覆盖仍优先。用 `extension <id> default` 清除该插件的 USB 覆盖。操作命令见[使用指南](usage.zh-CN.md#usb-设置与恢复)。
 
 `PIKOO_EXTENSIONS` 中，`absent` 表示未编入，`disabled` 表示自身或依赖的开关已关闭，`ready` 表示驱动已就绪，`unavailable` 表示当前不可用。Wi-Fi 还会报告 `needs_config` 和 `connecting`。插件的驱动就绪状态与服务鉴权分别检查。
+
+`drivers` 列构建时选定的实例，`interaction_preset` 和 `display_view` 列所选交互和画面。运行时开关、就绪状态和服务配置要继续分别核对。
 
 ## 协议兼容要求
 

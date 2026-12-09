@@ -2,11 +2,11 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-- **First device**　[Board profiles](hardware-profiles.md) → [Quick start](getting-started.md) → [Offline USB memory](usage.md#try-the-local-tools).
-- **Device maintenance**　[Firmware and USB](firmware.md) → [Configuration](configuration.md) → [Troubleshooting](troubleshooting.md).
-- **Board integration**　[Architecture](architecture.md) → [Wiring](hardware.md) → [Add a board profile](development.md#add-or-change-a-board-profile).
-- **Plugin development**　[Plugin SDK](plugin-sdk.md) → [Tool contract](family-tools.md) → [Development checks](development.md#run-silent-software-checks).
-- **Find verification**　[Verification and publishing](release.md) indexes current builds, bench runs and historical evidence.
+- **Set up a board** [Choose and install](getting-started.md) → [Test offline memory](usage.md#try-the-local-tools) → [Configure online services](configuration.md)
+- **Operate or maintain it** [Controls and USB commands](usage.md) → [Firmware and backups](firmware.md) → [Diagnose by status](troubleshooting.md)
+- **Rewire supported chips** [Architecture](architecture.md) → [Wiring](hardware.md) → [Add a JSON profile](development.md#add-or-change-a-board-profile)
+- **Add a chip or model tool** [Plugin SDK](plugin-sdk.md) → [Tool contracts](family-tools.md) → [Simulate hardware and shutter](development.md#simulate-a-profile-and-shutter)
+- **Verify or download firmware** [Acceptance records and CI bench ZIPs](release.md#hardware-and-build-records)
 
 ## Documentation map
 

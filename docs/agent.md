@@ -7,7 +7,7 @@ Every profile uses the same device-side Agent. It owns sessions, onboard memory 
 | Capability | Device behavior |
 |---|---|
 | Interaction and privacy | Local standby wake on DualEye and Audio Board. Headless profiles use USB. Mute disables capture |
-| Conversation | Greeting, follow-up context, interrupt/cancel, board-specific idle timeout and farewell drain |
+| Conversation | Greeting, follow-up context, interrupt/cancel, preset-specific idle timeout and farewell drain |
 | Local organization | Shopping/todo lists and explicitly requested memory changes |
 | Body control | Explicit gain/backlight adjustments, timed expressions, single-eye blinks and gaze, reported from actual receipts |
 | Retrieval | Built-in search tool with replaceable providers and source links. Webpage extraction depends on its adapter |
@@ -21,7 +21,7 @@ The device is shared, with no speaker identity inference, background automatic m
 
 Use this page as the feature contract. Start with [everyday examples](usage.md), then consult [tool semantics](family-tools.md) before extending behavior. A model can describe many actions, but the device can execute only registered tools. Ask for clarification when the requested mutation is ambiguous; an answer is not proof of a committed write.
 
-The volume tool requires a ready volume plugin and audio output. A ready display exposes backlight control. DualEye adds expressions, gaze and individual blinks. On Audio Board, touch is available for bench diagnostics and the RGB ring follows the voice session. The current builds have no camera or mechanical motion. See [tools](family-tools.md) for receipts and [board profiles](hardware-profiles.md) for the installed capabilities.
+The volume tool requires a ready volume plugin and audio output. A ready display exposes backlight control. DualEye adds expressions, gaze and individual blinks. On Audio Board, touch is available for bench diagnostics and the RGB ring follows the voice session. Gaze is drawn by the display plugin. Camera registration and readiness are simulator-only; shipped builds report `absent`. See [tools](family-tools.md) for receipts and [board profiles](hardware-profiles.md) for the installed capabilities.
 
 ## Availability and cost
 

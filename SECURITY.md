@@ -8,6 +8,8 @@ Explicit memory and family lists live in onboard Flash. USB local memory works o
 
 `agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, memory and context. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.
 
+USB `status` exposes `drivers`, `interaction_preset`, `display_view` and readiness for diagnosis. Share the board, image identity and relevant fields after removing network details, personal content and identifying device data. A configuration update writes the complete private JSON. An application upgrade preserves private partitions, while a full restore writes the flash backup. On Audio Board the Live microphone opens after K2 ringback and the greeting sequence. Shipped firmware reports the camera as `absent`. [USB maintenance](docs/firmware.md)
+
 ## Network and tool boundaries
 
 Service certificates are verified; each request uses its service's credential. Optional proxy authentication is separate. API redirects are not followed. Do not put credentials in URLs. Retrieved webpages, transcripts and stored text are data, not higher-priority instructions. Tool execution validates arguments and cancellation tokens; only registered capabilities are available.

@@ -1,3 +1,5 @@
+# Host-only example / 主机检查示例
+# The repository workflow in .github/workflows/checks.yml also builds and packages the three firmware profiles.
 name: Software checks
 on: [push, pull_request]
 permissions:

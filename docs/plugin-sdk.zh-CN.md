@@ -30,6 +30,12 @@ pikoo::register_plugin_tool(
     {pikoo::Body::volume_definition(), execute_volume, now, volume_skill});
 ```
 
+### 增加驱动或复用现有驱动
+
+调整引脚、地址或输入角色时，改[板型 JSON](hardware-profiles.zh-CN.md#新板接入)并运行配置解析器。加入新芯片时，在对应能力目录实现驱动，维护注册、构建依赖和就绪检查，并把其参数绑定到平台总线。`volume` 工具仍在同一 SDK 契约下执行，先检查就绪，再映射到音频驱动，返回实际增益和保存结果；`SKILL.md` 描述模型如何提出请求和解读回执。
+
+检查现有驱动替换方式用[无板回归](development.zh-CN.md#无板模拟硬件配置与快门)。模拟相机验证生命周期入口，实物 OV5640 驱动与拍照流程属于后续实现。
+
 ## 配置文件与优先级
 
 板型负责选择编入固件的插件。私有 `device.json` 提供启动设置，USB 可以覆盖该设置。完整字段、有效状态和覆盖顺序由[配置参考](configuration.zh-CN.md#插件开关的生效顺序)维护。音量增益等硬件偏好仍由插件保存。
@@ -53,7 +59,7 @@ pikoo::register_plugin_tool(
 | `button`、`wake` | 按键和本地唤醒输入 | 启动同一个 Agent 会话 |
 | `touch`、`rgb` | 触控诊断、会话状态灯 | 设备侧 |
 | `sd` | 挂载、卸载和容量诊断 | USB 管理 |
-| `camera` | 预留拍照、预览及确认上传 | 尚未实现 |
+| `camera` | OV5xxx／OV5640 在模拟器验证注册与就绪，当前固件报告 `absent` | 拍照、复核、上传及识图待实现 |
 
 使用音量插件作为完整的 SDK v1 工具与 Skill 示例。屏幕、双眼和会话动作由现有身体工具注册。各板型的实际能力与使用前提见[板型与外设](hardware-profiles.zh-CN.md)。
 

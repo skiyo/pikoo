@@ -22,17 +22,28 @@
 | [历史工程记录](verification.json)及[身体控制验收](body-verification.md) | 记录所列 DualEye 修订及各测试镜像哈希 | 语音、记忆、搜索、身体动作及故障结果对应记录标明的镜像。部分语音批次和合成负载保留原来的标注 |
 | [Audio Board SDK 台架](https://github.com/skiyo/pikoo/pull/4) | Audio Board v1.1，PR #4 的 SDK 版本，无屏镜像 `2.0.0-sdk1-bench`，裁去显示和触控 | USB 实测覆盖增益调节、重复调用、停用音量后拒绝、配置优先级、重启读回、microSD 挂载／卸载／重挂载。待机采音和上传计数为零。屏幕、触控与真实 Live／LLM／Search 联调待验 |
 | [目录重组构建](https://github.com/skiyo/pikoo/actions/runs/47636943942) | 主干目录重组提交 [`5387221`](https://github.com/skiyo/pikoo/commit/5387221983c4a954e899c9989e1a03ffe2958a23)，三个默认板型 | GitHub 软件检查及三种固件构建通过。上一行离线实机记录对应无屏 SDK 镜像 |
+| [通用 ESP32-S3 重构](https://github.com/skiyo/pikoo/actions/runs/48207854415) | 主干提交 [`1701f4b`](https://github.com/skiyo/pikoo/commit/1701f4b9586c554d2e6e4b06f038189d09520266)，三个默认板型 | 主机和模拟通过，三种固件构建、预检及打包通过。GPIO 快门夹具验证了回铃、开麦门控、退场与假相机就绪。该提交的实机待验 |
 | [已发布 2.0.0](releases/2.0.0.zh-CN.md) | 当时的 DualEye 基线及发布清单 | 以对应发布说明、产物和校验和确认该镜像的使用范围 |
 
 自然家庭唤醒、主观听感、最终外壳 AEC、真实断电恢复和长稳应各自记录。后续提交查看对应的 [Software checks](https://github.com/skiyo/pikoo/actions/workflows/checks.yml)。
 
 ## Software checks 台架产物
 
-流水线构建三种板型。每种板型构建完成后都由 `tools/package-target.py` 打包镜像、安装元数据、声明、源码提交、板型和扩展清单及 SHA256SUMS，作为该次 Actions 运行的产物。这些清单将实机验证标为待完成。安装时使用对应提交里的安装器。 构建启用唤醒时，打包器会核对应用镜像里实际嵌入的已批准 Hi Pikoo 模型和冻结策略。压缩包记录两者的哈希，并附上模型使用条款和来源署名。
+流水线构建三种板型。每种板型构建完成后都由 `tools/package-target.py` 打包镜像、安装元数据、声明、源码提交、板型和扩展清单及 SHA256SUMS，作为该次 Actions 运行的产物。这些清单将实机验证标为待完成。安装时使用对应提交里的安装器。构建启用唤醒时，打包器会核对应用镜像里实际嵌入的已批准 Hi Pikoo 模型和冻结策略。压缩包记录两者的哈希，并附上模型使用条款和来源署名。
 
 ```sh
 python tools/package-target.py --board waveshare-audio-v1.1 --build firmware/build-audio --output dist
 ```
+
+### 主干构建产物索引
+
+以下 SHA256 对应 ZIP 里的应用镜像 `pikoo.bin`。完整清单位于包内 `SHA256SUMS`，源码身份位于 `release-manifest.json`；这三份产物的 `source_commit` 为 `1701f4b9586c554d2e6e4b06f038189d09520266`。下载过期时，从对应版本的源码按板型重建。
+
+| 台架 ZIP | 应用镜像 SHA256 | 实机 |
+|---|---|---|
+| [`esp32s3-core`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16238472854) | `d63ecd8555a11f1cbbcd5a02c5336bdfa1d08c433c20b917b7fd57f2eb900ada` | 待验 |
+| [`waveshare-dualeye-1.28`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16239322894) | `5f2234cbb04812cb2c0b49e9dcedfdd31cb73b0ec5c273fc0ec0e1e6a902e895` | 待验 |
+| [`waveshare-audio-v1.1`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16238193839) | `5102777c998b47d65e470fcb2cae1b6fc386ba0b106c2f4055bc67e388420140` | 待验 |
 
 ## 准备 DualEye 正式 Release
 

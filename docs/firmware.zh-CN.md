@@ -31,6 +31,8 @@
 
 使用安装器而不是手工猜测偏移。日常配置不需要整片擦除、配置 Flash 加密或烧写 eFuse。
 
+台架包的 `release-manifest.json` 记录源码提交和入包扩展，`pikoo-board.json` 标识板型与 Flash 布局。维护时显式传 `--board` 和 `--build`，并使用清单中对应提交的安装器。运行时接线和插件状态从 `status` 读取。`--dry-run` 校验本机文件、清单和分区；设备身份与实际 Flash 布局在写入时核对。
+
 ## 升级和更新配置
 
 升级前先导出重要数据，然后执行：
@@ -73,6 +75,8 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 ## 诊断命令
 
 用 `status` 查看板型和 `PIKOO_EXTENSIONS`。静音待机时，`agent memory` 走本地存储，`agent ask` 使用配置的推理服务。命令和板型差异见[板型与外设](hardware-profiles.zh-CN.md)。要读取 `PIKOO_AGENT_REPLY` 或 `PIKOO_TOUCH`，关闭其他串口监视器，或直接在已占用 USB 的监视器里查看。
+
+诊断时依次核对板型、`drivers`、`interaction_preset`、`display_view`、插件运行状态和服务配置。识别到 USB 数据主机才显示 USB 图标，充电信息来自板载指示灯。 [按状态排查](troubleshooting.zh-CN.md)
 
 `tools/body.py` 通过相同执行器查询和控制身体，命令见[使用指南](usage.zh-CN.md)，参数与回执见[工具契约](family-tools.zh-CN.md)。
 

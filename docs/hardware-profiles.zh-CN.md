@@ -4,15 +4,13 @@
 
 三种板型共用同一套 Agent。板型配置负责装配外设和选择默认插件。实际能力还取决于接线、运行时开关以及服务是否就绪。概念分层见[架构](architecture.zh-CN.md)，实物接线见[硬件](hardware.zh-CN.md)。
 
-| 板型 | 默认编入的硬件插件 | 使用前提 | 验证范围 |
+| 板型 ID | 默认编入 | 出厂启动默认 | 接线与验证 |
 |---|---|---|---|
-| `esp32s3-core` | 核心固件与 USB 控制台。Wi-Fi 可用 `--wifi` 加入 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM、原生 USB。离线记忆通过 USB 操作 | 软件检查与固件构建。对应台架包的实机状态见其清单 |
-| `waveshare-dualeye-1.28` | Wi-Fi、BOOT 键、音频、音量、本地唤醒和双眼显示 | 微雪非触控版、两块 240 × 240 圆屏，唤醒使用匹配的模型与策略。语音需要网络和 Live | 历史 DualEye 语音与身体控制数据对应具体镜像 |
-| `waveshare-audio-v1.1` | Wi-Fi、K2、音频、音量、本地唤醒、单屏、触控、RGB 和 microSD。microSD 启动默认关闭 | 核对圆板修订版、扬声器和可选屏幕 SKU。活动对话需要网络和 Live | 无屏 SDK 台架镜像验证了音量、配置优先级、离线记忆及 microSD。屏幕、触控及真实 Live／LLM／Search 联调待验 |
+| `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB；`1701f4b` 的构建和打包已验 |
+| `waveshare-dualeye-1.28` | `wifi`、`button`、`audio`、`volume`、`wake`、`display` | 这些插件默认启用；语音需配置并解除静音 | 非触摸版，BOOT、两块 GC9A01 圆屏，ES7210／ES8311；历史实机见对应镜像 |
+| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd` | 除 `sd` 默认关闭外，其余默认启用；相机当前为 `absent` | K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC；`1701f4b` 的实机待验 |
 
-主干源码和 GitHub Actions 台架包以各自的提交与清单为准。已发布的 2.0.0 对应较早的 DualEye 基线。证据和产物索引见[验证与发布](release.zh-CN.md#按环境理解证据)。
-
-圆板冷开机先本地问候，Live 就绪后开始对话采音。连续 30 秒无交流后关闭 Live，播放本地退场语音，再关闭 Wi-Fi、屏幕和灯环。待机音频只供内置 Hi Pikoo 唤醒模型使用。短按 K2 可以唤醒圆板并提示摄像头未就绪。拍照、预览、确认上传和识图需接入相机。
+表中的启用值适用于没有设备覆盖的默认构建。接线、插卡和服务鉴权各自影响就绪状态。圆板用 `camera_companion`，DualEye 和最小 Agent 用 `companion`。详细协议、旧镜像实测和新镜像验证分开记录。 [会话时序](conversation-lifecycle.zh-CN.md) · [验证与发布](release.zh-CN.md#实机与构建记录)
 
 ## 选择构建
 
@@ -39,9 +37,13 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 - 屏幕配置注明驱动、引脚、面板数量、原生尺寸和默认方向。当前视图分别支持 GC9A01 双圆屏和 JD9853 单屏。音频配置注明 ES7210／ES8311 及共享总线；`sdmmc` 为现有单线 SD 总线。
 - `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。OV5xxx／OV5640 先用模拟配置验证注册和就绪。
 
+板型 ID 与 JSON 文件名相同。控制 I²C 的地址按 7 位填写。圆板 `line: 10` 表示 TCA9555 的 P12。`display_view` 选择受支持的面板布局，屏幕方向改的是呈现，`shutter` 改的是输入角色。核对连接资源用 JSON，核对实际运行用 USB 状态。
+
 ## 通过 USB 管理扩展
 
 运行 `python tools/device.py diagnose --port PORT --command status` 查看 `PIKOO_EXTENSIONS`。状态定义和覆盖顺序见[配置参考](configuration.zh-CN.md#插件开关的生效顺序)，开关命令见[使用指南](usage.zh-CN.md#usb-设置与恢复)。
+
+先读 `drivers.<实例>.driver` 和 `model` 确认装配，再读 `interaction_preset` 和 `display_view`，最后确认对应插件是否 `ready`。`drivers` 描述已编入的实例，不能据此判断插头是否接好。
 
 - DualEye 的 `display` 同时控制两个眼屏。圆板停用显示时会暂停触控检查。SPI 显示驱动的 `ready` 表示初始化成功，实际点亮、方向与图像需要现场核对。
 - 停用 Wi-Fi 会关闭无线电并暂停远程任务，USB 本地记忆仍可用。停用音频会结束语音会话并停止唤醒。
@@ -49,7 +51,7 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 ### Audio Board 1.47 寸显示
 
-沿用 `display` 构建和运行开关。USB 状态显示 `display_panel: jd9853-1.47`、当前宽高和角度。右上角显示 Agent 名称和 Wi-Fi 信号。识别到电脑等 USB 数据主机时，会单独显示 USB 图标，串口状态也会报告 `display_usb_host`。只靠电池运行或使用仅供电的 USB 连接时，这个位置留空。实际充电看板载充电灯。
+沿用 `display` 构建和运行开关。USB 状态显示 `display_panel: jd9853-1.47`、当前宽高和角度。右上角显示 Agent 名称和 Wi-Fi 信号。识别到电脑等 USB 数据主机时，会单独显示 USB 图标，串口状态也会报告 `display_usb_host`。只靠电池运行或使用仅供电的 USB 连接时，这个位置留空。屏幕的 USB 图标只报告数据主机连接。充电状态由板载充电灯指示。
 
 以下命令用于检查页面。两条显示命令各打开 15 秒本地测试图，复核页两侧的控件用于验证未来相机流程的触控位置。诊断期间只显示本地图案并报告坐标。
 

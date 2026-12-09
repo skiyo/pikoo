@@ -4,6 +4,8 @@
 
 Every profile shares onboard family storage. USB muted standby supports offline explicit memory. Follow the [disposable memory workflow](usage.md#try-the-local-tools) to write, read back and remove an item. Shopping, todo and explicit memory each allow up to 32 items of 512 UTF-8 bytes. Recent context holds up to 12 fragments, and the full snapshot is bounded to 24 KiB.
 
+Hardware JSON and chip driver selection are independent of the data stores below. On the same board, changing the plugin build preserves offline memory in `agent_data` when using the application-only upgrade. USB overrides remain in preferences when `device.json` is replaced. [Configuration precedence](configuration.md#plugin-switch-precedence)
+
 ## Distinguish the stores
 
 | Location | Content and lifetime |

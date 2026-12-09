@@ -2,17 +2,28 @@
 
 [English](architecture.md) | **简体中文**
 
-Pikoo 在 ESP32-S3 上运行一个共享的 C++ Agent。每个固件用一份 JSON 组装 ESP32-S3 的接线、外设驱动和默认插件。硬件插件通过稳定的能力接口交给同一个 Agent。最小固件通过 USB 验证本地记忆，语音和联网任务可以按需求接上相应插件和服务。
+Pikoo 的 Agent 是共享的 C++ 软件内核。每块板用同一套 ESP32-S3 平台，板型 JSON 在构建时选择驱动、接线、逻辑角色和交互预设。最小固件通过 USB 使用板载记忆。
 
 ```mermaid
 flowchart TB
-    Board["板型适配 · 引脚、外设与默认值"] --> Plugins["硬件插件 · 音频、双眼、Wi-Fi 等"]
-    Plugins <--> Platform["ESP32 平台 · ESP-IDF 与设备 I/O"]
-    USB["USB 控制台"] <--> Platform
-    Platform <--> Agent["共享 Agent · 会话、记忆与工具"]
-    Platform <--> Flash["板载 Flash · NVS"]
-    Agent <-->|"经平台传输与 Wi-Fi"| Services["外部服务 · Live、LLM、Search"]
-    SDK["公共 C++ 插件 SDK"] -.-> Plugins
+    Profile["板型 JSON · 接线与默认扩展"]
+    Preset["交互预设 · 快门与会话时序"]
+    Drivers["芯片驱动 · TCA9555 或 GPIO"]
+    Plugins["能力插件 · 按键 音频 音量"]
+    Platform["ESP32-S3 平台 · 任务 USB 总线 板载存储"]
+    Agent["共享 Agent · 会话 记忆 工具调度"]
+    Services["外部服务 · Live LLM Search"]
+    SDK["公共插件 SDK · 工具与 Skill"]
+    Profile --> Drivers
+    Profile --> Preset
+    Drivers <--> Platform
+    Drivers <--> Plugins
+    Plugins --> Preset
+    Preset <--> Agent
+    Plugins <--> Agent
+    Platform <--> Agent
+    Agent <--> Services
+    SDK -.-> Plugins
     SDK -.-> Agent
 ```
 
@@ -20,15 +31,16 @@ flowchart TB
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| ESP32-S3 平台 | `firmware/platform/esp32/` | ESP-IDF 启动、任务、USB、网络传输、板载存储与共享 I²C 总线 |
-| Agent 内核 | `firmware/core/` | 会话、短期上下文、持久记忆、工具调度，以及 Live、LLM、Search 协议接口 |
-| 硬件插件 | `firmware/plugins/` | 按能力组织，由 ES7210／ES8311、JD9853、GC9A01、TCA9555、AXS5106L、WS2812 和 SDMMC 等实现 |
-| 硬件配置 | `firmware/boards/` | JSON 描述芯片、实例、引脚、逻辑角色和默认开关 |
-| 公共插件 SDK | `sdk/plugin/` | C++ 插件描述、工具注册接口和调用契约，注册由内核实现 |
+| ESP32-S3 平台 | `firmware/platform/esp32/` | 启动、任务、USB、传输、板载存储和共享总线 |
+| Agent 内核 | `firmware/core/` | 会话、上下文、持久记忆、工具调度与 Live、LLM、Search 接口 |
+| 硬件插件和驱动 | `firmware/plugins/` | 能力接口与具体芯片实现，例如 `audio` 使用 ES7210／ES8311，`display` 使用 JD9853 或 GC9A01 |
+| 硬件配置 | `firmware/boards/` | 只存 JSON，描述总线、地址、引脚、实例、逻辑角色及默认启动值 |
+| 交互预设 | `firmware/plugins/interaction/` | 挂件的回铃、问候、开麦与退场时序，以及用户输入的处理策略 |
+| 公共插件 SDK | `sdk/plugin/` | C++ 插件就绪状态、工具注册、Skill 和执行回执 |
 
-同一组接线和外设可共用一个板型配置。换引脚或调整默认选配时修改板型。换屏幕控制器或音频芯片时给对应插件增加驱动，再在板型中组装。Audio Board v1.1 的 K2 经 I²C 扩展器读取，DualEye 使用 BOOT、本地唤醒和双圆屏。两者调用同一个 Agent。板型细节和开发入口见[板型与外设](hardware-profiles.zh-CN.md)和[插件 SDK](plugin-sdk.zh-CN.md)。
+圆板标为 K2 的按键通过 TCA9555 的 P12 接入，逻辑角色是 `shutter`。同一角色可以接直连 GPIO，继续使用 `camera_companion`。`companion` 保留 DualEye 的 BOOT 和双眼交互。屏幕驱动、原生面板几何和 `display_view` 在配置里分别指定，当前支持对应的双圆屏和单屏布局。
 
-挂件的 `camera_companion` 管理回铃、问候、开麦和退场；`companion` 保留双眼交互。K2 经 TCA9555 接入只是配线方式，同一快门角色也能绑定 GPIO。模拟器使用同一份配置解析器和挂件状态机。
+首版目标为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 
 ## 一次委派的过程
 

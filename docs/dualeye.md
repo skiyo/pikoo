@@ -6,6 +6,8 @@ This guide covers the DualEye display extension. Its two round panels and render
 
 Two circular 240 × 240 panels share the C++ renderer in `firmware/plugins/eyes`. ESP and desktop use the same pose and pixel drawing code. Device lifecycle and output level drive expressions; preview-only poses never change Agent state.
 
+The DualEye JSON selects two GC9A01 panels, `display_view: eyes` and `interaction: companion`. The controller drives the panels, the view selects eye rendering, and the preset supplies BOOT and standby behavior. For supported changes to wiring or rotation defaults, start with the board JSON. [Board profiles](hardware-profiles.md)
+
 Run the offline [eye preview](#run-the-preview). It does not capture audio or contact providers. A slow browser receives the latest pose instead of an unbounded frame backlog. Hardware frame rate and transfer time must be measured on the target board.
 
 ## Run the preview

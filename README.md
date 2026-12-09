@@ -2,9 +2,11 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Pikoo is a hardware Agent on ESP32-S3. Every profile shares sessions, memory, tool execution and the Live, LLM and Search interfaces. Board integration defines how peripherals connect, and hardware plugins provide capabilities such as audio, display and Wi-Fi. The minimal profile verifies onboard memory over USB.
+Pikoo is a hardware Agent on ESP32-S3. All profiles share sessions, onboard memory, tool dispatch and the Live, LLM and Search interfaces. Each firmware build selects drivers, wiring and interaction through a board profile in JSON. The minimal Agent can use local memory over USB.
 
-[Quick start](docs/getting-started.md) · [Board profiles](docs/hardware-profiles.md) · [User guide](docs/usage.md) · [All documentation](docs/README.md)
+- **Install for the first time** [Choose a board, download and back up](docs/getting-started.md) → [Verify offline memory](docs/usage.md#try-the-local-tools)
+- **Use or maintain a device** [Everyday controls](docs/usage.md) · [Firmware updates and backups](docs/firmware.md)
+- **Add a board or a driver** [Add a JSON profile](docs/development.md#add-or-change-a-board-profile) · [Plugin SDK](docs/plugin-sdk.md) · [All documentation](docs/README.md)
 
 ![DualEye Pikoo enclosure concept](docs/images/pikoo-enclosure.webp)
 
@@ -20,24 +22,22 @@ All profiles include persistent memory and search. Search needs a configured pro
 
 ## Install and use
 
-Check the board, peripherals and PCB revision. Follow [Quick start](docs/getting-started.md) to back up, verify and install the matching build. First use USB to write, read back across a reboot and remove a disposable memory item. For voice and online search, add networking and services using the [Configuration reference](docs/configuration.md).
+Follow the [quick start](docs/getting-started.md) to select firmware and installer from the same commit, back up the board, run the preflight and install. First write a temporary memory over USB, restart, read it back and remove it. Then configure Wi-Fi, voice or search as needed.
 
-The published 2.0.0 package covers the earlier DualEye baseline. Source and bench builds have their own commit identity. Audio Board has headless offline bench results. See [Verification and publishing](docs/release.md#hardware-and-build-records) for display, touch and real-service coverage. Camera capture and image reasoning are on the roadmap.
+All three profiles have separate GitHub Actions bench ZIPs. Commit `1701f4b` passed simulator, firmware build and artifact checks. Hardware acceptance for its images is pending. Release 2.0.0 is the earlier DualEye baseline. Camera registration and readiness are verified in the simulator. [Verification and publishing](docs/release.md#hardware-and-build-records)
 
 ## Architecture and extension
 
-The ESP32 platform provides USB, transport and storage. The Agent owns tasks and receipts. Board profiles select wiring and default plugins. Devices register tools using the public SDK. See [Architecture](docs/architecture.md) for the layers and two end-to-end paths.
-
-[Architecture](docs/architecture.md) · [Tool contract](docs/family-tools.md) · [Plugin SDK](docs/plugin-sdk.md) · [Development and tests](docs/development.md) · [Verification and publishing](docs/release.md)
+The ESP32-S3 platform supplies boot, tasks, USB, storage and shared buses. The Agent calls capabilities such as `volume` to adjust output gain. Drivers implement specific chips, such as ES8311 playback and ES7210 capture. The board JSON connects drivers to logical roles and interaction presets. [Architecture and request flow](docs/architecture.md) · [Tool contracts](docs/family-tools.md)
 
 | Directory | Contents |
 |---|---|
 | `firmware/core` | Shared C++ session, configuration, tools and adapters |
-| `firmware/plugins` | Audio, volume, DualEye, display, Wi-Fi, wake, buttons, touch, RGB and microSD |
-| `firmware/boards` | Board profiles, shared pins and board I²C integration |
-| `firmware/platform/esp32` | ESP-IDF entry point, transport and storage integration |
+| `firmware/plugins` | Capabilities, chip and bus drivers, and interaction presets |
+| `firmware/boards` | JSON profiles for buses, pins, logical roles and extension defaults |
+| `firmware/platform/esp32` | ESP-IDF boot, tasks, USB, transport, storage and bus resources |
 | `sdk/plugin` | Public C++ plugin contracts and registration API |
-| `firmware/simulator` | Native test driver and offline eye preview |
+| `firmware/simulator` | C++ interaction and fake-driver fixtures, and the browser eye preview |
 | `tools` | Build, USB setup, validation and packaging |
 | `models/hi-pikoo` | TFLite weights, checkpoint, policy and model documentation |
 | `training` | Training and evaluation tooling |
@@ -45,7 +45,7 @@ The ESP32 platform provides USB, transport and storage. The Agent owns tasks and
 
 ## Downloads, privacy and licenses
 
-The published DualEye Release includes firmware/model ZIPs, an application BIN, a manifest and SHA256SUMS. The two bench ZIPs are per-build Actions artifacts. The DualEye wake weights are tracked in Git. See [model documentation](models/hi-pikoo/README.md).
+The published DualEye Release includes firmware/model ZIPs, an application BIN, a manifest and SHA256SUMS. The GitHub Actions run supplies bench ZIPs for all three profiles. The approved Hi Pikoo wake weights are tracked in Git. See [model documentation](models/hi-pikoo/README.md).
 
 DualEye and Audio Board standby wake audio stays on the device. Active-session audio and network task data go to the configured providers. Private NVS and exports require careful handling. See [security and privacy](SECURITY.md).
 

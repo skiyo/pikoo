@@ -14,7 +14,7 @@
 
 ## 2. 获取匹配的固件与安装器
 
-从[板型页](hardware-profiles.zh-CN.md#选择构建)选择 ESP-IDF 5.5.5 构建命令，或从对应提交的 Software checks 下载最小 Agent／Audio Board 台架 ZIP。使用匹配下载包 `source_commit` 的安装器。macOS 用 `shasum -a 256 -c SHA256SUMS`，Linux 用 `sha256sum -c SHA256SUMS` 校验解压内容。
+从[主干 Software checks](https://github.com/skiyo/pikoo/actions/runs/48207854415)选择对应板型的台架 ZIP，或按[板型页](hardware-profiles.zh-CN.md#选择构建)自行构建。解压后在产物目录运行 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux）。从 `release-manifest.json` 读出 `source_commit`，在源码仓库切到该提交，再从对应源码根目录运行 USB 工具。后续的 `--build` 指向台架 ZIP 解压目录或本机构建目录。
 
 [已发布的 2.0.0 DualEye 包](https://github.com/skiyo/pikoo/releases/tag/v2.0.0)对应当时的源码与安装器。先校验下载归档，再校验解压内容，按随包文档操作。
 
@@ -33,17 +33,6 @@ chmod 700 "$HOME/.config/pikoo"
 Windows 可在 PowerShell 用 `.venv\Scripts\Activate.ps1` 启用环境，手动创建仓库外的私有配置。把后续命令中的变量换成带引号的实际路径。构建命令使用 ESP-IDF 支持的 Bash 环境。
 
 **先做离线检查。** 可将 `{"version":1}` 保存为私有的 `device-offline.json`，供安装器使用。DualEye 首装需要传 `--config`，这份最小配置即可。最小 Agent 和 Audio Board 首装可以省略配置。
-
-**准备联网后，再任选一种方式创建另一份私有 `device.json`。**
-
-- 复制 [device.example.json](../examples/device.example.json)，替换示例地址、模型和 `YOUR_...` 占位符。省略不用的服务段。
-- 或运行下列命令，让助手在指定位置创建新文件。该路径需要尚不存在。
-
-```sh
-python tools/configure.py --init "$HOME/.config/pikoo/device.json" --language zh-CN
-```
-
-安装或配置前，用 `python tools/configure.py --config /absolute/private/device.json --dry-run` 校验你选定的文件。该命令只校验结构和限制。中文对话使用 `agent.language: zh-CN`。字段及服务要求见[配置参考](configuration.zh-CN.md)。
 
 ## 4. 确认 USB 串口并备份
 
@@ -83,6 +72,17 @@ python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
 ## 6. 检查首次交互
 
 先运行 `python tools/device.py diagnose --port PORT --command status`，核对板型与插件状态。然后按[离线记忆示例](usage.zh-CN.md#尝试本地工具)完成写入一条临时记忆、重启读回和删除。所有板型都支持这一流程。
+
+### 完成离线记忆后再配置联网
+
+任选一种方式创建私有 `device.json`。可以复制[公开示例](../examples/device.example.json)并替换地址、模型和凭证，或运行配置助手创建一个新文件。省略暂时不用的服务段。
+
+```sh
+python tools/configure.py --init "$HOME/.config/pikoo/device.json" --language zh-CN
+python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
+```
+
+`--init` 的目标路径须尚不存在；复制示例时从第二条验证命令开始。语音配置 Live，文本任务配置 LLM，联网搜索另外配置 Search。 [配置参考](configuration.zh-CN.md)
 
 如需联网，再运行 `python tools/device.py configure --port PORT --config /absolute/private/device.json` 写入完整私有配置并重启。确认 Wi-Fi 已连接、设备时间有效，且任务所需服务已配置。最小 Agent 联网需先按[板型页](hardware-profiles.zh-CN.md#选择构建)选用带 Wi-Fi 的构建。
 

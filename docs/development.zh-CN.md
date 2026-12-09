@@ -17,11 +17,11 @@ macOS 按需要将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录；Linux 安装�
 | 目录 | 适合修改的内容 |
 |---|---|
 | `firmware/core` | 配置、协议标准化、会话和工具行为 |
-| `firmware/plugins` | 音频、音量、双眼、显示、Wi-Fi、唤醒、按键、触控、RGB 与 microSD |
-| `firmware/boards` | 板型、共享引脚和板载 I²C 集成 |
-| `firmware/platform/esp32` | ESP-IDF 启动、传输和存储集成 |
+| `firmware/plugins` | 能力接口、芯片或总线驱动与交互预设 |
+| `firmware/boards` | 纯 JSON，描述板型接线、实例、交互与默认启用值 |
+| `firmware/platform/esp32` | ESP-IDF 启动、任务、USB、传输、存储及共享总线 |
 | `sdk/plugin` | 公共 C++ 插件接口与注册 API |
-| `firmware/simulator` | 原生测试驱动和离线双眼预览 |
+| `firmware/simulator` | 原生假驱动、快门回归及双眼预览 |
 | `tools` | 安装、配置、打包与检查 |
 | `examples` | 只含占位值的公开配置 |
 | `models/hi-pikoo` | 已审核的模型、策略及元数据 |
@@ -69,6 +69,20 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 ### 增加或修改插件
 
 在 `firmware/plugins/` 按能力增加实现和驱动。公开类型来自 `sdk/plugin/`。设备侧登记插件及依赖，按[插件 SDK](plugin-sdk.zh-CN.md)定义模型工具、Skill、参数校验和回执。对选配插件分别验证未编入、停用和已就绪，也要验证调用前停用或执行失败时的回执。
+
+### 无板模拟硬件配置与快门
+
+从源码根目录运行：
+
+```sh
+python3 tools/hardware_profiles.py --board waveshare-audio-v1.1
+python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/profiles --board simulator-gpio-shutter
+bash tools/test-core.sh
+```
+
+回归用真实圆板配置和[模拟板型](../firmware/simulator/profiles/simulator-gpio-shutter.json)运行同一套 C++ 状态机。模拟板型把直连 GPIO4 设为快门，复用 GPIO38 上的七灯 WS2812 配置，OV5640 由假驱动提供注册和就绪测试。通过时两套配置分别输出 `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`。测试验证回铃和问候期间不上传音频、30 秒空闲退场和失败回退。网页双眼预览检查表情；这组状态机测试由终端运行。
+
+要将同一思路用于新板，从出货板型 JSON 派生一个文件，修改唯一的 `id` 和 `build_name`，核对 GPIO、总线、地址和角色，再用 `python3 tools/hardware_profiles.py --board <id>` 和 `bash tools/build-device.sh --board <id>` 校验和构建。生产配置使用已支持的芯片实例，模拟的 OV5640 只放在模拟板型。台架安装预检始终显式指定 `--board` 和 `--build`。
 
 ## 验证固件修改
 

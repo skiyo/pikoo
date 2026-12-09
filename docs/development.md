@@ -17,11 +17,11 @@ On macOS, install OpenSSL and set `OPENSSL_PREFIX` to its installation prefix wh
 | Directory | Change here when… |
 |---|---|
 | `firmware/core` | Adding configuration, protocol normalization, session/tool behavior |
-| `firmware/plugins` | Audio, volume, DualEye, display, Wi-Fi, wake, buttons, touch, RGB and microSD |
-| `firmware/boards` | Board profiles, shared pins and board I²C integration |
-| `firmware/platform/esp32` | ESP-IDF entry point, transport and storage integration |
+| `firmware/plugins` | Capability interfaces, chip and bus drivers, and interaction presets |
+| `firmware/boards` | Board JSON for wiring, instances, interaction and startup defaults |
+| `firmware/platform/esp32` | ESP-IDF boot, tasks, USB, transport, storage and shared buses |
 | `sdk/plugin` | Public C++ plugin contracts and registration API |
-| `firmware/simulator` | Improving native test drivers or offline eye preview |
+| `firmware/simulator` | Native fake drivers, shutter regression and eye preview |
 | `tools` | Changing installation, provisioning, packaging or checks |
 | `examples` | Maintaining placeholder-only public configuration |
 | `models/hi-pikoo` | Updating a reviewed model/policy and its metadata |
@@ -69,6 +69,20 @@ Place service protocol adapters in `firmware/core/` and keep transport and stora
 ### Add or change a plugin
 
 Keep the implementation and driver under the relevant capability in `firmware/plugins/`. Use public C++ interfaces from `sdk/plugin/`. Register device-side requirements and follow the [Plugin SDK](plugin-sdk.md) for model tools, Skill, argument validation and receipts. Test omitted, disabled and ready cases for optional features, plus a tool becoming disabled before dispatch and failed executions.
+
+### Simulate a profile and shutter
+
+Run from the source root:
+
+```sh
+python3 tools/hardware_profiles.py --board waveshare-audio-v1.1
+python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/profiles --board simulator-gpio-shutter
+bash tools/test-core.sh
+```
+
+The real Audio Board profile and [simulated profile](../firmware/simulator/profiles/simulator-gpio-shutter.json) run through the same C++ state machine. The fixture uses GPIO4 as the shutter, the seven-pixel WS2812 layout on GPIO38, and a fake OV5640 for registration and readiness checks. Each profile prints `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`. Tests cover zero microphone upload during ringback and the greeting, the 30-second inactivity timeout and failure recovery. Use the separate eye preview to inspect expressions.
+
+For a new board, copy a shipped profile, set a unique `id` and `build_name`, verify pins, buses, addresses and roles, then run `python3 tools/hardware_profiles.py --board <id>` and `bash tools/build-device.sh --board <id>`. Select supported chip instances in production and keep the OV5640 fixture in the simulator profile. Pass both `--board` and `--build` for an installer preflight.
 
 ## Validate firmware changes
 

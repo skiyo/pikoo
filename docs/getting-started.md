@@ -14,7 +14,7 @@ Check the model, PCB revision and connections. Use 16 MiB Flash, 8 MiB octal PSR
 
 ## 2. Obtain matching firmware and installer
 
-Choose the ESP-IDF 5.5.5 build command from [Board profiles](hardware-profiles.md#choose-a-build), or download the Core or Audio Board bench ZIP from the matching Software checks run. Use the installer from the package's `source_commit`. Verify extracted files with `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux.
+Download the ZIP for your board from [Software checks on main](https://github.com/skiyo/pikoo/actions/runs/48207854415), or [build the selected profile](hardware-profiles.md#choose-a-build). After extraction, run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux in the artifact directory. Read `source_commit` in `release-manifest.json`, check out that commit and run USB tools from that source root. Point `--build` to the extracted bench directory or your local build.
 
 The published [2.0.0 DualEye package](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) uses the source and installer from that release. Verify the downloaded archive and then its extracted files, and follow the bundled documentation.
 
@@ -33,17 +33,6 @@ chmod 700 "$HOME/.config/pikoo"
 On Windows use `.venv\Scripts\Activate.ps1` in PowerShell, create a private directory outside the checkout and substitute literal quoted paths for the shell variables shown below. Source builds use an ESP-IDF-supported Bash environment.
 
 **First, check the device offline.** Save `{"version":1}` as a private `device-offline.json` if you want to provision offline settings. DualEye first install requires `--config` and accepts this minimal file. Core and Audio Board first install can omit the configuration.
-
-**When preparing online services, choose one way to create a separate private `device.json`.**
-
-- Copy [device.example.json](../examples/device.example.json), replace the example endpoints, models and `YOUR_...` values, and omit unused service sections.
-- Or run the following command to create a new file with the setup assistant. The destination must be new.
-
-```sh
-python tools/configure.py --init "$HOME/.config/pikoo/device.json"
-```
-
-Validate the selected file with `python tools/configure.py --config /absolute/private/device.json --dry-run`. The command checks structure and limits. For Chinese conversation, set `agent.language` to `zh-CN`. See [Configuration](configuration.md) for fields and service requirements.
 
 ## 4. Find the USB port and back up the board
 
@@ -83,6 +72,17 @@ For a bench ZIP, point `BUILD` at the extracted package. On Audio Board or Core 
 ## 6. Check the first interaction
 
 Run `python tools/device.py diagnose --port PORT --command status` and verify the board and expected plugin states. Follow the [offline memory example](usage.md#try-the-local-tools) to write a disposable USB memory item, read it after reboot and remove it. This path works on all three profiles.
+
+### Configure online services after the offline memory check
+
+Copy the [public example](../examples/device.example.json) and replace endpoints, models and credentials, or use the setup helper to create a private `device.json`. Omit services you do not use.
+
+```sh
+python tools/configure.py --init "$HOME/.config/pikoo/device.json"
+python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
+```
+
+`--init` requires a new path. When using the copied example, start with the validation command. Configure Live for speech, LLM for text tasks and Search for web retrieval. [Configuration reference](configuration.md)
 
 When you need online functions, provision the complete private configuration with `python tools/device.py configure --port PORT --config /absolute/private/device.json`. After reboot check Wi-Fi, device time and the services needed for the task. Online Core builds require Wi-Fi from [Board profiles](hardware-profiles.md#choose-a-build).
 

@@ -6,7 +6,7 @@
 
 The core registers `web_search(query)` on all profiles. The adapter returns bounded facts with sources when available. A disabled or failed provider returns `search_unavailable`. Configured Tavily extraction also registers `read_webpage(url)` for HTTPS URLs. Retrieved text is untrusted data. The API does not follow redirects.
 
-Register extensions through a schema and executor in the shared core, then add failure, cancellation and persistence tests. A tool schema is not evidence of an integrated external product.
+The Agent owns shared tools. Hardware plugins register a tool schema, executor and Skill through the SDK. Board JSON selects a driver behind the same capability. Exercise failure, cancellation and persistence for new tools.
 
 ## Local operations
 

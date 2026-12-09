@@ -4,7 +4,7 @@
 
 ## 按板型选择操作
 
-- **Audio Board：** 电池供电时拨到 ON，等本地问候播完、Live 就绪后说话。安静 30 秒后设备关闭 Live，播报退场提示并回到本地唤醒待机。喊「Hi, Pikoo」继续。K2 用作快门。接入相机前，短按会唤醒待机设备并提示 `CAMERA NOT READY`。K2 唤醒时先播放电话回铃。Live 就绪后播成功音和问候，播完才打开会话麦克风。若明确静音，先通过 USB 发 `unmute`。单屏横屏用 `rotate 90` 或 `rotate 270`，竖屏用 `rotate 0` 或 `rotate 180`。触控检查见[板型与外设](hardware-profiles.zh-CN.md#audio-board-147-寸显示)。
+- **Audio Board** 电池供电时拨到 ON，等开机问候播完和 Live 就绪。待机时喊「Hi, Pikoo」，或短按 K2 唤醒。K2 是快门角色，当前会显示 `CAMERA NOT READY`。待机 K2 唤醒时先回铃，接通后播成功音和问候，随后开麦。若手动静音，先通过 USB 发 `unmute`。安静 30 秒后关 Live、道别并进入本地唤醒待机。详见[会话时序](conversation-lifecycle.zh-CN.md)。
 - **最小 Agent：** 静音时，通过 USB 的 `agent memory` 操作本地记忆，配好服务后用 `agent ask` 发文本任务或搜索。见[板型与外设](hardware-profiles.zh-CN.md)。
 - **DualEye：** 使用下列唤醒词和 BOOT 按键操作。
 
@@ -80,7 +80,9 @@ python tools/device.py diagnose --port PORT --command 'unmute'
 python tools/device.py diagnose --port PORT --command 'rotate 90'
 ```
 
-DualEye 的方向设置支持 `rotate 90`、`rotate 270`；同分区升级保留音量、亮度和安装方向。屏幕旋转用于安装校准，日常“看左／右”只移动视线。USB 工具与语音共用身体执行器，接口和回执含义见[工具契约](family-tools.zh-CN.md)。
+DualEye 支持 `rotate 90` 和 `rotate 270`。JD9853 单屏增加 `rotate 0` 和 `rotate 180`，其中 90°／270° 为横屏。同分区升级保留音量、亮度和安装方向。屏幕旋转用于安装校准，日常“看左／右”只移动视线。USB 工具与语音共用身体执行器，接口和回执含义见[工具契约](family-tools.zh-CN.md)。
+
+检查屏幕或灯环时，先在 `status` 确认 `drivers` 和 `display_view`。JD9853 背屏的 USB 图标由 `display_usb_host` 表示，只在检测到 USB 数据主机时显示。只供电的连接可以让设备继续运行；充电状态看板载充电灯。 [屏幕与触控检查](hardware-profiles.zh-CN.md#audio-board-147-寸显示)
 
 ### 切换插件
 

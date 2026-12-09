@@ -2,11 +2,11 @@
 
 [English](README.md) | **简体中文**
 
-- **首次使用**　[板型与外设](hardware-profiles.zh-CN.md) → [快速开始](getting-started.zh-CN.md) → [USB 离线记忆](usage.zh-CN.md#尝试本地工具)。
-- **设备维护**　[固件与 USB](firmware.zh-CN.md) → [配置参考](configuration.zh-CN.md) → [故障排查](troubleshooting.zh-CN.md)。
-- **适配板型**　[架构](architecture.zh-CN.md) → [硬件接线](hardware.zh-CN.md) → [添加或修改板型](development.zh-CN.md#添加或修改板型)。
-- **开发插件**　[插件 SDK](plugin-sdk.zh-CN.md) → [工具契约](family-tools.zh-CN.md) → [开发测试](development.zh-CN.md#执行静默检查)。
-- **查验收结果**　[验证与发布](release.zh-CN.md)提供当前台架、历史镜像和产物索引。
+- **拿到板卡** [选型与首装](getting-started.zh-CN.md) → [离线记忆](usage.zh-CN.md#尝试本地工具) → [联网配置](configuration.zh-CN.md)
+- **操作与维护** [交互和 USB 命令](usage.zh-CN.md) → [固件与备份](firmware.zh-CN.md) → [按状态排查](troubleshooting.zh-CN.md)
+- **已有芯片，换块板** [架构分层](architecture.zh-CN.md) → [核对接线](hardware.zh-CN.md) → [添加板型 JSON](development.zh-CN.md#添加或修改板型)
+- **新增芯片或模型工具** [插件 SDK](plugin-sdk.zh-CN.md) → [工具契约](family-tools.zh-CN.md) → [无板模拟](development.zh-CN.md#无板模拟硬件配置与快门)
+- **查验收或下载固件** [验证记录与 CI 台架产物](release.zh-CN.md#实机与构建记录)
 
 ## 文档导航
 

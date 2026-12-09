@@ -30,6 +30,12 @@ pikoo::register_plugin_tool(
     {pikoo::Body::volume_definition(), execute_volume, now, volume_skill});
 ```
 
+### Reuse or add a chip driver
+
+Change a [board JSON](hardware-profiles.md#add-a-board-profile) when pins, addresses or input roles change, and validate it with the profile resolver. To support a new chip, implement the driver under its capability, register the build dependencies and readiness probe, then bind its parameters to platform bus interfaces. The `volume` tool still checks readiness, applies gain through the selected audio driver and returns actual gain and persistence. Its `SKILL.md` explains how a model calls the tool and interprets the receipt.
+
+Use [host regression](development.md#simulate-a-profile-and-shutter) to test switching a wired driver. The fake camera exercises registration; the real OV5640 driver and capture flow are planned.
+
 ## Device configuration
 
 The profile selects built-in plugins. Private `device.json` provides startup settings and USB can override them. See [Configuration](configuration.md#plugin-switch-precedence) for fields, states and precedence. Plugins retain ownership of hardware preferences such as speaker gain.
@@ -53,7 +59,7 @@ Reuse the call ID to prevent repeated relative mutations. Volume reuses the body
 | `button`, `wake` | Physical button or local wake input | Start the shared Agent session |
 | `touch`, `rgb` | Touch diagnostics and status lights | Device-side operation |
 | `sd` | Mount, unmount and capacity | USB maintenance |
-| `camera` | Reserved for capture, preview and confirmation | Pending |
+| `camera` | The OV5xxx/OV5640 fixture verifies registration and readiness; shipped firmware reports `absent` | Capture, review, upload and image recognition are planned |
 
 Volume is the complete SDK v1 tool and Skill example. Display, eyes and session actions use the established body tool registration. See [Board profiles](hardware-profiles.md) for capabilities and prerequisites.
 

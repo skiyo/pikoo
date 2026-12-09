@@ -18,4 +18,4 @@ A useful PR explains the trigger, resulting behavior, implementation boundary an
 
 Preserve dependency locks and notices. Model changes require matching policy, hashes, provenance and publication permission; source licensing does not override model/data terms. See [release](docs/release.md) and [public checks](docs/public-audit.md).
 
-For board integration, drivers and the plugin SDK, see [Development](docs/development.md). Name the affected profiles, compiled plugins and validation environment in the pull request. Identify software, hardware and real-service evidence separately.
+In the PR, name the affected board JSON, driver or capability, interaction preset, plugin options and test environment. Include the source commit or image hash. Distinguish silent tests, simulated services, CI ZIPs, offline hardware and real-provider evidence. [Development](docs/development.md)

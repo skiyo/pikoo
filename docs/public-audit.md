@@ -10,6 +10,8 @@ Run `python tools/check-public-repo.py` from the repository root. It checks trac
 
 Before publishing, inspect the exact tracked diff and archive file list. Ensure English/Chinese navigation and commands agree, binary downloads point to the intended release, and examples are structurally valid. Keep generated build outputs out of source commits. A private full-Flash backup remains private even if it is useful for reproducing a device failure.
 
+After an architecture change, cross-check JSON profiles, capability IDs, chip drivers, presets and USB status fields. Align the release index to the run, source commit, board ZIP and SHA256. Label simulator, built-image and hardware evidence separately. Preserve versioned history and upstream license text.
+
 ## Licensing boundaries
 
 Original source and documentation use Apache-2.0. Model weights have separate non-commercial terms; dependencies retain their own licenses. See [third-party attribution](../THIRD_PARTY.md), [model terms](../models/hi-pikoo/LICENSE.md) and the [publication record](../models/hi-pikoo/PERMISSION.md). Preserve those documents in redistribution.
