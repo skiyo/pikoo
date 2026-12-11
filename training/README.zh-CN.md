@@ -6,6 +6,8 @@
 
 目标为完整 **Hi + piku / piko**，接受自然连读和中国口音。完整 Hi Tikoo/Tiko 的偶发唤醒可以容忍，但不承诺召回。单独 Hi、单独名字和缺词仍为负样本。训练在本机离线进行，不参与在线通话。
 
+[12 月 11 日唤醒候选模型](../models/hi-pikoo-20261211/MODEL_CARD.zh-CN.md)提供圆板非商业试验构建命令和静默回归结果。
+
 ## 当前模型
 
 [模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md) · [权重及检查点](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) · [条款及来源](../models/hi-pikoo/ATTRIBUTION.md)

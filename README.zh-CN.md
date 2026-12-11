@@ -45,6 +45,8 @@ ESP32-S3 平台提供启动、任务、USB、存储和共享总线。Agent 通�
 
 ## 下载、隐私与许可
 
+[12 月 11 日唤醒候选模型](models/hi-pikoo-20261211/MODEL_CARD.zh-CN.md)提供圆板非商业试验构建命令和静默回归结果。
+
 已发布的 DualEye Release 提供固件和模型 ZIP、应用 BIN、清单及 SHA256SUMS。三种板型的台架 ZIP 随对应 GitHub Actions 运行提供。获准分发的 Hi Pikoo 唤醒模型随 Git 仓库提供，详见[模型说明](models/hi-pikoo/README.zh-CN.md)。
 
 DualEye 和 Audio Board 的待机音频只用于本地唤醒。活动会话的语音和网络任务数据交给配置的服务商。应妥善保管私有 NVS 和导出文件。见[安全与隐私](SECURITY.zh-CN.md)。

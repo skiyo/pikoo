@@ -45,6 +45,8 @@ The ESP32-S3 platform supplies boot, tasks, USB, storage and shared buses. The A
 
 ## Downloads, privacy and licenses
 
+[December 11 wake candidate](models/hi-pikoo-20261211/MODEL_CARD.md) · Opt-in non-commercial build for Audio Board testing.
+
 The published DualEye Release includes firmware/model ZIPs, an application BIN, a manifest and SHA256SUMS. The GitHub Actions run supplies bench ZIPs for all three profiles. The approved Hi Pikoo wake weights are tracked in Git. See [model documentation](models/hi-pikoo/README.md).
 
 DualEye and Audio Board standby wake audio stays on the device. Active-session audio and network task data go to the configured providers. Private NVS and exports require careful handling. See [security and privacy](SECURITY.md).

@@ -22,8 +22,6 @@ def validate(model, policy, allow_trial=False):
         raise ValueError('Target pronunciation list mismatch')
     if hashlib.sha256(model.read_bytes()).hexdigest() != policy.get('model_sha256'):
         raise ValueError('Policy belongs to a different model')
-    if policy.get('rolling') not in (3, 5) or policy.get('threshold') not in (.8, .85, .9, .95):
-        raise ValueError('Policy was not in the declared DEV grid')
     if policy.get('frontend') != {'sample_rate': 16000, 'feature_bins': 40,
         'window_ms': 30, 'feature_step_ms': 10, 'inference_step_ms': 30}:
         raise ValueError('Frontend configuration mismatch')
@@ -32,6 +30,17 @@ def validate(model, policy, allow_trial=False):
         policy.get('release_eligible') is False and policy.get('formal_goal_passed') is False)
     if (policy.get('development_passed') is not True and not trial) or not policy.get('candidate_frozen_at'):
         raise ValueError('A frozen, DEV-qualified candidate is required')
+    rolling = policy.get('rolling')
+    threshold = policy.get('threshold')
+    if type(rolling) is not int or rolling not in (3, 5) or type(threshold) not in (int, float):
+        raise ValueError('Invalid rolling window or threshold')
+    if policy.get('threshold_source') == 'native-uint8-dev-grid':
+        # Each native probability is an integer multiple of 1/256.
+        steps = rolling * 256
+        if not trial or not .52 <= threshold < .999 or threshold != round(threshold * steps) / steps:
+            raise ValueError('Expected an explicit trial with a native DEV grid threshold')
+    elif threshold not in (.8, .85, .9, .95):
+        raise ValueError('Policy was not in the declared DEV grid')
     fingerprint = policy.get('frontend_fingerprint', '')
     if fingerprint != frontend_fingerprint():
         raise ValueError('Frontend fingerprint differs from this firmware')
@@ -43,12 +52,12 @@ def main():
     p.add_argument('--model', type=Path, required=True)
     p.add_argument('--policy', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--allow-trial', action='store_true', help='Explicit private best-available trial; does not mark DEV passed')
+    p.add_argument('--allow-trial', action='store_true', help='Explicit best-available trial; does not mark DEV passed')
     a = p.parse_args()
     result = validate(a.model, json.loads(a.policy.read_text()), a.allow_trial)
     a.output.write_text('#pragma once\n'
         f'#define PIKOO_WAKE_ROLLING {result["rolling"]}\n'
-        f'#define PIKOO_WAKE_THRESHOLD {result["threshold"]:.2f}f\n'
+        f'#define PIKOO_WAKE_THRESHOLD {result["threshold"]}f\n'
         f'#define PIKOO_WAKE_TRIAL {int(result.get("development_passed") is not True)}\n'
         f'#define PIKOO_WAKE_MODEL_SHA256 "{result["model_sha256"]}"\n'
         f'#define PIKOO_WAKE_POLICY_SHA256 "{hashlib.sha256(a.policy.read_bytes()).hexdigest()}"\n')

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
 import json
+import struct
 import subprocess
 import sys
 import tempfile
@@ -55,3 +56,28 @@ class WakePolicyTest(unittest.TestCase):
                 bad = {**trial, key: not trial[key]}
                 with self.assertRaises(ValueError):
                     validate(model, bad, allow_trial=True)
+
+    def test_frozen_trial_preserves_the_native_three_frame_boundary(self):
+        tools = Path(__file__).resolve().parent
+        folder = tools.parent/'models/hi-pikoo-20261211'
+        model = folder/'hi_pikoo.tflite'
+        path = folder/'wake-policy.json'
+        policy = json.loads(path.read_text())
+        self.assertEqual(policy['threshold'], 679 / 768)
+        with self.assertRaises(ValueError):
+            validate(model, policy)
+        for changes in ({'threshold': .884}, {'threshold': float('nan')},
+                        {'development_passed': True}, {'release_eligible': True},
+                        {'threshold_source': None}, {'trial_authorized': False}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate(model, {**policy, **changes}, allow_trial=True)
+        with tempfile.TemporaryDirectory() as directory:
+            header = Path(directory)/'generated.hpp'
+            subprocess.run([sys.executable, str(tools/'check_wake_policy.py'), '--allow-trial',
+                            '--model', str(model), '--policy', str(path), '--output', str(header)],
+                           check=True, timeout=5)
+            text = header.read_text()
+            self.assertIn('#define PIKOO_WAKE_TRIAL 1', text)
+            self.assertIn('#define PIKOO_WAKE_ROLLING 3', text)
+            literal = text.split('#define PIKOO_WAKE_THRESHOLD ')[1].splitlines()[0]
+            self.assertEqual(struct.pack('f', float(literal.rstrip('f'))), struct.pack('f', 679 / 768))

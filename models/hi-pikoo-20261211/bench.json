@@ -1,0 +1,103 @@
+{
+  "model_sha256": "ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f",
+  "bytes": 516016,
+  "policy": {
+    "threshold": 0.8841145833333334,
+    "rolling": 3
+  },
+  "freeze_sha256": "eaf5d77c4e10a6540e0c554ac1ff402d991280b5f2670c455a0c96f51bb19eb6",
+  "evaluation": "Repeated fixed regression, native TFLite Micro on host",
+  "runs": 2,
+  "matching_results": true,
+  "benchmark_source_sha256": "547845e1164095e4080f675e653000fdb79ed5cca75cb62f782075e8f8b42721",
+  "short_clips": 360,
+  "short": {
+    "tp": 60,
+    "fp": 2,
+    "fn": 0,
+    "early": 0,
+    "late": 0,
+    "precision": 0.967741935483871,
+    "recall": 1.0,
+    "groups": {
+      "piku": {
+        "clips": 30,
+        "hits": 30
+      },
+      "piko": {
+        "clips": 30,
+        "hits": 30
+      }
+    },
+    "strict_negative_groups": {
+      "near": {
+        "clips": 122,
+        "false_wakes": 2
+      },
+      "partial": {
+        "clips": 28,
+        "false_wakes": 0
+      },
+      "public-english": {
+        "clips": 90,
+        "false_wakes": 0
+      },
+      "environment": {
+        "clips": 60,
+        "false_wakes": 0
+      }
+    }
+  },
+  "latency_p95_ms": 220.5,
+  "english_hours": 15.376604201388888,
+  "first_8h_false_wakes": 0,
+  "all_false_wakes": 0,
+  "first_8h_output_sha256": "59f01393fef1841bb1a2df18076fe6c0c2d1a9131572bab084b6958bdf984b00",
+  "native_parity": {
+    "input_cases": 12,
+    "native_resets_per_case": 3,
+    "max_probability_difference": 0.0,
+    "unsigned_or_signed_output": "<class 'numpy.uint8'>",
+    "host_arena_bytes": 117312,
+    "passed": true
+  },
+  "trial_only": true,
+  "private_acceptance_summary": {
+    "speakers": 1,
+    "original_hits": 2,
+    "clips": 2,
+    "offsets_ms": [
+      0,
+      29
+    ],
+    "offset_step_ms": 1,
+    "ordinary_offset_hits": 25,
+    "drawn_out_offset_hits": 19
+  },
+  "dev_pause_probe": {
+    "160-0": {
+      "hi_gap_ms": 160,
+      "pi_gap_ms": 0,
+      "hits": 344,
+      "positives": 384,
+      "false_wakes": 91,
+      "negatives": 528
+    },
+    "0-160": {
+      "hi_gap_ms": 0,
+      "pi_gap_ms": 160,
+      "hits": 204,
+      "positives": 384,
+      "false_wakes": 31,
+      "negatives": 576
+    },
+    "140-140": {
+      "hi_gap_ms": 140,
+      "pi_gap_ms": 140,
+      "hits": 267,
+      "positives": 384,
+      "false_wakes": 89,
+      "negatives": 528
+    }
+  }
+}

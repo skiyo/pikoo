@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "status": "maintainer_confirmed",
+  "reviewed_on": "2026-12-11",
+  "model_sha256": "ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f",
+  "applies_to": [
+    "hi_pikoo.tflite"
+  ],
+  "scope": "Non-commercial bench candidate weights only",
+  "clearance_evidence": [
+    "PERMISSION.md"
+  ],
+  "release_eligible": false
+}

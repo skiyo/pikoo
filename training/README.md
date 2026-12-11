@@ -6,6 +6,8 @@ This guide covers local wake-model development. Current DualEye and Audio Board 
 
 Target: complete **Hi + piku / piko**, naturally connected or spoken with Chinese-accented Hi. Incidental full Hi Tikoo/Tiko triggers are tolerated, not a recall promise. Hi alone, an isolated name and incomplete phrases remain negative. This pipeline runs offline and is not part of live dialogue.
 
+[December 11 wake candidate](../models/hi-pikoo-20261211/MODEL_CARD.md) · Opt-in non-commercial build for Audio Board testing.
+
 ## Use the published model
 
 [Model card](../models/hi-pikoo/MODEL_CARD.md) · [Weights and checkpoint](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) · [Terms and sources](../models/hi-pikoo/ATTRIBUTION.md)

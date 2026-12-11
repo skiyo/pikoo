@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "target": "hi-piku-piko-v2",
+  "accepted_names": [
+    "piku",
+    "piko"
+  ],
+  "frontend": {
+    "sample_rate": 16000,
+    "feature_bins": 40,
+    "window_ms": 30,
+    "feature_step_ms": 10,
+    "inference_step_ms": 30
+  },
+  "frontend_fingerprint": "48cd477fa760f4e835e52d8b5f61849825cfe8252311184332692621a2d5018a",
+  "model_sha256": "ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f",
+  "threshold": 0.8841145833333334,
+  "rolling": 3,
+  "candidate_frozen_at": "2026-12-11T14:57:37.382838+00:00",
+  "version": "20261211-bench",
+  "status": "best-available-unqualified-trial",
+  "threshold_source": "native-uint8-dev-grid",
+  "trial_authorized": true,
+  "development_passed": false,
+  "formal_goal_passed": false,
+  "sealed_test_passed": false,
+  "real_child_accepted": false,
+  "release_eligible": false
+}
