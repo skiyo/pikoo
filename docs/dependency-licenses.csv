@@ -1,2 +1,2 @@
 component,version,purpose,license,source
-ws,8.22.0,Optional desktop eye-preview WebSocket,MIT,https://github.com/websockets/ws
+ws,8.23.2,Optional desktop eye-preview WebSocket,MIT,https://github.com/websockets/ws

@@ -26,7 +26,7 @@ Use the [board lockfiles](firmware/boards) and [training requirements](training/
 | [esp_websocket_client](https://components.espressif.com/components/espressif/esp_websocket_client) | 1.8.0 | Device WebSocket transport | Apache-2.0 |
 | [esp_jpeg](https://components.espressif.com/components/espressif/esp_jpeg) / [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) | 1.3.2 / 1.0.2 | JPEG dependencies selected by the board | Apache-2.0 / ESPRESSIF MIT License |
 | [cJSON](https://github.com/DaveGamble/cJSON) | Managed 1.7.19~2 on voice boards, SDK copy for Core | JSON parsing | MIT |
-| [ws](https://github.com/websockets/ws) | 8.22.0 in simulator lockfile | Installed Node WebSocket dependency used by local simulator | MIT |
+| [ws](https://github.com/websockets/ws) | 8.23.2 in simulator lockfile | Installed Node WebSocket dependency used by local simulator | MIT |
 | [TensorFlow](https://github.com/tensorflow/tensorflow) | 2.18.1 | Optional training/inference dependency | Apache-2.0 plus bundled third-party notices |
 | [NumPy](https://github.com/numpy/numpy) | 2.0.2 | Optional training dependency | BSD-3-Clause core plus bundled dependencies |
 | [MLX-Audio](https://github.com/Blaizzy/mlx-audio) / [MLX](https://github.com/ml-explore/mlx) | 0.5.9 / 0.32.4 | Optional isolated Apple Silicon runtime for offline transcript review | MIT; dependencies retain their own notices |

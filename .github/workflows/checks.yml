@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: sudo apt-get update && sudo apt-get install -y libssl-dev
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts && npm audit --omit=dev --audit-level=high
         working-directory: firmware/simulator
       - run: bash tools/check.sh
         env:
