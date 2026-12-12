@@ -442,14 +442,8 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
       expires_at_ = uint64_t(expires->valuedouble);
     ready_ = true;
     output_.ready(rate_);
-    if (greeting_) {
-      auto greeting = event("session.commentary.append");
-      cJSON_AddNullToObject(greeting.get(), "delegation_id");
-      set_text(greeting.get(), "content",
-               "The user just woke you. Briefly greet in " + config_.language +
-                   ", then wait quietly.");
-      send(std::move(greeting));
-    }
+    if (greeting_)
+      announce(false);
   } else if (type == "error") {
     const auto code = text(field(o.get(), "error"), "code");
     if (code.find("rate_limit") != std::string::npos)
@@ -617,6 +611,20 @@ std::string LiveAgent::recent_visual_question(uint64_t now) const {
       !inputs_.empty())
     return {};
   return visual_question(last_utterance_);
+}
+
+void LiveAgent::announce(bool farewell) {
+  if (!ready_)
+    return;
+  auto message = event("session.commentary.append");
+  cJSON_AddNullToObject(message.get(), "delegation_id");
+  const std::string instruction = farewell
+      ? "The conversation has been quiet for 30 seconds. Say one short friendly "
+        "goodbye now before standby. Do not ask a question. Speak in "
+      : "The user just woke you. Briefly greet in ";
+  set_text(message.get(), "content", instruction + config_.language +
+           ", then wait quietly.");
+  send(std::move(message));
 }
 
 void LiveAgent::body_progress(const std::string &receipt) {

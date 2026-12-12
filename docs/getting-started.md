@@ -87,7 +87,7 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 When you need online functions, provision the complete private configuration with `python tools/device.py configure --port PORT --config /absolute/private/device.json`. After reboot check Wi-Fi, device time and the services needed for the task. Online Core builds require Wi-Fi from [Board profiles](hardware-profiles.md#choose-a-build).
 
 - **DualEye voice:** Send `unmute` if needed and say the full **“Hi, Pikoo”** phrase.
-- **Audio Board voice:** With battery power, switch ON. Wait for the local greeting and Live readiness. After standby, say “Hi, Pikoo”. If explicitly muted, first send `unmute` over USB.
+- **Audio Board voice:** With battery power, switch ON. Wait for the connection cue and Live greeting to finish. After standby, say “Hi, Pikoo”. If explicitly muted, first send `unmute` over USB.
 - **USB text and search:** Stay in muted standby and configure LLM. Configure Search when needed and check source links using the [User guide](usage.md#try-the-local-tools).
 
 See [Firmware and USB](firmware.md) for upgrades and recovery or [Troubleshooting](troubleshooting.md) for setup problems.

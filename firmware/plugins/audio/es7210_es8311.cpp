@@ -20,7 +20,7 @@ namespace board {
 static i2s_chan_handle_t tx, rx;
 static const audio_codec_if_t *dac, *adc;
 static std::atomic<uint32_t> epoch{0};
-#if PIKOO_HAS_RGB
+#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 static std::atomic<uint32_t> output_epoch{UINT32_MAX};
 static std::atomic<float> written_level{0};
 #endif
@@ -250,7 +250,7 @@ bool play(const int16_t *mono, size_t samples, uint32_t expected) {
       silence();
       return false;
     }
-#if PIKOO_HAS_RGB
+#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
     written_level = level;
     output_epoch = expected;
 #endif
@@ -263,7 +263,7 @@ float reference_level() { return ref_level; }
 float microphone_peak() { return mic_max.exchange(0); }
 float reference_peak() { return ref_max.exchange(0); }
 float output_level() { return out_level; }
-#if PIKOO_HAS_RGB
+#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 bool microphone_active() { return collecting; }
 float speaker_level() {
   return amp_on && output_epoch == generation() &&

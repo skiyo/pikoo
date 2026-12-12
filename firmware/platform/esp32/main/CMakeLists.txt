@@ -155,7 +155,7 @@ if(DEFINED volume_skill)
   target_add_binary_data(${COMPONENT_LIB} "${volume_skill}" TEXT)
 endif()
 if(PIKOO_CAMERA_COMPANION AND PIKOO_AUDIO)
-  foreach(prompt hello awake goodbye ringback connected)
+  foreach(prompt ringback connected)
     target_add_binary_data(${COMPONENT_LIB}
       "${plugins_dir}/interaction/prompts/round_${prompt}.pcm" BINARY)
   endforeach()

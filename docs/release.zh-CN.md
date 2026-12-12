@@ -19,6 +19,7 @@
 
 | 证据 | 目标与身份 | 结论与范围 |
 |---|---|---|
+| 2026-12-12 [候选唤醒模型](../models/hi-pikoo-20261211/MODEL_CARD.zh-CN.md)静默测试 | Audio Board v1.1，启用候选权重 `ec3cb64b`，带测试代码的应用 SHA256 为 `b56ed5e559c0e5c08951799e3515981616182b10de892715fc46a901732ba6f0` | 直接送入检测器的合成样本命中 4/4，近音误触发 0/3。7,900 次向量点积与标量对照一致。另由 USB 触发真实 Live，关闭功放且仅上传全零音频，观察到一次问候、聊天、静默道别和返回待机。此前测试有连接超时和中途掉线。未验真人声学唤醒、听感或长稳 |
 | [历史工程记录](verification.json)及[身体控制验收](body-verification.md) | 记录所列 DualEye 修订及各测试镜像哈希 | 语音、记忆、搜索、身体动作及故障结果对应记录标明的镜像。部分语音批次和合成负载保留原来的标注 |
 | [Audio Board SDK 台架](https://github.com/skiyo/pikoo/pull/4) | Audio Board v1.1，PR #4 的 SDK 版本，无屏镜像 `2.0.0-sdk1-bench`，裁去显示和触控 | USB 实测覆盖增益调节、重复调用、停用音量后拒绝、配置优先级、重启读回、microSD 挂载／卸载／重挂载。待机采音和上传计数为零。屏幕、触控与真实 Live／LLM／Search 联调待验 |
 | [目录重组构建](https://github.com/skiyo/pikoo/actions/runs/47636943942) | 主干目录重组提交 [`5387221`](https://github.com/skiyo/pikoo/commit/5387221983c4a954e899c9989e1a03ffe2958a23)，三个默认板型 | GitHub 软件检查及三种固件构建通过。上一行离线实机记录对应无屏 SDK 镜像 |

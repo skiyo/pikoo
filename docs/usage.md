@@ -4,7 +4,7 @@
 
 ## Choose the controls for your board
 
-- **Audio Board** Switch ON on battery power and wait for the greeting and Live readiness. In standby say “Hi, Pikoo” or short-press K2. K2 is the shutter role and currently shows `CAMERA NOT READY`. On K2 wake, ringback plays while connecting, followed by the success cue and greeting before the microphone opens. If muted manually, send USB `unmute` first. After 30 seconds of quiet, Live closes and the local farewell leads into standby. [Lifecycle](conversation-lifecycle.md)
+- **Audio Board** Switch ON on battery power or say “Hi, Pikoo” in standby. Wait for ringback, the connection cue and the Live greeting before speaking. Short-press K2 to take a photo. If unavailable, the screen shows `CAMERA NOT READY`. Send USB `unmute` after manual mute. After 30 quiet seconds, capture stops and Live says goodbye before local standby. [Lifecycle](conversation-lifecycle.md)
 - **Core only:** Use USB `agent memory` while muted for local data and `agent ask` for configured reasoning and search. See [Board profiles](hardware-profiles.md).
 - **DualEye:** Use the wake phrase and BOOT controls below.
 

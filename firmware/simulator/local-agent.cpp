@@ -379,6 +379,17 @@ void run_regressions() {
   assert(reboot.store.call("list", "family_list", list) == R"({"entries":[]})");
   assert(reboot.store.history()->child == nullptr);
 
+  Device announcements;
+  announcements.start(100);
+  announcements.agent.announce(false);
+  assert(announcements.sent.size() == 1);
+  announcements.agent.receive(Started, 101);
+  announcements.agent.announce(false);
+  assert(announcements.sent.back().find("session.commentary.append") != std::string::npos);
+  assert(announcements.sent.back().find("greet") != std::string::npos);
+  announcements.agent.announce(true);
+  assert(announcements.sent.back().find("goodbye") != std::string::npos);
+
   Device delegated;
   delegated.start(100);
   delegated.agent.receive(Started, 101);

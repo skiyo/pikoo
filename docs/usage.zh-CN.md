@@ -4,7 +4,7 @@
 
 ## 按板型选择操作
 
-- **Audio Board** 电池供电时拨到 ON，等开机问候播完和 Live 就绪。待机时喊「Hi, Pikoo」，或短按 K2 唤醒。K2 是快门角色，当前会显示 `CAMERA NOT READY`。待机 K2 唤醒时先回铃，接通后播成功音和问候，随后开麦。若手动静音，先通过 USB 发 `unmute`。安静 30 秒后关 Live、道别并进入本地唤醒待机。详见[会话时序](conversation-lifecycle.zh-CN.md)。
+- **Audio Board** 电池供电时拨到 ON，或在待机时喊「Hi, Pikoo」。先听电话回铃和接通音，等 Live 问候播完再说话。K2 短按拍照，拍摄不可用时显示 `CAMERA NOT READY`。若手动静音，先通过 USB 发 `unmute`。安静 30 秒后停麦，Live 道别后回到本地唤醒待机。详见[会话时序](conversation-lifecycle.zh-CN.md)。
 - **最小 Agent：** 静音时，通过 USB 的 `agent memory` 操作本地记忆，配好服务后用 `agent ask` 发文本任务或搜索。见[板型与外设](hardware-profiles.zh-CN.md)。
 - **DualEye：** 使用下列唤醒词和 BOOT 按键操作。
 

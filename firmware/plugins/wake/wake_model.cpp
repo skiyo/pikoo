@@ -31,6 +31,9 @@ extern "C" {
 #include <cmath>
 #include <cstring>
 #include <atomic>
+#if PIKOO_WAKE_TRIAL && CONFIG_IDF_TARGET_ESP32S3
+#include "stream_conv.hpp"
+#endif
 static std::atomic<uint32_t> inference_max{0}, inference_count{0};
 static std::atomic<float> latest_score{0}, interval_peak{0}, raw_interval_peak{0};
 static std::atomic<uint32_t> detection_count{0}, error_count{0};
@@ -56,6 +59,8 @@ uint32_t wake_max_inference_us(){return inference_max.load();}
 uint32_t wake_inference_count(){return inference_count.load();}
 extern const unsigned char
     model_start[] asm("_binary_nihao_pikoo_tflite_start");
+extern const unsigned char
+    model_end[] asm("_binary_nihao_pikoo_tflite_end");
 static FrontendState frontend{};
 static tflite::MicroInterpreter *interpreter;
 static tflite::MicroMutableOpResolver<19> resolver;
@@ -87,7 +92,11 @@ bool wake_init() {
   resolver.AddAssignVariable();
   resolver.AddStridedSlice();
   resolver.AddConcatenation();
+#if PIKOO_WAKE_TRIAL && CONFIG_IDF_TARGET_ESP32S3
+  resolver.AddConv2D(pikoo::stream_conv::registration());
+#else
   resolver.AddConv2D();
+#endif
   resolver.AddDepthwiseConv2D();
   resolver.AddReshape();
   resolver.AddFullyConnected();
@@ -106,7 +115,20 @@ bool wake_init() {
     return false;
   auto allocator = tflite::MicroAllocator::Create(arena, 262144);
   auto variables = tflite::MicroResourceVariables::Create(allocator, 24);
-  interpreter = new tflite::MicroInterpreter(tflite::GetModel(model_start),
+  // The trial graph streams more weights per 30 ms step than DIO flash
+  // can deliver in real time. Keep the immutable FlatBuffer in octal PSRAM
+  // for the interpreter's lifetime. Do not change its weights or thresholds.
+  const auto *model = model_start;
+  if (PIKOO_WAKE_TRIAL) {
+    const size_t bytes = model_end - model_start;
+    auto *copy = static_cast<uint8_t *>(
+        heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!copy)
+      return false;
+    std::memcpy(copy, model_start, bytes);
+    model = copy;
+  }
+  interpreter = new tflite::MicroInterpreter(tflite::GetModel(model),
                                              resolver, allocator, variables);
   if (interpreter->AllocateTensors() != kTfLiteOk)
     return false;

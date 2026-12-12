@@ -104,17 +104,14 @@ void simulate_shutter() {
   assert(mic(true) == Microphone::Off);
   unsigned uploaded_frames = 0;
   auto microphone_frame = [&] { uploaded_frames += mic(connection.live_ready) == Microphone::Live; };
-  std::vector<Prompt> clips;
   microphone_frame();
-  assert(pikoo::camera_companion::play_prompt(Prompt::Connected, [&](Prompt clip) {
-    clips.push_back(clip);
-    microphone_frame();
-    return true;
-  }, microphone_frame));
-  assert((clips == std::vector<Prompt>{Prompt::Connected, Prompt::Hello}));
-  assert(uploaded_frames == 0);
   connection.prompt_pending = false;
   connection.prompt_played = true;
+  assert(policy.tick(6500, connection) == Action::Greet);
+  assert(policy.tick(7000, connection) == Action::None);
+  microphone_frame();
+  assert(uploaded_frames == 0);
+  connection.speech_drained = true;
   assert(policy.tick(9500, connection) == Action::Listen);
   policy.listen(9500);
   assert(mic(true) == Microphone::Live);
@@ -122,14 +119,11 @@ void simulate_shutter() {
   assert(uploaded_frames == 1);
   assert(!policy.idle_due(39499, 0, false, false, false));
   assert(policy.idle_due(39500, 0, false, false, false));
-  policy.retire(39500, true);
+  policy.retire(39500);
   assert(mic(true) == Microphone::Off);
-  assert(policy.tick(39749, connection) == Action::None);
-  assert(policy.tick(39750, connection) == Action::CloseLive);
-  policy.closed();
-  connection.prompt_pending = true;
+  connection.speech_drained = false;
   assert(policy.tick(39800, connection) == Action::None);
-  connection.prompt_pending = false;
+  connection.speech_drained = true;
   assert(policy.tick(40800, connection) == Action::Standby);
   policy.standby();
   assert(mic(false) == Microphone::LocalWake);
@@ -143,7 +137,7 @@ void simulate_shutter() {
   assert(mic(false) == Microphone::Off);
   assert(policy.tick(57800, connection) == Action::Standby);
   policy.standby();
-  policy.connect(58000, Prompt::Awake);
+  policy.connect(58000, Prompt::None);
   connection = {true, false, false, false, false, true, true};
   assert(policy.tick(58100, connection) == Action::None);
   connection.prompt_pending = false;
@@ -151,11 +145,21 @@ void simulate_shutter() {
   assert(policy.live_ready() == Action::Listen);
   policy.connect(60000, Prompt::Ringback);
   assert(policy.live_ready() == Action::PlayConnected);
-  assert(!pikoo::camera_companion::play_prompt(Prompt::Connected,
-      [](Prompt clip) { return clip != Prompt::Hello; }, [] {}));
   connection = {false, false, false, true, true, true, true};
   assert(policy.tick(60300, connection) == Action::Offline);
   assert(mic(true) == Microphone::Off);
+
+  policy.connect(61000, Prompt::Ringback);
+  assert(policy.live_ready() == Action::PlayConnected);
+  connection.prompt_played = true;
+  assert(policy.tick(61200, connection) == Action::Greet);
+  assert(policy.tick(71200, connection) == Action::Offline);
+  assert(mic(true) == Microphone::Off);
+  policy.retire(72000);
+  assert(policy.tick(82000, connection) == Action::Standby);
+  connection.network_down = true;
+  policy.retire(83000);
+  assert(policy.tick(83001, connection) == Action::Standby);
 
   camera.initialize([](const auto &driver) {
     return std::string_view(driver.driver) == "ov5xxx" &&

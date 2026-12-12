@@ -4,27 +4,17 @@
 #include <cstdint>
 
 namespace pikoo::camera_companion {
-enum class Phase { Boot, Connecting, Greeting, Chat, Photo, Farewell, Offline, Standby };
-enum class Prompt { None, Hello, Awake, Goodbye, Ringback, Connected };
+enum class Phase { Boot, Connecting, Connected, Greeting, Chat, Photo, Farewell, Offline, Standby };
+enum class Prompt { None, Ringback, Connected };
 constexpr unsigned PromptMask = 7;
 constexpr uint64_t RingbackPeriodMs = 5000;
 enum class Microphone { Off, LocalWake, Live };
-
-template<class PlayClip, class Gap>
-bool play_prompt(Prompt prompt, PlayClip play_clip, Gap connected_gap) {
-  if (!play_clip(prompt))
-    return false;
-  if (prompt != Prompt::Connected)
-    return true;
-  connected_gap();
-  return play_clip(Prompt::Hello);
-}
-
 
 constexpr const char *name(Phase phase) {
   switch (phase) {
   case Phase::Boot: return "boot";
   case Phase::Connecting: return "connecting";
+  case Phase::Connected: return "connected";
   case Phase::Greeting: return "greeting";
   case Phase::Photo: return "photo";
   case Phase::Chat: return "chat";
@@ -69,12 +59,13 @@ private:
   uint64_t last_activity_ = 0;
 };
 enum class Action {
-  None, Ringback, OpenLive, PlayConnected, Listen, Offline, CloseLive, Standby
+  None, Ringback, OpenLive, PlayConnected, Greet, Listen, Offline, Standby
 };
 
 struct ConnectionState {
   bool prompt_pending, prompt_played, network_down, live_ready;
   bool opening, can_connect, transport_ready;
+  bool speech_drained = false;
 };
 
 struct ShutterAction {
@@ -97,12 +88,11 @@ public:
 
   void standby() {
     phase_ = Phase::Standby;
-    ringback_at_ = close_at_ = 0;
+    ringback_at_ = 0;
   }
 
   void connect(uint64_t now, Prompt prompt) {
     phase_ = Phase::Connecting;
-    close_at_ = 0;
     deadline_ = now + Inactivity::ConnectMs;
     ringback_at_ = prompt == Prompt::Ringback ? now + RingbackPeriodMs : 0;
   }
@@ -113,7 +103,7 @@ public:
     if (!ringback_at_)
       return Action::Listen;
     ringback_at_ = 0;
-    phase_ = Phase::Greeting;
+    phase_ = Phase::Connected;
     return Action::PlayConnected;
   }
 
@@ -134,12 +124,10 @@ public:
     ringback_at_ = 0;
   }
 
-  void retire(uint64_t now, bool close_enqueued) {
+  void retire(uint64_t now) {
     phase_ = Phase::Farewell;
-    close_at_ = close_enqueued ? now + 250 : now;
+    deadline_ = now + 10000;
   }
-
-  void closed() { close_at_ = 0; }
 
   Action tick(uint64_t now, ConnectionState state) {
     switch (phase()) {
@@ -157,14 +145,25 @@ public:
           return Action::OpenLive;
       }
       break;
+    case Phase::Connected:
+      if (state.network_down || !state.live_ready || now >= deadline_)
+        return Action::Offline;
+      if (state.prompt_pending)
+        break;
+      if (!state.prompt_played)
+        return Action::Offline;
+      phase_ = Phase::Greeting;
+      deadline_ = now + 10000;
+      return Action::Greet;
     case Phase::Greeting:
-      if (!state.prompt_pending && !state.network_down && state.live_ready)
-        return state.prompt_played ? Action::Listen : Action::Offline;
+      if (state.network_down || !state.live_ready || now >= deadline_)
+        return Action::Offline;
+      if (state.speech_drained)
+        return Action::Listen;
       break;
     case Phase::Farewell:
-      if (close_at_ && (now >= close_at_ || state.network_down))
-        return Action::CloseLive;
-      if (!close_at_ && !state.prompt_pending)
+      if (state.speech_drained || state.network_down || !state.live_ready ||
+          now >= deadline_)
         return Action::Standby;
       break;
     case Phase::Offline:
@@ -181,7 +180,6 @@ private:
   std::atomic<Phase> phase_{Phase::Boot};
   Inactivity quiet_;
   uint64_t deadline_ = 0;
-  uint64_t close_at_ = 0;
   uint64_t ringback_at_ = 0;
 };
 } // namespace pikoo::camera_companion

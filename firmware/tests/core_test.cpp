@@ -111,6 +111,15 @@ int main() {
     assert(!live.take(chunk,960,40,1500,true));
     assert(live.append("stream",pcm,480));assert(live.take(chunk,960,50,1500,true));
     live.cancel();assert(!live.take(chunk,960,60,1500,true));
+    // A farewell follows silence on the same continuous stream.
+    live.reset();
+    assert(live.append("voice",pcm,100));
+    live.reset();
+    assert(live.append("voice",pcm,100));
+    assert(live.take(chunk,1,61,1500,true));
+    assert(live.in_flight()==100);
+    live.drained(chunk);
+    assert(!live.in_flight());
   }
   // A continuously replenished microphone stream cannot starve incoming audio
   // or cancellation handling, even when the producer is faster than the link.
