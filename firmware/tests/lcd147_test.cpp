@@ -20,18 +20,48 @@ int main() {
     assert(image.width * 3 == image.height * 4);
     if (size.width == 320)
       assert(image.x == 2 && image.width == 224 && image.height == 168);
-    const PhotoText text(std::string(400, 'A'), area.width, area.y + area.height, area.y + 10);
+    const Rect answer{0, 50, size.width, size.height - 50};
+    const PhotoText text(std::string(400, 'A'), size.width, size.height, answer.y);
     assert(text.count);
     for (size_t i = 0; i < text.count; ++i) {
       const auto &g = text.glyphs[i];
-      assert(area.contains({g.x + (g.code < 256 ? 7 : 15), g.y + 15}));
+      assert(answer.contains({g.x + (g.code < 256 ? 7 : 15), g.y + 15}));
     }
-    const PhotoText chinese(u8"这是一只小蜗牛。它的背上有一个漂亮的壳。", area.width,
-                            area.y + area.height, area.y + 10);
+    const PhotoText chinese(u8"这是一只小蜗牛。它的背上有一个漂亮的壳。", size.width,
+                            size.height, answer.y);
     assert(chinese.count > 14);
     for (size_t i = 0; i < chinese.count; ++i) {
       const auto &g = chinese.glyphs[i];
-      assert(area.contains({g.x + 15, g.y + 15}));
+      assert(answer.contains({g.x + 15, g.y + 15}));
+    }
+    VoiceWave wave;
+    for (auto status : {"CONNECTING", "LISTENING", "THINKING", "SPEAKING"}) {
+      View v{angle, Screen::Status, name("Didi"), {}, true, true, false};
+      std::snprintf(v.title.data(), v.title.size(), "%s", status);
+      wave.update(v, .2f, 50000);
+      View next = v;
+      wave.update(next, 1.f, 300000);
+      assert(v.animated() && next.same_layout(v) && !(next == v));
+      const int cx = size.width / 2, cy = size.height / 2;
+      auto pixel = [&](const View &view, int x, int y) {
+        return artwork({x,y}, size, view, {}, {}, false);
+      };
+      assert(pixel(v, cx, cy) != Background);
+      for (int x = 0; x < size.width; ++x) {
+        for (int y = 0; y < size.height; ++y) {
+          if (std::abs(y - cy) >= WaveRadius)
+            assert(pixel(v, x, y) == pixel(next, x, y));
+          if (size.width == 320 && x >= area.width && y < 48) {
+            View photo = v;
+            photo.screen = Screen::Review;
+            const auto icon = pixel(photo, x, y);
+            assert(pixel(v, x, y) == (icon == Rail ? Background : icon));
+          }
+        }
+      }
+      if (size.width == 320)
+        for (int y = 48; y < size.height; ++y)
+          assert(pixel(v, 270, y) == Background);
     }
     for (Screen state : {Screen::Preview, Screen::Review, Screen::Sending,
                          Screen::Answer, Screen::Status}) {

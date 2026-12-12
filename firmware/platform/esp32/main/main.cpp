@@ -1796,12 +1796,12 @@ void graphics_task(void *) {
     if (PIKOO_VIEW_STATUS && !*label) {
       if (!network_ready())
         label = "OFFLINE";
-      else if (state == State::Listening)
-        label = "LISTENING";
       else if (state == State::Speaking)
         label = "SPEAKING";
-      else if (state == State::Thinking)
+      else if (state == State::Thinking || (voice_connected && backend_scope.load() != 0))
         label = "THINKING";
+      else if (state == State::Listening)
+        label = "LISTENING";
       else
         label = "READY";
     }
@@ -1809,7 +1809,7 @@ void graphics_task(void *) {
 #if PIKOO_VIEW_STATUS
 #if PIKOO_CAMERA_COMPANION
       if (started < camera_hint_until.load())
-        label = "HOLD K1 FOR CAMERA";
+        label = "HOLD CAMERA KEY";
       else if (started < camera_button_feedback_until.load())
         label = "CAMERA NOT READY";
       else if (round_policy.phase() == RoundPhase::Farewell)

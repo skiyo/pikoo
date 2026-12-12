@@ -119,7 +119,7 @@ Hold for one second. A short press acts on release. Chat starts with the camera 
 | Analyzing | Cancel | Close camera | Cancel |
 | Answer | Return to preview | Close camera and keep chat | Interrupt and listen |
 
-The 1.47-inch landscape display keeps the viewfinder, photo or answer on the left. The 92-pixel strip on the right shows the agent name, network and USB data connection. Touching the picture does nothing. K1 and K2 on the chat screen identify the physical keys.
+The top right of the 1.47-inch landscape display shows the agent name, network and USB data connection. A centered waveform follows the audio level while listening or speaking. The viewfinder and review keep the picture on the left and the controls in the rightmost 92 pixels. Touching the picture does nothing. Answers appear below the status area.
 
 Tap the white shutter on the right to capture or the cross to close. During review, tap the cross to cancel, the arrow to retake or the green check to send. The clock below the check shows seconds remaining. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
 

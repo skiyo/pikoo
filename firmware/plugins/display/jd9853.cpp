@@ -200,16 +200,10 @@ bool draw(const Scene &scene) {
   view.fade = scene.fade;
   if (scene.remaining)
     std::snprintf(view.countdown.data(), view.countdown.size(), "%u", scene.remaining % 100);
-  const std::string_view status(scene.status);
-  if (view.screen == Screen::Status &&
-      (status == "SPEAKING" || status == "LISTENING" || status == "THINKING")) {
-    view.wave_color = status == "SPEAKING" ? 0x659F : status == "THINKING" ? 0xB4BF : 0x4F36;
-    const float phase = (started / 100000 % 64) * .392699f;
-    for (int i = 0; i < 13; ++i) {
-      const float wave = .55f + .45f * std::sin(phase + i * 1.1f);
-      view.bars[i] = 1 + int((10 + 22 * scene.level) * (1 - std::abs(i-6) / 8.f) * wave);
-    }
-  }
+  static VoiceWave wave;
+  wave.update(view, scene.level, started);
+  // Repaint just the moving band when the status and connection icons are unchanged.
+  const bool wave_only = view.animated() && previous && previous->same_layout(view);
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
       previous && view == *previous)
     return true;
@@ -219,12 +213,13 @@ bool draw(const Scene &scene) {
   }
   const auto image = fit(viewport(size), scene.frame);
 #if PIKOO_HAS_CAMERA
-  const auto area = content(size);
-  const PhotoText answer(scene.answer, area.width, area.y + area.height, area.y + 10);
+  const PhotoText answer(scene.answer, size.width, size.height, 50);
 #endif
   int64_t rendering = 0;
-  for (int y = 0; y < size.height; y += rows) {
-    const int count = std::min(rows, size.height - y);
+  const int first = wave_only ? size.height / 2 - WaveRadius : 0;
+  const int end = wave_only ? size.height / 2 + WaveRadius : size.height;
+  for (int y = first; y < end; y += rows) {
+    const int count = std::min(rows, end - y);
     const auto slice = esp_timer_get_time();
     for (int j = 0; j < count; ++j)
       for (int x = 0; x < size.width; ++x)

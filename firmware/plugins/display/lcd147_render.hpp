@@ -4,6 +4,7 @@
 #include "status_font.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -14,17 +15,20 @@ struct View {
   std::array<char, 10> agent{};
   std::array<char, 21> title{};
   bool wifi, usb_host, sample;
-  std::array<int, 13> bars{};
-  uint16_t wave_color = 0;
+  std::array<uint8_t, 17> bars{};
+  std::array<uint16_t, 17> colors{};
+  bool animated() const { return colors[0] != 0; }
   unsigned fade = 6;
   std::array<char, 6> countdown{};
 
-  bool operator==(const View &other) const {
+  bool same_layout(const View &other) const {
     return rotation == other.rotation && screen == other.screen &&
            agent == other.agent && title == other.title && wifi == other.wifi &&
            usb_host == other.usb_host && sample == other.sample &&
-           bars == other.bars && wave_color == other.wave_color &&
            countdown == other.countdown && fade == other.fade;
+  }
+  bool operator==(const View &other) const {
+    return same_layout(other) && colors == other.colors && bars == other.bars;
   }
 };
 constexpr uint16_t Background = 0x0842, Rail = 0x10C4, White = 0xF7DF;
@@ -121,7 +125,7 @@ inline uint16_t header(Point p, Panel size, const View &view) {
     if (y >= 0 && y < 17 && x >= 0 && x < 17 && usb_symbol[y][x] == '#')
       return White;
   }
-  return Rail;
+  return view.screen == Screen::Status || view.screen == Screen::Answer ? Background : Rail;
 }
 
 inline uint16_t fade(uint16_t color, unsigned step) {
@@ -159,27 +163,71 @@ inline uint16_t key_pixel(Point p, Rect box, Action action, const View &view) {
   return arrow ? fade(White, view.fade) : Key;
 }
 
-// The two small legends identify the physical keys, without touch targets.
-inline uint16_t legend(Point p, int center) {
-  const bool mic = p.y >= 107;
-  const int x = p.x - center - 17, y = p.y - (mic ? 135 : 79);
-  if (text_at({x,y}, mic ? "K2" : "K1", -45, -7, 2))
-    return White;
-  if (mic) {
-    const int dy = std::max(std::abs(y + 3) - 4, 0);
-    const int radius = x*x + y*y;
-    if (x*x + dy*dy <= 16 || (y >= 0 && radius >= 49 && radius <= 81) ||
-        (y >= 7 && y <= 12 && std::abs(x) <= 1) ||
-        (y == 12 && std::abs(x) <= 5))
-      return Accent;
-  } else {
-    const int r = x*x + y*y;
-    if ((std::abs(x) <= 11 && std::abs(y) <= 8 &&
-         (std::abs(x) >= 10 || std::abs(y) >= 7)) ||
-        (std::abs(x) <= 5 && y >= -10 && y <= -8) || (r >= 10 && r <= 25))
-      return White;
+// Compute motion once per frame, never inside the panel's pixel loop.
+inline uint16_t blend(uint16_t a, uint16_t b, int weight) {
+  const int inv = 32 - weight;
+  const auto rb = ((a & 0xf81f) * inv + (b & 0xf81f) * weight) >> 5;
+  const auto g = ((a & 0x07e0) * inv + (b & 0x07e0) * weight) >> 5;
+  return (rb & 0xf81f) | (g & 0x07e0);
+}
+
+constexpr int WaveRadius = 40;
+struct VoiceWave {
+  float envelope = 0;
+  int64_t last_us = 0;
+
+  void update(View &view, float level, int64_t us) {
+    const std::string_view title(view.title.data());
+    const bool talking = title == "SPEAKING";
+    const bool thinking = title == "THINKING";
+    const bool connecting = title == "CONNECTING";
+    if (view.screen != Screen::Status ||
+        !(talking || thinking || connecting || title == "LISTENING")) {
+      envelope = 0;
+      last_us = 0;
+      return;
+    }
+    const float dt = last_us ? std::clamp((us - last_us) * 1e-6f, 0.f, .25f) : .05f;
+    last_us = us;
+    const float target = (thinking || connecting) ? 0.f : std::clamp(level, 0.f, 1.f);
+    // A quick attack follows syllables. A slower release bridges pauses.
+    envelope += (target - envelope) * (1.f - std::exp(-dt / (target > envelope ? .055f : .23f)));
+    const float phase = (us % 12000000) * (6.2831853f / 12000000.f);
+    const uint16_t left = thinking ? 0x923F : talking ? 0x327F : connecting ? 0x3BDE : 0x2691;
+    const uint16_t right = thinking ? 0xFB97 : talking ? 0x46FA : connecting ? 0x963F : 0x265F;
+    for (int i = 0; i < 17; ++i) {
+      const int offset = i - 8;
+      const float taper = 1.f - std::abs(offset) / 8.f;
+      float height;
+      if (thinking || connecting) {
+        const float travel = .5f + .5f * std::cos(phase * (thinking ? 7 : 5) - offset * .54f);
+        height = (3.f + 18.f * travel * travel) * taper;
+      } else {
+        const float ripple = .55f + .26f * std::sin(phase * (talking ? 16 : 8) - offset * .85f)
+                                + .19f * std::cos(phase * 5 + offset * 1.63f);
+        height = (3.f + (11.f + 21.f * envelope) * ripple) * taper;
+      }
+      view.bars[i] = uint8_t(height + .5f);
+      const auto color = blend(left, right, i * 2);
+      view.colors[i] = blend(color, White, int(taper * 9));
+    }
   }
-  return Rail;
+};
+
+inline uint16_t wave_pixel(Point p, Panel size, const View &view) {
+  const int u = p.x - size.width / 2 + 85;
+  const int v = std::abs(p.y - size.height / 2);
+  if (u < 0 || u >= 170 || v >= WaveRadius)
+    return Background;
+  const int i = u / 10, x = u % 10 - 5;
+  const int y = std::max(0, v - view.bars[i]);
+  const int d = x*x + y*y;
+  if (d > 25)
+    return Background;
+  const auto color = view.colors[i];
+  if (d <= 9)
+    return color;
+  return blend(Background, color, d < 16 ? 2 * (17 - d) : 2);
 }
 
 inline uint16_t controls(Point p, Panel size, const View &view) {
@@ -187,8 +235,6 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
     return header(p, size, view);
   const bool wide = size.width > size.height;
   const int center = wide ? content(size).width + 46 : size.width/2;
-  if (view.screen == Screen::Status || view.screen == Screen::Answer)
-    return wide ? legend(p, center) : Rail;
   const auto action = touch_action(size, view.screen, p);
   if (action != Action::None)
     return key_pixel(p, button(size, view.screen, action), action, view);
@@ -226,26 +272,23 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
 
 inline uint16_t artwork(Point p, Panel size, const View &view, Frame frame,
                         Rect image, bool sample) {
-  const auto area = content(size);
-  if (!area.contains(p))
-    return controls(p, size, view);
-  if (view.screen == Screen::Status) {
+  if (view.screen == Screen::Status || view.screen == Screen::Answer) {
+    if (p.y < 48 && (size.width <= size.height || p.x >= content(size).width))
+      return header(p, size, view);
+    if (view.screen == Screen::Answer)
+      return Background;
+    const int center = size.height / 2;
+    if (view.animated() && std::abs(p.y - center) < WaveRadius)
+      return wave_pixel(p, size, view);
     const std::string_view title(view.title.data());
-    const int scale = int(title.size())*12 <= area.width - 8 ? 2 : 1;
-    const int left = (area.width - int(title.size())*6*scale)/2;
-    int center = area.y + area.height/2;
-    if (view.wave_color) {
-      const int dx = p.x - area.width/2 + 63;
-      if (dx >= 0 && dx < 130) {
-        const int x = dx % 10 - 3;
-        const int y = std::max(0, std::abs(p.y - center + 10) - view.bars[dx/10]);
-        if (x*x + y*y <= 9)
-          return view.wave_color;
-      }
-      center += 44;
-    }
-    return text_at(p, title, left, center - 4*scale, scale) ? White : Background;
+    const int scale = int(title.size()) * 12 <= size.width - 8 ? 2 : 1;
+    const int left = (size.width - int(title.size()) * 6 * scale) / 2;
+    const int cy = center + (view.animated() ? 55 : 0);
+    return text_at(p, title, left, cy - 4 * scale, scale)
+               ? (view.animated() ? 0xB638 : White) : Background;
   }
+  if (!content(size).contains(p))
+    return controls(p, size, view);
   if (!image.contains(p))
     return Background;
   if (sample)
