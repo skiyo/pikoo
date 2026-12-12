@@ -126,6 +126,10 @@ void BackendAgent::start(const std::string &id, const std::string &history,
     return;
   }
   prepare_turn();
+  // A forecast can need local clock lookup, hosted search and final synthesis.
+  // Bound it separately without extending device actions or JPEG uploads.
+  if (guarded_ && TurnPolicy(user_).weather())
+    deadline_ = now + 60000;
   if (config_.llm.protocol == "openai_chat_completions") {
     auto messages = Json(cJSON_CreateArray(), cJSON_Delete);
     for (auto p = input_->child; p; p = p->next) {
@@ -549,7 +553,9 @@ void BackendAgent::search(const std::string &name, const std::string &arguments,
     put(body.get(), "tool_choice", "required");
   }
   waiting_ = extract ? Waiting::Extract : Waiting::Search;
-  request_({++token_, std::min(deadline_, now + 8000),
+  const bool forecast =
+      call_ < calls_.size() && calls_[call_].name == "weather_forecast";
+  request_({++token_, std::min(deadline_, now + (forecast ? 28000 : 8000)),
             extract ? config_.extract_url : config_.search.url,
             config_.search.authorization(), json(body.get()), scope_});
 }

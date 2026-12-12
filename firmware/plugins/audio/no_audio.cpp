@@ -11,8 +11,8 @@ float reference_level() { return 0; }
 float microphone_peak() { return 0; }
 float reference_peak() { return 0; }
 float output_level() { return 0; }
-#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 bool microphone_active() { return false; }
+#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 float speaker_level() { return 0; }
 #endif
 uint32_t capture_errors() { return 0; }

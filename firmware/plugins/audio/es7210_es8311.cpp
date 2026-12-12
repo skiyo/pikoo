@@ -263,8 +263,8 @@ float reference_level() { return ref_level; }
 float microphone_peak() { return mic_max.exchange(0); }
 float reference_peak() { return ref_max.exchange(0); }
 float output_level() { return out_level; }
-#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 bool microphone_active() { return collecting; }
+#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 float speaker_level() {
   return amp_on && output_epoch == generation() &&
                  esp_timer_get_time() - last_write < 60000

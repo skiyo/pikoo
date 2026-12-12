@@ -15,8 +15,8 @@ float reference_level();
 float microphone_peak();
 float reference_peak();
 float output_level();
-#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 bool microphone_active();
+#if PIKOO_HAS_RGB || PIKOO_CAMERA_COMPANION
 float speaker_level();
 #endif
 uint32_t capture_errors();

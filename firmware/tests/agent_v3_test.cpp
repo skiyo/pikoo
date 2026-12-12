@@ -234,6 +234,7 @@ void asynchronous() {
       {req.token, 200,
        R"({"status":"completed","output":[{"type":"function_call","call_id":"weather","name":"weather_forecast","arguments":"{\"city\":\"北京\",\"days\":1}"}]})"},
       20);
+  assert(req.deadline == 28020);
   assert(req.url == cfg.search.url && req.body.find("北京") != req.body.npos);
   b.complete({req.token, 200, R"({"results":[]})"}, 30);
   assert(req.body.find("weather_unverified") != req.body.npos);

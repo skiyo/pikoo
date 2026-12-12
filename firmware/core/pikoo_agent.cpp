@@ -40,10 +40,9 @@ bool body_candidate(std::string text) {
   std::transform(text.begin(), text.end(), text.begin(),
                  [](unsigned char c) { return std::tolower(c); });
   for (const auto term :
-       {"天气",      "下雨",       "几点",         "星期",       "相机",
-        "摄像",      "拍照",       "拍一张",       "屏幕",       "设备",
-        "待机",      "灯光",       "关灯",         "再见",       "不用了",
-        "weather",   "camera",     "photo",        "screen",     "standby",
+       {"相机",      "摄像",       "拍照",         "拍一张",     "屏幕",
+        "设备",      "待机",       "灯光",         "关灯",       "再见",
+        "不用了",    "camera",     "photo",        "screen",     "standby",
         "音量",      "声音",       "亮度",         "眼睛",       "左眼",
         "右眼",      "眨",         "笑",           "表情",       "麦克风",
         "休息",      "volume",     "louder",       "quieter",    "brighter",
