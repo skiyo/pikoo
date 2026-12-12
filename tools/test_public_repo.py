@@ -51,3 +51,27 @@ class FirmwareIdentity(unittest.TestCase):
         for board in ('waveshare-audio-v1.1', 'waveshare-dualeye-1.28'):
             with self.assertRaisesRegex(ValueError, 'model-free'):
                 pack.package(None, board, None)
+
+    def test_component_notices_include_nested_libraries_and_skip_empty_entry(self):
+        import tempfile
+        spec = importlib.util.spec_from_file_location('pack', Path(__file__).with_name('package-target.py'))
+        pack = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pack)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / 'LICENSE').write_bytes(b'sdk')
+            lib = root / 'json' / 'cJSON'
+            lib.mkdir(parents=True)
+            (lib / 'LICENSE.txt').write_bytes(b'library')
+            (lib / 'private').write_bytes(b'excluded')
+            (lib / 'tests').mkdir()
+            (lib / 'tests' / 'LICENSE').write_bytes(b'unit test framework')
+            meta = dict(idf_path=str(root), build_components=['json', ''],
+                        build_component_paths=[str(lib.parent), ''])
+            self.assertEqual(pack.component_licenses(meta), {
+                'licenses/esp-idf/LICENSE': b'sdk',
+                'licenses/json/cJSON/LICENSE.txt': b'library',
+            })
+            meta['build_components'][-1] = 'other'
+            with self.assertRaises(ValueError):
+                pack.component_licenses(meta)
