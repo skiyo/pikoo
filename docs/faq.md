@@ -64,7 +64,7 @@ The default configuration uses ordinary NVS without secure boot or Flash encrypt
 Automatic long-term memory learning is off. Explicit memory instructions control saved facts. Recent conversation is bounded context and differs from long-term memory. Pikoo does not infer separate speaker identities.
 
 ### How much can it save?
-Shopping, todo and memory each allow 32 entries, up to 512 UTF-8 bytes each. Context has at most 12 fragments; the complete snapshot is bounded to 24 KiB. UTF-8 byte length is not character count.
+Shopping and todo each allow 32 entries. Memory supports up to 128 entries, up to 512 UTF-8 bytes each. Context has at most 24 fragments; the complete snapshot is bounded to 48 KiB. UTF-8 byte length is not character count.
 
 ### Why was a repeated action not applied twice—or why did it repeat?
 Persisted call IDs prevent duplicate execution within the retained receipt window. Two separately generated requests can have different IDs even if their text is similar. Read back data before retrying after uncertain network outcomes.

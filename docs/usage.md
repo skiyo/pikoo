@@ -126,3 +126,7 @@ Tap the white shutter on the right to capture or the cross to close. During revi
 Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. It stays in RAM and does not require a microSD card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
 
 The device probes the camera on first capture or preview. Use USB `status` to inspect `photo_stage`, `camera_error`, and frame/capture/confirmation counters. Use `extension camera off` to disable the built-in camera. `default` restores the configured startup choice. [Lifecycle](conversation-lifecycle.md)
+
+## Agent 3.0 voice controls
+
+During chat, say “open the camera” for local preview. “Take a photo” or “read this page” waits for a stable frame, gates the microphone and captures locally. Wait 600 ms after review appears, then tap K1 or confirm on screen to send. Hold K1 to retake or tap K2 to cancel. Review expires after 30 seconds. Failed sends require fresh confirmation. Photos are never saved to microSD. “Turn off the screen” keeps chat, “go to sleep” enters standby and “stop talking” interrupts playback. Power off requires the physical switch.

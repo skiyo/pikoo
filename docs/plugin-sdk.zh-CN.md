@@ -44,7 +44,7 @@ pikoo::register_plugin_tool(
 
 `SKILL.md` 是给 LLM 的用法说明。写清楚触发条件、自然语言到参数的映射、需要澄清的情况，以及如何解释设备回执。音量插件用它描述「大一点」对应 +3 dB、「一半」对应 50%，以及如何报告已到上限或保存失败。
 
-注册时把 Skill 附在对应的 OpenAI 工具描述中，每个工具最多 1024 字节的 Skill 文本。SDK 检查参数是 JSON 对象，插件执行器继续负责字段、单位、范围和动作前置条件。Agent 最多接受 2 KiB 工具参数，SDK 最多返回 16 KiB 的 JSON 结果。执行器在会话任务同步运行，应短时完成。需要延迟完成、用户确认或会话绑定的动作由设备工作流管理，例如用户确认照片后才上传。摄像头流程尚未接入 v1。
+注册时把 Skill 附在对应的 OpenAI 工具描述中，每个工具最多 1024 字节的 Skill 文本。SDK 检查参数是 JSON 对象，插件执行器继续负责字段、单位、范围和动作前置条件。Agent 最多接受 2 KiB 工具参数，SDK 最多返回 16 KiB 的 JSON 结果。执行器在会话任务同步运行，应短时完成。需要延迟完成、用户确认或会话绑定的动作由设备工作流管理，例如用户确认照片后才上传。
 
 相对写操作需要在实际执行器按调用 ID 防重。音量沿用身体控制器的回执和去重。模型按真实回执报告结果。Skill 随可信固件构建，运行时由设备代码执行可用性、参数检查和确认条件。
 
@@ -59,8 +59,12 @@ pikoo::register_plugin_tool(
 | `button`、`wake` | 按键和本地唤醒输入 | 启动同一个 Agent 会话 |
 | `touch`、`rgb` | 触控诊断、会话状态灯 | 设备侧 |
 | `sd` | 挂载、卸载和容量诊断 | USB 管理 |
-| `camera` | 圆板的 OV5xxx／OV5640驱动。背屏可复核时允许拍摄 | 由本地按键和触控授权。Agent 可提示用户操作 |
+| `camera` | 圆板的 OV5xxx／OV5640驱动。背屏可复核时允许拍摄 | 支持本地语音拍摄，发送必须由按键或触屏确认 |
 
 使用音量插件作为完整的 SDK v1 工具与 Skill 示例。屏幕、双眼和会话动作由现有身体工具注册。各板型的实际能力与使用前提见[板型与外设](hardware-profiles.zh-CN.md)。
 
 [设备配置](configuration.zh-CN.md) · [板型与外设](hardware-profiles.zh-CN.md) · [音量 Skill](../firmware/plugins/volume/SKILL.md)
+
+## Agent 3.0 异步工具
+
+保留 v1 快速同步接口。用 `CapabilityRegistry::register_capability` 注册状态探针、说明、动作、依赖、权限和 Skill。工具表最多 32 个。用 `register_async_tool` 启动慢任务。保留 `ToolTask` 的会话、令牌、调用 ID、任务序号和截止时间，在会话任务中检查 `active`，然后调用 `complete_tool` 或 `cancel_tool`。过期或失效的任务不得操作硬件。拍照时原 Live 会话结束，本机复核画面是 JPEG 成功的凭据。模型没有发送确认工具。见[设备实现](../firmware/platform/esp32/main/agent_tools.inc)。

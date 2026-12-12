@@ -21,7 +21,7 @@ The device is shared, with no speaker identity inference, background automatic m
 
 Use this page as the feature contract. Start with [everyday examples](usage.md), then consult [tool semantics](family-tools.md) before extending behavior. A model can describe many actions, but the device can execute only registered tools. Ask for clarification when the requested mutation is ambiguous; an answer is not proof of a committed write.
 
-The volume tool requires a ready volume plugin and audio output. A ready display exposes backlight control. DualEye adds expressions, gaze and individual blinks. On Audio Board, touch is available for bench diagnostics and the RGB ring follows the voice session. Gaze is drawn by the display plugin. Camera registration and readiness are simulator-only; shipped builds report `absent`. See [tools](family-tools.md) for receipts and [board profiles](hardware-profiles.md) for the installed capabilities.
+Volume and display tools require ready hardware. DualEye supports expressions, gaze and individual blinks. Audio Board offers on-demand local preview with physical confirmation for sending a photo.
 
 ## Availability and cost
 
@@ -30,3 +30,11 @@ Wake and display behavior are local; conversation consumes the configured voice/
 ## Acceptance examples
 
 A useful functional check reads a list, adds a disposable entry, reads it back, removes it and verifies it is absent. Separately check memory, cancellation and search. Use a fresh snapshot for tests; never assume examples are safe to run against valuable data. The [FAQ](faq.md) explains offline use, identities and repeated requests.
+
+## Agent 3.0
+
+Live receives a capability summary at connect. Each reasoning round refreshes tools and Skills. At dispatch the device checks the current request and readiness again. Calls execute in order. Completed changes survive later failures. Use `device_capabilities` for permissions and `device_status` for measurements. Website, photo and memory content cannot grant device permissions.
+
+In muted standby use USB `agent capabilities` and `agent state`. Camera state `not_probed` permits an open attempt. A visible frame is required to report preview. An unmounted card does not prove that the slot is empty.
+
+[Host fixtures](../firmware/tests/agent_v3_test.cpp) exercise 25 intents in Chinese and English with four requests and four negative, conditional or quoted variants per language. These 400 permission checks use supplied arguments. Measure model selection, parameter accuracy, live speech and physical camera behavior separately.

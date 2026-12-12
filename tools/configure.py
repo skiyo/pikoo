@@ -48,6 +48,12 @@ def validate(c):
     wifi=c.get('wifi',{})
     if 'wifi' in c and (not bounded(wifi.get('ssid'),32) or not bounded(wifi.get('password'),63,False) or wifi['password'] and len(wifi['password'].encode())<8):raise ValueError('Invalid Wi-Fi settings')
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))
+    zone = agent.get('timezone','Asia/Shanghai')
+    if not isinstance(zone,str) or not re.fullmatch(r'Asia/Shanghai|UTC(?:[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?',zone):
+        raise ValueError('Invalid timezone')
+    cap = agent.get('max_volume_db',0)
+    if type(cap) is not int or not -50 <= cap <= 0:
+        raise ValueError('Invalid max_volume_db')
     if not bounded(agent.get('name'),64) or not bounded(agent.get('language'),32) or not bounded(agent.get('instructions',''),2048,False):raise ValueError('Invalid agent settings')
     for name,protocols,scheme in [('live',['openai_live'],'wss'),('llm',['openai_responses','openai_chat_completions'],'https')]:
         if name not in c:

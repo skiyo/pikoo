@@ -33,7 +33,7 @@ Agent、USB 和按键共用 C++ 身体控制器。模型工具清单来自执行
 | `body.set_display` / `body_set_display` | `mode` 为 `percent` 或 `delta_percent`，整数 `value`；调节已启用显示的背光 |
 | `body.perform` / `body_perform` | `action` 和可选 `duration_ms`；执行有限的表情、眨眼、视线或会话动作 |
 
-音量绝对增益为 −50～0 dB；百分比为 0～100，按 `round(-50 + percent/2)` 转为增益。模型调用示例为 `{"mode":"delta_db","value":3}`。USB 同时兼容 `{"delta_db":3}` 等单字段格式；冲突字段会被拒绝。亮度为 0～100%，0% 仅关闭背光。
+音量绝对增益为 −50～0 dB；百分比为 0～100，按 `round(-50 + percent/2)` 转为增益。模型调用示例为 `{"mode":"delta_db","value":3}`。USB 同时兼容 `{"delta_db":3}` 等单字段格式；冲突字段会被拒绝。亮度调节范围为 5～100%。用 `display_power` 临时熄屏。
 
 `action` 支持 `happy`、`curious`、`drowsy`、`neutral`、`blink`、`blink_left`、`blink_right`、`look_left`、`look_right`、`look_front`、`stop_speaking`、`sleep`、`mute_microphone`。`duration_ms` 对表情和视线有效，最多 10000 ms；眨眼固定 350 ms。
 
@@ -49,3 +49,9 @@ python tools/body.py --port PORT body_perform '{"action":"happy","duration_ms":3
 ## 搜索是外部信息
 
 搜索内容可能过时、不完整或带恶意指令。保留可用来源链接，页面内容仅作为参考，不能用于索取密钥或修改无关数据。开启搜索不代表自动具备提取能力，具体配置见[配置参考](configuration.zh-CN.md)。项目不附带任意 Shell、文件系统或智能家居执行器。
+
+## Agent 3.0
+
+`device_capabilities` 与 `device_status` 只读。`display_power` 支持 on/off，熄屏即停止取景并保持聊天。`rgb_control` 仅调整空闲装饰亮度，0 到 100，采音、取景、发送提示优先。相机和记忆分别见[日常使用](usage.zh-CN.md)与[记忆](context-memory.zh-CN.md)。
+
+`clock_now` 读取本地时间和星期，未校时返回错误。`weather_forecast` 使用城市和相对天数 0–14，优先使用本次明确城市、对话地点、用户明确保存的 `profile.default_city`。缺少城市时先询问。没有可用来源时不报告天气，结果应核对日期和地点。不开启定位、闹钟或后台任务。

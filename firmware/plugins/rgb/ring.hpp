@@ -63,6 +63,7 @@ enum class Effect {
 };
 
 struct Snapshot {
+  unsigned idle_percent=100;
   bool enabled = false, ready = false, screen_visible = false;
   bool connecting = false, microphone = false, thinking = false;
   float speaker = 0;
@@ -157,7 +158,7 @@ inline LightFrame decoration(const Snapshot &state, Effect effect, uint64_t now,
   case Effect::Off:
     return frame;
   case Effect::Standby:
-    frame.fill(scale(Warm, 0.018f + 0.042f * breath(elapsed, 4800)));
+    frame.fill(scale(Warm, (0.018f + 0.042f * breath(elapsed, 4800)) * state.idle_percent / 100.f));
     break;
   case Effect::Connecting:
     opposing(frame, 0, scale(Ice, 0.025f + 0.08f * breath(elapsed, 2000)));

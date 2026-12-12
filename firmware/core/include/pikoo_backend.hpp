@@ -43,6 +43,11 @@ public:
       std::function<void(const std::string &, const std::string &)>;
   BackendAgent(FamilyStore &store, Request request, Reply reply,
                Progress progress = {});
+  void protect(bool storage_ready, std::function<std::string()> skills = {}) {
+    guarded_ = true;
+    storage_ready_ = storage_ready;
+    skills_ = std::move(skills);
+  }
   void configure(const AgentConfig &config);
   void start(const std::string &id, const std::string &history, uint64_t now);
   void complete(const HttpResult &result, uint64_t now);
@@ -52,6 +57,10 @@ public:
   bool busy() const { return !id_.empty(); }
   uint64_t token() const { return token_; }
   uint64_t scope() const { return busy() ? scope_ : 0; }
+  uint64_t deadline() const { return deadline_; }
+  uint64_t begin_task() { return ++task_; }
+  uint64_t task() const { return task_; }
+  uint64_t task_ = 0;
   ToolRegistry &tools() { return tools_; }
   // Extensions deliver results on the session task with the captured token.
   bool complete_tool(uint64_t token, const std::string &id,
@@ -69,6 +78,11 @@ private:
   void result(const std::string &value, uint64_t now);
   void record_body_receipt(const std::string &name, const std::string &value);
   void finish(const std::string &message);
+  void register_core_tools();
+  void prepare_turn();
+  bool guarded_ = false, storage_ready_ = true;
+  std::function<std::string()> skills_;
+  std::string user_, weather_date_, weather_city_, city_context_, default_city_;
   FamilyStore &store_;
   Request request_;
   Reply reply_;

@@ -11,7 +11,7 @@ import time
 import serial
 from usb_serial import ConsoleSerial
 
-MAX_SNAPSHOT = 24 * 1024
+MAX_SNAPSHOT = 48 * 1024
 SNAPSHOT = b"PIKOO_AGENT_SNAPSHOT "
 
 

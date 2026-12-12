@@ -10,3 +10,6 @@ cc "${opts[@]}" -Wno-deprecated-declarations -I"$json" -c "$json/cJSON.c" -o "$o
 c++ -std=c++17 "${opts[@]}" -I"$json" -Ifirmware/core/include -Ifirmware/plugins/eyes/include -Ifirmware/plugins/body/include -Isdk/plugin/include \
  firmware/tests/body_test.cpp firmware/core/pikoo_agent.cpp firmware/core/pikoo_config.cpp firmware/core/pikoo_backend.cpp firmware/core/pikoo_plugin.cpp firmware/core/pikoo_http.cpp "$out/json.o" -o "$out/test-body"
 "$out/test-body"
+c++ -std=c++17 "${opts[@]}" -I"$json" -Ifirmware/core/include -Isdk/plugin/include \
+ firmware/tests/agent_v3_test.cpp firmware/core/pikoo_agent.cpp firmware/core/pikoo_config.cpp firmware/core/pikoo_backend.cpp firmware/core/pikoo_plugin.cpp firmware/core/pikoo_http.cpp "$out/json.o" -o "$out/test-v3"
+"$out/test-v3"

@@ -54,7 +54,7 @@ python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-导出要求新文件名，排除服务凭证，但仍包含私有清单、记忆和上下文；设备保持静音。导入是**替换快照**，不是合并。需要保留目标设备数据时，先单独导出。规范化后导入上限为 24 KiB。导入后重启，再读回预期条目确认。
+导出要求新文件名，排除服务凭证，但仍包含私有清单、记忆和上下文；设备保持静音。导入是**替换快照**，不是合并。需要保留目标设备数据时，先单独导出。规范化后导入上限为 48 KiB。导入后重启，再读回预期条目确认。
 
 ## 删除凭证与恢复设备
 

@@ -106,3 +106,11 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 `agent.language: zh-CN` 控制中文对话，`en` 为默认英文。设置助手的 `--language` 仅改变交互提示，与设备配置独立。修改名称不会重新训练英文唤醒词；角色指令也不能添加尚未实现的工具或协议。
 
 [快速开始](getting-started.zh-CN.md) · [常见问题](faq.zh-CN.md) · [安全说明](../SECURITY.zh-CN.md)
+
+## Agent 3.0
+
+可选的 `agent.max_volume_db` 为 −50 至 0 的整数，默认 0。圆板新装默认 −6 dB，已有增益保留并受上限约束。`agent.timezone` 默认 `Asia/Shanghai`，也可设置 `UTC` 或固定偏移，例如 `UTC+08:00`。固定偏移不自动调整夏令时。天气沿用 Search，不增加必填服务。
+
+```json
+{"version":1,"agent":{"name":"Pikoo","language":"zh","timezone":"Asia/Shanghai","max_volume_db":-6}}
+```

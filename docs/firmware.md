@@ -54,7 +54,7 @@ python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-Export requires a new output file, excludes service credentials and leaves the device muted. The file still contains private lists/memory/context. Import **replaces** the snapshot; it is not a merge. Export the destination's current data before importing when it must be retained. The import limit is 24 KiB after normalization. Reboot applies imported state; then read back the expected entries.
+Export requires a new output file, excludes service credentials and leaves the device muted. The file still contains private lists/memory/context. Import **replaces** the snapshot; it is not a merge. Export the destination's current data before importing when it must be retained. The import limit is 48 KiB after normalization. Reboot applies imported state; then read back the expected entries.
 
 ## Remove credentials or recover a board
 

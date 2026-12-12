@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace pikoo {
 inline constexpr unsigned PluginSdkVersion = 1;
@@ -73,4 +74,35 @@ struct PluginTool {
 class BackendAgent;
 bool register_plugin_tool(BackendAgent &agent, const Plugin &plugin,
                           PluginTool tool);
+// Additive API. All probes and completions run on the device session task.
+struct Capability {
+  std::string id, description, actions, dependencies;
+  std::function<std::string()> state;
+  std::string_view skill{};
+  const Plugin *plugin = nullptr;
+  unsigned version = 1;
+  std::string permission = "read";
+};
+class CapabilityRegistry {
+public:
+  bool register_capability(Capability item);
+  std::string snapshot(bool compact = false) const;
+  std::string skills() const;
+
+private:
+  std::vector<Capability> items_;
+};
+struct ToolTask {
+  uint64_t session = 0, token = 0, task = 0, deadline = 0;
+  std::string call;
+  bool cancelled = false;
+  bool active(const BackendAgent &agent) const;
+};
+using StartTool = std::function<void(ToolTask, const PluginCall &)>;
+bool register_async_tool(BackendAgent &, const std::string &definition,
+                         std::function<bool()> available, uint32_t timeout_ms,
+                         StartTool start);
+bool complete_tool(BackendAgent &, ToolTask &, const std::string &result,
+                   uint64_t now);
+bool cancel_tool(BackendAgent &, ToolTask &, uint64_t now);
 } // namespace pikoo

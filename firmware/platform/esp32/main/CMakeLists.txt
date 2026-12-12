@@ -24,7 +24,7 @@ if(PIKOO_CAMERA_DIAGNOSTIC)
     SRCS "camera_diagnostic.cpp" "hardware_io.cpp"
          "${plugins_dir}/camera/ov5xxx.cpp" "${plugins_dir}/io/tca9555.cpp" "${plugins_dir}/display/jd9853.cpp"
     INCLUDE_DIRS "."
-    PRIV_INCLUDE_DIRS "${profile_headers}" "${plugins_dir}/io" "${plugins_dir}/display"
+    PRIV_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}" "${profile_headers}" "${plugins_dir}/io" "${plugins_dir}/display"
                       "${plugins_dir}/camera"
     PRIV_REQUIRES eyes nvs_flash esp_timer esp_driver_gpio esp_driver_i2c esp_driver_spi
                   esp_driver_ledc esp_lcd esp_driver_usb_serial_jtag esp32-camera)
@@ -124,7 +124,7 @@ if("$ENV{PIKOO_DEP_SD}" STREQUAL "1")
   list(APPEND extension_dependencies fatfs esp_driver_sdmmc)
 endif()
 idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
-  PRIV_INCLUDE_DIRS "${profile_headers}" "${plugins_dir}/interaction" "${plugins_dir}/camera" "${plugins_dir}/io" "${plugins_dir}/touch" "${plugins_dir}/audio" "${plugins_dir}/audio/include"
+  PRIV_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}" "${profile_headers}" "${plugins_dir}/interaction" "${plugins_dir}/camera" "${plugins_dir}/io" "${plugins_dir}/touch" "${plugins_dir}/audio" "${plugins_dir}/audio/include"
     "${plugins_dir}/body/include" "${plugins_dir}/button/include" "${plugins_dir}/display"
     "${plugins_dir}/rgb" "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"
     "${plugins_dir}/wake" "${plugins_dir}/wake/include" "${plugins_dir}/wifi"
@@ -160,6 +160,20 @@ if(PIKOO_CAMERA_COMPANION AND PIKOO_AUDIO)
       "${plugins_dir}/interaction/prompts/round_${prompt}.pcm" BINARY)
   endforeach()
 endif()
+# Embed trusted skills as raw literals. Changing a skill triggers CMake again.
+set(skill_header "${CMAKE_CURRENT_BINARY_DIR}/agent_skills.hpp")
+set(skill_code "#pragma once\nnamespace skills {\n")
+foreach(cap camera display rgb interaction eyes memory search)
+  set(path "${plugins_dir}/${cap}/SKILL.md")
+  if(cap STREQUAL "memory" OR cap STREQUAL "search")
+    set(path "${plugins_dir}/../core/${cap}/SKILL.md")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+  file(READ "${path}" skill)
+  string(APPEND skill_code "inline constexpr char ${cap}[] = R\"PIKOO(${skill})PIKOO\";\n")
+endforeach()
+file(GENERATE OUTPUT "${skill_header}" CONTENT "${skill_code}}\n")
+
 option(PIKOO_AGENT_TRACE "Log native Live event types during device diagnosis" OFF)
 if(PIKOO_AGENT_TRACE)
   target_compile_definitions(${COMPONENT_LIB} PRIVATE PIKOO_AGENT_TRACE=1)

@@ -44,7 +44,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 
 ## USB transfer rejected
 
-The transfer utility requires muted standby with upload disabled. It requests that state automatically before sending a snapshot or configuration. If the device rejects or times out, inspect status, ensure no active monitor is competing, and confirm compatible firmware. Import must be a valid snapshot under 24 KiB after normalization. Export requires a new output filename. Import and forget need reboot before use.
+The transfer utility requires muted standby with upload disabled. It requests that state automatically before sending a snapshot or configuration. If the device rejects or times out, inspect status, ensure no active monitor is competing, and confirm compatible firmware. Import must be a valid snapshot under 48 KiB after normalization. Export requires a new output filename. Import and forget need reboot before use.
 
 ## Wake and audio diagnosis
 

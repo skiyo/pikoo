@@ -1,3 +1,7 @@
+#include "agent_skills.hpp"
+#if PIKOO_HAS_VOLUME
+#include "volume_extension.hpp"
+#endif
 #include "agent_http.hpp"
 #if PIKOO_HAS_SD
 #include "sdmmc.hpp"
@@ -481,6 +485,8 @@ void mute_capture() {
     board::rgb::notify(board::rgb::Feedback::Mute, now());
 #endif
 }
+std::atomic<bool> screen_sleep{false};
+std::atomic<unsigned> idle_percent{100};
 std::mutex body_mutex;
 pikoo::Body body(
     [](int db) {
@@ -539,6 +545,16 @@ std::string execute_body(const std::string &id, const std::string &name,
        !(PIKOO_VIEW_EYES && display_enabled && display_ready)))
     return R"({"ok":false,"error":"capability_unavailable"})";
   auto result = pikoo::parse(body.call(id, name, args, at));
+  if(volume_plugin.state()!=PluginState::Ready) {
+    cJSON_DeleteItemFromObject(result.get(),"gain_db");
+    cJSON_DeleteItemFromObject(result.get(),"volume_percent");
+  }
+  if(!display_enabled || !display_ready)
+    cJSON_DeleteItemFromObject(result.get(),"brightness_percent");
+  if(!PIKOO_VIEW_EYES || !display_ready || !display_enabled) {
+    cJSON_DeleteItemFromObject(result.get(),"expression");
+    cJSON_DeleteItemFromObject(result.get(),"gaze");
+  }
   cJSON_AddNumberToObject(result.get(), "execution_us",
                           esp_timer_get_time() - started);
   return pikoo::json(result.get());
@@ -1387,6 +1403,7 @@ void round_standby() {
 
 void round_connect(RoundPrompt prompt, uint64_t at) {
   camera_hint_until = 0;
+  screen_sleep=false;
   round_policy.connect(at, prompt);
   end_socket();
   interaction.reset();
@@ -1471,7 +1488,7 @@ void reset_photo() {
 }
 
 bool photo_screen_ready() {
-  return camera_enabled && camera_worker && display_ready && display_enabled &&
+  return !screen_sleep && camera_enabled && camera_worker && display_ready && display_enabled &&
          board::brightness() > 0;
 }
 
@@ -1494,6 +1511,7 @@ void fail_photo_capture(uint64_t at) {
 }
 
 void open_viewfinder(uint64_t at) {
+  screen_sleep=false;
   camera_hint_until = camera_button_feedback_until = 0;
   if (!photo_screen_ready()) {
     camera_button_feedback_until = at + 2200;
@@ -1733,9 +1751,9 @@ void graphics_task(void *) {
                           started >= display_pause_until.load());
 #endif
 #if PIKOO_CAMERA_COMPANION
-    const bool standby = round_policy.phase() == RoundPhase::Standby &&
+    const bool standby = screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
                          started >= camera_button_feedback_until.load() &&
-                         started >= camera_hint_until.load();
+                         started >= camera_hint_until.load());
 #if PIKOO_DRIVER_JD9853
     if (display_ready)
       board::lcd147::suspend(standby);
@@ -1881,6 +1899,7 @@ void rgb_task(void *) {
   TickType_t next = xTaskGetTickCount();
   while (true) {
     board::rgb::Snapshot state;
+    state.idle_percent=idle_percent;
     state.enabled = rgb_enabled;
     state.ready = rgb_ready;
 #if PIKOO_DRIVER_JD9853
@@ -2146,6 +2165,8 @@ const pikoo::Plugin extensions[] = {
 #endif
      true},
 };
+#include "agent_tools.inc"
+
 bool plugin_startup_enabled(const pikoo::Plugin &plugin) {
   for (const auto &config : agent_config.plugins)
     if (config.id == plugin.id)
@@ -2170,6 +2191,8 @@ void load_extensions() {
 }
 void report_extensions() {
   auto status = pikoo::object();
+  cJSON_AddNumberToObject(status.get(),"agent_version",3);
+  cJSON_AddBoolToObject(status.get(),"screen_sleep",screen_sleep);
   for (const auto &e : extensions)
     cJSON_AddStringToObject(status.get(), e.id,
                             pikoo::plugin_state_name(e.state()));
@@ -2574,6 +2597,10 @@ void controls_task(void *) {
             ESP_LOGW("rgb", "RGB test requires an enabled idle ring");
           }
 #endif
+        } else if (usb_safe && !strcmp(command,"agent capabilities")) {
+          queue_body("usb_caps","{}");
+        } else if (usb_safe && !strcmp(command,"agent state")) {
+          queue_body("usb_state","{}");
         } else if (usb_safe && !strncmp(command, "agent memory ", 13)) {
           queue_body("usb_memory", command + 13);
         } else if (usb_safe && !strncmp(command, "agent ask ", 10)) {
@@ -2904,7 +2931,7 @@ void session_task(void *) {
     }
 #endif
     if (cancel_request.exchange(false) && round_policy.phase() == RoundPhase::Chat)
-      round_connect(RoundPrompt::None, now());
+      agent.interrupt(now());
     const auto at = now();
     switch (round_policy.tick(at, {prompt_pending(), prompt_played == prompt_request,
                                    net_down, voice_connected, active,
@@ -2936,6 +2963,7 @@ void session_task(void *) {
     if (wake_request.exchange(false) && !muted && !active &&
         session.state != State::AuthError) {
       next_retry = 0;
+      if(screen_sleep.exchange(false) && display_ready && display_enabled) board::display_enable(true);
       interaction.wake();
       begin();
     }
@@ -3069,11 +3097,15 @@ void session_task(void *) {
       }
 #endif
       for (const auto &r : requests) {
-        if (r.name == "usb_memory") {
+        if(r.name=="usb_caps" || r.name=="usb_state") {
+          if(muted && !awake) printf("PIKOO_DEVICE %s\n",(r.name=="usb_caps"?capabilities.snapshot():device_status()).c_str());
+        } else if (r.name == "usb_memory") {
           if (family_ready && muted && !awake) {
             auto id = "usb-" + std::to_string(boot_id) + "-" +
                       std::to_string(++usb_memory_counter);
-            auto result = family.call(id, "family_memory", r.args);
+            auto req=pikoo::parse(r.args);
+            auto tool=pikoo::text(req.get(),"tool");
+            auto result = family.call(id,tool.rfind("memory_",0)==0?tool:"family_memory",r.args);
             printf("PIKOO_AGENT_MEMORY %s\n", result.c_str());
           } else
             printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
@@ -3124,6 +3156,7 @@ void session_task(void *) {
         }
       }
     }
+    tick_device_action(now());
     backend.tick(now());
 #if PIKOO_CAMERA_COMPANION
     if (usb_link && deferred_usb_ask.empty() && !backend.busy()) {
@@ -3314,6 +3347,12 @@ extern "C" void app_main() {
   initialize_device_id();
   agent.configure(agent_config);
   backend.configure(agent_config);
+  register_agent_tools();
+#if PIKOO_HAS_VOLUME
+  board::gain_ceiling=agent_config.max_volume_db;
+#endif
+  body.gain_ceiling=agent_config.max_volume_db;
+  body.brightness_floor=5;
 #if PIKOO_HAS_WIFI
   apply_wifi();
 #endif
@@ -3355,6 +3394,7 @@ extern "C" void app_main() {
                          int(delivered));
               },
               [name] {
+                if (name=="body_perform" && !PIKOO_VIEW_EYES) return bool(audio_ready && audio_enabled);
                 if (name == "body_set_display")
                   return bool(display_enabled && display_ready);
                 return bool((audio_enabled && audio_ready) ||
@@ -3394,7 +3434,7 @@ extern "C" void app_main() {
   } else
     ESP_LOGW("pikoo", "USB service configuration required; local memory "
                       "available if storage is healthy");
-  xTaskCreatePinnedToCore(session_task, "session", 12288, nullptr, 5, nullptr,
+  xTaskCreatePinnedToCore(session_task, "session", 18432, nullptr, 5, nullptr,
                           1);
 #if PIKOO_HAS_SD
   if (sd_enabled)

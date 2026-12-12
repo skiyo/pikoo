@@ -29,6 +29,8 @@ struct AgentConfig {
   std::string name = "Pikoo", language = "en", instructions;
   ServiceConfig live, llm, search;
   std::string voice = "marin", extract_url;
+  int max_volume_db = 0;
+  std::string timezone = "Asia/Shanghai";
   unsigned audio_rate = 16000;
   bool search_enabled = false;
   NetworkConfig network;

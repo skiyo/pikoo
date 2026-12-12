@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 
@@ -15,7 +16,7 @@ std::atomic<bool> saved_volume{false};
 } // namespace
 
 int stored_speaker_gain() {
-  int gain = DefaultSpeakerGain;
+  int gain = PIKOO_CAMERA_COMPANION ? -6 : DefaultSpeakerGain;
   nvs_handle_t saved;
   if (nvs_open("pikoo", NVS_READWRITE, &saved) == ESP_OK) {
     int32_t level = -24;
@@ -39,7 +40,7 @@ int stored_speaker_gain() {
 #endif
     nvs_close(saved);
   }
-  return gain;
+  return std::min(gain,gain_ceiling);
 }
 
 esp_err_t set_volume(int db) {
@@ -47,6 +48,7 @@ esp_err_t set_volume(int db) {
   saved_volume = false;
   if (db < -50 || db > 0)
     return ESP_ERR_INVALID_ARG;
+  db=std::min(db,gain_ceiling);
   // Ramp codec gain on the session task; audio DMA tasks never wait here.
   for (int gain = volume_db(); gain != db; gain = volume_db()) {
     auto result = apply_speaker_gain(gain + (db > gain ? 1 : -1));

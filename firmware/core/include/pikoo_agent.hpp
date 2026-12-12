@@ -22,7 +22,7 @@ const cJSON *field(const cJSON *value, const char *key);
 class FamilyStore {
 public:
   using Commit = std::function<bool(const std::string &)>;
-  static constexpr size_t Capacity = 24 * 1024;
+  static constexpr size_t Capacity = 48 * 1024;
   explicit FamilyStore(Commit commit);
   bool load(const std::string &snapshot);
   std::string snapshot() const;
@@ -35,6 +35,7 @@ public:
   Json history() const;
 
 private:
+  std::string memory(const std::string &, const std::string &, const cJSON *);
   bool save(Json next);
   Json data_;
   Commit commit_;
@@ -58,10 +59,12 @@ public:
   };
 
   LiveAgent(FamilyStore &store, Output output);
+  std::function<std::string()> capabilities_;
   void configure(const AgentConfig &config) { config_ = config; }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
              bool photo_controls = false, const std::string &photo_answer = {});
   void result(const std::string &id, const std::string &content);
+  std::string task_history() const;
   std::string recent_visual_question(uint64_t now) const;
   void announce(bool farewell);
   void interrupt(uint64_t now, bool button = true);

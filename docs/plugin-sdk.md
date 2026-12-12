@@ -59,8 +59,12 @@ Reuse the call ID to prevent repeated relative mutations. Volume reuses the body
 | `button`, `wake` | Physical button or local wake input | Start the shared Agent session |
 | `touch`, `rgb` | Touch diagnostics and status lights | Device-side operation |
 | `sd` | Mount, unmount and capacity | USB maintenance |
-| `camera` | OV5xxx/OV5640 driver on Audio Board. Capture requires the rear review screen | Physical controls authorize capture and submission. The Agent can guide the user |
+| `camera` | OV5xxx/OV5640 driver on Audio Board. Capture requires the rear review screen | Local voice capture, physical confirmation to send |
 
 Volume is the complete SDK v1 tool and Skill example. Display, eyes and session actions use the established body tool registration. See [Board profiles](hardware-profiles.md) for capabilities and prerequisites.
 
 [Device configuration](configuration.md) · [Board profiles](hardware-profiles.md) · [Volume Skill](../firmware/plugins/volume/SKILL.md)
+
+## Agent 3.0 asynchronous tools
+
+Keep v1 for short synchronous calls. Use `CapabilityRegistry::register_capability` for probes, descriptions, actions, dependencies, permissions and Skills. The registry accepts 32 tools. Start slow work with `register_async_tool`. Keep the session, token, call ID, task sequence and deadline in `ToolTask`. Check `active` on the session task before accessing hardware, then use `complete_tool` or `cancel_tool`. The shutter ends Live and local review verifies the JPEG. No confirmation tool is exposed. See the [device integration](../firmware/platform/esp32/main/agent_tools.inc).

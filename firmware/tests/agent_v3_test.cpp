@@ -1,0 +1,248 @@
+// Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
+#include "pikoo_backend.hpp"
+#include "pikoo_plugin.hpp"
+#include "pikoo_policy.hpp"
+#include <cassert>
+#include <iostream>
+using namespace pikoo;
+namespace {
+void memory_tests() {
+  std::string disk;
+  bool fail = false;
+  FamilyStore store([&](const std::string &value) {
+    if (fail)
+      return false;
+    disk = value;
+    return true;
+  });
+  assert(store.load(
+      R"({"version":1,"memory":["旧事实"],"todo":["homework"],"shopping":["eggs"],"history":[{"role":"user","text":"旧事实"}],"calls":[{"id":"done"}]})"));
+  auto v2 = store.snapshot();
+  assert(v2.find("mem_1") != v2.npos && v2.find("eggs") != v2.npos &&
+         v2.find("homework") != v2.npos && v2.find("done") != v2.npos);
+  assert(store.load(v2));
+  auto invoke = [&](std::string name, std::string args,
+                    std::string id = "read") {
+    return store.call(id, "memory_" + name, args);
+  };
+  assert(invoke("clear", "{}").find("confirmation_required") !=
+         std::string::npos);
+  auto patch =
+      R"({"id":"mem_1","value":"三角龙","type":"preference","key":"favorite_dinosaur","tags":["恐龙","动物"]})";
+  fail = true;
+  assert(invoke("update", patch, "patch").find("storage_failed") !=
+         std::string::npos);
+  assert(store.snapshot() == v2);
+  fail = false;
+  assert(invoke("update", patch, "patch").find("mem_1") != std::string::npos);
+  assert(invoke("update", patch, "patch").find("already_applied") !=
+         std::string::npos);
+  assert(disk.find("旧事实") == disk.npos && store.load(disk));
+  for (int n = 2; n <= 128; ++n) {
+    auto s = std::to_string(n);
+    assert(invoke("save",
+                  "{\"type\":\"fact\",\"value\":\"test item " + s + "\"}", s)
+               .find("mem_" + std::to_string(n+1)) != s.npos);
+  }
+  assert(invoke("save", R"({"value":"no room"})", "full").find("memory_full") !=
+         disk.npos);
+  assert(store.load(disk));
+  auto list = parse(invoke("search", R"({"query":"test item"})"));
+  assert(cJSON_GetArraySize(field(list.get(), "entries")) == 5);
+  for (std::string q : {"我最喜欢什么", "what is my favorite dinosaur", "恐龙",
+                        "动物", "三角龙", "favorite_dinosaur"})
+    assert(invoke("search", "{\"query\":\"" + q + "\"}").find("mem_1\"") !=
+           q.npos);
+  assert(invoke("forget", R"({"id":"mem_1"})", "delete").find("saved") !=
+         disk.npos);
+  assert(disk.find("三角龙") == disk.npos);
+  assert(invoke("clear", R"({"confirmed":true})", "clear").find("saved") !=
+         disk.npos);
+  assert(store.load(disk));
+  for (int i = 0; i < 128; ++i) {
+    auto old = disk;
+    std::string r =
+        invoke("save", "{\"value\":\"" + std::string(512, 'a') + "\"}",
+               "large" + std::to_string(i));
+    if (r.find("storage_full") != r.npos) {
+      assert(old == disk && disk.size() <= FamilyStore::Capacity &&
+             store.load(disk));
+      return;
+    }
+  }
+  assert(false);
+}
+void language_tests() {
+  struct Case {
+    const char *zh, *en, *tool, *argument;
+  };
+  const Case labels[] = {
+      {"声音大一点", "a bit louder", "body_set_audio",
+       R"({"mode":"delta_db","value":3})"},
+      {"小声一点", "a bit quieter", "body_set_audio",
+       R"({"mode":"delta_db","value":-3})"},
+      {"大声很多", "much louder", "body_set_audio",
+       R"({"mode":"delta_db","value":6})"},
+      {"音量调到一半", "set volume to half", "body_set_audio",
+       R"({"mode":"percent","value":50})"},
+      {"恢复默认音量", "reset volume", "body_set_audio",
+       R"({"mode":"gain_db","value":-6})"},
+      {"打开屏幕", "turn on the screen", "display_power", R"({"action":"on"})"},
+      {"关掉屏幕", "turn off the screen", "display_power",
+       R"({"action":"off"})"},
+      {"屏幕亮一点", "make it brighter", "body_set_display",
+       R"({"mode":"delta_percent","value":10})"},
+      {"屏幕暗一点", "make it dimmer", "body_set_display",
+       R"({"mode":"delta_percent","value":-10})"},
+      {"调到最低亮度", "set minimum brightness", "body_set_display",
+       R"({"mode":"percent","value":5})"},
+      {"打开摄像头", "open the camera", "camera_control",
+       R"({"action":"open"})"},
+      {"关闭相机", "close the camera", "camera_control",
+       R"({"action":"close"})"},
+      {"帮我拍一张", "take a photo", "camera_control",
+       R"({"action":"capture"})"},
+      {"看看这是什么", "what is this", "camera_control",
+       R"({"action":"capture"})"},
+      {"读一下这页书", "read this page", "camera_control",
+       R"({"action":"capture"})"},
+      {"停一下", "stop talking", "body_perform",
+       R"({"action":"stop_speaking"})"},
+      {"待机", "go to sleep", "body_perform", R"({"action":"sleep"})"},
+      {"休息吧", "take a rest", "body_perform", R"({"action":"sleep"})"},
+      {"关闭麦克风", "mute microphone", "body_perform",
+       R"({"action":"mute_microphone"})"},
+      {"眨眨眼", "blink", "body_perform", R"({"action":"blink"})"},
+      {"笑一下", "smile", "body_perform", R"({"action":"happy"})"},
+      {"关掉待机灯", "turn off idle light", "rgb_control",
+       R"({"idle_percent":0})"},
+      {"记住我喜欢猫", "remember that I like cats", "memory_save",
+       R"({"value":"cats"})"},
+      {"更新我的偏好", "update my preference", "memory_update",
+       R"({"id":"mem_1","value":"cats"})"},
+      {"删掉这条记忆", "forget this memory", "memory_forget",
+       R"({"id":"mem_1"})"}};
+  unsigned count = 0;
+  for (auto &label : labels) {
+    auto args = parse(label.argument);
+    assert(args);
+    for (int en = 0; en <= 1; ++en) {
+      std::string base = en ? label.en : label.zh;
+      for (auto prefix :
+           en ? std::vector<std::string>{"", "please ", "Pikoo, ", "could you ",
+                                         "don't ", "if you ", "they said ",
+                                         "translate "}
+              : std::vector<std::string>{"", "请", "Pikoo，", "麻烦你", "不要",
+                                         "如果", "他说", "翻译"}) {
+        bool allow = count % 8 < 4;
+        TurnPolicy turn(prefix + base);
+        assert(turn.eligible(label.tool, args.get()) == allow);
+        if (allow)
+          assert(turn.eligible(label.tool));
+        ++count;
+      }
+    }
+  }
+  assert(count == 400);
+  auto upload = parse(R"({"action":"send"})");
+  assert(
+      !TurnPolicy("帮我拍一张并发送").eligible("camera_control", upload.get()));
+  assert(
+      !TurnPolicy("打开摄像头")
+           .eligible("camera_control", parse(R"({"action":"capture"})").get()));
+  assert(!TurnPolicy("清空记忆").eligible("memory_clear"));
+  assert(TurnPolicy("确认清空记忆").eligible("memory_clear"));
+  assert(clock_local("Asia/Shanghai", 1704067200) ==
+         "2024-01-01 08:00:00 Monday");
+  assert(clock_local("UTC-05:30", 1704067200, 1) ==
+         "2024-01-01 18:30:00 Monday");
+  assert(clock_local("UTC+15:00", 1704067200).empty() &&
+         clock_local("UTC", 0).empty());
+}
+void asynchronous() {
+  std::atomic<bool> enabled{true};
+  Plugin plugin{"camera", true, enabled, [] { return PluginState::Ready; }};
+  CapabilityRegistry caps;
+  Capability c{"camera",
+               "local",
+               R"(["open"])",
+               "[]",
+               [&] { return plugin_state_name(plugin.state()); },
+               "NO UPLOAD",
+               &plugin};
+  assert(caps.register_capability(c) && !caps.register_capability(c));
+  assert(caps.skills() == "\nNO UPLOAD");
+  enabled = false;
+  assert(caps.skills().empty() &&
+         caps.snapshot(true).find("camera") == std::string::npos);
+  enabled = true;
+  FamilyStore store([](const std::string &) { return true; });
+  HttpRequest req;
+  BackendAgent b(
+      store, [&](HttpRequest r) { req = std::move(r); }, [](auto, auto) {});
+  AgentConfig cfg;
+  cfg.llm.url = "https://service.invalid/v1/responses";
+  cfg.llm.protocol = "openai_responses";
+  cfg.search_enabled = true;
+  cfg.search.protocol = "tavily";
+  cfg.search.url = "https://search.invalid/";
+  b.configure(cfg);
+  b.protect(true);
+  ToolTask ticket;
+  int ran = 0;
+  assert(register_async_tool(
+      b, R"({"type":"function","name":"camera_control","parameters":{}})",
+      [&] { return enabled.load(); }, 500,
+      [&](ToolTask t, const PluginCall &) {
+        ++ran;
+        ticket = t;
+      }));
+  auto call = [&](std::string user) {
+    b.start("job",
+            "[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\","
+            "\"text\":\"" +
+                user + "\"}]}]",
+            10);
+    b.complete(
+        {req.token, 200,
+         R"({"status":"completed","output":[{"type":"function_call","call_id":"test","name":"camera_control","arguments":"{\"action\":\"open\"}"}]})"},
+        20);
+  };
+  call("open camera");
+  auto old = ticket;
+  assert(ran == 1 && ticket.active(b));
+  b.cancel();
+  call("open camera");
+  assert(ran == 2 && !complete_tool(b, old, "{}", 21));
+  assert(complete_tool(b, ticket, "{}", 22) &&
+         !complete_tool(b, ticket, "{}", 23));
+  call("open camera");
+  assert(complete_tool(b, ticket, "{}", 521) &&
+         req.body.find("timeout") != req.body.npos);
+  call("open camera");
+  assert(cancel_tool(b, ticket, 24) && !complete_tool(b, ticket, "{}", 25));
+  call("do not open camera");
+  assert(ran == 4 && req.body.find("permission_denied") != req.body.npos);
+  enabled = false;
+  call("open camera");
+  assert(ran == 4);
+  b.start(
+      "job",
+      R"([{"role":"user","content":[{"type":"input_text","text":"明天北京下雨吗"}]}])",
+      10);
+  b.complete(
+      {req.token, 200,
+       R"({"status":"completed","output":[{"type":"function_call","call_id":"weather","name":"weather_forecast","arguments":"{\"city\":\"北京\",\"days\":1}"}]})"},
+      20);
+  assert(req.url == cfg.search.url && req.body.find("北京") != req.body.npos);
+  b.complete({req.token, 200, R"({"results":[]})"}, 30);
+  assert(req.body.find("weather_unverified") != req.body.npos);
+}
+} // namespace
+int main() {
+  language_tests();
+  memory_tests();
+  asynchronous();
+  std::cout << "PASS Agent 3.0: 400 bilingual policy fixtures (not live model "
+               "scores), storage, weather and task cancellation\n";
+}

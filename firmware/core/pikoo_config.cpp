@@ -1,6 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "pikoo_config.hpp"
 #include "pikoo_agent.hpp"
+#include "pikoo_policy.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -121,6 +122,17 @@ bool decode_config(const std::string &payload, AgentConfig &out,
     c.name = text(a, "name");
     c.language = text(a, "language");
     c.instructions = text(a, "instructions");
+    if (field(a, "timezone"))
+      c.timezone = text(a, "timezone");
+    int offset = 0;
+    if (!timezone_minutes(c.timezone, offset))
+      return reject("timezone");
+    if (auto gain = field(a, "max_volume_db")) {
+      if (!cJSON_IsNumber(gain) || gain->valueint != gain->valuedouble ||
+          gain->valueint > 0 || gain->valueint < -50)
+        return reject("max_volume_db");
+      c.max_volume_db = gain->valueint;
+    }
   }
   if (c.name.empty() || c.name.size() > 64 || c.language.empty() ||
       c.language.size() > 32 || c.instructions.size() > 2048)

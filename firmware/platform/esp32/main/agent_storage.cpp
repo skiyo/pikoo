@@ -86,8 +86,18 @@ bool init_family_store(FamilyStore &store) {
   uint8_t slot = 0;
   if (!use_slot(h, slot))
     return true;
-  return store.load(h.blob(slot ? "b" : "a", FamilyStore::Capacity)) ||
-         store.load(h.blob(slot ? "a" : "b", FamilyStore::Capacity));
+  for (unsigned attempt = 0; attempt < 2; ++attempt, slot ^= 1) {
+    auto raw = h.blob(slot ? "b" : "a", FamilyStore::Capacity);
+    if (!store.load(raw))
+      continue;
+    if (attempt && (nvs_set_u8(h.value, "current", slot) != ESP_OK ||
+                    nvs_commit(h.value) != ESP_OK))
+      return false;
+    auto old = parse(raw);
+    return field(old.get(), "version")->valueint == 2 ||
+           write_family_snapshot(store.snapshot());
+  }
+  return false;
 }
 
 bool write_family_snapshot(const std::string &snapshot) {
@@ -97,7 +107,9 @@ bool write_family_snapshot(const std::string &snapshot) {
   uint8_t slot = 1;
   use_slot(h, slot);
   slot ^= 1;
-  return h.save(slot ? "b" : "a", snapshot) &&
+  return !snapshot.empty() && snapshot.size() <= FamilyStore::Capacity &&
+         h.save(slot ? "b" : "a", snapshot) &&
+         h.blob(slot ? "b" : "a", FamilyStore::Capacity) == snapshot &&
          nvs_set_u8(h.value, "current", slot) == ESP_OK &&
          nvs_commit(h.value) == ESP_OK;
 }

@@ -4,6 +4,7 @@
 
 namespace board {
 inline constexpr int DefaultSpeakerGain = -24;
+inline int gain_ceiling=0;
 int stored_speaker_gain();
 esp_err_t apply_speaker_gain(int db);
 void refresh_speaker_gain_register();

@@ -106,3 +106,11 @@ Use `network: {}` for direct verified TLS. An optional standard HTTPS CONNECT pr
 Set `agent.language` to `zh-CN` for Chinese dialogue; leave `en` for the default English experience. The `--language` option of the interactive setup tools changes their UI prompts, independently of the configuration value. Changing a display name does not retrain the English wake phrase. Role instructions guide responses but cannot add an unimplemented tool or protocol.
 
 [Quick start](getting-started.md) · [FAQ](faq.md) · [Security](../SECURITY.md)
+
+## Agent 3.0
+
+Optional `agent.max_volume_db` accepts an integer from −50 to 0, default 0. A fresh Audio Board starts at −6 dB. Existing gain is retained subject to the ceiling. `agent.timezone` defaults to `Asia/Shanghai` and also accepts `UTC` or a fixed offset such as `UTC+08:00`. Fixed offsets do not track daylight saving changes. Weather reuses Search.
+
+```json
+{"version":1,"agent":{"name":"Pikoo","language":"zh","timezone":"Asia/Shanghai","max_volume_db":-6}}
+```

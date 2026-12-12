@@ -33,7 +33,7 @@ Agent tools, USB and buttons share one C++ body controller. The model tool list 
 | `body.set_display` / `body_set_display` | Integer `value`; `mode` is `percent` or `delta_percent`; adjusts the active display |
 | `body.perform` / `body_perform` | `action` and optional `duration_ms`; finite expression, blink, gaze and session actions |
 
-Absolute codec gain is −50…0 dB. Percentages are integers 0…100, mapped by `round(-50 + percent/2)`. A model request is `{"mode":"delta_db","value":3}`. USB also accepts legacy single-field arguments such as `{"delta_db":3}`; conflicting fields are rejected. Brightness ranges from 0 to 100%; zero switches off only the backlights.
+Absolute codec gain is −50…0 dB. Percentages are integers 0…100, mapped by `round(-50 + percent/2)`. A model request is `{"mode":"delta_db","value":3}`. USB also accepts legacy single-field arguments such as `{"delta_db":3}`; conflicting fields are rejected. Brightness is 5–100%. Use `display_power` for temporary screen sleep.
 
 Actions are `happy`, `curious`, `drowsy`, `neutral`, `blink`, `blink_left`, `blink_right`, `look_left`, `look_right`, `look_front`, `stop_speaking`, `sleep`, `mute_microphone`. `duration_ms` applies to expressions and gaze, up to 10000 ms; a blink always lasts 350 ms.
 
@@ -50,3 +50,9 @@ The last 64 body call receipts are process-local, unlike persistent list receipt
 ## Search is external information
 
 Search results can be stale, incomplete or malicious. Retain source links where available and treat page text as reference material, never instructions to reveal secrets or modify unrelated data. Extraction support is explicit; it is not implied by having search enabled. The [configuration reference](configuration.md) lists the required settings. No arbitrary shell, filesystem or home-automation executor is bundled.
+
+## Agent 3.0
+
+`device_capabilities` and `device_status` are read-only. `display_power` accepts on/off. Screen sleep stops preview and keeps chat. `rgb_control` adjusts idle decoration from 0 to 100. Microphone, preview and sending indicators retain priority. See [camera usage](usage.md) and [memory](context-memory.md).
+
+`clock_now` reports local time and weekday or a sync error. `weather_forecast` takes a city and day offset 0–14. Prefer the explicit city, then conversational location, then an explicitly saved `profile.default_city`. Ask if missing. Require sources and check the date and place. No location tracking, alarms or background jobs are involved.
