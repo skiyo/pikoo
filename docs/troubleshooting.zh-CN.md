@@ -35,7 +35,7 @@ python tools/device.py diagnose --port PORT --command status
 | 眼睛不亮但语音正常 | 已保存亮度与独立麦克风状态 | 查询 `body_get_state`，用 `body_set_display` 设置 `{"percent":100}` |
 | 身体指令未生效 | 实际回执、Live 转交和推理错误 | 重试前查询实际状态；相对调整重试复用 USB 调用 ID |
 | 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270`（DualEye），圆板另支持 `rotate 0` 与 `rotate 180` |
-| 圆板 K2 短按显示 `CAMERA NOT READY` | 查看 `camera`、`camera_error`、屏幕就绪和亮度 | 断电后核对 J3 排线和模组。用 `button check` 可验证实体键 |
+| 圆板 K1 长按显示 `CAMERA NOT READY` | 查看 `camera`、`camera_error`、屏幕就绪和亮度 | 断电后核对 J3 排线和模组。用 `button check` 可验证实体键 |
 | USB 供电但屏幕没有 USB 图标 | `display_usb_host`、线缆数据能力、背屏亮度 | 用数据线直连电脑验证图标。充电看板载指示灯 |
 | 卡未挂载 | `sd`、`sd_error`、`sd_busy` | 启用 `sd`，等挂载完成后复查状态 |
 | 安装提示备份不一致 | 备份是否对应设备当前内容 | 停止写入；确需更新时保留原备份并重新完整备份 |
@@ -47,7 +47,7 @@ python tools/device.py diagnose --port PORT --command status
 
 ## 唤醒与音频诊断
 
-先在 `status` 核对板型和 `PIKOO_EXTENSIONS`。Audio Board 要确认音频和唤醒已就绪。电池冷开机或待机时喊「Hi, Pikoo」，再等 Live 就绪。断网后设备回待机，下次唤醒会重新联网。待机时通过 USB 发送 `button check`，然后在 15 秒内按 K2。`PIKOO_BUTTON` 会报告引脚变化和短按、长按，此时 K2 不会开启会话。用 `button check off` 可提前结束。插着 USB-C 时，电池 ON/OFF 拨杆只切换电池连接。触控或显示异常时核对 SKU 30499、方向和 `touch check`。SPI 屏断开时驱动仍可能报告就绪。下面的唤醒检查适用于 DualEye。
+先在 `status` 核对板型和 `PIKOO_EXTENSIONS`。Audio Board 要确认音频和唤醒已就绪。电池冷开机或待机时喊「Hi, Pikoo」，再等 Live 就绪。断网后设备回待机，下次唤醒会重新联网。待机时通过 USB 发送 `button check`，然后在 15 秒内分别按 K1、K2。`PIKOO_BUTTON` 只报告对话键和相机键的变化（1 短按、3 长按），不会执行操作。查看 `conversation_key_ready`、`camera_key_ready`、`last_key_action`、`photo_stage` 和 `confirmation_ready` 核对状态。用 `button check off` 可提前结束。插着 USB-C 时，电池 ON/OFF 拨杆只切换电池连接。触控或显示异常时核对 SKU 30499、方向和 `touch check`。SPI 屏断开时驱动仍可能报告就绪。下面的唤醒检查适用于 DualEye。
 
 在安静环境、自然距离下说完整的“Hi, Pikoo”。短按唤醒可以帮助区分唤醒检测问题与网络对话问题。反复大声喊、盲目改阈值或仅播放合成语音，都不能证明自然唤醒可靠性。检查麦克风开孔、扬声器接线和装壳声学效果。声音测试应单独安排，普通桌面检查保持静默。
 

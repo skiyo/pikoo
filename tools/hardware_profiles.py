@@ -42,6 +42,26 @@ def load_profile(board, folder=PROFILES, *, simulation=False):
     return profile
 
 
+def device_map(profile):
+    """Normalize role bindings without mutating the JSON or legacy profiles."""
+    devices = dict(profile['devices'])
+    if 'conversation_button' in devices:
+        raise ValueError('Use buttons for a conversation key')
+    if 'buttons' not in devices:
+        return devices
+    keys = devices.pop('buttons')
+    if 'button' in devices or not isinstance(keys, list) or not keys or profile['interaction'] != 'camera_companion':
+        raise ValueError('Invalid buttons layout')
+    for key in keys:
+        if not isinstance(key, dict) or key.get('id') not in ('camera', 'conversation'):
+            raise ValueError('Invalid button id')
+        name = 'button' if key['id'] == 'camera' else 'conversation_button'
+        if name in devices:
+            raise ValueError('Duplicate button id')
+        devices[name] = dict(key, role='shutter' if name == 'button' else 'conversation')
+    return devices
+
+
 def validate(profile, *, simulation=False):
     if profile['platform'] != 'esp32s3' or profile['interaction'] not in ('companion', 'camera_companion'):
         raise ValueError('Unsupported platform or interaction preset')
@@ -49,7 +69,8 @@ def validate(profile, *, simulation=False):
         raise ValueError('Invalid build directory name')
     if profile.get('default_wake_model') not in (None, 'hi-pikoo'):
         raise ValueError('Unknown default wake model')
-    extensions, buses, devices = (profile[key] for key in ('extensions', 'buses', 'devices'))
+    extensions, buses = profile['extensions'], profile['buses']
+    devices = device_map(profile)
     if any(name not in FEATURES or type(enabled) is not bool for name, enabled in extensions.items()):
         raise ValueError('Unknown extension or invalid default')
     view = profile['display_view']
@@ -106,7 +127,7 @@ def validate(profile, *, simulation=False):
             pin(bus[signal], f'{name}.{signal}')
 
     for name, spec in devices.items():
-        if spec.get('driver') not in DRIVERS.get(name, ()):
+        if spec.get('driver') not in DRIVERS.get('button' if name == 'conversation_button' else name, ()):
             raise ValueError(f'Unknown driver {spec.get("driver")!r} for {name}')
         if name in ('expander', 'touch'):
             address(spec['bus'], spec['address'])
@@ -115,8 +136,9 @@ def validate(profile, *, simulation=False):
             bus_ref(spec['pcm'], 'i2s')
         if name == 'speaker':
             wire(spec['enable'], 'speaker.enable')
-        if name == 'button':
-            if (spec['role'] not in ('primary', 'shutter')
+        if name in ('button', 'conversation_button'):
+            roles = ('conversation',) if name == 'conversation_button' else ('primary', 'shutter')
+            if (spec.get('role') not in roles or not isinstance(spec.get('pin'), dict)
                     or (spec['role'] == 'shutter' and profile['interaction'] != 'camera_companion')
                     or (
                     (spec['driver'] == 'gpio') != ('gpio' in spec['pin']))):
@@ -167,13 +189,13 @@ def validate(profile, *, simulation=False):
 
 
 def resolve(profile, overrides=None):
-    devices = profile['devices']
+    devices = device_map(profile)
     features = dict.fromkeys(FEATURES, False)
     features.update(dict.fromkeys(profile['extensions'], True))
     features.update(overrides or {})
     required = {
         'audio': ('microphone', 'speaker'), 'display': ('display',),
-        'button': ('button',), 'touch': ('touch',), 'rgb': ('rgb',), 'sd': ('sd',), 'camera': ('camera',),
+        'button': ('button' if 'button' in devices else 'conversation_button',), 'touch': ('touch',), 'rgb': ('rgb',), 'sd': ('sd',), 'camera': ('camera',),
     }
     for extension, dependencies in required.items():
         if features[extension] and not all(name in devices for name in dependencies):
@@ -194,9 +216,14 @@ def resolve(profile, overrides=None):
 
 
 def generate(profile, features, directory):
-    devices, buses = profile['devices'], profile['buses']
+    devices, buses = device_map(profile), profile['buses']
     selected = dict.fromkeys((name for name in ('display', 'button', 'touch', 'rgb', 'sd')
                               if features[name]))
+    if features['button']:
+        if 'conversation_button' in devices:
+            selected['conversation_button'] = None
+        if 'button' not in devices:
+            selected.pop('button')
     if features['audio']:
         selected.update(dict.fromkeys(('microphone', 'speaker')))
     if features['camera'] or ('camera' in devices and 'control' not in devices['camera']):
@@ -251,7 +278,9 @@ def generate(profile, features, directory):
     button = devices.get('button', {})
     lines.append(f'inline constexpr bool ShutterButton = {str(button.get("role") == "shutter").lower()};')
     if features['button']:
-        lines.append(f'inline constexpr Wire ButtonPin{wire(button["pin"])};')
+        for symbol, name in (('ButtonPin', 'button'), ('ConversationPin', 'conversation_button')):
+            pin = wire(devices[name]['pin']) if name in devices else '{-1, -1, false}'
+            lines.append(f'inline constexpr Wire {symbol}{pin};')
     if features['display']:
         d = devices['display']
         lines += [f'inline constexpr Spi DisplayBus{bus(d["bus"], "spi")};',

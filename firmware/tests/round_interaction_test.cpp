@@ -20,45 +20,97 @@ using pikoo::camera_companion::Phase;
 using pikoo::camera_companion::microphone;
 
 void simulate_photo() {
-  using pikoo::camera_companion::PhotoFlow;
-  using pikoo::camera_companion::PhotoStage;
+  using namespace pikoo::camera_companion;
+  using B = pikoo::Button;
+  static_assert(camera_action(PhotoStage::Capture, false, true) == PhotoAction::None);
+  static_assert(camera_action(PhotoStage::Idle, false, false) == PhotoAction::Hint);
+  static_assert(camera_action(PhotoStage::Review, true, true) == PhotoAction::Retake);
+  static_assert(camera_action(PhotoStage::Preview, false, false) == PhotoAction::None);
+  static_assert(camera_action(PhotoStage::Sending, false, false) == PhotoAction::Cancel);
+  static_assert(camera_action(PhotoStage::Answer, false, false) == PhotoAction::Open);
+  static_assert(camera_action(PhotoStage::Answer, true, false) == PhotoAction::Cancel);
+  assert(!confirmation_ready(0, 1000));
+  for (unsigned i = 0; i < 100; ++i) {
+    pikoo::KeyPair keys;
+    keys.update(false, false, 30);
+    const bool voice = i & 1;
+    const bool hold = i & 2;
+    auto down = keys.update(!voice, voice, 50);
+    assert(voice ? down.voice_down : down.camera_down);
+    keys.update(false, false, 54); // mechanical bounce
+    assert(!keys.update(!voice, voice, 57).camera_down);
+    auto stable = keys.update(!voice, voice, 90);
+    assert(!stable.camera && !stable.voice);
+    auto end = 1057 + (hold ? int(i) : -int(i + 1));
+    auto held = keys.update(!voice, voice, end);
+    auto up = keys.update(false, false, end + (hold ? 1 : 0));
+    assert(voice ? up.voice_up : up.camera_up);
+    auto click = keys.update(false, false, end + 36);
+    assert((voice ? held.voice : held.camera) == (hold ? B::Hold : B::None));
+    assert((voice ? click.voice : click.camera) == (hold ? B::None : B::Press));
+    assert(voice ? !held.camera && !click.camera : !held.voice && !click.voice);
+  }
+  pikoo::KeyPair keys;
+  keys.update(false, false, 30);
+  keys.update(true, false, 100);
+  keys.update(true, false, 130);
+  keys.update(true, true, 160);
+  keys.update(false, true, 200);
+  assert(!keys.update(false, true, 226).camera);
+  assert(keys.update(false, true, 1160).voice == B::Hold);
+  keys.update(false, false, 1200);
+  assert(!keys.update(false, false, 1230).voice);
+  for (unsigned delay = 1; delay < 25; ++delay) {
+    pikoo::KeyPair pair;
+    pair.update(false, false, 30);
+    pair.update(true, true, 60);
+    pair.update(true, true, 90);
+    pair.update(false, false, 90 + delay);
+    for (uint64_t t = 91 + delay; t < 150; ++t) {
+      const auto ev = pair.update(false, false, t);
+      assert(!ev.camera && !ev.voice);
+    }
+  }
   PhotoFlow flow;
-  Policy policy;
-  policy.standby();
-  assert(flow.capture(0, 100));
-  auto first = flow.photo();
-  policy.pause_for_photo();
-  assert(microphone(policy.phase(), false, true, true) == Microphone::Off);
-  assert(!flow.send(first, 101));
-  assert(!flow.review(first + 1, 102));
-  assert(flow.review(first, 200));
-  assert(flow.capture(first, 300)); // Retake before confirmation.
-  auto current = flow.photo();
-  assert(current != first);
-  assert(flow.review(current, 400));
-  assert(!flow.send(first, 401));
-  assert(flow.send(current, 402));
+  assert(!flow.capture(0, 100));
+  flow.preview(100);
+  assert(!flow.capture(0, 30100));
+  flow.preview(30200);
+  assert(flow.capture(0, 30300));
+  const auto first = flow.photo();
+  assert(!flow.review(first + 1, 30301));
+  assert(flow.review(first, 30400));
+  assert(!flow.send(first, 0, 31000));
+  assert(!flow.send(first, 30500, 31099));
+  assert(camera_action(flow.stage(), false, confirmation_ready(30500, 31099)) == PhotoAction::None);
+  flow.preview(31100);
+  assert(flow.capture(0, 31200));
+  const auto current = flow.photo();
+  assert(current != first && flow.review(current, 31300));
+  assert(!flow.send(first, 31400, 32000));
+  assert(flow.send(current, 31400, 32000));
   auto failed = flow.request();
-  assert(!flow.send(current, 403)); // A queued second confirmation is ignored.
-  assert(flow.complete(failed, false, 404));
-  assert(flow.stage() == PhotoStage::Review && flow.photo() == current);
-  assert(flow.send(current, 500));
-  assert(!flow.complete(failed, true, 501)); // Late failure/reply from the prior request.
+  assert(!flow.send(current, 31400, 32001));
+  assert(flow.complete(failed, false, 32100));
+  assert(!flow.send(current, 32110, 32709));
+  assert(flow.send(current, 32110, 32710));
+  assert(!flow.complete(failed, true, 32711));
+  assert(flow.expired(57710));
+  assert(flow.complete(flow.request(), true, 57710));
+  assert(flow.stage() == PhotoStage::Review);
+  assert(!flow.send(current, 57750, 87710));
+  flow.preview(88000);
+  assert(flow.capture(0, 88001) && flow.review(flow.photo(), 88002));
+  assert(flow.send(flow.photo(), 88003, 88603));
   auto cancelled = flow.request();
   flow.clear();
-  assert(!flow.complete(cancelled, true, 502));
-  assert(flow.capture(0, 503));
-  assert(flow.review(flow.photo(), 600));
-  assert(!flow.send(flow.photo(), 30600)); // Review expires at 30 seconds.
-  flow.clear();
-  assert(flow.capture(0, 30601) && flow.review(flow.photo(), 30700));
-  assert(flow.send(flow.photo(), 30800));
-  assert(flow.complete(flow.request(), true, 30900));
+  assert(!flow.complete(cancelled, true, 88604));
+  flow.preview(89000);
+  assert(flow.capture(0, 89001) && flow.review(flow.photo(), 89002));
+  assert(flow.send(flow.photo(), 89003, 89603));
+  assert(flow.complete(flow.request(), true, 89604));
   assert(flow.stage() == PhotoStage::Answer);
-  assert(microphone(policy.phase(), false, true, true) == Microphone::Off);
-  flow.clear();
-  policy.listen(31000);
-  assert(microphone(policy.phase(), false, true, true) == Microphone::Live);
+  std::cout << "PASS: 100 button gestures, chords, preview, review guard, timeout and stale results\n";
 }
 
 void simulate_shutter() {
@@ -83,8 +135,9 @@ void simulate_shutter() {
   assert(button.update(true, 126) == pikoo::Button::None);
   assert(button.update(false, 160) == pikoo::Button::None);
   assert(button.update(false, 186) == pikoo::Button::Press);
-  auto shutter = policy.shutter(camera.state() == PluginState::Ready);
-  assert(shutter.connect && shutter.unavailable);
+  assert(pikoo::hardware::ButtonPin.line == (fixture ? -1 : 9));
+  assert(pikoo::hardware::ConversationPin.line == (fixture ? -1 : 10));
+  assert(bool(find_driver("conversation_button")) == !fixture);
 
   policy.connect(186, Prompt::Ringback);
   ConnectionState connection{true, false, false, false, false, true, true};
@@ -167,7 +220,7 @@ void simulate_shutter() {
   });
   assert(camera.state() == PluginState::Ready);
   assert(camera.state(false) == PluginState::Disabled);
-  assert(!policy.shutter(camera.state() == PluginState::Ready).unavailable);
+
   std::cout << "PASS: " << pikoo::hardware::Name
             << " shutter, ringback, greeting gate, inactivity and camera readiness\n";
 }

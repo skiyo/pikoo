@@ -5,7 +5,7 @@
 
 namespace pikoo::camera_companion {
 enum class Phase { Boot, Connecting, Connected, Greeting, Chat, Photo, Farewell, Offline, Standby };
-enum class Prompt { None, Ringback, Connected };
+enum class Prompt { None, Ringback, Connected, Shutter, End };
 constexpr unsigned PromptMask = 7;
 constexpr uint64_t RingbackPeriodMs = 5000;
 enum class Microphone { Off, LocalWake, Live };
@@ -68,21 +68,9 @@ struct ConnectionState {
   bool speech_drained = false;
 };
 
-struct ShutterAction {
-  bool connect;
-  bool unavailable;
-};
-
 class Policy {
 public:
   Phase phase() const { return phase_.load(); }
-
-  ShutterAction shutter(bool camera_ready) const {
-    const auto current = phase();
-    return {current == Phase::Standby || current == Phase::Offline ||
-                current == Phase::Farewell,
-            !camera_ready};
-  }
 
   void pause_for_photo() { phase_ = Phase::Photo; }
 

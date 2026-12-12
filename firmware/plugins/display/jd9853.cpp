@@ -20,6 +20,7 @@
 #include <array>
 #include <atomic>
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -47,11 +48,17 @@ struct View {
   std::array<char, 10> agent{};
   std::array<char, 21> title{};
   bool wifi, usb_host, sample;
+  std::array<int, 13> bars{};
+  uint16_t wave_color = 0;
+  unsigned fade = 6;
+  std::array<char, 6> countdown{};
 
   bool operator==(const View &other) const {
     return rotation == other.rotation && screen == other.screen &&
            agent == other.agent && title == other.title && wifi == other.wifi &&
-           usb_host == other.usb_host && sample == other.sample;
+           usb_host == other.usb_host && sample == other.sample &&
+           bars == other.bars && wave_color == other.wave_color &&
+           countdown == other.countdown && fade == other.fade;
   }
 };
 std::optional<View> previous;
@@ -204,19 +211,33 @@ uint16_t status_pixel(lcd147::Point p, const StatusBadge &badge,
 uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
                  const StatusBadge &badge, lcd147::Frame frame,
                  lcd147::Rect image, bool sample) {
-  if (badge_contains(badge.box, p))
+  if (view.screen != lcd147::Screen::Review && view.screen != lcd147::Screen::Sending &&
+      badge_contains(badge.box, p))
     return status_pixel(p, badge, view);
 
   if (view.screen == lcd147::Screen::Status) {
     const int scale = size.width > size.height ? 2 : 1;
     const std::string_view title(view.title.data());
     const int left = (size.width - int(title.size()) * 6 * scale) / 2;
-    return text_at(p, title, left, size.height / 2 - 4 * scale, scale)
+    int center = size.height / 2;
+    if (view.wave_color) {
+      const int dx = p.x - size.width / 2 + 63;
+      if (dx >= 0 && dx < 130) {
+        const int x = dx % 10 - 3;
+        const int y = std::max(0, std::abs(p.y - center + 5) - view.bars[dx / 10]);
+        if (x*x + y*y <= 9)
+          return view.wave_color;
+      }
+      center += 49;
+    }
+    return text_at(p, title, left, center - 4 * scale, scale)
                ? White : Background;
   }
 
   if (view.screen == lcd147::Screen::Review || view.screen == lcd147::Screen::Sending) {
     const bool pending = view.screen == lcd147::Screen::Sending;
+    if (!pending && p.x >= size.width - 52 && p.y < 32 && view.countdown[0])
+      return text_at(p, view.countdown.data(), size.width - 44, 9, 2) ? White : Overlay;
     const std::string_view banner = pending ? "ANALYZING" : view.title.data();
     const int width = int(banner.size()) * 6;
     if (width && lcd147::Rect{(size.width - width) / 2 - 6,
@@ -232,9 +253,15 @@ uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
         continue;
       const bool sending = action == lcd147::Action::Send;
       const bool cancelling = action == lcd147::Action::Cancel;
-      const std::string_view label = cancelling ? "CANCEL" : sending ? "SEND" : "RETAKE";
+      if (!cancelling && !view.fade)
+        continue;
       const int x = p.x - box.x - box.width / 2, y = p.y - box.y - 24;
-      if (x * x + y * y <= 15 * 15) {
+      if (x * x + y * y <= 19 * 19) {
+        const auto light = [fade=view.fade](uint16_t color) -> uint16_t {
+          return (((color >> 11) * fade / 6) << 11) |
+                 ((((color >> 5) & 63) * fade / 6) << 5) |
+                 ((color & 31) * fade / 6);
+        };
         const int radius = x * x + y * y;
         // A light check and a circular return arrow stay legible at 320x172.
         if (cancelling)
@@ -243,13 +270,11 @@ uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
         if (sending)
           return (x >= -7 && x <= -2 && std::abs(y - x - 6) <= 1) ||
                          (x >= -3 && x <= 8 && std::abs(y + x - 1) <= 1)
-                     ? Background : Accent;
+                     ? Background : light(0x3ECF);
         return (radius >= 41 && radius <= 68 && (x < 4 || y > -1)) ||
                        (x >= 1 && x <= 7 && y >= -8 && y <= -3 && x + y <= 1)
-                   ? White : Overlay;
+                   ? light(White) : light(Overlay);
       }
-      if (text_at(p, label, box.x + (48 - int(label.size()) * 6) / 2, box.y + 43))
-        return White;
     }
   }
 
@@ -386,6 +411,19 @@ bool draw(const Scene &scene) {
             name(scene.agent, size.width > size.height), {}, scene.wifi,
             scene.usb_host, sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
+  view.fade = scene.fade;
+  if (scene.remaining)
+    std::snprintf(view.countdown.data(), view.countdown.size(), "%uS", scene.remaining % 100);
+  const std::string_view status(scene.status);
+  if (view.screen == Screen::Status &&
+      (status == "SPEAKING" || status == "LISTENING" || status == "THINKING")) {
+    view.wave_color = status == "SPEAKING" ? 0x659F : status == "THINKING" ? 0xB4BF : 0x4F36;
+    const float phase = (started / 100000 % 64) * .392699f;
+    for (int i = 0; i < 13; ++i) {
+      const float wave = .55f + .45f * std::sin(phase + i * 1.1f);
+      view.bars[i] = 1 + int((10 + 22 * scene.level) * (1 - std::abs(i-6) / 8.f) * wave);
+    }
+  }
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
       previous && view == *previous)
     return true;

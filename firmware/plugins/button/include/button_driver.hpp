@@ -3,6 +3,7 @@
 #include "esp_err.h"
 
 namespace board {
-esp_err_t user_button_init();
-esp_err_t user_button_read(bool &down);
+enum class Key { Primary, Conversation };
+esp_err_t user_button_init(Key key = Key::Primary);
+esp_err_t user_button_read(bool &down, Key key = Key::Primary);
 }

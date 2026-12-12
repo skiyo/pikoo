@@ -15,7 +15,7 @@ Pikoo is a hardware Agent on ESP32-S3. All profiles share sessions, onboard memo
 | Profile | Interaction |
 |---|---|
 | DualEye 1.28 | Local “Hi, Pikoo” wake, BOOT button and expressive dual eyes |
-| Audio Board v1.1 | Battery power-on greeting, local standby wake and K2 shutter input. SKU 30499 LCD, touch diagnostics, RGB status and optional microSD |
+| Audio Board v1.1 | Battery power-on greeting, local standby wake with K2 for conversation and K1 for photos. SKU 30499 LCD, touch diagnostics, RGB status and optional microSD |
 | Core only | USB text and local memory on an ESP32-S3 with native USB, 16 MiB Flash and 8 MiB octal PSRAM |
 
 All profiles include persistent memory and search. Search needs a configured provider. Optional body tools depend on the drivers enabled and ready on the device. Set `agent.language` to `zh-CN` for Chinese dialogue. The DualEye wake phrase remains English.

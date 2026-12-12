@@ -9,12 +9,12 @@ Audio Board `camera_companion` has three entry points:
 | Entry | Sequence |
 |---|---|
 | Cold power-on on battery | Ring while connecting. Play the connection cue when Live is ready. Open the microphone only after the Live greeting drains |
-| “Hi, Pikoo” in standby | Local detection wakes the display and starts the same ringback, connection cue and Live greeting |
-| Short K2 press in standby | Wake the display, start Wi-Fi in parallel and capture a local still. Keep the microphone off through review |
+| Press K2 or say “Hi, Pikoo” in standby | Ringback, connection cue and Live greeting with the camera closed |
+| Hold K1 in standby | Start local preview with the microphone off. Press K2 to add voice |
 
-During chat the active rear display shows local 4:3 preview. Short K2 pauses the reply, stops microphone upload and closes Live before shooting. The local review lasts up to 30 seconds. Short K2 retakes and a one-second hold confirms Send. Touch also provides Cancel. If camera or display initialization fails, K2 briefly shows `CAMERA NOT READY` and flashes amber twice. In standby this falls back to the ringback, success cue and greeting sequence before opening the microphone.
+Hold K1 during chat to preview while continuing to talk. Press K1 to stop capture and Live before shooting. Press K1 again at least 600 ms after review is visible to confirm. Hold K1 to return to preview. Press K2 to cancel review or analysis. Hold K2 to stop all interaction and enter standby with a soft end cue.
 
-Send uses the configured image-capable `llm` Responses endpoint once per confirmation. A short K2 press during a request cancels it. A service or network failure returns to the same local review with an error and a fresh confirmation is required. The screen displays the returned short answer first. A new Live connection receives the answer as text for playback, then opens the microphone for follow-up once playback drains. Cancel or review timeout also resumes chat when Live is available. [Camera controls](usage.md#camera)
+Send uses the configured image-capable `llm` Responses endpoint once per confirmation. A short K1 press during a request cancels it. A service or network failure returns to the same local review with an error and a fresh confirmation is required. The screen displays the returned short answer first. A new Live connection receives the answer as text for playback, then opens the microphone for follow-up once playback drains. Cancel or timeout restores the previous standby or chat state. [Camera controls](usage.md#camera)
 
 Audio Board retires after 30 seconds without effective interaction, once the active utterance, playback or task settles. It stops capture, requests a Live farewell and disconnects after playback. Greeting and farewell each have a 10-second timeout. Only generated silence is sent as audio during these intervals, which still count as session time. There is no prerecorded speech on failure or timeout. Cutting power cannot trigger a farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context; ordinary standby retains bounded context.
 
@@ -23,7 +23,7 @@ Audio Board retires after 30 seconds without effective interaction, once the act
 | State | Audio/network behavior | User action |
 |---|---|---|
 | Unconfigured | No voice session | Provision over USB |
-| Idle | Local wake audio stays on the device. Audio Board turns off Wi-Fi, display and ring | Say “Hi, Pikoo”. DualEye also supports BOOT. Audio Board K2 wakes the shutter flow |
+| Idle | Wake audio stays local. Audio Board turns off Wi-Fi, display and ring | Say “Hi, Pikoo”. DualEye also supports BOOT. Press K2 to talk or hold K1 for preview on Audio Board |
 | Connecting / greeting | Audio Board plays two nonverbal cues and sends only generated silence during the Live greeting | Wait for the greeting, or inspect failure status |
 | Active | Capture/upload and playback follow session events | Ask, follow up, interrupt |
 | Farewell | On idle timeout the Audio Board stops capture and waits for Live to say goodbye | Disconnect or timeout goes to standby |

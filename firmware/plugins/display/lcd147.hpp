@@ -26,6 +26,8 @@ struct Scene {
   Frame frame{};
   uint64_t frame_id = 0;
   std::string_view answer{};
+  unsigned remaining = 0, fade = 6;
+  float level = 0;
 };
 
 struct Panel {
@@ -72,9 +74,9 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
 enum class Action { None, Retake, Send, Cancel };
 constexpr Rect review_button(Panel size, Action action) {
   if (action == Action::Cancel)
-    return {size.width - 48, size.height - 126, 48, 54};
+    return {0, 0, 48, 48};
   return {action == Action::Retake ? 0 : size.width - 48,
-          size.height - 66, 48, 62};
+          size.height - 52, 48, 52};
 }
 constexpr Action review_action(Panel size, Point point) {
   if (review_button(size, Action::Retake).contains(point))

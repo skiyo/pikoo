@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB；`1701f4b` 的构建和打包已验 |
 | `waveshare-dualeye-1.28` | `wifi`、`button`、`audio`、`volume`、`wake`、`display` | 这些插件默认启用；语音需配置并解除静音 | 非触摸版，BOOT、两块 GC9A01 圆屏，ES7210／ES8311；历史实机见对应镜像 |
-| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 默认关闭外，其余默认启用 | K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC；`1701f4b` 的实机待验 |
+| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 默认关闭外，其余默认启用 | K1、K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC；`1701f4b` 的实机待验 |
 
 表中的启用值适用于没有设备覆盖的默认构建。接线、插卡和服务鉴权各自影响就绪状态。圆板用 `camera_companion`，DualEye 和最小 Agent 用 `companion`。详细协议、旧镜像实测和新镜像验证分开记录。 [会话时序](conversation-lifecycle.zh-CN.md) · [验证与发布](release.zh-CN.md#实机与构建记录)
 
@@ -33,11 +33,11 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 在 [`firmware/boards/`](../firmware/boards/) 添加同名 JSON，再用 `--board <id>` 构建。配置指定 `platform`、`buses` 和 `devices`，用 `interaction` 选会话行为、用 `display_view` 选现有画面。例子见[圆板配置](../firmware/boards/waveshare-audio-v1.1.json)。`extensions` 中存在的键默认会编入固件，值为 `false` 时启动默认关闭。当前固件支持 SDK 配置中的 ESP32-S3、16 MiB Flash、Octal PSRAM 和原生 USB 基线。
 
-- 换接线时只改 JSON。K2 对应 `button` 的 `shutter` 角色，输入可选 `gpio` 或 `tca9555`。
+- 换接线时只改 JSON。在 `devices.buttons` 声明不重复的 `camera` 和 `conversation`。保留旧的单键 `devices.button` 配置。各输入可选 `gpio` 或 `tca9555`。
 - 屏幕配置注明驱动、引脚、面板数量、原生尺寸和默认方向。当前视图分别支持 GC9A01 双圆屏和 JD9853 单屏。音频配置注明 ES7210／ES8311 及共享总线；`sdmmc` 为现有单线 SD 总线。
 - `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。圆板使用 `ov5xxx` 驱动 OV5640，`--no-camera` 可在构建时移除相机。
 
-板型 ID 与 JSON 文件名相同。控制 I²C 的地址按 7 位填写。圆板 `line: 10` 表示 TCA9555 的 P12。`display_view` 选择受支持的面板布局，屏幕方向改的是呈现，`shutter` 改的是输入角色。核对连接资源用 JSON，核对实际运行用 USB 状态。
+板型 ID 与 JSON 文件名相同。控制 I²C 的地址按 7 位填写。圆板 `line: 10` 表示 TCA9555 的 P12。`display_view` 选择受支持的面板布局，屏幕方向改的是呈现，按键 ID 选择输入角色。核对连接资源用 JSON，核对实际运行用 USB 状态。
 
 ## 通过 USB 管理扩展
 
@@ -75,7 +75,7 @@ python tools/device.py diagnose --port PORT --command 'touch check'
 
 - **最小 Agent：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
 - **DualEye：** 检查本地唤醒、BOOT 手势、两眼显示、音量及独立左右动作。记录模型策略和镜像。
-- **Audio Board：** 比较两次待机状态的 `uploaded_samples`，并确认 `microphone_mode: local_wake` 与 `live_open: false`。分别验证冷启动问候、本地唤醒、K2 短按提示、关屏对话和断网回退。显示与触控样例在屏幕点亮时检查。用测试卡检查挂载、卸载、恢复和缺卡报错。
+- **Audio Board：** 比较两次待机状态的 `uploaded_samples`，并确认 `microphone_mode: local_wake` 与 `live_open: false`。分别验证冷启动问候、本地唤醒、K2 对话、K1 取景、关屏对话和断网回退。显示与触控样例在屏幕点亮时检查。用测试卡检查挂载、卸载、恢复和缺卡报错。
 
 将结果关联到 PCB 修订、插件组合、固件版本及源码提交或镜像哈希。查阅已记录的[实机证据](release.zh-CN.md#实机与构建记录)。
 

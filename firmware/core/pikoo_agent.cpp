@@ -379,8 +379,9 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
            std::string(Persona) + " Your name is " + config_.name +
                ". Reply in " + config_.language + ". " + config_.instructions +
                (photo_controls ? " You cannot see the live view. If asked about "
-                "an object or text in front of the lens, ask the user to press "
-                "K2 to take a photo and then confirm on the rear screen." : ""));
+                "an object or text in front of the lens, ask the user to hold "
+                "the camera key to open the viewfinder, tap to capture, then "
+                "tap again to send only after reviewing the photo." : ""));
   auto input = store_.history();
   if (!photo_answer.empty() && photo_answer.size() <= 1024) {
     photo_observation_ = photo_answer;
@@ -613,6 +614,32 @@ std::string LiveAgent::recent_visual_question(uint64_t now) const {
   return visual_question(last_utterance_);
 }
 
+void LiveAgent::interrupt(uint64_t now, bool button) {
+  if (!ready_ || !interrupt_event_.empty())
+    return;
+  if (button)
+    farewell_at_ = 0;
+  interrupt_at_ = now;
+  awaiting_new_speech_ = false;
+  input_window_.clear();
+  delegation_.clear();
+  local_body_id_.clear();
+  local_body_provider_.clear();
+  local_body_result_.clear();
+  output_.cancel();
+  output_.interrupt();
+  output_.diagnostic("edge.interrupt");
+  auto instruction = event("session.instructions.append");
+  cJSON_AddNullToObject(instruction.get(), "delegation_id");
+  set_text(
+      instruction.get(), "content",
+      button ? "Stop the current reply immediately. Wait silently for the user to speak." :
+      "The user is interrupting. Stop the previous answer immediately. "
+      "Follow the latest instruction briefly in the configured language. "
+      "If asked only to stop, remain quiet.");
+  interrupt_event_ = send(std::move(instruction));
+}
+
 void LiveAgent::announce(bool farewell) {
   if (!ready_)
     return;
@@ -735,24 +762,7 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
       if (photo_observation_.empty())
         store_.remember_turn("user", recognized, true);
       if (interrupt && (!interrupt_at_ || now - interrupt_at_ >= 2000)) {
-        interrupt_at_ = now;
-        awaiting_new_speech_ = false;
-        input_window_.clear();
-        delegation_.clear();
-        local_body_id_.clear();
-        local_body_provider_.clear();
-        local_body_result_.clear();
-        output_.cancel();
-        output_.interrupt();
-        output_.diagnostic("edge.interrupt");
-        auto instruction = event("session.instructions.append");
-        cJSON_AddNullToObject(instruction.get(), "delegation_id");
-        set_text(
-            instruction.get(), "content",
-            "The user is interrupting. Stop the previous answer immediately. "
-            "Follow the latest instruction briefly in the configured language. "
-            "If asked only to stop, remain quiet.");
-        interrupt_event_ = send(std::move(instruction));
+        this->interrupt(now, false);
       }
     }
     // An ignored trailing fragment may contain a negation or quotation suffix.

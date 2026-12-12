@@ -4,7 +4,7 @@
 
 ## Choose the controls for your board
 
-- **Audio Board** Switch ON on battery power or say “Hi, Pikoo” in standby. Wait for ringback, the connection cue and the Live greeting before speaking. Short-press K2 to take a photo. If unavailable, the screen shows `CAMERA NOT READY`. Send USB `unmute` after manual mute. After 30 quiet seconds, capture stops and Live says goodbye before local standby. [Lifecycle](conversation-lifecycle.md)
+- **Audio Board** Hold K1 to open the camera, press to capture and press again to send. Press K2 or say “Hi, Pikoo” to talk. Cold power-on also starts a call. Wait for ringback, the connection cue and the Live greeting. Hold K2 to exit. Live says goodbye after 30 quiet seconds. Send USB `unmute` after manual mute. [Lifecycle](conversation-lifecycle.md)
 - **Core only:** Use USB `agent memory` while muted for local data and `agent ask` for configured reasoning and search. See [Board profiles](hardware-profiles.md).
 - **DualEye:** Use the wake phrase and BOOT controls below.
 
@@ -109,7 +109,17 @@ Pikoo needs network model services for conversation. Local wake and stored data 
 
 ## Camera
 
-With the OV5640 and rear display connected, short K2 takes a photo. During review, tap **Retake**, **Send** or **Cancel**. K2 also retakes on a short press and confirms on a one-second hold. During analysis, short K2 cancels the request. Review expires after 30 seconds.
+Hold for one second. A short press acts on release. Chat starts with the camera closed.
+
+| State | Press K1 | Hold K1 | Press K2 |
+|---|---|---|---|
+| Standby or chat | Show camera hint | Open preview | Wake, cancel connection, interrupt playback or refresh the listening timer |
+| Preview | Capture after the first displayed frame | Close preview | Add voice to standalone preview |
+| Review | Confirm send | Return to preview | Cancel |
+| Analyzing | Cancel | Close camera | Cancel |
+| Answer | Return to preview | Close camera and keep chat | Interrupt and listen |
+
+Tap the top-left cross to cancel, the lower-left arrow to retake or the lower-right green check to send. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
 
 Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. It stays in RAM and does not require a microSD card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
 

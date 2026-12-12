@@ -47,4 +47,55 @@ class Button {
    bool raw_ = false, stable_ = false, held_ = false, have_click_ = false;
    uint64_t changed_ = 0, pressed_ = 0, last_click_ = 0;
 };
-}
+
+// Round preset. A chord consumes both clicks until both switches have
+// settled up. The conversation hold remains an unconditional exit.
+struct KeyEvents {
+  bool camera_down = false, camera_up = false, voice_down = false, voice_up = false;
+  Button::Action camera = Button::None, voice = Button::None;
+  bool chord = false;
+};
+
+class KeyPair {
+ public:
+  KeyEvents update(bool camera, bool voice, uint64_t at) {
+    KeyEvents e;
+    // Release debounce starts on the first poll that sees both keys up.
+    // Clearing the chord at the last down poll can leak a late short click.
+    if (camera || voice || camera_ || voice_)
+      active_at_ = at;
+    if (!armed_) {
+      if (!camera && !voice && at - active_at_ >= 25)
+        armed_ = true;
+      return e;
+    }
+    // Bind a new gesture to the first physical down edge. Contact bounce
+    // must not move it past the review guard or into another photo.
+    e.camera_down = camera && !camera_ && (!released_ || at - released_ >= 25);
+    if (!camera && camera_)
+      released_ = at;
+    e.voice_down = voice && !voice_;
+    e.camera_up = !camera && camera_;
+    e.voice_up = !voice && voice_;
+    if ((camera || camera_) && (voice || voice_))
+      overlap_ = true;
+    camera_ = camera;
+    voice_ = voice;
+    e.camera = shutter_.update(camera, at);
+    e.voice = talk_.update(voice, at);
+    if (overlap_) {
+      e.chord = true;
+      e.camera = Button::None;
+      if (e.voice != Button::Hold)
+        e.voice = Button::None;
+      if (!camera && !voice && at - active_at_ >= 25)
+        overlap_ = false;
+    }
+    return e;
+  }
+ private:
+  Button shutter_{true}, talk_{true};
+  uint64_t active_at_ = 0, released_ = 0;
+  bool armed_ = false, overlap_ = false, camera_ = false, voice_ = false;
+};
+} // namespace pikoo

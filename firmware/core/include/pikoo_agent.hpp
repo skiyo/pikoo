@@ -64,6 +64,7 @@ public:
   void result(const std::string &id, const std::string &content);
   std::string recent_visual_question(uint64_t now) const;
   void announce(bool farewell);
+  void interrupt(uint64_t now, bool button = true);
   void body_progress(const std::string &receipt);
   void receive(const std::string &message, uint64_t now);
   void tick(uint64_t now);

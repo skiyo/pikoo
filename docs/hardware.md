@@ -8,7 +8,7 @@ The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscre
 
 | Audio Board v1.1 signal | Driver mapping |
 |---|---|
-| User key | K2, TCA9555 P12, active low |
+| User key | K1 camera and K2 conversation on TCA9555 P11 and P12, active low |
 | Battery ON/OFF switch | Connects or disconnects battery power. USB-C can still power the board with the switch OFF |
 | Amp / display reset / touch reset | TCA9555 P10 / P00 / P01 |
 | I²C / I²S | SDA11 / SCL10; MCLK12 / BCLK13 / WS14 / ADC15 / DAC16 |
@@ -16,11 +16,11 @@ The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscre
 | Touch / RGB | AXS5106L at I²C 0x63; WS2812B ring on GPIO38 |
 | microSD | One-bit SDMMC, CLK40 / CMD42 / D0 41 |
 
-Use the connector marked for the board’s speaker. Its bridge-tied speaker output drives both wires. Verify the panel, touch, audio and K2 on the bench before enclosure design. [Waveshare v1.1 schematic](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [Board profiles](hardware-profiles.md)
+Use the connector marked for the board’s speaker. Its bridge-tied speaker output drives both wires. Verify the panel, touch, audio and both keys on the bench before enclosure design. [Waveshare v1.1 schematic](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [Board profiles](hardware-profiles.md)
 
 Core-only uses native USB, 16 MiB Flash and 8 MiB octal PSRAM. No screen, audio or button driver is required.
 
-The [Audio Board JSON](../firmware/boards/waveshare-audio-v1.1.json) records the wiring used for builds. K2 is active-low on TCA9555 `line: 10` and binds to `shutter`. The USB icon indicates a data host. The battery switch controls battery input, and the onboard charge light reports charger status. OV5640 shares the board I²C bus at `0x3c`. The DVP wiring preserves native USB.
+The [Audio Board JSON](../firmware/boards/waveshare-audio-v1.1.json) records the wiring used for builds. `devices.buttons` binds K1 (`line: 9`) to `camera` and K2 (`line: 10`) to `conversation`. K3 is unused. The USB icon indicates a data host. The battery switch controls battery input, and the onboard charge light reports charger status. OV5640 shares the board I²C bus at `0x3c`. The DVP wiring preserves native USB.
 
 ## DualEye board and wiring
 
@@ -50,7 +50,7 @@ Inspect the board revision and confirm it is the non-touch target. Connect the s
 ## Bring-up sequence
 
 1. Use stable USB power and verify the port, board and firmware. Follow [Quick start](getting-started.md) for backup and offline checks.
-2. On DualEye check both panels and BOOT. On Audio Board check K2 and the speaker connector, then check the optional panel SKU and touch. On Core check USB and local memory.
+2. On DualEye check both panels and BOOT. On Audio Board check K1, K2 and the speaker connector, then check the optional panel SKU and touch. On Core check USB and local memory.
 3. Configure voice services before testing playback at low gain and using wake or K2 to start a session. See [Board profiles](hardware-profiles.md) for panel orientation.
 4. Repeat wiring, thermal, power and acoustic checks in the intended enclosure and record the test conditions.
 

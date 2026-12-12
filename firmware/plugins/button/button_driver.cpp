@@ -4,13 +4,19 @@
 #include "hardware_profile.hpp"
 
 namespace board {
-esp_err_t user_button_init() {
-  const auto status = pikoo::hardware::configure_input(pikoo::hardware::ButtonPin);
-  bool down = false;
-  return status == ESP_OK ? user_button_read(down) : status;
+static pikoo::hardware::Wire binding(Key key) {
+  using namespace pikoo::hardware;
+  return key == Key::Conversation ? ConversationPin : ButtonPin;
 }
-
-esp_err_t user_button_read(bool &down) {
-  return pikoo::hardware::read(pikoo::hardware::ButtonPin, down);
+esp_err_t user_button_init(Key key) {
+  auto pin = binding(key);
+  if (pin.gpio < 0 && pin.line < 0)
+    return ESP_ERR_NOT_SUPPORTED;
+  const auto status = pikoo::hardware::configure_input(pin);
+  bool down = false;
+  return status == ESP_OK ? user_button_read(down, key) : status;
+}
+esp_err_t user_button_read(bool &down, Key key) {
+  return pikoo::hardware::read(binding(key), down);
 }
 }

@@ -38,7 +38,7 @@ flowchart TB
 | 交互预设 | `firmware/plugins/interaction/` | 挂件的回铃、问候、开麦与退场时序，以及用户输入的处理策略 |
 | 公共插件 SDK | `sdk/plugin/` | C++ 插件就绪状态、工具注册、Skill 和执行回执 |
 
-圆板标为 K2 的按键通过 TCA9555 的 P12 接入，逻辑角色是 `shutter`。同一角色可以接直连 GPIO，继续使用 `camera_companion`。`companion` 保留 DualEye 的 BOOT 和双眼交互。屏幕驱动、原生面板几何和 `display_view` 在配置里分别指定，当前支持对应的双圆屏和单屏布局。
+圆板上的 K1、K2 分别接 TCA9555 的 P11、P12，对应 `camera` 和 `conversation`。两个角色都可以接直连 GPIO，继续使用 `camera_companion`。`companion` 保留 DualEye 的 BOOT 和双眼交互。屏幕驱动、原生面板几何和 `display_view` 在配置里分别指定，当前支持对应的双圆屏和单屏布局。
 
 首版目标为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 

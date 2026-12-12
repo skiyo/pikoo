@@ -153,6 +153,10 @@ using pikoo::camera_companion::PromptMask;
 using RoundAction = pikoo::camera_companion::Action;
 pikoo::camera_companion::Policy round_policy;
 std::atomic<bool> round_network{false};
+std::atomic<bool> camera_key_ready{false}, conversation_key_ready{false};
+std::atomic<bool> voice_click{false}, voice_exit{false}, keys_block_send{false};
+std::atomic<const char *> last_key_action{"none"};
+std::atomic<uint64_t> camera_hint_until{0};
 // Live needs a clock even before opening the microphone. Only generated
 // zero frames are permitted during greetings, farewells and photo answers.
 enum class Narration { None, Greeting, Farewell, Photo };
@@ -163,7 +167,7 @@ uint64_t narration_at = 0;
 std::atomic<bool> photo_press{false};
 #endif
 std::atomic<uint32_t> prompt_request{0}, prompt_complete{0}, prompt_played{0};
-std::array<std::atomic<uint32_t>, unsigned(RoundPrompt::Connected) + 1> prompts_played{};
+std::array<std::atomic<uint32_t>, unsigned(RoundPrompt::End) + 1> prompts_played{};
 
 void request_prompt(RoundPrompt prompt) {
   const auto previous = prompt_request.load();
@@ -193,13 +197,16 @@ struct PhotoDisplay {
   std::shared_ptr<const pikoo::camera::Image> image;
   const char *message = "";
   std::string answer;
+  uint32_t revision = 0;
+  uint64_t shown = 0, deadline = 0;
 };
-struct PhotoEvent { PhotoAction action; uint32_t photo; };
+struct PhotoEvent { PhotoAction action; uint32_t revision; };
 std::mutex photo_mutex;
 PhotoDisplay photo_display;
 std::deque<PhotoEvent> photo_events;
 std::atomic<bool> camera_worker{false}, camera_preview{false};
-std::atomic<uint32_t> photo_on_screen{0}, photo_sends{0};
+std::atomic<uint32_t> photo_sends{0};
+std::atomic<uint64_t> preview_frame_at{0};
 std::atomic<int> photo_http_status{0};
 std::atomic<uint64_t> photo_shutter{0};
 std::atomic<uint32_t> photo_silence_frames{0};
@@ -211,20 +218,25 @@ PhotoDisplay photo_snapshot() {
   std::lock_guard<std::mutex> lock(photo_mutex);
   return photo_display;
 }
-bool photo_presented(uint32_t id) { return id && photo_on_screen == id; }
+bool preview_ready(uint64_t at) {
+  const auto frame = preview_frame_at.load();
+  return camera_preview && frame && at >= frame && at - frame < 1000;
+}
 void publish_photo(std::shared_ptr<const pikoo::camera::Image> image = {},
                    const char *message = "", std::string answer = {}) {
   std::lock_guard<std::mutex> lock(photo_mutex);
-  if (photo_display.photo != photo_flow.photo() ||
-      photo_flow.stage() != PhotoStage::Review)
-    photo_on_screen = 0;
+  camera_preview = false;
+  preview_frame_at = 0;
   photo_display = {photo_flow.stage(), photo_flow.photo(), std::move(image),
-                   message, std::move(answer)};
+                   message, std::move(answer), photo_display.revision + 1,
+                   0, photo_flow.deadline()};
+  photo_events.clear();
 }
-void local_photo_action(PhotoAction action, std::optional<uint32_t> photo = {}) {
+void local_photo_action(PhotoAction action, uint32_t revision) {
   std::lock_guard<std::mutex> lock(photo_mutex);
-  if (photo_events.size() < 4)
-    photo_events.push_back({action, photo.value_or(photo_display.photo)});
+  if (action != PhotoAction::None && revision == photo_display.revision &&
+      photo_events.size() < 4)
+    photo_events.push_back({action, revision});
 }
 bool speak_photo_on_ready();
 void reset_photo();
@@ -1001,10 +1013,28 @@ void play_round_prompt(uint32_t request) {
   const PromptClip clips[]{
       {nullptr, nullptr}, {ringback_start, ringback_end},
       {connected_start, connected_end}};
-  static_assert(std::size(clips) == prompts_played.size());
+
   const auto index = request & PromptMask;
   const auto generation = board::generation();
-  const bool played = play_round_clip(clips[index], request, generation);
+  bool played = false;
+  if (index < std::size(clips)) {
+    played = play_round_clip(clips[index], request, generation);
+  } else {
+    const bool shutter = index == unsigned(RoundPrompt::Shutter);
+    int16_t samples[160];
+    const int blocks = shutter ? 6 : 15;
+    played = true;
+    for (int block = 0; block < blocks && played; ++block) {
+      for (int i = 0; i < 160; ++i) {
+        const float t = (block * 160 + i) / 16000.f;
+        const float phase = shutter ? 1450*t - 7100*t*t : 620*t - 960*t*t;
+        samples[i] = 1150 * std::sin(M_PI * t / (blocks * .01f)) *
+                     std::sin(2 * M_PI * phase);
+      }
+      played = prompt_request == request && audio_enabled &&
+               board::play(samples, 160, generation);
+    }
+  }
   board::drain();
   if (played && board::generation() == generation && prompt_request == request) {
     ++prompts_played[index];
@@ -1339,6 +1369,8 @@ void set_round_network(bool enabled) {
 }
 
 void round_standby() {
+  camera_hint_until = 0;
+  camera_button_feedback_until = 0;
 #if PIKOO_HAS_CAMERA
   ++photo_session;
   reset_photo();
@@ -1354,6 +1386,7 @@ void round_standby() {
 }
 
 void round_connect(RoundPrompt prompt, uint64_t at) {
+  camera_hint_until = 0;
   round_policy.connect(at, prompt);
   end_socket();
   interaction.reset();
@@ -1443,42 +1476,70 @@ bool photo_screen_ready() {
 }
 
 void resume_after_photo(uint64_t at) {
+  const bool resume = !photo_cold_start && !muted && audio_enabled &&
+                      agent_ready && !agent_config.live.url.empty();
   reset_photo();
-  if (muted || !audio_enabled || !agent_ready || agent_config.live.url.empty())
+  if (!resume)
     round_standby();
+  else if (round_policy.phase() == RoundPhase::Chat && voice_connected)
+    round_policy.listen(at);
   else
     round_connect(RoundPrompt::None, at);
 }
 
 void fail_photo_capture(uint64_t at) {
-  camera_button_feedback_until = at + 2200;
+  resume_after_photo(at);
+  camera_button_feedback_until = now() + 2200;
   rgb_failure();
-  if (photo_cold_start && !muted && audio_enabled && agent_ready &&
-      !agent_config.live.url.empty()) {
-    reset_photo();
-    round_connect(RoundPrompt::Ringback, at);
-  } else
-    resume_after_photo(at);
 }
 
-void take_photo(uint32_t displayed, uint64_t at) {
-  const bool starting = photo_flow.stage() == PhotoStage::Idle;
-  if (!photo_flow.capture(displayed, at))
+void open_viewfinder(uint64_t at) {
+  camera_hint_until = camera_button_feedback_until = 0;
+  if (!photo_screen_ready()) {
+    camera_button_feedback_until = at + 2200;
+    rgb_failure();
     return;
-  if (starting) {
-    photo_cold_start = round_policy.shutter(false).connect;
-    photo_question = agent.recent_visual_question(at);
-    round_policy.pause_for_photo();
-    request_prompt(RoundPrompt::None);
-    // The stream epoch, playback and all queued microphone audio are
-    // invalidated before handing control to the camera worker.
-    end_socket();
-    board::silence();
-    session.stop();
-    set_round_network(agent_ready && wifi_enabled);
-    board::lcd147::show_demo(board::lcd147::Screen::Status);
   }
+  const auto stage = photo_flow.stage();
+  if (stage == PhotoStage::Idle) {
+    const auto phase = round_policy.phase();
+    if (phase != RoundPhase::Standby && phase != RoundPhase::Chat &&
+        phase != RoundPhase::Offline)
+      return;
+    photo_cold_start = phase != RoundPhase::Chat;
+    if (photo_cold_start) {
+      round_policy.pause_for_photo();
+      gate_off();
+      set_round_network(agent_ready && wifi_enabled);
+    }
+  } else if (stage == PhotoStage::Answer) {
+    photo_cold_start = false;
+    round_policy.pause_for_photo();
+    end_socket();
+    session.stop();
+    photo_speech_at = 0;
+    photo_question.clear();
+  }
+  pikoo::camera::cancel();
+  board::lcd147::show_demo(board::lcd147::Screen::Status);
+  photo_flow.preview(at);
   publish_photo();
+}
+
+void take_photo(uint64_t at) {
+  if (!preview_ready(at) || !board::lcd147::screen_visible() ||
+      !photo_flow.capture(0, at))
+    return;
+  if (round_policy.phase() == RoundPhase::Chat)
+    photo_question = agent.recent_visual_question(at);
+  round_policy.pause_for_photo();
+  request_prompt(RoundPrompt::None);
+  gate_off();
+  board::silence();
+  publish_photo();
+  end_socket();
+  session.stop();
+  set_round_network(agent_ready && wifi_enabled);
   pikoo::camera::snap(photo_flow.photo());
 }
 
@@ -1494,8 +1555,8 @@ void photo_error(uint64_t at, const char *message) {
 
 void send_photo(uint32_t displayed, uint64_t at) {
   const auto current = photo_snapshot();
-  if (!current.image || !photo_presented(displayed) ||
-      !board::lcd147::screen_visible() || !photo_flow.send(displayed, at))
+  if (!current.image || keys_block_send || !photo_screen_ready() ||
+      !board::lcd147::screen_visible() || !photo_flow.send(displayed, current.shown, at))
     return;
   if (!network_ready() || time(nullptr) < 1700000000) {
     photo_error(at, "OFFLINE");
@@ -1545,37 +1606,44 @@ void tick_photo(uint64_t at, bool disconnected) {
     events.swap(photo_events);
   }
   for (const auto &event : events) {
-    const auto stage = photo_flow.stage();
-    if (stage == PhotoStage::Idle && event.action == PhotoAction::Shutter &&
-        !event.photo) {
-      if (photo_screen_ready())
-        take_photo(0, at);
-      else {
-        if (round_policy.shutter(false).connect)
-          round_connect(RoundPrompt::Ringback, at);
-        camera_button_feedback_until = at + 2200;
-        rgb_failure();
-      }
-    } else if (photo_flow.matches(event.photo)) {
-      if (stage == PhotoStage::Review && !photo_flow.expired(at) &&
-          (event.action == PhotoAction::Shutter || event.action == PhotoAction::Retake))
-        take_photo(event.photo, at);
-      else if (stage == PhotoStage::Review && event.action == PhotoAction::Send)
-        send_photo(event.photo, at);
-      else if ((stage == PhotoStage::Review || stage == PhotoStage::Sending) &&
-               (event.action == PhotoAction::Cancel ||
-                (stage == PhotoStage::Sending && event.action == PhotoAction::Shutter)))
-        resume_after_photo(at);
+    if (event.revision != photo_snapshot().revision || photo_flow.expired(at))
+      continue;
+    switch (event.action) {
+    case PhotoAction::Hint:
+      camera_hint_until = at + 1800;
+      break;
+    case PhotoAction::Open:
+    case PhotoAction::Retake:
+      open_viewfinder(at);
+      break;
+    case PhotoAction::Shutter:
+      take_photo(at);
+      break;
+    case PhotoAction::Send:
+      send_photo(photo_flow.photo(), at);
+      break;
+    case PhotoAction::Cancel:
+      resume_after_photo(at);
+      break;
+    default: break;
     }
   }
 
   switch (photo_flow.stage()) {
+  case PhotoStage::Preview:
+    if (photo_flow.expired(at))
+      resume_after_photo(at);
+    else if (!camera_preview && photo_flow.deadline() <= at + 24000)
+      fail_photo_capture(at);
+    break;
   case PhotoStage::Capture: {
     auto result = pikoo::camera::take();
     if (photo_flow.expired(at) || (result.id && !result.image)) {
       fail_photo_capture(at);
     } else if (result.image && photo_flow.review(result.id, at)) {
       photo_shutter = at;
+      if (audio_ready && audio_enabled && !muted)
+        request_prompt(RoundPrompt::Shutter);
       ESP_LOGI("camera", "photo_ready id=%lu width=%u height=%u bytes=%u",
                (unsigned long)result.id, result.image->jpeg_width,
                result.image->jpeg_height, unsigned(result.image->bytes));
@@ -1611,6 +1679,7 @@ void tick_photo(uint64_t at, bool disconnected) {
                       status == 429 ? "VISION BUSY" : "VISION FAILED");
     } else if (photo_flow.complete(result->ticket.request, true, at)) {
       stop_vision();
+      photo_cold_start = false;
       publish_photo({}, "", std::move(answer));
       // Keep the answer visible while reconnecting with the capture gate shut.
       if (muted || !audio_enabled || agent_config.live.url.empty())
@@ -1660,11 +1729,13 @@ void graphics_task(void *) {
     auto state = visual_state.load();
 #if PIKOO_HAS_CAMERA
     pikoo::camera::preview(photo_screen_ready() && board::lcd147::screen_visible() &&
-                          round_policy.phase() == RoundPhase::Chat &&
+                          photo_snapshot().stage == PhotoStage::Preview &&
                           started >= display_pause_until.load());
 #endif
 #if PIKOO_CAMERA_COMPANION
-    const bool standby = round_policy.phase() == RoundPhase::Standby;
+    const bool standby = round_policy.phase() == RoundPhase::Standby &&
+                         started >= camera_button_feedback_until.load() &&
+                         started >= camera_hint_until.load();
 #if PIKOO_DRIVER_JD9853
     if (display_ready)
       board::lcd147::suspend(standby);
@@ -1737,7 +1808,9 @@ void graphics_task(void *) {
     if (display_ready && display_enabled) {
 #if PIKOO_VIEW_STATUS
 #if PIKOO_CAMERA_COMPANION
-      if (started < camera_button_feedback_until.load())
+      if (started < camera_hint_until.load())
+        label = "HOLD K1 FOR CAMERA";
+      else if (started < camera_button_feedback_until.load())
         label = "CAMERA NOT READY";
       else if (round_policy.phase() == RoundPhase::Farewell)
         label = "SEE YOU SOON";
@@ -1746,6 +1819,7 @@ void graphics_task(void *) {
 #endif
       board::lcd147::Scene scene{agent_config.name, label, network_ready(),
                                 usb_serial_jtag_is_connected()};
+      scene.level = input.level;
 #if PIKOO_HAS_CAMERA
       const auto photo = photo_snapshot();
       auto image = photo.image;
@@ -1753,27 +1827,39 @@ void graphics_task(void *) {
         scene.screen = photo.stage == PhotoStage::Sending
                            ? board::lcd147::Screen::Sending : board::lcd147::Screen::Review;
         scene.status = photo.message;
+        if (photo.stage == PhotoStage::Review) {
+          scene.remaining = photo.deadline > started ? (photo.deadline - started + 999) / 1000 : 0;
+          scene.fade = photo.shown && started > photo.shown
+                         ? std::min<uint64_t>(6, (started - photo.shown) / 100) : 0;
+        }
       } else if (photo.stage == PhotoStage::Answer) {
         scene.screen = board::lcd147::Screen::Answer;
         scene.answer = photo.answer;
         scene.frame_id = photo.photo;
       } else if (photo.stage == PhotoStage::Capture) {
         scene.status = "CAPTURING";
-      } else if ((image = pikoo::camera::latest(started))) {
-        scene.screen = board::lcd147::Screen::Preview;
+      } else if (photo.stage == PhotoStage::Preview) {
+        image = pikoo::camera::latest(started);
+        if (image)
+          scene.screen = board::lcd147::Screen::Preview;
+        else
+          scene.status = "CAMERA STARTING";
       }
       if (image) {
         scene.frame = {image->pixels.get(), image->width, image->height, image->width};
         scene.frame_id = image->at;
       }
       const bool displayed = board::lcd147::draw(scene);
-      // A tap or hold is accepted only for a frame transmitted to a visible
-      // screen. Changing the captured ID immediately revokes old UI actions.
-      if (photo.stage == PhotoStage::Review && displayed &&
-          board::lcd147::screen_visible())
-        photo_on_screen = photo.photo;
-      camera_preview = displayed && scene.screen == board::lcd147::Screen::Preview &&
-                       board::lcd147::screen_visible();
+      const bool visible = displayed && board::lcd147::screen_visible();
+      std::lock_guard<std::mutex> lock(photo_mutex);
+      if (photo_display.revision == photo.revision) {
+        if (!visible)
+          photo_display.shown = 0;
+        else if (photo.stage == PhotoStage::Review && !photo_display.shown)
+          photo_display.shown = now();
+        camera_preview = visible && scene.screen == board::lcd147::Screen::Preview;
+        preview_frame_at = camera_preview ? scene.frame_id : 0;
+      }
 #else
       board::lcd147::draw(scene);
 #endif
@@ -1803,7 +1889,7 @@ void rgb_task(void *) {
 #elif PIKOO_HAS_DISPLAY
     state.screen_visible = display_ready && display_enabled && board::brightness() > 0;
 #endif
-    state.connecting = awake && !muted && visual_state == State::Connecting;
+    state.connecting = !muted && visual_state == State::Connecting;
     state.microphone = uploading && board::microphone_active();
     state.speaker = board::speaker_level();
     state.thinking = voice_connected && backend_scope.load() != 0;
@@ -1813,8 +1899,7 @@ void rgb_task(void *) {
       std::lock_guard<std::mutex> lock(photo_mutex);
       photo = photo_display.stage;
     }
-    state.preview = camera_preview && state.screen_visible && camera_enabled &&
-                    round_policy.phase() == RoundPhase::Chat;
+    state.preview = preview_ready(now()) && state.screen_visible && camera_enabled;
     state.shutter_at = photo_shutter;
     if (photo == PhotoStage::Review)
       state.photo = board::rgb::PhotoStage::Review;
@@ -1855,17 +1940,6 @@ void report_rgb() {
 #endif
 [[maybe_unused]] void control_action(pikoo::Button::Action action) {
 #if PIKOO_CAMERA_COMPANION
-  // Without a camera the shutter wakes the device and reports unavailability.
-  if (pikoo::hardware::ShutterButton) {
-    if (action == pikoo::Button::Press) {
-#if PIKOO_HAS_CAMERA
-      local_photo_action(PhotoAction::Shutter);
-#else
-      photo_press = true;
-#endif
-    }
-    return;
-  }
 #endif
   if (!config_ready)
     return;
@@ -2123,7 +2197,10 @@ void report_extensions() {
 #endif
 #if PIKOO_HAS_CAMERA
   const auto photo = photo_snapshot();
-  constexpr const char *stages[] = {"idle", "capturing", "review", "sending", "answer"};
+  constexpr const char *stages[] = {"idle", "preview", "capturing", "review", "sending", "answer"};
+  cJSON_AddBoolToObject(status.get(), "camera_preview", preview_ready(now()));
+  cJSON_AddBoolToObject(status.get(), "confirmation_ready",
+                        pikoo::camera_companion::confirmation_ready(photo.shown, now()));
   cJSON_AddStringToObject(status.get(), "photo_stage", stages[unsigned(photo.stage)]);
   cJSON_AddNumberToObject(status.get(), "camera_preview_frames", pikoo::camera::preview_frames());
   cJSON_AddNumberToObject(status.get(), "camera_photos", pikoo::camera::captured_frames());
@@ -2149,6 +2226,9 @@ void report_extensions() {
 #if PIKOO_CAMERA_COMPANION
   cJSON_AddBoolToObject(status.get(), "camera_button_feedback",
                         now() < camera_button_feedback_until.load());
+  cJSON_AddBoolToObject(status.get(), "camera_key_ready", camera_key_ready);
+  cJSON_AddBoolToObject(status.get(), "conversation_key_ready", conversation_key_ready);
+  cJSON_AddStringToObject(status.get(), "last_key_action", last_key_action.load());
   cJSON_AddStringToObject(status.get(), "interaction", pikoo::camera_companion::name(round_policy.phase()));
   cJSON_AddStringToObject(status.get(), "microphone_mode",
                           !board::microphone_active() ? "off"
@@ -2214,6 +2294,10 @@ void setting_extension(const char *command) {
 void controls_task(void *) {
 #if PIKOO_HAS_BUTTON
   pikoo::Button button(pikoo::hardware::ShutterButton);
+#if PIKOO_CAMERA_COMPANION
+  pikoo::KeyPair keys;
+  bool watching_keys = false;
+#endif
 #endif
 #if PIKOO_HAS_BUTTON
   uint64_t watch_button_until = 0;
@@ -2249,12 +2333,72 @@ void controls_task(void *) {
   uint64_t transfer_deadline = 0;
   bool too_long = false, command_overflow = false;
 #if PIKOO_HAS_CAMERA
-  uint32_t button_photo = 0;
-  bool camera_key_down = false, review_at_key_down = false;
-  bool camera_touch_down = false;
+  [[maybe_unused]] bool camera_touch_down = true;
+#if PIKOO_HAS_BUTTON
+  uint32_t held_revision = 0;
+  PhotoStage held_stage = PhotoStage::Idle;
+  bool held_ready = false;
+#endif
 #endif
   while (true) {
 #if PIKOO_HAS_BUTTON
+#if PIKOO_CAMERA_COMPANION
+    if (pikoo::hardware::ShutterButton || conversation_key_ready) {
+      const auto at = now();
+      const bool watching = at < watch_button_until;
+      bool camera_down = false, voice_down = false;
+      const bool enabled = button_ready && button_enabled;
+      const bool camera_ok = !enabled || !camera_key_ready ||
+          board::user_button_read(camera_down) == ESP_OK;
+      const bool voice_ok = !enabled || !conversation_key_ready ||
+          board::user_button_read(voice_down, board::Key::Conversation) == ESP_OK;
+      if (!enabled || watching != watching_keys || !camera_ok || !voice_ok) {
+        keys = {};
+        keys_block_send = enabled && (!camera_ok || !voice_ok);
+        watching_keys = watching;
+      } else {
+        const auto ev = keys.update(camera_down, voice_down, at);
+        keys_block_send = voice_down || camera_down || ev.chord || watching;
+        if (watching) {
+          if (!have_button_level || ev.camera_down || ev.camera_up || ev.voice_down ||
+              ev.voice_up || ev.camera || ev.voice) {
+            printf("PIKOO_BUTTON camera=%d conversation=%d camera_action=%d conversation_action=%d chord=%d\n",
+                   camera_down, voice_down, int(ev.camera), int(ev.voice), ev.chord);
+            have_button_level = true;
+          }
+        } else if (ev.voice == pikoo::Button::Hold) {
+          last_key_action = "conversation.hold";
+          board::silence();
+          gate_off();
+          voice_exit = true;
+        } else if (ev.voice == pikoo::Button::Press) {
+          last_key_action = "conversation.press";
+          voice_click = true;
+        } else {
+#if PIKOO_HAS_CAMERA
+          if (ev.camera_down) {
+            const auto shown = photo_snapshot();
+            held_revision = shown.revision;
+            held_stage = shown.stage;
+            held_ready = shown.stage == PhotoStage::Preview ? preview_ready(at) :
+                pikoo::camera_companion::confirmation_ready(shown.shown, at);
+          }
+#endif
+          if (ev.camera != pikoo::Button::None) {
+            const bool hold = ev.camera == pikoo::Button::Hold;
+            last_key_action = hold ? "camera.hold" : "camera.press";
+#if PIKOO_HAS_CAMERA
+            const auto action = pikoo::camera_companion::camera_action(held_stage, hold, held_ready);
+            if (action != PhotoAction::Send || !keys_block_send)
+              local_photo_action(action, held_revision);
+#else
+            photo_press = true;
+#endif
+          }
+        }
+      }
+    } else
+#endif
     if (button_ready && button_enabled) {
       bool down = false;
       const auto at = now();
@@ -2278,20 +2422,7 @@ void controls_task(void *) {
       } else if (result == ESP_OK) {
         if (!suppress_button) {
           const auto action = button.update(down, at);
-#if PIKOO_HAS_CAMERA
-          if (pikoo::hardware::ShutterButton) {
-            if (down && !camera_key_down) {
-              button_photo = photo_snapshot().photo;
-              review_at_key_down = photo_presented(button_photo);
-            }
-            camera_key_down = down;
-            if (action == pikoo::Button::Hold && review_at_key_down)
-              local_photo_action(PhotoAction::Send, button_photo);
-            else if (action == pikoo::Button::Press)
-              local_photo_action(PhotoAction::Shutter, button_photo);
-          } else
-#endif
-            control_action(action);
+          control_action(action);
         } else if (!down) {
           button = pikoo::Button(pikoo::hardware::ShutterButton);
           suppress_button = false;
@@ -2308,24 +2439,25 @@ void controls_task(void *) {
         (displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending)) {
       uint16_t x, y;
       const bool down = board::touch_read(x, y);
-      if (down && !camera_touch_down) {
+      if (down && !camera_touch_down && !keys_block_send) {
         const auto angle = board::lcd147::rotation();
         const auto point = board::lcd147::map_touch(angle, x, y);
-        if (point && (photo_presented(displayed.photo) ||
-                      displayed.stage == PhotoStage::Sending)) {
+        if (point) {
           const auto action = board::lcd147::review_action(board::lcd147::panel(angle), *point);
           if (action == board::lcd147::Action::Cancel)
-            local_photo_action(PhotoAction::Cancel, displayed.photo);
-          else if (displayed.stage == PhotoStage::Review) {
+            local_photo_action(PhotoAction::Cancel, displayed.revision);
+          else if (displayed.stage == PhotoStage::Review &&
+                   pikoo::camera_companion::confirmation_ready(displayed.shown, now())) {
             if (action == board::lcd147::Action::Retake)
-              local_photo_action(PhotoAction::Retake, displayed.photo);
+              local_photo_action(PhotoAction::Retake, displayed.revision);
             else if (action == board::lcd147::Action::Send)
-              local_photo_action(PhotoAction::Send, displayed.photo);
+              local_photo_action(PhotoAction::Send, displayed.revision);
           }
         }
       }
       camera_touch_down = down;
-    }
+    } else
+      camera_touch_down = true;
 #endif
     if (watch_touch && display_enabled && touch_enabled && touch_ready) {
       uint16_t x, y;
@@ -2633,6 +2765,53 @@ void controls_task(void *) {
     vTaskDelay(pdMS_TO_TICKS(2));
   }
 }
+#if PIKOO_CAMERA_COMPANION
+void conversation_press(uint64_t at) {
+#if PIKOO_HAS_CAMERA
+  const auto stage = photo_flow.stage();
+  if (stage == PhotoStage::Review || stage == PhotoStage::Sending ||
+      stage == PhotoStage::Capture) {
+    resume_after_photo(at);
+    return;
+  }
+  if (stage == PhotoStage::Preview && round_policy.phase() == RoundPhase::Photo) {
+    if (!muted && audio_enabled && agent_ready) {
+      photo_cold_start = false;
+      round_connect(RoundPrompt::Ringback, at);
+    }
+    return;
+  }
+  if (stage == PhotoStage::Answer && voice_connected)
+    reset_photo();
+#endif
+  switch (round_policy.phase()) {
+  case RoundPhase::Standby:
+  case RoundPhase::Offline:
+    if (!muted && audio_enabled && agent_ready)
+      round_connect(RoundPrompt::Ringback, at);
+    else
+      rgb_failure();
+    break;
+  case RoundPhase::Connecting:
+  case RoundPhase::Connected:
+    round_standby();
+    break;
+  case RoundPhase::Chat:
+  case RoundPhase::Photo:
+  case RoundPhase::Greeting:
+  case RoundPhase::Farewell:
+    if (voice_connected && !muted) {
+      if (round_policy.phase() != RoundPhase::Chat || session.state == State::Speaking ||
+          (local_audio_at && at >= local_audio_at && at - local_audio_at < 900) ||
+          board::speaker_level() > .003f || backend.busy() || agent.working())
+        agent.interrupt(at);
+      start_listening();
+    }
+    break;
+  default: break;
+  }
+}
+#endif
 void session_task(void *) {
   uint32_t usb_memory_counter = 0;
 #if PIKOO_CAMERA_COMPANION
@@ -2685,6 +2864,21 @@ void session_task(void *) {
     }
 #endif
 #if PIKOO_CAMERA_COMPANION
+    if (voice_exit.exchange(false)) {
+      voice_click = wake_request = cancel_request = false;
+      const bool ending = round_policy.phase() != RoundPhase::Standby;
+      cancel_backend();
+      round_standby();
+      if (ending) {
+        if (agent_ready)
+          family.clear_context();
+        if (audio_ready && audio_enabled && !muted)
+          request_prompt(RoundPrompt::End);
+      }
+    } else if (voice_click.exchange(false)) {
+      wake_request = false;
+      conversation_press(now());
+    }
     if (wake_request.exchange(false) && !muted &&
         round_policy.phase() == RoundPhase::Standby)
       round_connect(RoundPrompt::Ringback, now());
@@ -2693,10 +2887,7 @@ void session_task(void *) {
 #else
     if (photo_press.exchange(false)) {
       const auto at = now();
-      const auto action = round_policy.shutter(false);
-      if (action.connect)
-        round_connect(RoundPrompt::Ringback, at);
-      if (action.unavailable) {
+      {
         camera_button_feedback_until = at + 2200;
 #if PIKOO_DRIVER_JD9853
         board::lcd147::show_demo(board::lcd147::Screen::Status);
@@ -2954,6 +3145,10 @@ void session_task(void *) {
         const auto at = now();
         if (agent.farewell_due(at, playing))
           round_standby();
+#if PIKOO_HAS_CAMERA
+        else if (photo_flow.stage() == PhotoStage::Preview)
+          round_policy.listen(at);
+#endif
         else if (round_policy.idle_due(at, agent.last_addressed_at(), playing,
                                       backend.busy() || agent.working(),
                                       agent.recent_input(at)))
@@ -3077,6 +3272,11 @@ extern "C" void app_main() {
 #endif
 #if PIKOO_HAS_BUTTON
   button_ready = board::user_button_init() == ESP_OK;
+#if PIKOO_CAMERA_COMPANION
+  camera_key_ready = button_ready && pikoo::hardware::ShutterButton;
+  conversation_key_ready = board::user_button_init(board::Key::Conversation) == ESP_OK;
+  button_ready = button_ready || conversation_key_ready;
+#endif
 #endif
 #if PIKOO_HAS_DISPLAY
   display_ready = board::display_init() == ESP_OK;

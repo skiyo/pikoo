@@ -8,7 +8,7 @@
 
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
-| 用户键 | K2，TCA9555 P12，低电平有效 |
+| 用户键 | K1 相机、K2 对话，分别接 TCA9555 P11、P12，低电平有效 |
 | 电池 ON/OFF 拨杆 | 切换电池供电。拨到 OFF 时，USB-C 仍可给板子供电 |
 | 功放／显示复位／触控复位 | TCA9555 P10／P00／P01 |
 | I²C／I²S | SDA11／SCL10；MCLK12／BCLK13／WS14／ADC15／DAC16 |
@@ -16,11 +16,11 @@
 | 触控／RGB | AXS5106L 的 I²C 地址为 0x63；WS2812B 灯环接 GPIO38 |
 | microSD | 1 位 SDMMC，CLK40／CMD42／D0 接 GPIO41 |
 
-扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。先在台架验证屏幕、触控、声音和 K2，再核对装壳需求。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
+扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。先在台架验证屏幕、触控、声音和两个用户键，再核对装壳需求。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
 
 最小 Agent 使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
-[圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。K2 的输入映射为 TCA9555 `line: 10`、低电平有效，交互角色为 `shutter`。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。实物 OV5640 共用板载 I²C，总线地址为 `0x3c`。当前 DVP 接线保留原生 USB。
+[圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。`devices.buttons` 将 K1（`line: 9`）绑定到 `camera`，K2（`line: 10`）绑定到 `conversation`。K3 保留。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。实物 OV5640 共用板载 I²C，总线地址为 `0x3c`。当前 DVP 接线保留原生 USB。
 
 ## DualEye 板卡与接线
 
@@ -50,7 +50,7 @@
 ## 初次上电顺序
 
 1. 用稳定 USB 供电，确认串口、板型和固件。按[快速开始](getting-started.zh-CN.md)完成备份和离线检查。
-2. DualEye 核对两块圆屏和 BOOT。圆板核对 K2 和扬声器接口，再按可选面板 SKU 核对亮屏和触控。最小 Agent 直接检查 USB 和本地记忆。
+2. DualEye 核对两块圆屏和 BOOT。圆板核对 K1、K2 和扬声器接口，再按可选面板 SKU 核对亮屏和触控。最小 Agent 直接检查 USB 和本地记忆。
 3. 配好语音所需服务后，从低音量验证播放、唤醒或 K2 对话。面板方向见[板型页](hardware-profiles.zh-CN.md)。
 4. 按目标板型的外壳条件复查供电、压线、板温及声学，再记录结果。
 

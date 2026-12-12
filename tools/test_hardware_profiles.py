@@ -21,6 +21,10 @@ class HardwareProfilesTest(unittest.TestCase):
 
     def test_rejects_unknown_chip_and_conflicting_wiring(self):
         mutations = (
+            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='camera')),
+            ('Invalid button id', lambda p: p['devices']['buttons'][1].update(id='agent')),
+            ('Expander line 9 conflict', lambda p: p['devices']['buttons'][1]['pin'].update(line=9)),
+            ('Invalid button role', lambda p: p['devices']['buttons'][1].update(driver='gpio')),
             ('unknown driver', lambda p: p['devices']['rgb'].update(driver='fantasy-chip')),
             ('GPIO 38 conflict', lambda p: p['devices']['display']['panels'][0].update(cs=38)),
             ('Expander line 0 conflict', lambda p: p['devices']['touch']['reset'].update(line=0)),

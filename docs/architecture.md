@@ -38,7 +38,7 @@ flowchart TB
 | Interaction presets | `firmware/plugins/interaction/` | Input handling and wearable ringback, greeting, microphone and standby timing |
 | Public plugin SDK | `sdk/plugin/` | C++ plugin readiness, tool registration, Skills and execution receipts |
 
-The Audio Board marks its physical shutter key K2. It uses TCA9555 P12 and binds to the `shutter` role. Direct GPIO can serve the same role under `camera_companion`. The `companion` preset keeps the DualEye BOOT and gaze interaction. The hardware profile selects the display controller, native panel layout and `display_view` separately for the supported dual-round and single-panel layouts.
+The Audio Board binds K1 (TCA9555 P11) to `camera` and K2 (P12) to `conversation`. Either input can also use direct GPIO under `camera_companion`. The `companion` preset keeps the DualEye BOOT and gaze interaction. The hardware profile selects the display controller, native panel layout and `display_view` separately for the supported dual-round and single-panel layouts.
 
 The first platform baseline is ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 

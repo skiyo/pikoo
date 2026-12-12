@@ -4,8 +4,28 @@
 #include <cstdint>
 
 namespace pikoo::camera_companion {
-enum class PhotoStage { Idle, Capture, Review, Sending, Answer };
-enum class PhotoAction { Shutter, Retake, Send, Cancel };
+enum class PhotoStage { Idle, Preview, Capture, Review, Sending, Answer };
+enum class PhotoAction { None, Hint, Open, Shutter, Retake, Send, Cancel };
+
+constexpr bool confirmation_ready(uint64_t shown, uint64_t now) {
+  return shown && now >= shown && now - shown >= 600;
+}
+
+// Classify against the screen at key DOWN. Revalidate its revision on
+// release and again on the session task before performing the action.
+constexpr PhotoAction camera_action(PhotoStage stage, bool hold, bool ready) {
+  switch (stage) {
+  case PhotoStage::Idle: return hold ? PhotoAction::Open : PhotoAction::Hint;
+  case PhotoStage::Preview:
+    return hold ? PhotoAction::Cancel : ready ? PhotoAction::Shutter : PhotoAction::None;
+  case PhotoStage::Review:
+    return hold ? PhotoAction::Retake : ready ? PhotoAction::Send : PhotoAction::None;
+  case PhotoStage::Sending: return PhotoAction::Cancel;
+  case PhotoStage::Answer: return hold ? PhotoAction::Cancel : PhotoAction::Open;
+  case PhotoStage::Capture: return PhotoAction::None;
+  }
+  return PhotoAction::None;
+}
 
 // Owned by the session task. Controls address a displayed photo, and each
 // confirmation produces a fresh request ID even when retrying the same photo.
@@ -16,9 +36,14 @@ public:
   uint32_t request() const { return request_; }
   bool expired(uint64_t at) const { return deadline_ && at >= deadline_; }
 
+  void preview(uint64_t at) {
+    clear();
+    stage_ = PhotoStage::Preview;
+    deadline_ = at + 30000;
+  }
+  uint64_t deadline() const { return deadline_; }
   bool capture(uint32_t displayed, uint64_t at) {
-    if (!((stage_ == PhotoStage::Idle && !displayed) ||
-          (stage_ == PhotoStage::Review && matches(displayed))))
+    if (stage_ != PhotoStage::Preview || displayed || expired(at))
       return false;
     photo_ = next();
     stage_ = PhotoStage::Capture;
@@ -33,8 +58,9 @@ public:
     return true;
   }
 
-  bool send(uint32_t displayed, uint64_t at) {
-    if (stage_ != PhotoStage::Review || !matches(displayed) || expired(at))
+  bool send(uint32_t displayed, uint64_t shown, uint64_t at) {
+    if (stage_ != PhotoStage::Review || !matches(displayed) || expired(at) ||
+        !confirmation_ready(shown, at))
       return false;
     request_ = next();
     stage_ = PhotoStage::Sending;

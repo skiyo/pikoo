@@ -290,6 +290,19 @@ void run_regressions() {
   }
   assert(recovered == long_text);
 
+  Device pressed;
+  pressed.start(100);
+  pressed.agent.receive(Started, 101);
+  pressed.agent.receive(pcm, 102);
+  pressed.agent.interrupt(103);
+  assert(pressed.interruptions == 1 && pressed.sink.queue.queued() == 0);
+  const auto sent = pressed.sent.size();
+  pressed.agent.interrupt(104);
+  pressed.agent.receive(pcm, 105);
+  assert(pressed.sent.size() == sent && pressed.sink.queue.queued() == 0);
+  assert(pikoo::text(pikoo::parse(pressed.sent.back()).get(), "type") ==
+         "session.instructions.append");
+
   Device interrupted;
   interrupted.start(100);
   interrupted.agent.receive(Started, 101);
