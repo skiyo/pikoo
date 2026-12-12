@@ -2,7 +2,14 @@
 
 [English](family-tools.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-以下是模型函数名及参数对象示例。可用性随板型、插件状态和[当前请求](capabilities.zh-CN.md)变化。USB 有独立的命令格式。下表示例用于说明接口，请勿用真实家庭数据测试清空操作。
+从[一句话](../README.zh-CN.md#pikoo-能做什么)追到模型函数和执行回执。[Agent Core](../firmware/core/README.zh-CN.md) 提供 13 个函数，[硬件插件](../firmware/plugins/README.zh-CN.md)提供 7 个。板型、当前状态和[最近的请求](capabilities.zh-CN.md)决定本轮可用的工具。[USB](firmware.zh-CN.md) 使用独立的命令格式。验证写入、删除或清空时请使用临时数据。
+
+| 想完成的任务 | 查看实现 |
+|---|---|
+| 查询设备或回忆偏好 | [设备](../firmware/core/device/plugin.hpp) · [记忆](../firmware/core/memory/tools.inc) |
+| 调音量或控制屏幕 | [音量](../firmware/plugins/volume/plugin.hpp) · [显示](../firmware/plugins/display/plugin.hpp) |
+| 眨眼、结束会话、调灯环、打开相机 | [身体](../firmware/plugins/body/plugin.hpp) · [灯环](../firmware/plugins/rgb/plugin.hpp) · [相机](../firmware/plugins/camera/plugin.hpp) |
+| 确定日期或查天气 | [时钟](../firmware/core/clock/tools.inc) · [检索](../firmware/core/search/tools.inc) |
 
 ## 查询设备
 
@@ -71,4 +78,4 @@ python tools/body.py --port PORT --id volume-request-1 body_set_audio '{"mode":"
 
 第二行会调节音量。身体控制器在内存缓存最近 64 条回执。重试时复用同一 ID 和参数，参数不同可能触发 `call_id_conflict`。重启清空该缓存。 USB 和模型共用 `mode` 与 `value` 两个字段。
 
-[插件、Skill 与工具](../firmware/plugins/README.md) · [设备工具](../firmware/core/device/plugin.hpp) · [身体控制器](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.zh-CN.md)
+[插件、Skill 与工具](../firmware/plugins/README.zh-CN.md) · [设备工具](../firmware/core/device/plugin.hpp) · [身体控制器](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.zh-CN.md)

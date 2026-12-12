@@ -2,7 +2,9 @@
 
 **English** | [简体中文](context-memory.zh-CN.md) · [Documentation](README.md)
 
-“Add apples to the shopping list” updates a collection. “Remember that Lin likes apples” creates a record you can find and correct by ID. A follow-up such as “What kind?” may rely only on recent conversation. Only an explicit request should create a long-term memory.
+A child asks “Why does it move?” after talking about a rocket. The answer may use **recent context**. “Add cardboard to my shopping list” changes a **list**. “Remember that Lin likes planets” explicitly creates a **record** that can be found and corrected later.
+
+Everyone with access to this board shares its records. Use invented names for experiments. A parent can [check and remove test records over USB](usage.md#try-the-local-tools). Ending the conversation clears recent context but keeps saved memories and lists. [Memory Skill](../firmware/core/memory/SKILL.md) · [Data flow](../SECURITY.md)
 
 | Content | Limit | Lifecycle |
 |---|---|---|

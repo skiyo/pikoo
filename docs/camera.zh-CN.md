@@ -2,7 +2,9 @@
 
 [English](camera.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-**先试一次全程不发送的拍摄。** 对准测试卡。长按 K1，看到活动画面后短按 K1，核对静态照片，再短按 K2 丢弃。取景画面只在本地显示，模型看不到实时视频。[硬件要求](audio-board.zh-CN.md)
+**先练习丢弃照片。** 选一张只写了一个词、没有个人信息的卡片。从待机长按 K1，看到活动画面后短按 K1 拍摄。和孩子一起检查整张照片，再短按 K2 丢弃。取景画面只在本机显示。[硬件要求](audio-board.zh-CN.md)
+
+语音提问需配置 Live 和[支持识图的 Responses 端点](configuration.zh-CN.md#按任务选择服务)。[相机 Skill](../firmware/plugins/camera/SKILL.md) 指导取景和拍摄。照片是否发出，由用户在设备的复核界面决定。
 
 ## 从提问到回答
 

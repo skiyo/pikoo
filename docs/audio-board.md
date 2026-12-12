@@ -2,7 +2,9 @@
 
 **English** | [简体中文](audio-board.zh-CN.md) · [Documentation](README.md)
 
-For the Waveshare round board with the `camera_companion` preset. [Check the wiring](hardware.md) and [install the correct build](getting-started.md). For vision, fit the 1.47-inch SKU 30499 rear display and OV5640. The card slot is optional.
+Use this board for a [reading activity](agent.md) or a voice session. K2 manages conversation. K1 manages the camera. The [`camera_companion` profile](../firmware/boards/waveshare-audio-v1.1.json) pairs an OV5640 with the 1.47-inch SKU 30499 rear touch display. It uses [`camera`](../firmware/plugins/camera/SKILL.md), [`display`](../firmware/plugins/display/SKILL.md) and [`touch`](../firmware/plugins/touch/SKILL.md) for local review. A card is optional.
+
+[Check wiring](hardware.md) → [Install the matching firmware](getting-started.md) → [Try a photo without sending](camera.md)
 
 ## Start a conversation
 

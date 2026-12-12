@@ -2,9 +2,13 @@
 
 **English** | [简体中文](CONTRIBUTING.zh-CN.md)
 
+Pikoo is a real-time hardware agent for children. Start a change with something a family can try and a builder can reproduce. For example, “blink left” needs a DualEye display, a permitted gesture and a visible response. The same build should explain why this action is unavailable on a single status panel.
+
+[Agent Core](firmware/core/README.md) · [Hardware plugins and Skills](firmware/plugins/README.md) · [Run examples](examples/README.md)
+
 ## Changing an Agent capability
 
-Follow one concrete request across [device registration](firmware/platform/esp32/main/agent_tools.inc), [turn policy](firmware/core/include/pikoo_policy.hpp), [tool reference](docs/family-tools.md) and [host tests](firmware/tests/agent_v3_test.cpp). Include a permitted case and a denied or unavailable case in both languages. For a device action, verify what happens after cancellation or a save failure. Keep the board profile, Skill and executor consistent.
+Follow one concrete request across [catalog installation](firmware/core/include/pikoo_runtime.hpp), [turn policy](firmware/core/include/pikoo_policy.hpp), [tool reference](docs/family-tools.md) and [host tests](firmware/tests/agent_v3_test.cpp). Include a permitted case and a denied or unavailable case in both languages. For a device action, verify what happens after cancellation or a save failure. Keep the board profile, Skill and executor consistent.
 
 ## Prepare a focused change
 

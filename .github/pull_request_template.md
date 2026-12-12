@@ -1,6 +1,6 @@
 ## Problem and change / 问题与改动
 
-Describe the concrete behavior or documentation improvement.
+Describe a request or activity, the board it runs on, and what a family can observe. For documentation, name the guide and the steps you checked. Use fictional examples. / 描述一个具体请求或活动、对应板型和使用者能观察到的结果。文档改动请注明核对过的指南和步骤。示例使用虚构数据。
 
 ## Verification / 验证
 
@@ -9,9 +9,9 @@ List affected board profiles, chip drivers or capabilities, interaction presets,
 ## Contribution checklist / 提交检查
 
 - [ ] English and Chinese guides, examples and anchors match. / 已核对中英文指南、示例与章节锚点。
-- [ ] For tool changes, record authorization, availability and receipt checks. / 工具变更已记录授权、可用性和回执检查。
+- [ ] Plugin changes include the manifest, Skill, implementation where needed and tests for availability, authorization and receipts. / 插件改动包含声明、Skill、必要实现以及可用性、授权与回执测试。
+- [ ] Examples exclude children's voices, faces and identifying details. / 样例中没有儿童原声、人脸或可识别身份的细节。
 - [ ] No credentials, household information, raw audio/conversations or restricted weights included.
 - [ ] New dependencies/references have documented licenses and provenance.
-- [ ] Appropriate checks completed; hardware/model limitations stated accurately.
-
+- [ ] Appropriate checks completed with hardware and model limitations stated accurately.
 - [ ] Voice builds stay private. Only the Core CI job uploads firmware. / 语音固件不公开上传，仅 Core CI 上传固件。

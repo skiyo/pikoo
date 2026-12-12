@@ -1,8 +1,8 @@
-# Board profiles and extensions
+# Experimental boards and hardware plugins
 
 **English** | [简体中文](hardware-profiles.zh-CN.md) · [Documentation](README.md)
 
-Every profile runs the same Agent. The board profile selects the peripherals and their default plugins. Actual capability depends on the attached hardware, runtime switches and configured services. See [Architecture](architecture.md) and [Hardware](hardware.md).
+Start with the interaction you want. Choose [Audio Board](audio-board.md) for a camera and touch, [DualEye](dualeye.md) for expressive eyes or [ESP32-S3 Core](local-agent.md) for USB. They share [Agent Core](../firmware/core/README.md). The JSON profile selects wiring, chips and startup defaults. [Check the physical hardware](hardware.md) before installing.
 
 | Board ID | Compiled by default | Default startup | Wiring and evidence |
 |---|---|---|---|
@@ -12,9 +12,11 @@ Every profile runs the same Agent. The board profile selects the peripherals and
 
 Audio Board uses `camera_companion`. DualEye and Core use `companion`. Wiring, service configuration and runtime settings determine [availability](capabilities.md). [Session lifecycle](conversation-lifecycle.md)
 
-Compare the build manifest with `status`, then inspect [available actions](capabilities.md) in muted standby. `extensions` membership, the startup switch and a live probe answer different questions. For controls see [Audio Board](audio-board.md), [DualEye](dualeye.md) and [Core USB](usage.md).
+Compare the build manifest with `status`, then inspect [available actions](capabilities.md) in muted standby. `extensions` membership, the startup switch and a live probe answer different questions. For controls see [Audio Board](audio-board.md), [DualEye](dualeye.md) and [Core USB](local-agent.md).
 
 ## Choose a build
+
+**Why ten extension names but thirteen plugins?** The [plugin catalog](../firmware/plugins/README.md) also describes `body`, `session` and `eyes`. They share other hardware. Audio makes voice actions available, the eyes view enables expressions and `body` reports the controls the board can use. They have no separate `extension` switch.
 
 Activate ESP-IDF 5.5.5 and run from the repository root.
 

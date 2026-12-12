@@ -2,7 +2,7 @@
 
 [English](agent-execution.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-试着说**“声音大一点，再关掉屏幕。”** 以下用音频、音量和显示均就绪的语音板，跟踪一次可能的调用过程。对照模型请求和设备回执，就能看出哪些步骤已完成。
+孩子说**“声音大一点，再关掉屏幕。”** 语音板上，[`volume`](../firmware/plugins/volume/SKILL.md) 提示小幅增加增益，[`display`](../firmware/plugins/display/SKILL.md) 区分临时熄屏与调低亮度。[Agent Core](../firmware/core/README.zh-CN.md) 逐项检查动作并交付回执。下面跟踪一次可能的执行过程。
 
 ```mermaid
 sequenceDiagram

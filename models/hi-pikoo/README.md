@@ -2,9 +2,19 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Say **“Hi, Pikoo”** as one phrase. The detector accepts the Piku and Piko pronunciations. It runs locally on Audio Board and DualEye. Core omits it.
+Say **“Hi, Pikoo”** as a single phrase, pronounced “Hi, Piku” or “Hi, Piko”. The [wake plugin](../../firmware/plugins/wake/) detects it locally during unmuted standby on [Audio Board](../../docs/audio-board.md) and [DualEye](../../docs/dualeye.md). The minimal Core profile omits the model.
+
+## From sound to a conversation
+
+1. The microphone supplies 16 kHz mono audio. The feature extractor advances a 30 ms window by 10 ms at a time.
+2. The streaming INT8 [detector](hi_pikoo.tflite) consumes three 40-bin frames every 30 ms. The [policy](wake-policy.json) compares the mean of three consecutive output scores with `679/768`.
+3. A trigger asks the board to start a [voice session](../../docs/conversation-lifecycle.md). Wait for the greeting. The wake model cannot transcribe speech or identify who spoke.
+
+If the phrase is missed, try a smooth pronunciation or use K2 on Audio Board or BOOT on DualEye. Tests with synthetic phrases do not establish recall for children's voices. See the [model card](MODEL_CARD.md) for the measured results and open checks.
 
 ## Build and check
+
+Check the model file together with its matching policy. The model checksum identifies the weights. The policy supplies the frontend settings, rolling window and decision threshold.
 
 With ESP-IDF 5.5.5 active, run from the repository root. Choose the board that matches your hardware.
 

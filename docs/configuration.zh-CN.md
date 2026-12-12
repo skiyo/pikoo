@@ -2,6 +2,12 @@
 
 [English](configuration.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+## 决定要接入什么
+
+先试 [USB 离线记忆](local-agent.zh-CN.md)。要和孩子语音聊天，配置 Wi-Fi 和 Live。要执行修改购物清单等任务，再加 LLM。查天气和来源链接时启用 Search。使用识图前，先练习[丢弃照片](camera.zh-CN.md)，确认[哪些数据会发给服务商](../SECURITY.zh-CN.md)。
+
+板型配置选择硬件，[Skill](../firmware/plugins/README.zh-CN.md) 在能力可用时提示模型如何使用。只有已编入的扩展才能实际启用。修改 `agent.instructions` 无法增加相机，也不能授权上传。
+
 配置是一份完整、有版本号的 JSON，保存在 Git 仓库外，通过 USB 写入设备。从 [device.example.json](../examples/device.example.json) 开始；示例域名和 `YOUR_...` 只是占位内容，不是可直接使用的服务。
 
 板型 JSON 随源码，用于构建；`device.json` 在设备上配置 Agent、网络、服务及已编入的插件。USB `extension` 命令单独保存本机覆盖。三处配置各自生效。

@@ -2,6 +2,10 @@
 
 **English** | [简体中文](THIRD_PARTY.zh-CN.md)
 
+## What ships with each build
+
+[Agent Core](firmware/core/README.md) and [hardware plugins](firmware/plugins/README.md) use the dependencies selected for that board. A Core archive includes its component notices. Both speech builds embed [Hi Pikoo](models/hi-pikoo/LICENSE.md) by default. Refer to its separate non-commercial terms and [attribution](models/hi-pikoo/ATTRIBUTION.md) before reusing weights. [Distribution rules](docs/release.md)
+
 The [board profile](docs/hardware-profiles.md) selects the hardware dependencies. The [model card](models/hi-pikoo/MODEL_CARD.md) identifies the detector embedded in voice builds.
 
 ## Software inventory

@@ -2,6 +2,12 @@
 
 **English** | [简体中文](firmware.zh-CN.md) · [Documentation](README.md)
 
+## Choose what needs to change
+
+- **Add a driver, change a Skill or switch boards** · Build from the matching [profile](hardware-profiles.md). Plugins and Skills are compiled into the image. For a different board, follow [first installation](getting-started.md).
+- **Choose providers or set a volume ceiling** · Update the complete [private configuration](configuration.md) over USB.
+- **Check an installed capability** · Read `agent capabilities` and `agent state` in muted standby. [Compare a minimal Core build](local-agent.md) before diagnosing missing hardware.
+
 > Use a new installation and current formats. Only family snapshots with `version: 2` are accepted. A storage error disables family operations. Preserve the Flash contents for diagnosis.
 
 ## Choose the operation

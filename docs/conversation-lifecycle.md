@@ -2,7 +2,9 @@
 
 **English** | [简体中文](conversation-lifecycle.zh-CN.md) · [Documentation](README.md)
 
-All profiles share the Agent. Core supports offline memory and configured text reasoning over USB. The voice interaction preset governs connection, microphone and standby timing. Audio processing runs independently of backend HTTP.
+**What happens after “Hi, Pikoo”?** In unmuted standby, the [wake detector](../models/hi-pikoo/README.md) listens locally. A successful trigger requests a voice session. Wait for the greeting to finish before asking a question. If the child prefers a button, use K2 on [Audio Board](audio-board.md) or BOOT on [DualEye](dualeye.md).
+
+The [session plugin](../firmware/plugins/interaction/) coordinates voice actions with the board preset. Audio processing runs independently of backend HTTP. [ESP32-S3 Core](local-agent.md) has USB memory and optional network text tasks.
 
 ## Audio Board voice session
 

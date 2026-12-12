@@ -14,6 +14,10 @@
 
 ## 模型能看到什么
 
+例如，[相机声明](../firmware/plugins/camera/plugin.json)列出 `open`、`capture`、`close` 和 `status`。[Skill](../firmware/plugins/camera/SKILL.md) 提示模型等到画面就绪，[相机注册代码](../firmware/plugins/camera/plugin.hpp)检查显示和会话状态。工具没有上传动作，必须有人在设备上[复核并确认](camera.zh-CN.md)。
+
+授权检查依据最近一句话和具体动作。Pikoo 无法凭声音分辨家长和孩子。建议由大人管理设备设置与 USB 接口。
+
 完整快照提供 `compiled`、`enabled`、`configured`、`ready`、`state`、`actions`、`dependencies`、`permission`、`version` 和 `description`。不可用能力的动作列表可能为空。精简快照及能力 Skill 只纳入 `ready` 和可按需探测的 `not_probed` 项。权限标签描述用途，实际检查由[策略](../firmware/core/include/pikoo_policy.hpp)和执行器负责。
 
 ```mermaid

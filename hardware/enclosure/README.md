@@ -1,6 +1,8 @@
-# Pikoo cat enclosure files
+# Optional enclosure for DualEye 1.28
 
 **English** | [简体中文](README.zh-CN.md) · [Project](../../README.md) · [Website](https://pikoo.lol/)
+
+This cat-shaped case is one way to house the [DualEye experiment](../../docs/dualeye.md). Test both screens and the BOOT button on the bare board first. Use the [concept image](../../docs/images/pikoo-enclosure.webp) for appearance and the [assembly guide](guide.html) for part orientation and fit.
 
 The printable parts target the non-touch DualEye 1.28 with the `waveshare-dualeye-1.28` firmware profile. Use the fit and panel-orientation checks below after assembly. For Audio Board wiring and bench acceptance, see [hardware](../../docs/hardware.md).
 

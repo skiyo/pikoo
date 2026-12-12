@@ -4,6 +4,8 @@
 
 ## Choose a development task
 
+Choose a visible outcome first. To make a second pair of eyes blink, follow the display driver and the board profile. To change when the model *offers* a blink, inspect the [eyes Skill](../firmware/plugins/eyes/SKILL.md), [body schema](../firmware/plugins/body/plugin.hpp) and [policy](../firmware/core/include/pikoo_policy.hpp). To change how a task is queued or cancelled, start in [Agent Core](../firmware/core/README.md).
+
 | Goal | Implementation path | Test first |
 |---|---|---|
 | Change wiring | [Profile JSON](hardware-profiles.md) → resolver → generated board definitions | Resolve a real and a simulated profile below |

@@ -2,6 +2,16 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
+## Choose the experiment
+
+| Question | What to use | Evidence to keep |
+|---|---|---|
+| Does the bundled detector run on this board? | [Board build and model identity](../models/hi-pikoo/README.md) | Model and policy hashes, memory allocation and timing on that board. |
+| Does it detect a phrase reliably? | Frozen weights, held-out speakers and uninterrupted negative audio | Recall by group, false activations per hour, latency and the sample counts. |
+| Can I train a compatible detector? | Authorized private data and the training pipeline below | Separate train, development and test speakers, provenance, INT8 export and matching policy. |
+
+Real child speech remains an [open validation item](../models/hi-pikoo/MODEL_CARD.md). Keep family recordings, identifying metadata and consent records outside the repository. Report aggregate results and label synthetic samples separately.
+
 The [bundled detector](../models/hi-pikoo/README.md) is ready for local builds. A public checkpoint and the original recordings are unavailable. Use this pipeline with your own authorized material to train a compatible model or measure the frozen detector. A new run will not reproduce the bundled weights byte for byte.
 
 ## Environment

@@ -2,6 +2,12 @@
 
 [English](firmware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+## 先确定要改什么
+
+- **加驱动、改 Skill 或更换板型**　按对应的[板型配置](hardware-profiles.zh-CN.md)重新构建。插件和 Skill 编入固件。换板时走[首装流程](getting-started.zh-CN.md)。
+- **选择服务或设置音量上限**　用 USB 更新整份[私有配置](configuration.zh-CN.md)。
+- **检查已安装的能力**　在静音待机时读取 `agent capabilities` 和 `agent state`。排查硬件缺失前，先对照[最小板构建](local-agent.zh-CN.md)了解基础能力。
+
 > 请使用新装设备和当前格式。家庭快照只接受 `version: 2`。存储出错时家庭数据操作会停用，请保留 Flash 原始内容供诊断。
 
 ## 选择正确的操作

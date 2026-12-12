@@ -1,8 +1,8 @@
-# Pikoo 板型与外设
+# 实验板型与硬件插件
 
 [English](hardware-profiles.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-三种板型共用同一套 Agent。板型配置负责装配外设和选择默认插件。实际能力还取决于接线、运行时开关以及服务是否就绪。概念分层见[架构](architecture.zh-CN.md)，实物接线见[硬件](hardware.zh-CN.md)。
+按交互选板。需要相机和触控时选[圆板](audio-board.zh-CN.md)，想做双眼表情选[双眼板](dualeye.zh-CN.md)，先试 USB 选 [ESP32-S3 Core 最小板](local-agent.zh-CN.md)。三者共用 [Agent Core](../firmware/core/README.zh-CN.md)。板型 JSON 选择接线、芯片和开机默认值，安装前先[核对实物](hardware.zh-CN.md)。
 
 | 板型 ID | 默认编入 | 出厂启动默认 | 接线与验证 |
 |---|---|---|---|
@@ -12,9 +12,11 @@
 
 圆板采用 `camera_companion`，双眼板和最小板采用 `companion`。接线、服务配置和运行设置决定[可用性](capabilities.zh-CN.md)。[会话时序](conversation-lifecycle.zh-CN.md)
 
-对照构建清单与 `status`，再在静音待机下查询[当前动作](capabilities.zh-CN.md)。`extensions` 是否包含插件、开机时是否启用以及当前能否使用，要分开核对。操作见[圆板](audio-board.zh-CN.md)、[双眼板](dualeye.zh-CN.md)和[最小板 USB](usage.zh-CN.md)。
+对照构建清单与 `status`，再在静音待机下查询[当前动作](capabilities.zh-CN.md)。`extensions` 是否包含插件、开机时是否启用以及当前能否使用，要分开核对。操作见[圆板](audio-board.zh-CN.md)、[双眼板](dualeye.zh-CN.md)和[最小板 USB](local-agent.zh-CN.md)。
 
 ## 选择构建
+
+**为什么只有十个扩展开关，却有十三个硬件与交互插件？** [插件目录](../firmware/plugins/README.zh-CN.md)还包含 `body`、`session` 和 `eyes`。这些能力共用其他硬件。音频支持会话动作，双眼显示模式提供表情，`body` 报告当前能用的控制项。三者没有独立的 `extension` 开关。
 
 激活 ESP-IDF 5.5.5，在仓库根目录执行。
 
@@ -75,7 +77,7 @@ touch check
 
 先按[使用指南](usage.zh-CN.md#尝试本地工具)在静音待机完成 USB 记忆的写入、重启读回和清理。然后按目标硬件追加检查。
 
-- **最小 Agent：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
+- **Core 最小板：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
 - **DualEye：** 检查本地唤醒、BOOT 手势、两眼显示、音量及独立左右动作。记录模型策略和镜像。
 - **Audio Board：** 比较两次待机状态的 `uploaded_samples`，并确认 `microphone_mode: local_wake` 与 `live_open: false`。分别验证冷启动问候、本地唤醒、K2 对话、K1 取景、关屏对话和断网回退。显示与触控样例在屏幕点亮时检查。用测试卡检查挂载、卸载、恢复和缺卡报错。
 

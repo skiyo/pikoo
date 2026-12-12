@@ -1,6 +1,17 @@
-# Use Pikoo
+# Use Pikoo with your family
 
 **English** | [简体中文](usage.zh-CN.md) · [Documentation](README.md)
+
+| Activity | First request | How to check it |
+|---|---|---|
+| Read a word | “Read this word.” | On Audio Board, review the picture together. Press K2 to discard or make a fresh physical confirmation to send. |
+| Explore expressions | “Blink left.” | On DualEye, watch from the viewer's left. The [offline preview](dualeye.md#run-the-preview) also works without hardware. |
+| Prepare a project | “Add cardboard to the shopping list.” | Read back the exact entry, then remove it when done. Lists are shared. |
+| Try a local record | Use the USB steps below. | Find the same ID after a restart. |
+
+An adult can check [service settings](configuration.md) first. Voice needs Wi-Fi and Live. Tasks that call tools need the configured reasoning service.
+
+## Choose your board
 
 Choose [Audio Board](audio-board.md) for K1, K2 and the touch display or [DualEye](dualeye.md) for BOOT and eye expressions. All boards support the USB exercise below. Start with [installation](getting-started.md) if `status` does not show Agent 3.
 
@@ -42,14 +53,14 @@ python tools/device.py diagnose --port PORT --command 'agent ask Add apples to t
 | Request | What to check |
 |---|---|
 | “Read my shopping list.” Then “Replace apples with green apples on my shopping list.” | Read again. Replacing needs the exact old entry. |
-| “Remember that Sam likes cats.” Then “What does Sam like?” | Name the person in the request. Shared memory has no speaker recognition. |
-| “Update Sam's preference to dogs.” | Check the corrected value. If two records match, identify one before changing it. |
+| “Remember that Lin likes planets.” Then “What does Lin like?” | Name the person in the request. Shared memory has no speaker recognition. |
+| “Update Lin's preference to rockets.” | Check the corrected value. If two records match, identify one before changing it. |
 
 ## Time, weather and search
 
 Ask “What day is it?” Check [the time zone](configuration.md) if the date is off. For “Will it rain in Shanghai tomorrow?” enable Search. A later “Will it rain the day after tomorrow?” can use the recent city. Otherwise give a city or explicitly save a default. Weather covers today through 14 days ahead.
 
-For “Find the ESP-IDF repository and cite the source”, check the links in `PIKOO_AGENT_REPLY`. For a long answer, use the [raw serial console](firmware.md). Missing sources, a missing city or an unsynced clock need different remedies in [Troubleshooting](troubleshooting.md).
+For “How many moons does Mars have? Find a NASA source.”, check the links in `PIKOO_AGENT_REPLY`. For a long answer, use the [raw serial console](firmware.md). Missing sources, a missing city or an unsynced clock need different remedies in [Troubleshooting](troubleshooting.md).
 
 ## Voice and display controls
 

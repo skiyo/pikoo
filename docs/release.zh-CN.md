@@ -23,6 +23,8 @@ python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$BUI
 
 ## 分发规则
 
+源码树包含 [Agent Core](../firmware/core/README.zh-CN.md)、[硬件插件与 Skill](../firmware/plugins/README.zh-CN.md)、样例和[非商业唤醒权重](../models/hi-pikoo/LICENSE.md)。板型配置决定镜像实际嵌入的内容。按构建内容选择分发方式。
+
 | 目标 | CI 检查 | 公开产物 |
 |---|---|---|
 | `esp32s3-core` | 默认编译、镜像布局、不含唤醒模型 | 含构建信息、校验和与许可的 Core ZIP |

@@ -2,6 +2,15 @@
 
 **English** | [简体中文](troubleshooting.zh-CN.md) · [Documentation](README.md)
 
+## Start with what happened
+
+| Symptom | First comparison |
+|---|---|
+| A child tries “Hi, Pikoo” and gets no greeting | Try BOOT on DualEye or K2 on Audio Board. If that works, check mute and the [wake detector](../models/hi-pikoo/README.md). A missed wake and a failed service connection need different checks. |
+| Pikoo talks but cannot wink | Check for DualEye, a ready display and `eyes` in [capabilities](capabilities.md). Audio Board has a status panel. |
+| A photo is visible but there is no answer | [Review](camera.md) waits for a new physical confirmation. Discard the photo if you did not intend to send it. |
+| A tool is missing from the model request | Compare the [manifest and Skill](../firmware/plugins/README.md), board settings and latest request. Rebuild after changing a Skill. |
+
 Start with USB `status`. Check board and build, plugin readiness, network and time, service authentication, then tool receipts. Change one layer at a time.
 
 ## Collect a safe status snapshot

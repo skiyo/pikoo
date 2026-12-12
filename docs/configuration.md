@@ -2,6 +2,12 @@
 
 **English** | [简体中文](configuration.zh-CN.md) · [Documentation](README.md)
 
+## Decide what to connect
+
+Start with [offline USB memory](local-agent.md). To talk with a child, configure Wi-Fi and Live. Add an LLM for actions such as updating a shopping list. Enable Search for forecasts and source links. Before turning on image questions, practice [discarding a photo](camera.md) and review [data sent to providers](../SECURITY.md).
+
+A board profile enables hardware. A [Skill](../firmware/plugins/README.md) guides the model when that capability is available. Only compiled extensions accept startup switches. The model instructions in `agent.instructions` cannot add a camera or grant upload permission.
+
 Configuration is a complete versioned JSON document, stored privately outside Git and provisioned over USB. Start from [device.example.json](../examples/device.example.json). Example domains and `YOUR_...` strings are placeholders, not operational service settings.
 
 The source-controlled board JSON selects hardware and build defaults. Private `device.json` configures Agent identity, network, services and installed plugins. USB `extension` commands store a separate override on the device.

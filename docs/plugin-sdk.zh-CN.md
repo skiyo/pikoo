@@ -1,10 +1,12 @@
 # Agent 3.0 插件开发
 
-[English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.md) · [可运行样例](../examples/README.zh-CN.md)
+[English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.zh-CN.md) · [可运行样例](../examples/README.zh-CN.md)
 
 一个插件目录包含 `plugin.json`、`SKILL.md` 和按需提供的 `plugin.hpp`。同一组源码生成固件和主机使用的能力表。Agent 3.0 是运行架构，`PluginSdkVersion = 1` 是 [C++17 接口版本](../sdk/plugin/include/pikoo_plugin.hpp)。设备配置中的 `version: 1` 只描述配置格式。
 
 ## 从两个样例开始
+
+从一个具体请求决定要实现什么。“声音大一点”由[音量 Skill](../firmware/plugins/volume/SKILL.md)建议步长，[策略](../firmware/core/include/pikoo_policy.hpp)核对意图，插件调用板卡。“读一下这个词”要等相机在后续时刻完成工作。提交照片还需要单独的本机确认。两个插件共用 [Agent Core](../firmware/core/README.zh-CN.md)。
 
 准备好 C++17 和 ESP-IDF 的 cJSON 后，在仓库根目录运行。无需联网、API 密钥或硬件。
 

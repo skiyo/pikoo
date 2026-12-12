@@ -1,10 +1,16 @@
-# 硬件与接线
+# ESP32-S3 实验硬件与接线
 
 [English](hardware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-请先将实物与[构建板型](hardware-profiles.zh-CN.md)对照。Agent 功能取决于实际安装的外设。装配完成后检查[圆板操作](audio-board.zh-CN.md)、[双眼板操作](dualeye.zh-CN.md)或[最小板 USB](usage.zh-CN.md)。通过[状态与能力](capabilities.zh-CN.md)区分未编入、已停用和驱动未就绪。
+先按 PCB 修订版选[板型配置](hardware-profiles.zh-CN.md)，再接外设。每块板先做一个能看到结果的检查。用 [USB 状态](capabilities.zh-CN.md)区分插件未编入和设备被停用。
 
-## Audio Board 与最小 Agent
+| 实验 | 核对部件 | 第一个可观察结果 |
+|---|---|---|
+| [相机和语音](audio-board.zh-CN.md) | K1、K2、背屏、触控和相机模组 | 待机时长按 K1，确认有活动画面，无需发送图片。 |
+| [表情](dualeye.zh-CN.md) | BOOT、两块屏和安装方向 | 对照示例图检查聆听与静音的表情。 |
+| [最小板 USB](local-agent.zh-CN.md) | 原生 USB 数据口 | 读到所选板型和可用动作。 |
+
+## Audio Board 与 ESP32-S3 Core 最小板
 
 圆形板型按微雪 Audio Board PCB v1.1 适配。先核对丝印、可选面板 SKU、排线方向及触点。接线前先断电。J6 是 18 针显示 FPC，J3 是独立的 24 针 DVP 接口。拟接摄像头时核对模组针序、电压和方向。圆板配置使用 TY-OV5640-100MM-13-V1.0，背屏承担取景、复核与确认。本文下方的打印外壳适用于 DualEye。
 
@@ -20,7 +26,7 @@
 
 扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。先在台架验证屏幕、触控、声音和两个用户键，再核对装壳需求。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
 
-最小 Agent 使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
+Core 最小板使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
 [圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。`devices.buttons` 将 K1（`line: 9`）绑定到 `camera`，K2（`line: 10`）绑定到 `conversation`。K3 保留。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。实物 OV5640 共用板载 I²C，总线地址为 `0x3c`。当前 DVP 接线保留原生 USB。
 
@@ -52,7 +58,7 @@
 ## 初次上电顺序
 
 1. 用稳定 USB 供电，确认串口、板型和固件。按[快速开始](getting-started.zh-CN.md)完成备份和离线检查。
-2. DualEye 核对两块圆屏和 BOOT。圆板核对 K1、K2 和扬声器接口，再按可选面板 SKU 核对亮屏和触控。最小 Agent 直接检查 USB 和本地记忆。
+2. DualEye 核对两块圆屏和 BOOT。圆板核对 K1、K2 和扬声器接口，再按可选面板 SKU 核对亮屏和触控。Core 最小板直接检查 USB 和本地记忆。
 3. 配好语音所需服务后，从低音量验证播放、唤醒或 K2 对话。面板方向见[板型页](hardware-profiles.zh-CN.md)。
 4. 按目标板型的外壳条件复查供电、压线、板温及声学，再记录结果。
 

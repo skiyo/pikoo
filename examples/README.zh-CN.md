@@ -1,6 +1,16 @@
 # Pikoo 示例
 
-[English](README.md) | **简体中文** · [插件开发指南](../docs/plugin-sdk.zh-CN.md) · [正式插件和 Skill](../firmware/plugins/README.md)
+[English](README.md) | **简体中文** · [插件开发指南](../docs/plugin-sdk.zh-CN.md) · [正式插件和 Skill](../firmware/plugins/README.zh-CN.md)
+
+## 选择起点
+
+| 样例 | 可以学到什么 | 运行位置 |
+|---|---|---|
+| [音量](plugins/volume/) | “声音大一点”如何变成一次经过校验的调节和保存回执。 | 主机同步执行。 |
+| [相机](plugins/camera/) | “打开相机”如何等待预览就绪，如何处理取消。 | 主机异步执行。 |
+| [设备配置](device.example.json) | 家庭可以选择接入哪些服务。替换实际使用的占位值。 | 用 USB 写入私有副本。 |
+
+主机样例在 [Agent Core](../firmware/core/README.zh-CN.md) 中使用独立的双工具目录。接入真实硬件请从[正式插件](../firmware/plugins/README.zh-CN.md)开始。
 
 ## 离线运行两个 Agent 插件
 

@@ -1,10 +1,16 @@
-# Hardware
+# ESP32-S3 hardware and wiring
 
 **English** | [简体中文](hardware.zh-CN.md) · [Documentation](README.md)
 
-Match the physical board to its [build profile](hardware-profiles.md) first. Agent features depend on the fitted peripherals. After assembly, check [Audio Board controls](audio-board.md), [DualEye controls](dualeye.md) or [Core USB](usage.md). Use [status and capabilities](capabilities.md) to distinguish a build omission from a disabled or unready driver.
+Match the board revision to a [profile](hardware-profiles.md) before connecting peripherals. Start with one physical check per board. Use [USB state](capabilities.md) to separate an omitted plugin from a disabled device.
 
-## Audio Board and core-only
+| Experiment | Parts to check | First observable result |
+|---|---|---|
+| [Camera and speech](audio-board.md) | K1/K2, rear panel, touch and camera module | Hold K1 from standby and check for moving frames without sending a picture. |
+| [Expressive eyes](dualeye.md) | BOOT, both panels and their orientation | Compare listening and muted poses with the reference images. |
+| [Minimal USB](local-agent.md) | Native USB data port | Read the selected profile and available actions. |
+
+## Audio Board and ESP32-S3 Core
 
 The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscreen, optional panel SKU, ribbon orientation and contacts before connecting power. J6 is the 18-pin display FPC. J3 is the separate 24-pin DVP connector. Verify the camera module pin order, voltages and orientation before connecting a module. The round profile uses the TY-OV5640-100MM-13-V1.0 sensor module and the rear display for framing, review and confirmation. The printed enclosure below is for DualEye.
 

@@ -2,7 +2,9 @@
 
 [English](conversation-lifecycle.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-所有板型共用 Agent。最小 Agent 可通过 USB 操作离线记忆和已配置的文本推理。语音板的交互预设决定何时连接、开麦和退场，音频任务独立于后台 HTTP。
+**喊完“Hi, Pikoo”之后会发生什么？** 未静音待机时，[唤醒模型](../models/hi-pikoo/README.zh-CN.md)在本机监听。检测成功后设备请求建立语音会话，等问候结束再提问。孩子也可以按[圆板](audio-board.zh-CN.md)的 K2 或[双眼板](dualeye.zh-CN.md)的 BOOT 进入对话。
+
+[会话插件](../firmware/plugins/interaction/)配合板型预设管理语音动作。音频处理独立于后端 HTTP 请求。[ESP32-S3 Core 最小板](local-agent.zh-CN.md)使用 USB 记忆和可选的联网文本任务。
 
 ## 圆板语音会话
 

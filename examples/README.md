@@ -2,6 +2,16 @@
 
 **English** | [简体中文](README.zh-CN.md) · [Plugin guide](../docs/plugin-sdk.md) · [Production plugins and Skills](../firmware/plugins/README.md)
 
+## Choose a starting point
+
+| Example | What you learn | Where it runs |
+|---|---|---|
+| [Volume](plugins/volume/) | How “a little louder” becomes one checked change and a save receipt. | Synchronously on the host. |
+| [Camera](plugins/camera/) | How “open the camera” waits for a preview and handles cancellation. | Asynchronously on the host. |
+| [Device configuration](device.example.json) | Which services a family chooses to connect. Replace every placeholder you use. | Provision a private copy over USB. |
+
+The host examples use [Agent Core](../firmware/core/README.md) with a separate two-tool catalog. For real hardware start with the [production plugins](../firmware/plugins/README.md).
+
 ## Run two Agent plugins offline
 
 Use the [example runner](plugins/run.cpp) to trace authorization and receipts through the Agent backend. It simulates peripherals and model responses in memory. No network, secrets or device are needed.

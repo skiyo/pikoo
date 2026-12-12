@@ -2,7 +2,7 @@
 
 **English** | [简体中文](agent-execution.zh-CN.md) · [Documentation](README.md)
 
-Say **“A bit louder, then turn off the screen.”** This example follows a possible sequence on a voice board with audio, volume and display ready. It separates what the model requests from what the device actually does.
+A child asks **“A bit louder, then turn off the screen.”** On a voice board, [`volume`](../firmware/plugins/volume/SKILL.md) suggests a small gain change and [`display`](../firmware/plugins/display/SKILL.md) distinguishes temporary screen power from brightness. [Agent Core](../firmware/core/README.md) checks each action and delivers separate receipts. Follow one possible sequence below.
 
 ```mermaid
 sequenceDiagram

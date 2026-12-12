@@ -1,36 +1,36 @@
-# Pikoo Agent 3.0 · Documentation
+# Pikoo documentation
 
 **English** | [简体中文](README.zh-CN.md)
 
-**First device?** [Install](getting-started.md) → [Check local memory](usage.md#try-the-local-tools) → [Connect services](configuration.md).
+Pikoo is a real-time AI agent for children on ESP32-S3 hardware. A parent or builder chooses the board, enables plugins and connects services. Start with one interaction you can check together.
 
-## 1. Meet Pikoo
+| I want to… | Start here | First result |
+|---|---|---|
+| See how Pikoo works | [What Pikoo can do](../README.md#what-pikoo-can-do) → [Activities for families](agent.md) | Pick an activity and the hardware it needs. |
+| Try the code without a board | [Run the examples](../examples/README.md) | Get a volume receipt and a simulated preview. |
+| Build my first device | [Choose hardware](hardware-profiles.md) → [Check the wiring](hardware.md) → [Install](getting-started.md) | Read a saved record back over USB. |
+| Add a capability | [Plugin catalog](../firmware/plugins/README.md) → [SDK tutorial](plugin-sdk.md) | Trace a Skill from its manifest to a tool call and a receipt. |
 
-- [Project overview](../README.md) · [Capabilities and limits](agent.md) · [Common questions](faq.md)
+## Use Pikoo together
 
-## 2. Get started
+- [Daily use](usage.md) covers shared memories, lists, web questions and physical controls. Review [where data goes](../SECURITY.md) before connecting providers.
+- [Audio Board](audio-board.md) combines voice with [local photo review](camera.md). [DualEye](dualeye.md) renders expressions. [ESP32-S3 Core](local-agent.md) is the minimal USB experiment.
+- [Conversation lifecycle](conversation-lifecycle.md) explains when the microphone is active and what interrupt, end and mute do. [FAQ](faq.md)
 
-- [Choose a profile](hardware-profiles.md) → [Check wiring](hardware.md) → [Install and verify](getting-started.md)
-- [Configure Wi-Fi, Live, LLM and Search](configuration.md) · [Optional DualEye enclosure](../hardware/enclosure/README.md)
+## Understand the hardware agent
 
-## 3. Use Pikoo
+- [Agent Core](../firmware/core/README.md) → [Architecture](architecture.md) → [Trace a task](agent-execution.md)
+- [Hardware plugins and Skills](../firmware/plugins/README.md) → [Capabilities and permissions](capabilities.md) → [All 20 tools](family-tools.md)
+- [Shared memory and context](context-memory.md) · [Hi Pikoo wake detector](../models/hi-pikoo/README.md) · [Evaluation and limits](../models/hi-pikoo/MODEL_CARD.md)
 
-- [Everyday tasks](usage.md) covers lists, memory, time, forecasts and search. [Session controls](conversation-lifecycle.md) explains interrupt, end and mute.
-- [Audio Board](audio-board.md) → [Camera and vision](camera.md) · [DualEye and BOOT](dualeye.md) · [Core USB](usage.md#try-the-local-tools)
+## Build and experiment
 
-## 4. Understand the Agent
+- [Development and tests](development.md) · [Add a board](hardware-profiles.md) · [Plugin SDK](../sdk/plugin/README.md) · [Train and evaluate a detector](../training/README.md)
+- [Optional DualEye enclosure](../hardware/enclosure/README.md) · [Connection sounds](../firmware/plugins/interaction/prompts/README.md)
 
-- [Architecture](architecture.md) → [Follow one task](agent-execution.md) → [Capabilities and permissions](capabilities.md) → [Tool reference](family-tools.md)
-- [Context and memory](context-memory.md) · [Voice lifecycle](conversation-lifecycle.md) · [What stays on the device](../SECURITY.md) · [Device reference](local-agent.md)
+## Maintain and share
 
-## 5. Build and extend
+- [Configuration fields](configuration.md) · [Firmware, USB and recovery](firmware.md) · [Troubleshooting](troubleshooting.md)
+- [Build and distribution](release.md) · [Public checks](public-audit.md) · [Contributing](../CONTRIBUTING.md) · [Source license](../LICENSE) · [Weights](../models/hi-pikoo/LICENSE.md) · [Third-party terms](../THIRD_PARTY.md)
 
-- [Build and simulate](development.md) · [Plugin SDK with Volume and Camera](plugin-sdk.md) · [Run Volume and Camera](../examples/README.md) · [Plugins and Skills](../firmware/plugins/README.md) · [Contribute](../CONTRIBUTING.md)
-- [Hi Pikoo wake model](../models/hi-pikoo/README.md) · [Model card](../models/hi-pikoo/MODEL_CARD.md) · [Training and evaluation](../training/README.md)
-
-## 6. Maintain and troubleshoot
-
-- [Configuration fields](configuration.md) · [Firmware, USB and recovery](firmware.md) · [Troubleshoot by symptom](troubleshooting.md)
-- [Build and distribution](release.md) · [Publication checks](public-audit.md) · [Privacy and security](../SECURITY.md) · [Third-party terms](../THIRD_PARTY.md)
-
-Run commands from the matching source root unless noted. Replace `PORT` with your USB port. Keep private files outside Git. The language switch at the top of each guide changes the documentation language only.
+Run commands from the repository root unless noted. Replace `PORT` with the device's USB port and keep private files outside Git. The documentation language switch does not change the device language.

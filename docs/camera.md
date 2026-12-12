@@ -2,7 +2,9 @@
 
 **English** | [简体中文](camera.zh-CN.md) · [Documentation](README.md)
 
-**Try it without sending a photo.** Aim at a test card. Hold K1, wait for a moving preview, press K1, inspect the still image and press K2 to discard. A local preview never gives the model a live video feed. [Hardware requirements](audio-board.md)
+**Practice discarding a photo first.** Choose a card with one word and no personal details. From standby, hold K1 until the preview moves. Press K1 to capture, review the whole picture together and press K2 to discard. The viewfinder stays local. [Hardware requirements](audio-board.md)
+
+For voice questions, set up Live and a [vision-capable Responses endpoint](configuration.md#pick-the-services-for-a-task). The [camera Skill](../firmware/plugins/camera/SKILL.md) guides preview and capture. The on-device review controls decide whether a picture leaves the board.
 
 ## From a question to an answer
 

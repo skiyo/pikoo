@@ -1,31 +1,46 @@
-# Agent 3.0 plugins and Skills · 插件与 Skill
+# Hardware plugins and Skills
 
-[Developer guide](../../docs/plugin-sdk.md) · [中文开发指南](../../docs/plugin-sdk.zh-CN.md) · [Examples](../../examples/README.md) · [运行样例](../../examples/README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md)
 
-Each ID links to a manifest. A dash means the capability reports state or shares an executor such as `body_perform`. The [catalog builder](../../tools/plugin_catalog.py) binds status-only hardware to its board probe. Core services live in [firmware/core](../core). Shared bus helpers live in [platform drivers](../platform/esp32/drivers).
+[Agent Core](../core/README.md) · [Write a plugin](../../docs/plugin-sdk.md) · [Offline examples](../../examples/README.md)
 
-点击 ID 查看声明。工具列的横线表示只报告状态，或由 `body_perform` 等工具统一执行。只读硬件通过板型探针注册。核心服务与硬件插件共用目录生成器。共享的总线辅助代码放在平台驱动层。
+Follow “a little louder” through [`volume`](volume/plugin.json). The [Skill](volume/SKILL.md) suggests a 3 dB change. The [turn policy](../core/include/pikoo_policy.hpp) checks the request. The [executor](volume/plugin.hpp) sends the change to the board and reports the applied value and save status. A Skill describes how to use a capability. Only the executor can change the hardware.
 
-| ID | Capability / 能力 | Skill & code / 说明与实现 | Owned tools / 注册工具 |
+## 13 hardware and interaction plugins
+
+Open an ID for the manifest, **Skill** for the model instructions or **C++** for the installer. A dash means the plugin reports state, handles physical input or uses a shared tool. Board names refer to the standard [profiles](../../docs/hardware-profiles.md).
+
+| Source | What to try | Hardware | Tools registered here |
 |---|---|---|---|
-| [`wifi`](../plugins/wifi/plugin.json) | 网络 / Network connection | [Skill](../plugins/wifi/SKILL.md) | — |
-| [`audio`](../plugins/audio/plugin.json) | 麦克风与扬声器 / Microphone and speaker | [Skill](../plugins/audio/SKILL.md) | — |
-| [`wake`](../plugins/wake/plugin.json) | 本地唤醒 / Local wake detector | [Skill](../plugins/wake/SKILL.md) | — |
-| [`button`](../plugins/button/plugin.json) | 实体键 / Physical keys | [Skill](../plugins/button/SKILL.md) | — |
-| [`touch`](../plugins/touch/plugin.json) | 触控 / Touch input | [Skill](../plugins/touch/SKILL.md) | — |
-| [`sd`](../plugins/sd/plugin.json) | 存储卡 / Removable storage | [Skill](../plugins/sd/SKILL.md) | — |
-| [`volume`](../plugins/volume/plugin.json) | 音量 / Speaker gain | [Skill](../plugins/volume/SKILL.md) · [C++](../plugins/volume/plugin.hpp) | `body_set_audio` |
-| [`camera`](../plugins/camera/plugin.json) | 相机与本地复核 / Local viewfinder and camera, physical confirmation for vision | [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | `camera_control` |
-| [`display`](../plugins/display/plugin.json) | 屏幕与背光 / Screen power and brightness | [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | `display_power` · `body_set_display` |
-| [`rgb`](../plugins/rgb/plugin.json) | 装饰灯环 / Decorative ring | [Skill](../plugins/rgb/SKILL.md) · [C++](../plugins/rgb/plugin.hpp) | `rgb_control` |
-| [`eyes`](../plugins/eyes/plugin.json) | 眼睛与表情 / Rendered eyes | [Skill](../plugins/eyes/SKILL.md) · [C++](../plugins/eyes/plugin.hpp) | — |
-| [`session`](../plugins/interaction/plugin.json) | 语音会话 / Voice conversation | [Skill](../plugins/interaction/SKILL.md) · [C++](../plugins/interaction/plugin.hpp) | — |
-| [`body`](../plugins/body/plugin.json) | 身体状态和动作 / Body state and supported actions | [Skill](../plugins/body/SKILL.md) · [C++](../plugins/body/plugin.hpp) | `body_get_state` · `body_perform` |
-| [`memory`](../core/memory/plugin.json) | 家庭记忆和清单 / Explicit household records and lists | [Skill](../core/memory/SKILL.md) · [C++](../core/memory/plugin.hpp) | `memory_save` · `memory_search` · `memory_list` · `memory_update` · `memory_forget` · `memory_clear` · `family_list` |
-| [`search`](../core/search/plugin.json) | 网络检索与天气 / Sourced web and weather lookup | [Skill](../core/search/SKILL.md) · [C++](../core/search/plugin.hpp) | `web_search` · `weather_forecast` · `read_webpage` |
-| [`clock`](../core/clock/plugin.json) | 时钟 / Synchronized local time | [Skill](../core/clock/SKILL.md) · [C++](../core/clock/plugin.hpp) | `clock_now` |
-| [`device`](../core/device/plugin.json) | 设备能力与状态 / Device capabilities and current status | [Skill](../core/device/SKILL.md) · [C++](../core/device/plugin.hpp) | `device_capabilities` · `device_status` |
+| [`audio`](../plugins/audio/plugin.json) · [Skill](../plugins/audio/SKILL.md) | Capture voice and play the reply. Check microphone routing with `device_status`. | Both voice boards | — |
+| [`wake`](../plugins/wake/plugin.json) · [Skill](../plugins/wake/SKILL.md) | Listen for a local wake phrase while audio is enabled and unmuted. | Both voice boards | — |
+| [`volume`](../plugins/volume/plugin.json) · [Skill](../plugins/volume/SKILL.md) · [C++](../plugins/volume/plugin.hpp) | Set gain or a percentage, respect the ceiling and report persistence. | Both voice boards | `body_set_audio` |
+| [`button`](../plugins/button/plugin.json) · [Skill](../plugins/button/SKILL.md) | Handle physical gestures with BOOT or K1/K2. A model cannot press a key. | Both voice boards | — |
+| [`session`](../plugins/interaction/plugin.json) · [Skill](../plugins/interaction/SKILL.md) · [C++](../plugins/interaction/plugin.hpp) | End a conversation, stop speech or mute the microphone through `body_perform`. | Both voice boards | — |
+| [`display`](../plugins/display/plugin.json) · [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | Change backlight or switch the panel on and off. Turning it off ends a preview. | Both voice boards | `display_power` · `body_set_display` |
+| [`eyes`](../plugins/eyes/plugin.json) · [Skill](../plugins/eyes/SKILL.md) · [C++](../plugins/eyes/plugin.hpp) | Use `body_perform` to blink, change gaze or show an expression. | DualEye | — |
+| [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | Preview, capture, check status or close. The user confirms sharing on the device. | Audio Board | `camera_control` |
+| [`touch`](../plugins/touch/plugin.json) · [Skill](../plugins/touch/SKILL.md) | Accept input on the rear panel, including the review controls. | Audio Board | — |
+| [`rgb`](../plugins/rgb/plugin.json) · [Skill](../plugins/rgb/SKILL.md) · [C++](../plugins/rgb/plugin.hpp) | Adjust idle decoration. Active indicators have priority. | Audio Board | `rgb_control` |
+| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | Mount a card with USB controls and report capacity. Disabled at startup by default. | Audio Board | — |
+| [`wifi`](../plugins/wifi/plugin.json) · [Skill](../plugins/wifi/SKILL.md) | Connect to the chosen endpoints and report connection state. | Voice boards, optional on Core | — |
+| [`body`](../plugins/body/plugin.json) · [Skill](../plugins/body/SKILL.md) · [C++](../plugins/body/plugin.hpp) | Read settings and adapt the action list to the available display and audio. | Both voice boards | `body_get_state` · `body_perform` |
 
-The [runtime](../core/include/pikoo_runtime.hpp) installs these modules for the board. An available or on-demand capability contributes its Skill to reasoning requests. A tool also needs a working executor, its dependencies and permission for this turn. [Device hooks](../platform/esp32/main/agent_tools.inc) and [simulated peripherals](../simulator/plugin_host.hpp) supply different execution environments. A camera request cannot authorize an upload.
+## Four services shared by all boards
 
-[运行时](../core/include/pikoo_runtime.hpp)为板型安装这些模块。就绪或可按需探测的能力将 Skill 提供给推理请求。工具还受执行器、依赖和[当轮授权](../core/include/pikoo_policy.hpp)限制。查看[设备适配](../platform/esp32/main/agent_tools.inc)与[模拟外设](../simulator/plugin_host.hpp)了解回执来源。语音请求不能代替照片上传前的本地确认。
+These modules live under [`firmware/core`](../core/README.md). Availability depends on storage, clock, network and service configuration. All 17 modules together define [20 tools](../../docs/family-tools.md).
+
+| Source | What it does | Tools registered here |
+|---|---|---|
+| [`device`](../core/device/plugin.json) · [Skill](../core/device/SKILL.md) · [C++](../core/device/plugin.hpp) | Discover capabilities and read measurements or current microphone state. | `device_capabilities` · `device_status` |
+| [`memory`](../core/memory/plugin.json) · [Skill](../core/memory/SKILL.md) · [C++](../core/memory/plugin.hpp) | Use shared structured records, a shopping list and a to-do list. | `memory_save` · `memory_search` · `memory_list` · `memory_update` · `memory_forget` · `memory_clear` · `family_list` |
+| [`clock`](../core/clock/plugin.json) · [Skill](../core/clock/SKILL.md) · [C++](../core/clock/plugin.hpp) | Read synchronized local time using the configured time zone. | `clock_now` |
+| [`search`](../core/search/plugin.json) · [Skill](../core/search/SKILL.md) · [C++](../core/search/plugin.hpp) | Find sources, look up weather and extract public pages when configured. | `web_search` · `weather_forecast` · `read_webpage` |
+
+## Check a plugin on your board
+
+1. Find the board's [JSON](../boards/). The `extensions` map selects physical features. Derived capabilities such as `eyes` depend on the display view. `session` lives in [`interaction/`](interaction/).
+2. Inspect `status`, then `agent capabilities` and `agent state` over [USB](../../docs/firmware.md) in muted standby. An installed camera may still need its first probe. A mounted SD card grants no file access.
+3. If an action is missing, check [switches](../../docs/configuration.md#plugin-switch-precedence), dependencies and [authorization](../../docs/capabilities.md). The [builder](../../tools/plugin_catalog.py) compiles trusted sources into the firmware. Editing a Skill requires a rebuild.
+
+[Device callbacks](../platform/esp32/main/agent_tools.inc) · [Simulated peripherals](../simulator/plugin_host.hpp) · [Shared drivers](../platform/esp32/drivers/)

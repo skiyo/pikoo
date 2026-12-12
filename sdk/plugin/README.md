@@ -2,9 +2,13 @@
 
 [English guide](../../docs/plugin-sdk.md) · [中文指南](../../docs/plugin-sdk.zh-CN.md) · [Examples](../../examples/README.md) · [可运行样例](../../examples/README.zh-CN.md)
 
+[Agent Core](../../firmware/core/README.md) accepts a board probe, a manifest and a Skill for each hardware capability. Start with [a speaker](../../examples/plugins/volume/) for an immediate result or [a viewfinder](../../examples/plugins/camera/) for a result delivered later.
+
+[Agent Core 中文说明](../../firmware/core/README.zh-CN.md)介绍硬件探针、插件声明和 Skill 如何接入设备。即时回执从[扬声器样例](../../examples/plugins/volume/)开始，异步回执从[取景器样例](../../examples/plugins/camera/)开始。
+
 Agent 3.0 uses the [C++17 SDK v1](include/pikoo_plugin.hpp). Every [production capability](../../firmware/plugins/README.md) has a manifest and a Skill. The build generates the catalog. The session task installs it and checks ownership of each tool. Keep descriptors, probes and callbacks alive for the session.
 
-Agent 3.0 采用 [C++17 SDK v1](include/pikoo_plugin.hpp)。每项[正式能力](../../firmware/plugins/README.md)都有声明和 Skill。构建时生成目录，会话任务安装插件并核验工具归属。描述符、探针和回调需要在整个会话期间有效。
+Agent 3.0 采用 [C++17 SDK v1](include/pikoo_plugin.hpp)。每项[正式能力](../../firmware/plugins/README.zh-CN.md)都有声明和 Skill。构建时生成目录，会话任务安装插件并核验工具归属。描述符、探针和回调需要在整个会话期间有效。
 
 | Contract / 接口 | Source / 源码 |
 |---|---|

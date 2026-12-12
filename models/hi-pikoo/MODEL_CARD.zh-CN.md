@@ -2,6 +2,12 @@
 
 [English](MODEL_CARD.md) | **简体中文**
 
+## 使用场景
+
+在 Pikoo 的 ESP32-S3 语音板上发起对话。面向的使用者包括儿童，[策略](wake-policy.json)中的 `real_child_accepted: false` 表明儿童实声验收尚未完成。目前没有经过验证的儿童专属准确率。也可以用[实体按键](../../docs/hardware-profiles.zh-CN.md)开始会话。一次触发无法授权工具，也无法证明说话者的身份。
+
+## 输入与判定
+
 该 INT8 检测器在 ESP32-S3 上识别完整的 “Hi, Piku” 或 “Hi, Piko”。输出为唤醒事件，不识别说话人身份，也不转写语音。
 
 | 项目 | 数值 |

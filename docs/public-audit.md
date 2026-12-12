@@ -15,6 +15,8 @@ bash tools/check.sh
 
 ## Review by component
 
+Trace one [homepage example](../README.md#what-pikoo-can-do) to the matching [plugin and Skill](../firmware/plugins/README.md). Check the hardware, provider and physical confirmation it requires. A claim about children needs evidence from that population. Synthetic wake fixtures and successful builds only describe those tests.
+
 | Change | Verify |
 |---|---|
 | Firmware and plugins | Board profiles, capability readiness, current-turn permissions, cancellation and receipts. Check [all three builds](release.md). |

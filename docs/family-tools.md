@@ -2,7 +2,14 @@
 
 **English** | [简体中文](family-tools.zh-CN.md) · [Documentation](README.md)
 
-These are model function names and example argument objects. Availability changes by profile, plugin state and [current request](capabilities.md). USB commands have their own framing. The examples below illustrate the contract. Never clear a real household snapshot to test an example.
+Use this reference to trace a [spoken request](../README.md#what-pikoo-can-do) to a model function and its receipt. [Agent Core](../firmware/core/README.md) contributes 13 functions. [Hardware plugins](../firmware/plugins/README.md) contribute 7. Availability changes by board, state and [latest request](capabilities.md). [USB](firmware.md) has its own syntax. Use disposable data when trying a write or delete operation.
+
+| I want to… | Check the owning module |
+|---|---|
+| Inspect a device or recall a preference | [Device](../firmware/core/device/plugin.hpp) · [Memory](../firmware/core/memory/tools.inc) |
+| Adjust the speaker or screen | [Volume](../firmware/plugins/volume/plugin.hpp) · [Display](../firmware/plugins/display/plugin.hpp) |
+| Wink, end a session, light the ring or open the camera | [Body](../firmware/plugins/body/plugin.hpp) · [RGB](../firmware/plugins/rgb/plugin.hpp) · [Camera](../firmware/plugins/camera/plugin.hpp) |
+| Resolve a date or check a forecast | [Clock](../firmware/core/clock/tools.inc) · [Search](../firmware/core/search/tools.inc) |
 
 ## Read the device
 

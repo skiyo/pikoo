@@ -14,6 +14,10 @@ Use the [raw console](firmware.md) to read `PIKOO_DEVICE`. A muted USB check des
 
 ## What the model receives
 
+For example, the [camera manifest](../firmware/plugins/camera/plugin.json) lists `open`, `capture`, `close` and `status`. The [Skill](../firmware/plugins/camera/SKILL.md) tells the model to wait for a frame. The [camera installer](../firmware/plugins/camera/plugin.hpp) checks display and session readiness. Upload is outside the tool's action list. A physical [review event](camera.md) is required.
+
+The latest speaker's words can authorize a specific action. Pikoo cannot distinguish a child from a parent by voice. Keep device setup and access to USB under adult control.
+
 The full snapshot describes `compiled`, `enabled`, `configured`, `ready`, `state`, `actions`, `dependencies`, `permission`, `version` and `description`. An inactive capability may report no actions. Compact snapshots and capability Skills include only `ready` and on-demand `not_probed` items. Permission labels describe intent. The [policy](../firmware/core/include/pikoo_policy.hpp) and executors enforce the actual checks.
 
 ```mermaid

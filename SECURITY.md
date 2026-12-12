@@ -2,6 +2,19 @@
 
 **English** | [简体中文](SECURITY.zh-CN.md)
 
+## Before the first family conversation
+
+An adult chooses the providers in [device configuration](docs/configuration.md). Show everyone the microphone controls on [DualEye](docs/dualeye.md) or [Audio Board](docs/audio-board.md). Try a made-up word on a card before using [photo review](docs/camera.md).
+
+| What you do | What to keep in mind |
+|---|---|
+| Say the wake phrase | The detector recognizes a phrase. It cannot authenticate a parent or identify a child. |
+| Ask Pikoo to remember a preference | Anyone using the device may recall the record. Relevant text can enter later model requests. Avoid private details. |
+| Review a photo | Inspect the whole frame. Press K2 to discard. K1 or the check mark confirms sending. Anyone holding the device can make this choice. |
+| Ask a web question | Query text goes to the selected provider. Check answers and sources together. |
+
+[Tool authorization](docs/capabilities.md) checks the latest request and the proposed action. It does not verify age or provide a separate parental account. Consider what each provider receives before enabling a service.
+
 ## Data boundaries
 
 ```mermaid

@@ -23,6 +23,8 @@ Check the board, firmware version, application hash and free space in the 6 MiB 
 
 ## Distribution rules
 
+The source tree contains [Agent Core](../firmware/core/README.md), [hardware plugins and Skills](../firmware/plugins/README.md), examples and the [non-commercial detector](../models/hi-pikoo/LICENSE.md). The board profile determines what is embedded in a binary. Choose a delivery path by checking its contents.
+
 | Target | CI checks | Public output |
 |---|---|---|
 | `esp32s3-core` | Default build, image layout, no wake model | Core ZIP with metadata, checksums and notices |

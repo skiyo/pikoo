@@ -1,6 +1,8 @@
-# Pikoo 小猫外壳打印文件
+# DualEye 1.28 可选打印外壳
 
 [English](README.md) | **简体中文** · [项目首页](../../README.zh-CN.md) · [官网](https://pikoo.lol/)
+
+这套猫形外壳是[双眼板实验](../../docs/dualeye.zh-CN.md)的一种装配选择。先在裸板上检查两块屏幕和 BOOT 键。[概念图](../../docs/images/pikoo-enclosure.webp)仅供了解外观，零件方向和装配配合以[装配指南](guide.html)为准。
 
 打印件对应非触控 DualEye 1.28，固件使用 `waveshare-dualeye-1.28` 板型 JSON。实物装配和双眼方向验收见下文。圆板的接线和台架验证另见[硬件](../../docs/hardware.zh-CN.md)。
 

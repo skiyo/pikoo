@@ -2,6 +2,24 @@
 
 **English** | [简体中文](faq.zh-CN.md) · [Documentation](README.md)
 
+## Before trying Pikoo with children
+
+### What can we try without sharing audio?
+
+Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or open the [DualEye preview](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K1 and discard the picture with K2.
+
+### Does it recognize a particular child's voice?
+
+No. [Hi Pikoo](../models/hi-pikoo/MODEL_CARD.md) detects a phrase. It cannot tell who spoke or authenticate a parent. Validation on real child speech is still pending. Use a board button if the phrase is missed.
+
+### Who controls the answers and the data?
+
+An adult selects the Live, reasoning and search providers. Responses can be incorrect. Check sources together. Stored household records are shared across users of the device. [Review the data flow](../SECURITY.md) and [manage memories](context-memory.md).
+
+### Is Agent Core a fourth board?
+
+[Agent Core](../firmware/core/README.md) is software on all three boards. [ESP32-S3 Core](local-agent.md) is the minimal USB board profile. [Hardware plugins](../firmware/plugins/README.md) add capabilities to the shared runtime.
+
 ## Questions about Agent 3.0
 
 ### How do I check a build?
@@ -23,7 +41,7 @@ Pikoo checks the current request, recent city mentions and an explicitly saved d
 ## Product and hardware
 
 ### Is the whole AI model running on ESP32?
-No. ESP32 runs wake detection, conversation state, orchestration, tools and storage. Voice and reasoning models run at your configured endpoints. This is a device-owned Agent with cloud inference.
+The ESP32-S3 runs the wake detector on voice boards and manages sessions, tools and storage on every board. Your configured providers run the voice and reasoning models.
 
 ### Does Pikoo work without Internet?
 USB can read local memory without service access. Voice, model reasoning and web search require their configured network services. Standby wake runs locally on DualEye and Audio Board.

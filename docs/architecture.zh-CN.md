@@ -1,8 +1,8 @@
-# Agent 3.0 架构
+# ESP32-S3 硬件 Agent 的架构
 
 [English](architecture.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-所有板型运行同一套 C++ Agent。板型配置决定构建时包含哪些硬件，运行时探测决定此刻可用的操作，本轮用户发言进一步约束模型能提出哪些请求。会话任务负责派发并核对结果。[系统总览](../README.zh-CN.md) · [跟踪一次任务](agent-execution.zh-CN.md)
+三种实验板型使用同一套 [Agent Core](../firmware/core/README.zh-CN.md)。孩子可以请双眼板眨眼，也可以和圆板一起读卡片。这些差异来自板型配置、[硬件插件和对应的 Skill](../firmware/plugins/README.zh-CN.md)。Live 和推理模型运行在配置的服务端，设备负责判断授权并执行动作。[项目总览](../README.zh-CN.md) · [跟踪任务](agent-execution.zh-CN.md)
 
 ## 从接线到可调用能力
 
@@ -26,6 +26,8 @@ flowchart TD
 
 ## 模块与职责
 
+以眨眼为例。[双眼板配置](../firmware/boards/waveshare-dualeye-1.28.json)选择双眼显示模式。屏幕就绪后，[双眼 Skill](../firmware/plugins/eyes/SKILL.md) 描述动作，[`body_perform`](../firmware/plugins/body/plugin.hpp) 提供对应选项。使用单屏的圆板也能用同一个工具管理会话，但动作列表中没有眨眼。
+
 | 层 | 位置 | 职责 |
 |---|---|---|
 | ESP32-S3 平台 | `firmware/platform/esp32/` | 启动、任务、USB、传输、板载存储和共享总线 |
@@ -44,7 +46,7 @@ flowchart TD
 | 层次 | 输入与职责 | 实现 |
 |---|---|---|
 | 会话 | 从 Live 事件和 USB 输入组织上下文，处理插话和最终回传 | [Agent](../firmware/core/pikoo_agent.cpp) |
-| 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [插件与 Skill](../firmware/plugins/README.md) · [注册](../firmware/core/include/pikoo_runtime.hpp) |
+| 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [插件与 Skill](../firmware/plugins/README.zh-CN.md) · [注册](../firmware/core/include/pikoo_runtime.hpp) |
 | 策略与工具 | 根据最新发言筛选工具，复查参数与可用性，再顺序执行 | [策略](../firmware/core/include/pikoo_policy.hpp) · [后端](../firmware/core/pikoo_backend.cpp) |
 | 持久化 | 清单或记忆变化后校验快照，一起提交数据和回执 | [记忆](../firmware/core/memory.inc) · [存储](../firmware/platform/esp32/main/agent_storage.cpp) |
 

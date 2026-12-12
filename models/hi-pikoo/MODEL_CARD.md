@@ -2,6 +2,12 @@
 
 **English** | [简体中文](MODEL_CARD.zh-CN.md)
 
+## Intended use
+
+Start a voice session on Pikoo's ESP32-S3 voice boards. The intended audience includes children, but the [policy](wake-policy.json) records `real_child_accepted: false`. There is no validated child-specific accuracy figure. Provide a [physical button](../../docs/hardware-profiles.md) as another way to start a session. A trigger cannot authorize a tool or establish a person's identity.
+
+## Input and decision
+
 This INT8 detector recognizes a complete “Hi, Piku” or “Hi, Piko” wake phrase on ESP32-S3. Its output is a trigger, with no speaker identification or speech transcription.
 
 | Property | Value |

@@ -2,6 +2,10 @@
 
 [English and dependency inventory](THIRD_PARTY.md) | **简体中文**
 
+## 不同构建包含什么
+
+[Agent Core](firmware/core/README.zh-CN.md) 和[硬件插件](firmware/plugins/README.zh-CN.md)使用所选板型对应的依赖。Core 包内附相应的组件许可。两块语音板默认嵌入 [Hi Pikoo](models/hi-pikoo/LICENSE.md)。复用权重前请查看独立的非商业条款与[来源声明](models/hi-pikoo/ATTRIBUTION.md)。[分发规则](docs/release.zh-CN.md)
+
 原创源码、眼睛图形和项目文档适用 [Apache-2.0](LICENSE)。请保留 [NOTICE](NOTICE) 和所用第三方依赖的原始许可。完整版本、来源链接和许可见[依赖表](THIRD_PARTY.md#software-inventory)。
 
 ## 固件与开发工具

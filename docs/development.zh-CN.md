@@ -4,6 +4,8 @@
 
 ## 选择开发任务
 
+先从想看到的效果选入口。让另一种双屏硬件眨眼，先看显示驱动和板型。如果要改模型何时能选择眨眼，查看[双眼 Skill](../firmware/plugins/eyes/SKILL.md)、[动作定义](../firmware/plugins/body/plugin.hpp)和[授权策略](../firmware/core/include/pikoo_policy.hpp)。修改任务排队或取消方式时，从 [Agent Core](../firmware/core/README.zh-CN.md) 开始。
+
 | 目标 | 实现路径 | 先验证 |
 |---|---|---|
 | 改接线 | [板型 JSON](hardware-profiles.zh-CN.md) → 解析器 → 生成板型定义 | 解析下方真实和模拟板型 |
@@ -99,7 +101,7 @@ bash tools/test-core.sh
 
 ## 验证固件修改
 
-用 `tools/build-device.sh` 构建受影响的[板型](hardware-profiles.zh-CN.md)。Software checks 流水线编译最小 Agent、DualEye 与 Audio Board。对同一目标在本地构建，记录镜像大小、分区余量和静态内存。板上在语音与后端并发时测量堆低水位、最大连续块、栈余量、队列峰值和 I²S 错误，使用临时数据验证重启读回与取消。声学、断电和长稳必须有实机证据，应报告时长与负载而不是笼统写“通过”。
+用 `tools/build-device.sh` 构建受影响的[板型](hardware-profiles.zh-CN.md)。Software checks 流水线编译Core 最小板、DualEye 与 Audio Board。对同一目标在本地构建，记录镜像大小、分区余量和静态内存。板上在语音与后端并发时测量堆低水位、最大连续块、栈余量、队列峰值和 I²S 错误，使用临时数据验证重启读回与取消。声学、断电和长稳必须有实机证据，应报告时长与负载而不是笼统写“通过”。
 
 如要包含训练测试，请先[准备训练环境并设置两个上游源码路径](../training/README.zh-CN.md)，再使用该 Python 解释器运行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。检查是否有跳过项。语料下载和付费音频生成需要单独执行。
 

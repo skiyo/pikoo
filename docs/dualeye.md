@@ -2,7 +2,7 @@
 
 **English** | [简体中文](dualeye.zh-CN.md) · [Documentation](README.md)
 
-This guide covers the DualEye display extension. Its two round panels and rendered eye controls are specific to the DualEye profile. For the Audio Board single panel and its orientation, see [Board profiles](hardware-profiles.md).
+Choose the non-touch DualEye board to give Pikoo a face. Ask “Blink left” and match the result to the child's left as they face the screens. The [`eyes` Skill](../firmware/plugins/eyes/SKILL.md) describes expressions, the [body plugin](../firmware/plugins/body/plugin.hpp) exposes the actions and the [display plugin](../firmware/plugins/display/) drives the screens. A printed [enclosure](../hardware/enclosure/README.md) is optional. For photo experiments use [Audio Board](audio-board.md).
 
 Two circular 240 × 240 panels share the C++ renderer in `firmware/plugins/eyes`. ESP and desktop use the same pose and pixel drawing code. Device lifecycle and output level drive expressions; preview-only poses never change Agent state.
 

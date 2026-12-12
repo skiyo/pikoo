@@ -1,0 +1,29 @@
+# Agent Core on ESP32-S3
+
+**English** | [简体中文](README.zh-CN.md)
+
+**Agent Core** is the C++ runtime on every Pikoo board. [ESP32-S3 Core](../../docs/local-agent.md) is the smallest board profile. It lets you test the same storage and USB paths without a microphone, camera or display.
+
+## What Core does with a request
+
+Imagine a child asking “Will it rain tomorrow?” during a conversation about Shanghai.
+
+1. [Live](pikoo_agent.cpp) handles voice events. The session delegates a task to the [backend](pikoo_backend.cpp). A USB `agent ask` request can start a text task directly.
+2. [Context selection](memory/context.inc) can supply a recent city or a saved default. If the city is missing, ask for it. Stored text and earlier answers grant no permission to act.
+3. The [runtime](include/pikoo_runtime.hpp) supplies current capabilities and Skills. The [policy](include/pikoo_policy.hpp) filters the functions the reasoning service can propose. The agent checks the specific arguments and availability again before execution.
+4. The [forecast executor](search/tools.inc) uses the synchronized date and the named city. The backend checks sources and returns a result or a failure. An interruption cancels pending work. Completed changes stay in place.
+
+Speech and reasoning run through configured providers. The device owns the session, task order, permission checks, hardware calls and local store. [Execution timeline](../../docs/agent-execution.md) · [Privacy](../../SECURITY.md)
+
+## Four core services
+
+| Module | Responsibility | Check before use |
+|---|---|---|
+| [Device](device/plugin.hpp) · [Skill](device/SKILL.md) | `device_capabilities` lists actions and dependencies. `device_status` reads current state. | Use [USB](../../docs/firmware.md) to compare capabilities and state. |
+| [Memory](memory/tools.inc) · [Skill](memory/SKILL.md) | Six `memory_*` functions plus `family_list`. [Structured records and lists](../../docs/context-memory.md) share one snapshot. | Storage must be writable for changes. Clearing requires explicit confirmation. |
+| [Clock](clock/tools.inc) · [Skill](clock/SKILL.md) | `clock_now` gives local date, weekday and time. | Check synchronization and time zone. |
+| [Search](search/tools.inc) · [Skill](search/SKILL.md) | `web_search`, `weather_forecast` and optional `read_webpage`. | Check Wi-Fi, service credentials, city and date for weather, and a compatible extraction endpoint for pages. |
+
+## Where hardware joins Core
+
+The [generated catalog](../../tools/plugin_catalog.py) binds 13 service tools and 7 hardware tools across all profiles. The [plugin registry](pikoo_plugin.cpp) reads probes and tracks asynchronous work. A board may expose fewer tools. Compare [Volume and Camera](../../examples/README.md) with the [hardware catalog](../plugins/README.md) before [adding a capability](../../docs/plugin-sdk.md).

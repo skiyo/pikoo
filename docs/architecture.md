@@ -1,8 +1,8 @@
-# Agent 3.0 architecture
+# How the ESP32-S3 hardware agent works
 
 **English** | [简体中文](architecture.zh-CN.md) · [Documentation](README.md)
 
-Each board runs one C++ Agent. A board profile selects the hardware at build time. Probes determine which operations are currently available. The latest request determines which of those operations the model can propose. The session task owns dispatch and checks the result. [System overview](../README.md) · [Trace a task](agent-execution.md)
+The same [Agent Core](../firmware/core/README.md) runs the three experimental boards. A child can ask for a wink on DualEye or read a card with Audio Board. The difference starts with a board profile, then a [hardware plugin and its Skill](../firmware/plugins/README.md). Live and the reasoning model run at configured endpoints. The board owns permission checks and hardware execution. [System overview](../README.md) · [Trace a task](agent-execution.md)
 
 ## From wiring to a callable capability
 
@@ -25,6 +25,8 @@ flowchart TD
 ```
 
 ## Modules and responsibilities
+
+Follow a wink through the diagram. The [DualEye profile](../firmware/boards/waveshare-dualeye-1.28.json) selects the eyes view. When the display is ready, the [eyes Skill](../firmware/plugins/eyes/SKILL.md) describes the gesture and [`body_perform`](../firmware/plugins/body/plugin.hpp) offers it. On the single-panel Audio Board, the same tool can control the session but omits eye gestures.
 
 | Layer | Location | Responsibility |
 |---|---|---|

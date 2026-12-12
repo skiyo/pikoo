@@ -2,7 +2,9 @@
 
 [English](audio-board.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-适用于使用 `camera_companion` 交互预设的微雪圆板。[检查接线](hardware.zh-CN.md)并[安装匹配镜像](getting-started.zh-CN.md)。使用视觉功能需接入 SKU 30499 的 1.47 寸背屏和 OV5640。无需插卡。
+[一起读生词](agent.zh-CN.md)或进行语音对话可以用这块板。K2 管对话，K1 管相机。[`camera_companion` 板型](../firmware/boards/waveshare-audio-v1.1.json)搭配 OV5640 和 SKU 30499 的 1.47 寸背部触屏。[`camera`](../firmware/plugins/camera/SKILL.md)、[`display`](../firmware/plugins/display/SKILL.md) 和 [`touch`](../firmware/plugins/touch/SKILL.md) 共同支持本机复核。无需插卡。
+
+[核对接线](hardware.zh-CN.md) → [安装匹配的固件](getting-started.zh-CN.md) → [试拍但不发送](camera.zh-CN.md)
 
 ## 开始对话
 

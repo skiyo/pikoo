@@ -1,4 +1,8 @@
-# Camera companion sound effects
+# Audio Board connection sounds · 圆板连接提示音
+
+After “Hi, Pikoo” or a K2 press, these cues help a child tell when Pikoo is connecting and when Live is ready. Wait for the greeting to finish before asking a question. [Local wake](../../../../models/hi-pikoo/README.md) · [Session Skill](../SKILL.md)
+
+喊“Hi, Pikoo”或短按 K2 后，孩子可以听提示音判断设备正在连接，还是 Live 已接通。等问候结束再提问。[本地唤醒](../../../../models/hi-pikoo/README.zh-CN.md) · [会话 Skill](../SKILL.md)
 
 The preset embeds two synthesized, nonverbal cues as mono 16 kHz signed little-endian PCM16.
 

@@ -1,14 +1,16 @@
-# Quick start
+# Build your first Pikoo
 
 **English** | [简体中文](getting-started.zh-CN.md) · [Documentation](README.md)
 
+An adult can start with an offline experiment, then choose whether to connect a voice or image service. No board yet? Run the [speaker and viewfinder examples](../examples/README.md) with simulated responses. For a physical device, start below with a new installation.
+
 ## 1. Select the target
 
-| Physical board | `--board` |
-|---|---|
-| ESP32-S3 minimal Agent | `esp32s3-core` |
-| Waveshare non-touch DualEye 1.28 | `waveshare-dualeye-1.28` |
-| Waveshare round Audio Board v1.1 | `waveshare-audio-v1.1` |
+| First activity | Physical board | `--board` |
+|---|---|---|
+| [Read back a memory over USB](local-agent.md) | ESP32-S3 Core | `esp32s3-core` |
+| [Ask for a wink](dualeye.md) | Waveshare non-touch DualEye 1.28 | `waveshare-dualeye-1.28` |
+| [Read a word together](camera.md) | Waveshare Audio Board v1.1 with camera and rear display | `waveshare-audio-v1.1` |
 
 Check the model, PCB revision and connections. Use 16 MiB Flash, 8 MiB octal PSRAM, stable USB power and a data cable. See [Board profiles](hardware-profiles.md) and [Hardware](hardware.md).
 
@@ -103,3 +105,7 @@ When you need online functions, provision the complete private configuration wit
 - **USB text and search:** Stay in muted standby and configure LLM. Configure Search when needed and check source links using the [User guide](usage.md#time-weather-and-search).
 
 See [Firmware and USB](firmware.md) for upgrades and recovery or [Troubleshooting](troubleshooting.md) for setup problems.
+
+## Hand the device over together
+
+Show the child how to interrupt a reply. Practice muting with BOOT on [DualEye](dualeye.md) or the USB mute command on [Audio Board](audio-board.md). Practice discarding a [test photo](camera.md) before sharing any images. Choose an activity from [What Pikoo can do](../README.md#what-pikoo-can-do).
