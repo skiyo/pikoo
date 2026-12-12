@@ -34,7 +34,26 @@ def check_image(board, extensions, app):
             'default_gain_db': gain, 'model_bytes': len(binary)}
 
 
+def check_dependencies(expected, actual):
+    """Compare resolved components independently of the registry mirror and YAML formatting."""
+    def pins(lock):
+        return {name: (entry['version'], entry.get('component_hash'))
+                for name, entry in lock['dependencies'].items()}
+
+    pinned, resolved = pins(expected), pins(actual)
+    changed = sorted(name for name in pinned.keys() | resolved.keys()
+                     if pinned.get(name) != resolved.get(name))
+    if changed or expected['target'] != actual['target']:
+        raise ValueError('Board dependency mismatch: ' + (', '.join(changed) or 'target'))
+    return len(resolved)
+
+
 def verify(build, board):
+    import yaml  # Provided by the ESP-IDF component manager.
+
+    locked = check_dependencies(
+        yaml.safe_load((ROOT / 'firmware' / 'boards' / f'{board}.lock').read_text()),
+        yaml.safe_load((build / 'pikoo-dependencies.lock').read_text()))
     files, table = build_files(build, board)
     ext = build_marker(build, board)['extensions']
     version = json.loads((build/'project_description.json').read_text())['project_version']
@@ -44,7 +63,7 @@ def verify(build, board):
     app = next(path.read_bytes() for addr, path in files if addr == factory['offset'])
     return {'board': board, 'firmware_version': version, 'app_sha256': sha256(app).hexdigest(),
             'app_bytes': len(app), 'free_bytes': factory['size'] - len(app),
-            'offline_qualified': False, **check_image(board, ext, app)}
+            'locked_components': locked, 'offline_qualified': False, **check_image(board, ext, app)}
 
 
 if __name__ == '__main__':

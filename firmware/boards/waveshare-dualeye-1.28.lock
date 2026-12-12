@@ -30,7 +30,7 @@ dependencies:
       type: service
     version: 0.8.0
   espressif/esp-dl:
-    component_hash: 3148b2692a2943d7e35401dc10a181b6ba83515ec70ef51499ac5d2593eef3e2
+    component_hash: e4137a2f8f07eff4c9bcdbc1f42dfa8e0073ba7c3f7d63e40b8ca3813ef1b03c
     dependencies:
     - name: espressif/dl_fft
       registry_url: https://components.espressif.com
@@ -56,7 +56,7 @@ dependencies:
     - esp32s2
     - esp32s3
     - esp32s31
-    version: 3.3.13
+    version: 3.3.16
   espressif/esp-dsp:
     component_hash: 12e44db246517a627bc0fe2b255b8335410c0215c98bfba2df5a8e3edea839ef
     dependencies:
@@ -68,7 +68,7 @@ dependencies:
       type: service
     version: 1.8.0
   espressif/esp-nn:
-    component_hash: 3b3411b0e4ad1717a72870fde9f9b67cef6f3f97491cc64fcfc1910a8fd8a246
+    component_hash: 8fbf80c68542745b9fe5b83f50f10c724b319fbb1e06becb78be7810ef54952a
     dependencies:
     - name: idf
       require: private
@@ -76,7 +76,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 1.4.1
+    version: 1.6.0
   espressif/esp-sr:
     component_hash: c3dd4d3a3ce520c90e6a48370f41ff1e138cea128929270ea03ee74e6710cea3
     dependencies:
@@ -181,6 +181,6 @@ direct_dependencies:
 - espressif/esp_lcd_gc9a01
 - espressif/esp_websocket_client
 - idf
-manifest_hash: a0b85f8b3660390a51e2cacc4f3b67eb9e69b8b7d8232f67903a951c66dbef95
+manifest_hash: 8168cc16f250a06589e98679cc8ed3b5fb0a68f40d5f215d78f9eeca92f06f3e
 target: esp32s3
 version: 2.0.0

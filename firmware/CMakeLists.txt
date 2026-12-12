@@ -47,11 +47,17 @@ endif()
 if(PIKOO_WAKE OR PIKOO_WAKE_BENCHMARK)
   set(ENV{PIKOO_DEP_WAKE} 1)
 endif()
-# Seed each configuration with the published pins, without letting a minimal
-# build rewrite the repository's lockfile for the full DualEye configuration.
+# Resolve optional feature overrides in the build directory. Never rewrite the
+# checked-in component versions of another board during a profile switch.
 set(board_lock "${CMAKE_BINARY_DIR}/pikoo-dependencies.lock")
-if(NOT EXISTS "${board_lock}")
-  configure_file(dependencies.lock "${board_lock}" COPYONLY)
+set(board_seed "${CMAKE_CURRENT_SOURCE_DIR}/boards/${PIKOO_BOARD}.lock")
+if(EXISTS "${board_seed}")
+  file(SHA256 "${board_seed}" seed_hash)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${board_seed}")
+  if(NOT EXISTS "${board_lock}" OR NOT "${seed_hash}" STREQUAL "${PIKOO_LOCK_SEED}")
+    configure_file("${board_seed}" "${board_lock}" COPYONLY)
+    set(PIKOO_LOCK_SEED "${seed_hash}" CACHE INTERNAL "Board component pins")
+  endif()
 endif()
 idf_build_set_property(DEPENDENCIES_LOCK "${board_lock}")
 idf_build_set_property(MINIMAL_BUILD ON)

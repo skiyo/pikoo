@@ -20,7 +20,7 @@
 
 ## 构建产物与分区
 
-使用 ESP-IDF 5.5.5 构建所选[板型](hardware-profiles.zh-CN.md)。镜像及 `flasher_args.json`、`project_description.json`、`pikoo-board.json` 应来自同一次构建。安装工具检查产物板型和布局，应用升级还会核对运行中的固件报告。首次安装会验证备份与连接设备一致，物理板型和修订版仍需实物核对。Release 的独立 BIN 仅包含应用。
+使用 ESP-IDF 5.5.5 构建所选[板型](hardware-profiles.zh-CN.md)。镜像及 `flasher_args.json`、`project_description.json`、`pikoo-board.json` 应来自同一次构建。安装工具检查产物板型和布局，应用升级还会核对运行中的固件报告。首次安装会验证备份与连接设备一致，物理板型和修订版仍需实物核对。
 
 | 分区 | 用途 |
 |---|---|

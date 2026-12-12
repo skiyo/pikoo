@@ -6,7 +6,7 @@
 
 ## 固件与开发工具
 
-按[板型](docs/hardware-profiles.zh-CN.md)核对驱动和依赖。ESP-IDF 提供平台，ESP-SR 负责语音前端，ESP-TFLite-Micro 和 ESP-NN 用于本地推理。微雪的双眼板和音频板资料用于硬件适配，JD9853 初始化表保留来源署名。照片字体、KissFFT 和特征提取代码保留各自许可。模拟器使用 ws，训练依赖由[清单](training/requirements.txt)固定，离线转写复核使用独立的 [MLX 环境](training/requirements-local-audio.txt)。外部服务的访问和费用由各提供方约定。
+按[板型](docs/hardware-profiles.zh-CN.md)核对驱动和依赖。[板型锁文件](firmware/boards)列出各自的组件版本和哈希。ESP-IDF 5.5.5 提供平台，ESP-SR 2.5.3 负责语音前端。语音板使用 ESP-TFLite-Micro 1.4.1、ESP-NN 1.6.0 和 ESP-DL 3.3.16。微雪的双眼板和音频板资料用于硬件适配，JD9853 初始化表保留来源署名。照片字体、KissFFT 和特征提取代码保留各自许可。模拟器使用 ws，训练依赖由[清单](training/requirements.txt)固定，离线转写复核使用独立的 [MLX 环境](training/requirements-local-audio.txt)。外部服务的访问和费用由各提供方约定。
 
 ## 唤醒模型
 

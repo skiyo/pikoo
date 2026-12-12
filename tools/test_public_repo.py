@@ -75,3 +75,17 @@ class FirmwareIdentity(unittest.TestCase):
             meta['build_components'][-1] = 'other'
             with self.assertRaises(ValueError):
                 pack.component_licenses(meta)
+
+    def test_default_build_requires_exact_board_dependencies(self):
+        from wake_distribution import check_dependencies
+
+        component = {'version': '1.0', 'component_hash': 'a'}
+        expected = {'target': 'esp32s3', 'dependencies': {'driver': component}}
+        self.assertEqual(check_dependencies(expected, expected), 1)
+        for deps in ({}, {'extra': component, 'driver': component},
+                     {'driver': dict(component, version='2.0')},
+                     {'driver': dict(component, component_hash='b')}):
+            with self.assertRaisesRegex(ValueError, 'dependency mismatch'):
+                check_dependencies(expected, dict(expected, dependencies=deps))
+        with self.assertRaisesRegex(ValueError, 'target'):
+            check_dependencies(expected, dict(expected, target='other'))

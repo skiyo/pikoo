@@ -17,6 +17,8 @@ python tools/wake_distribution.py --board "$BOARD" --build "$BUILD"
 python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$BUILD" --dry-run
 ```
 
+Each default build starts from its [board lockfile](../firmware/boards). The verifier checks the component set, versions, hashes and target recorded in the build’s `pikoo-dependencies.lock`. Custom feature selections may resolve different components.
+
 Check the board, firmware version, application hash and free space in the 6 MiB factory partition. On voice boards also check embedded model bytes, both SHA256 strings and the default gain in the volume Skill. Stop if any check fails. Use [Quick start](getting-started.md) for first installation.
 
 ## Distribution rules

@@ -20,7 +20,7 @@ Follow [Quick start](getting-started.md) for installation. Use `upgrade` only fo
 
 ## Build artifacts and partitions
 
-Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use matching images, `flasher_args.json`, `project_description.json` and `pikoo-board.json` from one build. The installer validates the selected artifact and layout; for app upgrades it also compares the board ID reported by the running device. First install verifies the backup against the connected device, and board/revision selection remains a physical check. The standalone Release BIN contains only the application.
+Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use matching images, `flasher_args.json`, `project_description.json` and `pikoo-board.json` from one build. The installer validates the selected artifact and layout; for app upgrades it also compares the board ID reported by the running device. First install verifies the backup against the connected device, and board/revision selection remains a physical check.
 
 | Partition | Purpose |
 |---|---|

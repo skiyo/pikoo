@@ -17,6 +17,8 @@ python tools/wake_distribution.py --board "$BOARD" --build "$BUILD"
 python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$BUILD" --dry-run
 ```
 
+默认构建从对应的[板型锁文件](../firmware/boards)读取依赖。验证工具会核对构建目录中 `pikoo-dependencies.lock` 的组件清单、版本、哈希和目标芯片。自定义功能组合可能使用不同的依赖。
+
 核对板型、版本、应用哈希和 6 MiB 应用分区的剩余容量。语音板还需检查权重字节、两个 SHA256 及音量 Skill 的默认增益。检查失败时停止安装。首装见[快速开始](getting-started.zh-CN.md)。
 
 ## 分发规则
