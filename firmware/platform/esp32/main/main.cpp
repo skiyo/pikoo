@@ -2434,17 +2434,23 @@ void controls_task(void *) {
 #if PIKOO_HAS_TOUCH
 #if PIKOO_HAS_CAMERA
     const auto displayed = photo_snapshot();
+    const bool preview = displayed.stage == PhotoStage::Preview && preview_ready(now());
     if (display_enabled && touch_enabled && touch_ready &&
         board::lcd147::screen_visible() &&
-        (displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending)) {
+        (preview || displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending)) {
       uint16_t x, y;
       const bool down = board::touch_read(x, y);
       if (down && !camera_touch_down && !keys_block_send) {
         const auto angle = board::lcd147::rotation();
         const auto point = board::lcd147::map_touch(angle, x, y);
         if (point) {
-          const auto action = board::lcd147::review_action(board::lcd147::panel(angle), *point);
-          if (action == board::lcd147::Action::Cancel)
+          using board::lcd147::Screen;
+          const auto screen = preview ? Screen::Preview :
+              displayed.stage == PhotoStage::Review ? Screen::Review : Screen::Sending;
+          const auto action = board::lcd147::touch_action(board::lcd147::panel(angle), screen, *point);
+          if (action == board::lcd147::Action::Shutter)
+            local_photo_action(PhotoAction::Shutter, displayed.revision);
+          else if (action == board::lcd147::Action::Cancel)
             local_photo_action(PhotoAction::Cancel, displayed.revision);
           else if (displayed.stage == PhotoStage::Review &&
                    pikoo::camera_companion::confirmation_ready(displayed.shown, now())) {
@@ -2466,11 +2472,12 @@ void controls_task(void *) {
         int count = snprintf(line, sizeof(line), "PIKOO_TOUCH %u %u\n", x, y);
         const auto rotation = board::lcd147::rotation();
         if (const auto point = board::lcd147::map_touch(rotation, x, y)) {
-          const auto action = board::lcd147::demo() == board::lcd147::Screen::Review
-                                  ? board::lcd147::review_action(board::lcd147::panel(rotation), *point)
-                                  : board::lcd147::Action::None;
+          const auto action = board::lcd147::touch_action(
+              board::lcd147::panel(rotation), board::lcd147::demo(), *point);
           count += snprintf(line + count, sizeof(line) - count,
                             "PIKOO_SCREEN_TOUCH %d %d action=%s\n", point->x, point->y,
+                            action == board::lcd147::Action::Cancel ? "cancel" :
+                            action == board::lcd147::Action::Shutter ? "shutter" :
                             action == board::lcd147::Action::Retake ? "retake" :
                             action == board::lcd147::Action::Send ? "send" : "none");
         }

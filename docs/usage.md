@@ -119,7 +119,9 @@ Hold for one second. A short press acts on release. Chat starts with the camera 
 | Analyzing | Cancel | Close camera | Cancel |
 | Answer | Return to preview | Close camera and keep chat | Interrupt and listen |
 
-Tap the top-left cross to cancel, the lower-left arrow to retake or the lower-right green check to send. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
+The 1.47-inch landscape display keeps the viewfinder, photo or answer on the left. The 92-pixel strip on the right shows the agent name, network and USB data connection. Touching the picture does nothing. K1 and K2 on the chat screen identify the physical keys.
+
+Tap the white shutter on the right to capture or the cross to close. During review, tap the cross to cancel, the arrow to retake or the green check to send. The clock below the check shows seconds remaining. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
 
 Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. It stays in RAM and does not require a microSD card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
 

@@ -25,8 +25,8 @@ struct PhotoText {
   std::array<Glyph, 170> glyphs{};
   size_t count = 0;
 
-  PhotoText(std::string_view value, int width, int height) {
-    constexpr int left = 14, top = 48, line = 21;
+  PhotoText(std::string_view value, int width, int height, int top) {
+    constexpr int left = 10, line = 21;
     int x = left, y = top;
     bool truncated = false;
     for (size_t pos = 0; pos < value.size();) {

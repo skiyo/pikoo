@@ -27,3 +27,7 @@ for profile in waveshare-audio-v1.1 simulator-gpio-shutter; do
     firmware/tests/round_interaction_test.cpp -o "$generated/interaction-test"
   "$generated/interaction-test"
 done
+
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+  -Ifirmware/plugins/display firmware/tests/lcd147_test.cpp -o firmware/build-host/lcd147-test
+firmware/build-host/lcd147-test

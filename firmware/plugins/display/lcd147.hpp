@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <string_view>
 
@@ -53,8 +54,13 @@ struct Rect {
   }
 };
 
+// Keep the complete 224x168 image. Nothing interactive lives in content().
+constexpr Rect content(Panel size) {
+  return size.width > size.height ? Rect{0, 0, 228, size.height}
+                                  : Rect{0, 48, size.width, 188};
+}
 constexpr Rect viewport(Panel size) {
-  return size.width > size.height ? Rect{48, 2, 224, 168}
+  return size.width > size.height ? Rect{2, 2, 224, 168}
                                   : Rect{2, 97, 168, 126};
 }
 
@@ -71,20 +77,33 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
   }
 }
 
-enum class Action { None, Retake, Send, Cancel };
-constexpr Rect review_button(Panel size, Action action) {
-  if (action == Action::Cancel)
-    return {0, 0, 48, 48};
-  return {action == Action::Retake ? 0 : size.width - 48,
-          size.height - 52, 48, 52};
+enum class Action { None, Shutter, Retake, Send, Cancel };
+
+// Drawing and hit testing share these rectangles in logical panel coordinates.
+constexpr Rect button(Panel size, Screen screen, Action action) {
+  const bool wide = size.width > size.height;
+  const int left = content(size).width;
+  const bool review = screen == Screen::Review;
+  const bool preview = screen == Screen::Preview;
+  if (action == Action::Cancel && (preview || review || screen == Screen::Sending))
+    return wide ? Rect{left + (review ? 1 : 24), 49, 44, 44}
+                : Rect{4, 243, 44, 48};
+  if (review && action == Action::Retake)
+    return wide ? Rect{left + 47, 49, 44, 44} : Rect{50, 243, 44, 48};
+  if (review && action == Action::Send)
+    return wide ? Rect{left + 6, 96, 80, 48} : Rect{96, 243, 72, 48};
+  if (preview && action == Action::Shutter)
+    return wide ? Rect{left + 14, 98, 64, 64} : Rect{94, 238, 64, 64};
+  return {};
 }
-constexpr Action review_action(Panel size, Point point) {
-  if (review_button(size, Action::Retake).contains(point))
-    return Action::Retake;
-  if (review_button(size, Action::Send).contains(point))
-    return Action::Send;
-  return review_button(size, Action::Cancel).contains(point)
-             ? Action::Cancel : Action::None;
+
+constexpr Action touch_action(Panel size, Screen screen, Point point) {
+  if (content(size).contains(point))
+    return Action::None;
+  for (auto action : {Action::Cancel, Action::Retake, Action::Send, Action::Shutter})
+    if (button(size, screen, action).contains(point))
+      return action;
+  return Action::None;
 }
 
 constexpr Rect fit(Rect window, Frame frame) {

@@ -12,7 +12,7 @@
 #include "jd9853_init.hpp"
 #include "lcd147.hpp"
 #include "nvs.h"
-#include "status_font.hpp"
+#include "lcd147_render.hpp"
 #if PIKOO_HAS_CAMERA
 #include "photo_text.hpp"
 #endif
@@ -42,25 +42,7 @@ std::atomic<uint32_t> render_us{0}, transfer_us{0};
 std::mutex light_mutex;
 bool enabled = true, suspended = false;
 
-struct View {
-  int rotation;
-  lcd147::Screen screen;
-  std::array<char, 10> agent{};
-  std::array<char, 21> title{};
-  bool wifi, usb_host, sample;
-  std::array<int, 13> bars{};
-  uint16_t wave_color = 0;
-  unsigned fade = 6;
-  std::array<char, 6> countdown{};
-
-  bool operator==(const View &other) const {
-    return rotation == other.rotation && screen == other.screen &&
-           agent == other.agent && title == other.title && wifi == other.wifi &&
-           usb_host == other.usb_host && sample == other.sample &&
-           bars == other.bars && wave_color == other.wave_color &&
-           countdown == other.countdown && fade == other.fade;
-  }
-};
+using namespace lcd147::render;
 std::optional<View> previous;
 uint64_t previous_frame = 0;
 
@@ -92,202 +74,6 @@ esp_err_t address(lcd147::Panel size, int y, int height) {
              : status;
 }
 
-constexpr uint16_t Background = 0x1042, Overlay = 0x21c6, White = 0xef7d;
-constexpr uint16_t Accent = 0xd7ac, Muted = 0x7c0e;
-
-std::array<char, 10> name(std::string_view text, bool landscape) {
-  std::array<char, 10> label{};
-  const size_t limit = landscape ? label.size() - 1 : 6;
-  size_t size = 0;
-  for (unsigned char c : text) {
-    if (c >= 'a' && c <= 'z')
-      c -= 'a' - 'A';
-    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-        (size && (c == ' ' || c == '-'))) {
-      if (size == limit) {
-        label[size - 1] = '.';
-        break;
-      }
-      label[size++] = c;
-    }
-  }
-  if (!size)
-    std::memcpy(label.data(), "PIKOO", 5);
-  return label;
-}
-
-bool text_at(lcd147::Point p, std::string_view text, int x, int y,
-             int scale = 1) {
-  const int dx = p.x - x, dy = p.y - y;
-  if (dx < 0 || dy < 0 || dx >= int(text.size()) * 6 * scale || dy >= 7 * scale)
-    return false;
-  const int col = dx / scale % 6, row = dy / scale;
-  if (col == 5)
-    return false;
-  const char c = text[dx / (6 * scale)];
-  if (c == '-')
-    return row == 3;
-  if (c == '.')
-    return row == 6 && col % 2 == 0;
-  static constexpr uint8_t digits[10][5] = {
-      {0x3e,0x51,0x49,0x45,0x3e},{0,0x42,0x7f,0x40,0},
-      {0x62,0x51,0x49,0x49,0x46},{0x22,0x41,0x49,0x49,0x36},
-      {0x18,0x14,0x12,0x7f,0x10},{0x2f,0x49,0x49,0x49,0x31},
-      {0x3e,0x49,0x49,0x49,0x32},{1,0x71,9,5,3},
-      {0x36,0x49,0x49,0x49,0x36},{0x26,0x49,0x49,0x49,0x3e}};
-  const auto *columns = c >= '0' && c <= '9' ? digits[c - '0'] : glyph(c);
-  return columns[col] & (1 << row);
-}
-
-uint16_t sample_pixel(lcd147::Point point, lcd147::Rect area) {
-  const int dx = point.x - area.x - area.width / 2;
-  const int dy = point.y - area.y - area.height / 2;
-  const int radius = area.height / 3;
-  if (dx * dx + dy * dy <= radius * radius)
-    return 0xffe0;
-  return dy < 0 ? (dx < 0 ? 0x07ff : 0x001f) : (dx < 0 ? 0xf800 : 0x07e0);
-}
-
-struct StatusBadge {
-  std::string_view agent;
-  lcd147::Rect box;
-  int wifi_x, usb_x;
-};
-
-StatusBadge status_badge(lcd147::Panel size, std::string_view agent) {
-  const int right = size.width - 6;
-  const int usb_x = right - 30;
-  const int wifi_x = right - 70;
-  const int left = wifi_x - 20 - int(agent.size()) * 12;
-  return {agent, {left, 5, right - left, 28}, wifi_x, usb_x};
-}
-
-bool badge_contains(lcd147::Rect box, lcd147::Point p) {
-  if (!box.contains(p))
-    return false;
-  const int dx = std::min(p.x - box.x, box.x + box.width - 1 - p.x);
-  const int dy = std::min(p.y - box.y, box.y + box.height - 1 - p.y);
-  return dx >= 4 || dy >= 4 ||
-         (4 - dx) * (4 - dx) + (4 - dy) * (4 - dy) <= 16;
-}
-
-uint16_t status_pixel(lcd147::Point p, const StatusBadge &badge,
-                      const View &view) {
-  if (text_at(p, badge.agent, badge.box.x + 8, 12, 2))
-    return White;
-  for (int bar = 0; bar < 3; ++bar) {
-    const int height = 5 + 4 * bar;
-    if (lcd147::Rect{badge.wifi_x + 6 * bar, 25 - height, 3, height}.contains(p))
-      return view.wifi ? Accent : Muted;
-  }
-  if (view.usb_host) {
-    static constexpr std::string_view usb_symbol[]{
-        "........#........",
-        ".......###.......",
-        "......#####......",
-        "........#........",
-        "...#....#....###.",
-        "..###...#....###.",
-        "...#....#....###.",
-        "...#....#.....#..",
-        "...#....#....#...",
-        "...##...#...#....",
-        "....##..#.##.....",
-        ".....#####.......",
-        "........#........",
-        ".......###.......",
-        "......#####......",
-        "......#####......",
-        ".......###.......",
-    };
-    const int x = p.x - badge.usb_x, y = p.y - 10;
-    if (y >= 0 && y < int(std::size(usb_symbol)) && x >= 0 &&
-        x < int(usb_symbol[y].size()) && usb_symbol[y][x] == '#')
-      return White;
-  }
-  return Overlay;
-}
-
-uint16_t artwork(lcd147::Point p, lcd147::Panel size, const View &view,
-                 const StatusBadge &badge, lcd147::Frame frame,
-                 lcd147::Rect image, bool sample) {
-  if (view.screen != lcd147::Screen::Review && view.screen != lcd147::Screen::Sending &&
-      badge_contains(badge.box, p))
-    return status_pixel(p, badge, view);
-
-  if (view.screen == lcd147::Screen::Status) {
-    const int scale = size.width > size.height ? 2 : 1;
-    const std::string_view title(view.title.data());
-    const int left = (size.width - int(title.size()) * 6 * scale) / 2;
-    int center = size.height / 2;
-    if (view.wave_color) {
-      const int dx = p.x - size.width / 2 + 63;
-      if (dx >= 0 && dx < 130) {
-        const int x = dx % 10 - 3;
-        const int y = std::max(0, std::abs(p.y - center + 5) - view.bars[dx / 10]);
-        if (x*x + y*y <= 9)
-          return view.wave_color;
-      }
-      center += 49;
-    }
-    return text_at(p, title, left, center - 4 * scale, scale)
-               ? White : Background;
-  }
-
-  if (view.screen == lcd147::Screen::Review || view.screen == lcd147::Screen::Sending) {
-    const bool pending = view.screen == lcd147::Screen::Sending;
-    if (!pending && p.x >= size.width - 52 && p.y < 32 && view.countdown[0])
-      return text_at(p, view.countdown.data(), size.width - 44, 9, 2) ? White : Overlay;
-    const std::string_view banner = pending ? "ANALYZING" : view.title.data();
-    const int width = int(banner.size()) * 6;
-    if (width && lcd147::Rect{(size.width - width) / 2 - 6,
-                              size.height - 22, width + 12, 19}.contains(p))
-      return text_at(p, banner, (size.width - width) / 2, size.height - 16)
-                 ? White : Overlay;
-    for (const auto action : {lcd147::Action::Retake, lcd147::Action::Send,
-                              lcd147::Action::Cancel}) {
-      if (pending && action != lcd147::Action::Cancel)
-        continue;
-      const auto box = lcd147::review_button(size, action);
-      if (!box.contains(p))
-        continue;
-      const bool sending = action == lcd147::Action::Send;
-      const bool cancelling = action == lcd147::Action::Cancel;
-      if (!cancelling && !view.fade)
-        continue;
-      const int x = p.x - box.x - box.width / 2, y = p.y - box.y - 24;
-      if (x * x + y * y <= 19 * 19) {
-        const auto light = [fade=view.fade](uint16_t color) -> uint16_t {
-          return (((color >> 11) * fade / 6) << 11) |
-                 ((((color >> 5) & 63) * fade / 6) << 5) |
-                 ((color & 31) * fade / 6);
-        };
-        const int radius = x * x + y * y;
-        // A light check and a circular return arrow stay legible at 320x172.
-        if (cancelling)
-          return (std::abs(x - y) <= 1 || std::abs(x + y) <= 1) &&
-                         std::abs(x) <= 6 && std::abs(y) <= 6 ? White : Overlay;
-        if (sending)
-          return (x >= -7 && x <= -2 && std::abs(y - x - 6) <= 1) ||
-                         (x >= -3 && x <= 8 && std::abs(y + x - 1) <= 1)
-                     ? Background : light(0x3ECF);
-        return (radius >= 41 && radius <= 68 && (x < 4 || y > -1)) ||
-                       (x >= 1 && x <= 7 && y >= -8 && y <= -3 && x + y <= 1)
-                   ? light(White) : light(Overlay);
-      }
-    }
-  }
-
-  if (!image.contains(p))
-    return Background;
-  if (sample)
-    return sample_pixel(p, image);
-  if (!frame)
-    return Background;
-  const int sx = (p.x - image.x) * frame.width / image.width;
-  const int sy = (p.y - image.y) * frame.height / image.height;
-  return frame.pixels[size_t(sy) * frame.stride + sx];
-}
 } // namespace
 
 esp_err_t display_init() {
@@ -408,12 +194,12 @@ bool draw(const Scene &scene) {
   const auto angle = rotation();
   const auto size = panel(angle);
   View view{angle, sample ? demo_screen : scene.screen,
-            name(scene.agent, size.width > size.height), {}, scene.wifi,
+            name(scene.agent), {}, scene.wifi,
             scene.usb_host, sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
   view.fade = scene.fade;
   if (scene.remaining)
-    std::snprintf(view.countdown.data(), view.countdown.size(), "%uS", scene.remaining % 100);
+    std::snprintf(view.countdown.data(), view.countdown.size(), "%u", scene.remaining % 100);
   const std::string_view status(scene.status);
   if (view.screen == Screen::Status &&
       (status == "SPEAKING" || status == "LISTENING" || status == "THINKING")) {
@@ -427,14 +213,14 @@ bool draw(const Scene &scene) {
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
       previous && view == *previous)
     return true;
-  const auto badge = status_badge(size, view.agent.data());
   if (!previous || view.rotation != previous->rotation) {
     if (esp_lcd_panel_io_tx_param(io, 0x36, &size.madctl, 1) != ESP_OK)
       return false;
   }
   const auto image = fit(viewport(size), scene.frame);
 #if PIKOO_HAS_CAMERA
-  const PhotoText answer(scene.answer, size.width, size.height);
+  const auto area = content(size);
+  const PhotoText answer(scene.answer, area.width, area.y + area.height, area.y + 10);
 #endif
   int64_t rendering = 0;
   for (int y = 0; y < size.height; y += rows) {
@@ -443,7 +229,7 @@ bool draw(const Scene &scene) {
     for (int j = 0; j < count; ++j)
       for (int x = 0; x < size.width; ++x)
         strip[j * size.width + x] =
-            __builtin_bswap16(artwork({x, y + j}, size, view, badge,
+            __builtin_bswap16(artwork({x, y + j}, size, view,
                                         scene.frame, image, sample));
 #if PIKOO_HAS_CAMERA
     if (scene.screen == Screen::Answer)
