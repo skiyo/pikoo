@@ -1,6 +1,15 @@
 # Development and testing
 
-**English** | [简体中文](development.zh-CN.md)
+**English** | [简体中文](development.zh-CN.md) · [Documentation](README.md)
+
+## Choose a development task
+
+| Goal | Implementation path | Test first |
+|---|---|---|
+| Change wiring | [Profile JSON](hardware-profiles.md) → resolver → generated board definitions | Resolve a real and a simulated profile below |
+| Add a fast tool | [Volume plugin](../firmware/plugins/volume/volume_plugin.cpp) → [turn policy](../firmware/core/include/pikoo_policy.hpp) → executor | `bash tools/test-body.sh` |
+| Wait for hardware | [Camera registration](../firmware/platform/esp32/main/agent_tools.inc) → [async SDK](plugin-sdk.md) → interaction state | Both body and core tests, including cancellation |
+| Add a service adapter | [Configuration](configuration.md) → [request and result handling](../firmware/core/pikoo_backend.cpp) | Simulated service and network suites |
 
 ## Set up the right environment
 
@@ -43,6 +52,8 @@ To preview eyes, run `bash tools/start-dualeye.sh` and open `http://127.0.0.1:87
 
 ## Targeted checks and real speech
 
+`bash tools/test-body.sh` runs both the body controller and [Agent 3.0 tests](../firmware/tests/agent_v3_test.cpp). The 400 cases supply arguments for 25 intents × 2 languages × 8 forms. They exercise policy decisions. The same binary tests snapshot conversion, full storage, ordered task cancellation and missing weather sources. Model tool selection, speech recognition and hardware actions need independent evidence.
+
 Select the smallest relevant checks for a change and retain passing, unaffected evidence. Use `bash tools/test-body.sh` for body control, `bash tools/test-body-http.sh` for inference retry, and `bash tools/test-eyes.sh` for mounted direction/rendering. Do not repeat the same subset after an unchanged passing full suite. Broaden regression only when changed code or a new failure justifies it.
 
 Real-speech tests play through Mac speakers and call configured services. Run them only when audible testing is explicitly allowed; silent checks never start them:
@@ -59,6 +70,8 @@ Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focuse
 ## Extend an adapter or tool
 
 Place service protocol adapters in `firmware/core/` and keep transport and storage integration in the ESP32 platform. Align the C++ and Python configuration validators for a protocol change. Test authentication, parameter limits, cancellation, errors and persistence through mock services. See [Architecture](architecture.md) and [Configuration](configuration.md).
+
+For a new inference protocol, update both [Python](../tools/configure.py) and [firmware](../firmware/core/pikoo_config.cpp) validation. Preserve call IDs when mapping the provider response, send results back in the same protocol and enforce [task budgets](agent-execution.md). Test a successful read, malformed arguments, expired tokens and a provider failure after a committed write. Keep credentials out of fixtures.
 
 ## Add or change a board profile
 
@@ -88,6 +101,6 @@ For a new board, copy a shipped profile, set a unique `id` and `build_name`, ver
 
 Build the affected [profiles](hardware-profiles.md) using `tools/build-device.sh`. The Software checks workflow cross-builds core-only, DualEye and Audio Board. Build locally for the same target and record image size, partition fit and static memory. On the board measure heap low water, largest free block, stack margin, queue peaks and I²S errors under concurrent voice/backend work. Test restart readback and cancellation with disposable data. Acoustic tests, power-cut tests and long-duration runs require explicit hardware evidence; report duration and workload, not only “passed”.
 
-Training Python tests are opt-in: install `training/requirements.txt` in a separate environment and use `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`. Provider generation and corpus collection are explicit activities, never side effects of ordinary checks.
+To include training tests, [prepare the training environment and set both upstream paths](../training/README.md), then run `PIKOO_CHECK_TRAINING=1 bash tools/check.sh` with that Python interpreter. Check for skips. Downloading corpora or generating paid audio requires a separate workflow.
 
 [Architecture](architecture.md) · [Release process](release.md) · [Contributing](../CONTRIBUTING.md)

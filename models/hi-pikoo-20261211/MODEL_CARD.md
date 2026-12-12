@@ -4,6 +4,8 @@
 
 This opt-in ESP32-S3 detector recognizes complete “Hi, Piku” and “Hi, Piko” calls. Standard builds use the [released model](../hi-pikoo/README.md). The candidate is for [non-commercial evaluation](LICENSE.md). ESP32-S3 memory allocation, real-time inference alongside other plugins, fresh adult and child calls and the 72-hour device run remain open.
 
+To compare this candidate with the standard model, record the board, firmware commit, `wake_model_sha` and `wake_policy_sha` from [device diagnostics](../../docs/firmware.md). Keep these trial results separate from [Agent execution tests](../../docs/release.md).
+
 ## Try an Audio Board build
 
 Activate ESP-IDF 5.5.5 and run from the repository root. Use a dedicated output directory. This command only builds the firmware.

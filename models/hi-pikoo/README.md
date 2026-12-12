@@ -14,7 +14,9 @@ This directory contains the local full-phrase “Hi, Pikoo” wake artifacts. Di
 | `MODEL_CARD.md` | Input/output contract, measurements and limitations |
 | `LICENSE.md`, `ATTRIBUTION.md`, `PERMISSION.md` | Model terms, sources and publication record |
 
-Clone the repository or download the [2.0.0 model ZIP](https://github.com/skiyo/pikoo/releases/download/v2.0.0/hi-pikoo-model-2.0.0.zip). Git LFS is not needed. In this directory run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Keep the model and policy together; changing one independently causes build validation to fail.
+Clone the repository and run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux in this directory. Git LFS is unnecessary. Use the matching model and policy. If a digest fails, obtain both files from the same commit before building.
+
+[Agent 3.0 board builds](../../docs/hardware-profiles.md) use this model for standard wake-enabled CI images. The [December trial](../hi-pikoo-20261211/MODEL_CARD.md) is opt-in. Confirm the embedded model and policy using `wake_model_sha` and `wake_policy_sha` in [USB diagnostics](../../docs/firmware.md).
 
 To build firmware, follow [Quick start](../../docs/getting-started.md). To reconstruct or train a network, read [Training](../../training/README.md) and the [model card](MODEL_CARD.md). Checkpoint metadata includes descriptive fields; do not blindly pass every JSON key as a constructor argument.
 

@@ -1,16 +1,18 @@
 # Board profiles and extensions
 
-**English** | [简体中文](hardware-profiles.zh-CN.md)
+**English** | [简体中文](hardware-profiles.zh-CN.md) · [Documentation](README.md)
 
 Every profile runs the same Agent. The board profile selects the peripherals and their default plugins. Actual capability depends on the attached hardware, runtime switches and configured services. See [Architecture](architecture.md) and [Hardware](hardware.md).
 
 | Board ID | Compiled by default | Default startup | Wiring and evidence |
 |---|---|---|---|
-| `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB; `1701f4b` built and packaged |
+| `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB |
 | `waveshare-dualeye-1.28` | `wifi`, `button`, `audio`, `volume`, `wake`, `display` | All enabled by default; voice needs provisioning and unmute | Non-touch board with BOOT, two GC9A01 panels, ES7210 and ES8311; historical hardware evidence applies to the named images |
-| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd`, `camera` | All enabled by default except `sd` | TCA9555 K1/K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC; hardware acceptance for `1701f4b` is pending |
+| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd`, `camera` | All enabled by default except `sd` | TCA9555 K1/K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC |
 
 The startup column applies to builds without device overrides. Wiring, a mounted card and service credentials affect readiness. Audio Board uses `camera_companion`. DualEye and the minimal Agent use `companion`. See the documented interaction and each image's verification scope. [Lifecycle](conversation-lifecycle.md) · [Verification and publishing](release.md#hardware-and-build-records)
+
+Compare the build manifest with `status`, then inspect [available actions](capabilities.md) in muted standby. `extensions` membership, the startup switch and a live probe answer different questions. For controls see [Audio Board](audio-board.md), [DualEye](dualeye.md) and [Core USB](usage.md).
 
 ## Choose a build
 
@@ -25,7 +27,7 @@ bash tools/build-device.sh --board waveshare-audio-v1.1
 
 Default output directories are `firmware/build-core`, `firmware/build-dualeye` and `firmware/build-audio`. Set `PIKOO_BUILD_DIR` to keep builds with different plugin selections separate. Wake builds use the model and matching policy.
 
-Use `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-rgb` or `--no-sd` to omit a plugin. `--no-display` also omits touch. `--no-audio` also omits wake and volume adjustment. The default board without `--board` is DualEye. See [Quick start](getting-started.md) for installation and artifact verification.
+Choose `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-camera`, `--no-rgb` or `--no-sd` to omit a plugin. Removing the display also removes touch and camera. Removing audio also removes wake and volume. Without `--board` the build defaults to DualEye. [Installer](getting-started.md) · [Build script](../tools/build-device.sh)
 
 The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106L touch. It defaults to 320 × 172 at 90° when there is no saved orientation. Use `rotate 90` or `rotate 270` for landscape and `rotate 0` or `rotate 180` for portrait. An existing orientation setting remains in effect. Check the [physical hardware](hardware.md) first. DualEye supports `rotate 90` and `rotate 270`.
 
@@ -53,12 +55,12 @@ Check `drivers.<instance>.driver` and `model`, then `interaction_preset` and `di
 
 The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper-right badge shows the configured Agent name and Wi-Fi bars. A standalone USB symbol appears when the board detects a USB data host, as reported by `display_usb_host`. Battery-only operation and power-only USB connections leave that spot blank. The USB icon reports a data host. The board’s separate charge LED indicates charging.
 
-Use the following USB diagnostics to inspect the layout. The two display commands show a local test pattern for 15 seconds. The sample review checks the touch positions used by the camera controls. These commands display local patterns and report touch coordinates.
+On an idle board with the display and touch enabled, open the [raw USB console](firmware.md). Enter one line at a time. The first two display a local sample and a review screen for 15 seconds each. During the review demo, run the last command and tap a control. It reports one contact. Repeat `touch check` for each additional point.
 
-```sh
-python tools/device.py diagnose --port PORT --command 'display sample'
-python tools/device.py diagnose --port PORT --command 'display review'
-python tools/device.py diagnose --port PORT --command 'touch check'
+```text
+display sample
+display review
+touch check
 ```
 
 `PIKOO_TOUCH` reports original sensor coordinates. `PIKOO_SCREEN_TOUCH` gives coordinates in the selected orientation and, on the review test view, the control hit. The landscape viewport is 224 × 168 inside the 320 × 172 screen. The panel accepts a borrowed RGB565 frame with a pixel stride for the duration of a synchronous draw. The camera supplies preview and still frames. The device interaction owns review and confirmation, and the Agent handles vision inference.

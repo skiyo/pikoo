@@ -2,6 +2,8 @@
 
 **English** | [简体中文](THIRD_PARTY.zh-CN.md)
 
+For Agent 3.0 builds, check the selected [board profile](docs/hardware-profiles.md) and the model hashes in the artifact manifest. [Standard model](models/hi-pikoo/README.md) · [Optional trial](models/hi-pikoo-20261211/MODEL_CARD.md) · [Publication checks](docs/public-audit.md)
+
 ## Software inventory
 
 Optional prosody augmentation and matched-prefix preparation use [Praat-Parselmouth](https://github.com/YannickJadoul/Parselmouth) 0.4.7 (GPL-3.0-or-later, including Praat). It is a separately installed workstation dependency, not copied into Pikoo or linked into firmware; see `training/requirements-prosody.txt`. Its own license remains authoritative.

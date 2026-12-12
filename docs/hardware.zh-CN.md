@@ -1,6 +1,8 @@
 # 硬件与接线
 
-[English](hardware.md) | **简体中文**
+[English](hardware.md) | **简体中文** · [文档目录](README.zh-CN.md)
+
+请先将实物与[构建板型](hardware-profiles.zh-CN.md)对照。Agent 功能取决于实际安装的外设。装配完成后检查[圆板操作](audio-board.zh-CN.md)、[双眼板操作](dualeye.zh-CN.md)或[最小板 USB](usage.zh-CN.md)。通过[状态与能力](capabilities.zh-CN.md)区分未编入、已停用和驱动未就绪。
 
 ## Audio Board 与最小 Agent
 

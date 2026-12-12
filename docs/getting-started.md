@@ -1,6 +1,6 @@
 # Quick start
 
-**English** | [简体中文](getting-started.zh-CN.md)
+**English** | [简体中文](getting-started.zh-CN.md) · [Documentation](README.md)
 
 ## 1. Select the target
 
@@ -12,11 +12,15 @@
 
 Check the model, PCB revision and connections. Use 16 MiB Flash, 8 MiB octal PSRAM, stable USB power and a data cable. See [Board profiles](hardware-profiles.md) and [Hardware](hardware.md).
 
-## 2. Obtain matching firmware and installer
+## 2. Match the firmware to the installer
 
-Download the ZIP for your board from [Software checks on main](https://github.com/skiyo/pikoo/actions/runs/48207854415), or [build the selected profile](hardware-profiles.md#choose-a-build). After extraction, run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux in the artifact directory. Read `source_commit` in `release-manifest.json`, check out that commit and run USB tools from that source root. Point `--build` to the extracted bench directory or your local build.
+For a device already in use, follow [Migration](migration.md) first. A fresh install can overwrite data.
 
-The published [2.0.0 DualEye package](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) uses the source and installer from that release. Verify the downloaded archive and then its extracted files, and follow the bundled documentation.
+1. Open [Software checks on main](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain). Choose a successful Agent 3.0 run and its `pikoo-<board>` artifact. Sign in if prompted. If it has expired, [build from source](hardware-profiles.md#choose-a-build).
+2. Unzip both the Actions archive and the board ZIP inside. In the directory containing `release-manifest.json` run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Stop on any mismatch.
+3. Check `board` and `extensions` in the manifest. Download the repository at `source_commit` and run its installer from that source root. Point `--build` at the inner directory. A local build uses its own source tree and build directory.
+
+A filename containing `2.0.0` alone cannot identify the Agent generation. See [build evidence](release.md) for a known Agent 3.0 commit.
 
 ## 3. Prepare Python and a private configuration directory
 
@@ -33,6 +37,13 @@ chmod 700 "$HOME/.config/pikoo"
 On Windows use `.venv\Scripts\Activate.ps1` in PowerShell, create a private directory outside the checkout and substitute literal quoted paths for the shell variables shown below. Source builds use an ESP-IDF-supported Bash environment.
 
 **First, check the device offline.** Save `{"version":1}` as a private `device-offline.json` if you want to provision offline settings. DualEye first install requires `--config` and accepts this minimal file. Core and Audio Board first install can omit the configuration.
+
+```sh
+(set -C; printf '%s\n' '{"version":1}' > "$HOME/.config/pikoo/device-offline.json")
+python tools/configure.py --config "$HOME/.config/pikoo/device-offline.json" --dry-run
+```
+
+The first command refuses to overwrite an existing file. If the file already exists, inspect its contents privately before using it. The second checks the format without connecting to USB.
 
 ## 4. Find the USB port and back up the board
 
@@ -69,9 +80,11 @@ python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
 
 For a bench ZIP, point `BUILD` at the extracted package. On Audio Board or Core you can omit `--config "$CONFIG"` from both commands if you skipped the offline file. The dry run checks local inputs. The write step matches the full backup to the connected board before writing. Keep power stable and list ports again if the device re-enumerates.
 
-## 6. Check the first interaction
+## 6. Verify Agent 3.0 offline
 
-Run `python tools/device.py diagnose --port PORT --command status` and verify the board and expected plugin states. Follow the [offline memory example](usage.md#try-the-local-tools) to write a disposable USB memory item, read it after reboot and remove it. This path works on all three profiles.
+Run `python tools/device.py diagnose --port PORT --command status` with other monitors closed. Check the board name and `"agent_version":3` in `PIKOO_EXTENSIONS`. If missing, [check the image and USB output](troubleshooting.md) before trying new tools.
+
+On any profile, [save, reboot, read back and remove a test record](usage.md#try-the-local-tools). The same record ID after restart proves that the write persisted.
 
 ### Configure online services after the offline memory check
 
@@ -88,6 +101,6 @@ When you need online functions, provision the complete private configuration wit
 
 - **DualEye voice:** Send `unmute` if needed and say the full **“Hi, Pikoo”** phrase.
 - **Audio Board voice:** With battery power, switch ON. Wait for the connection cue and Live greeting to finish. After standby, say “Hi, Pikoo”. If explicitly muted, first send `unmute` over USB.
-- **USB text and search:** Stay in muted standby and configure LLM. Configure Search when needed and check source links using the [User guide](usage.md#try-the-local-tools).
+- **USB text and search:** Stay in muted standby and configure LLM. Configure Search when needed and check source links using the [User guide](usage.md#time-weather-and-search).
 
 See [Firmware and USB](firmware.md) for upgrades and recovery or [Troubleshooting](troubleshooting.md) for setup problems.

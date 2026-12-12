@@ -1,6 +1,24 @@
 # Frequently asked questions
 
-**English** | [简体中文](faq.zh-CN.md)
+**English** | [简体中文](faq.zh-CN.md) · [Documentation](README.md)
+
+## Questions about Agent 3.0
+
+### Why does my image still say 2.0.0?
+
+The firmware version and Agent generation are independent. Look for `agent_version: 3` in `PIKOO_EXTENSIONS` and compare the source commit. [Version guide](migration.md)
+
+### Can speech alone send a photo?
+
+No. Speech can start local preview or capture. After the photo has been fully displayed for 600 ms, confirm with K1 or the touch control. Failed submissions need a fresh confirmation. [Camera workflow](camera.md)
+
+### Why did only the first action work?
+
+Each action gets its own readiness and permission checks. A failed second call leaves the first applied. Read the current state before repeating a relative change. [Follow a task](agent-execution.md)
+
+### Why does weather ask for a city?
+
+Pikoo checks the current request, recent city mentions and an explicitly saved default. It does not infer your location. A forecast also requires synchronized time, Search and a usable source. [Configuration](configuration.md)
 
 ## Product and hardware
 
@@ -14,7 +32,7 @@ USB can read local memory without service access. Voice, model reasoning and web
 No application server is required. Configure the voice and reasoning providers directly. Optional standard transport configuration is described in the configuration reference.
 
 ### Can I use any ESP32 board?
-Start with one of the three shipped profiles, or add a JSON profile using supported drivers. Check ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Each shipped profile has a CI bench ZIP. The published 2.0.0 Release is the earlier DualEye image. See [Board profiles](hardware-profiles.md).
+Start with a [supported profile](hardware-profiles.md) or add a board JSON using supported drivers. Check ESP32-S3, 16 MiB Flash, 8 MiB Octal PSRAM and native USB Serial/JTAG. Check the PCB revision before installing.
 
 ### Is an enclosure required? Can I use a different printer?
 The electronics can be configured outside an enclosure. Printable parts and an offline illustrated guide are included. A different printer/material requires fit validation; printer profiles and a successful STL import do not prove mechanical fit.
@@ -26,7 +44,7 @@ A profile describes peripheral wiring, shared buses and defaults. Reusing a cont
 ## Setup and services
 
 ### Which download should I choose?
-Use the board-specific firmware ZIP and a matching installer checkout. Use the model ZIP for wake model research. The standalone Release BIN contains only the application partition. The source ZIP does not include built board images.
+Use the [board ZIP and matching installer](getting-started.md). Verify `source_commit` and `SHA256SUMS`. A standalone application BIN omits installation metadata. The [wake model](../models/hi-pikoo/README.md) is already present in the source tree.
 
 ### Where are the model files? Is Git LFS needed?
 They are tracked under `models/hi-pikoo/`: `hi_pikoo.tflite` and `checkpoint.weights.h5`. Git LFS is not required. The checkpoint is for training; firmware uses the TFLite model with its matching policy.

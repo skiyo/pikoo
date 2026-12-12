@@ -1,8 +1,26 @@
 # Conversation lifecycle
 
-**English** | [简体中文](conversation-lifecycle.zh-CN.md)
+**English** | [简体中文](conversation-lifecycle.zh-CN.md) · [Documentation](README.md)
 
 All profiles share the Agent. Core supports offline memory and configured text reasoning over USB. The voice interaction preset governs connection, microphone and standby timing. Audio processing runs independently of backend HTTP.
+
+## Audio Board voice session
+
+```mermaid
+stateDiagram-v2
+    [*] --> Standby
+    Standby --> Connecting : K2 or local wake
+    Connecting --> Greeting : Live ready and cue finished
+    Greeting --> Chat : Greeting drained
+    Chat --> Chat : Interrupt current reply
+    Chat --> Photo : Shutter closes microphone
+    Photo --> Connecting : Resume voice
+    Chat --> Farewell : Inactivity
+    Farewell --> Standby : Playback drained or timeout
+    Chat --> Standby : Hold K2 or disconnect
+    Chat --> Muted : Mute
+    Muted --> Standby : USB unmute
+```
 
 Audio Board `camera_companion` has three entry points:
 
@@ -12,9 +30,7 @@ Audio Board `camera_companion` has three entry points:
 | Press K2 or say “Hi, Pikoo” in standby | Ringback, connection cue and Live greeting with the camera closed |
 | Hold K1 in standby | Start local preview with the microphone off. Press K2 to add voice |
 
-Hold K1 during chat to preview while continuing to talk. Press K1 to stop capture and Live before shooting. Press K1 again at least 600 ms after review is visible to confirm. Hold K1 to return to preview. Press K2 to cancel review or analysis. Hold K2 to stop all interaction and enter standby with a soft end cue.
-
-Send uses the configured image-capable `llm` Responses endpoint once per confirmation. A short K1 press during a request cancels it. A service or network failure returns to the same local review with an error and a fresh confirmation is required. The screen displays the returned short answer first. A new Live connection receives the answer as text for playback, then opens the microphone for follow-up once playback drains. Cancel or timeout restores the previous standby or chat state. [Camera controls](usage.md#camera)
+Preview can coexist with chat. Capture suspends voice and starts the [photo review flow](camera.md). Only a new physical confirmation can send a JPEG. After analysis, a fresh Live connection can play the answer and resume listening. Hold K2 to exit to standby.
 
 Audio Board retires after 30 seconds without effective interaction, once the active utterance, playback or task settles. It stops capture, requests a Live farewell and disconnects after playback. Greeting and farewell each have a 10-second timeout. Only generated silence is sent as audio during these intervals, which still count as session time. There is no prerecorded speech on failure or timeout. Cutting power cannot trigger a farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context; ordinary standby retains bounded context.
 
@@ -31,7 +47,7 @@ Audio Board retires after 30 seconds without effective interaction, once the act
 
 Cancellation has two parts: invalidate backend result tokens and change playback generation. This prevents an old network response or queued audio from reappearing in a new turn. It does not undo a mutation already committed before cancellation.
 
-Session state is separate from decorative actions: a smile sets only a temporary eye expression; stop-speaking cancels the reply while remaining available; sleep ends the session, returns to standby and closes the eyes on DualEye; microphone-off disables capture until restored by button or USB. Zero backlight brightness changes neither microphone nor session state and can be restored by voice or USB. Session end/reconnect clears temporary actions while retaining gain and brightness preferences.
+Stopping speech leaves the conversation open. Sleep returns to standby. Muting stops both Live input and local wake. `display_power` changes screen visibility while chat continues. Reconnecting or ending a session clears temporary gestures and keeps saved gain and brightness. [DualEye controls](dualeye.md) · [Audio Board controls](audio-board.md)
 
 ## Reconnection and errors
 

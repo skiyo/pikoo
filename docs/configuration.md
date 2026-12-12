@@ -1,6 +1,6 @@
 # Configuration reference
 
-**English** | [简体中文](configuration.zh-CN.md)
+**English** | [简体中文](configuration.zh-CN.md) · [Documentation](README.md)
 
 Configuration is a complete versioned JSON document, stored privately outside Git and provisioned over USB. Start from [device.example.json](../examples/device.example.json). Example domains and `YOUR_...` strings are placeholders, not operational service settings.
 
@@ -25,6 +25,24 @@ Live, LLM and Search each use a configured URL, model and credential. Omit unuse
 
 Audio Board uses the existing `llm` settings for photo analysis. Sending requires `openai_responses` and an image-capable model. Use `"plugins":{"camera":{"enabled":false}}` to disable the built-in camera at startup.
 
+## Pick the services for a task
+
+| Goal | Required configuration | First check |
+|---|---|---|
+| Local memory | `{"version":1}` | [USB write and readback](usage.md) |
+| USB text or time | Wi-Fi, synced clock, `llm` | `agent ask What day is it?` |
+| Spoken tasks | Add `live` on a voice board | Wait for the greeting, ask about a setting |
+| Weather and web | Add `search` to LLM access | Ask for a named city and date, check sources |
+| Send a reviewed photo | Wi-Fi and an image-capable `openai_responses` LLM | [Confirm on the device](camera.md). Live adds spoken playback. |
+
+If you include `agent`, supply both `name` and `language`. This standalone offline example sets a ceiling and a fixed time zone. Merge it into your private config before provisioning an online device. Writing it alone replaces all service settings.
+
+```json
+{"version":1,"agent":{"name":"Pikoo","language":"zh-CN","timezone":"UTC+08:00","max_volume_db":-6}}
+```
+
+All service URLs are limited to 2048 characters. Required model IDs are 1–128 UTF-8 bytes. Run the validation command above, then check the relevant service with a real request. Validation alone does not exercise the network.
+
 ## Fields and limits
 
 Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normalized complete document is limited to 16 KiB.
@@ -37,6 +55,8 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `agent.name` | 1–64 bytes; default Pikoo when the whole agent section is omitted |
 | `agent.language` | 1–32 bytes; default `en`; use `zh-CN` for Chinese |
 | `agent.instructions` | Optional role instructions, at most 2048 bytes |
+| `agent.timezone` | Default `Asia/Shanghai`. Also `UTC` or a fixed `UTC±HH:MM` through ±14:00, with no daylight saving changes. |
+| `agent.max_volume_db` | Integer −50…0, default 0. Caps both restored gain and new requests. Audio Board starts at −6 dB and DualEye at −24 dB before this cap. |
 | `live.protocol` | Defaults to `openai_live` |
 | `live.url` | Complete WSS endpoint, at most 2048 characters |
 | `live.api_key` | Service credential; empty omits Authorization |
@@ -45,9 +65,10 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `live.audio_rate` | Integer `16000` or `24000`; default 16000 |
 | `llm.protocol` | Defaults to `openai_responses`, also accepts `openai_chat_completions` |
 | `llm.url`, `api_key`, `model` | Independent full HTTPS endpoint, credential and model |
-| `search.url`, `api_key`, `model` | Full Responses HTTPS endpoint supporting hosted `web_search`, independent key and model |
+| `search.url`, `api_key`, `model` | Full HTTPS search URL, independent credential and model. Responses needs hosted `web_search` and a model name. |
 | `search.enabled` | Optional boolean. Providing a URL enables search, and explicit `false` pauses calls |
-| `search.protocol` | Defaults to `openai_responses` |
+| `search.protocol` | `openai_responses` by default, or `tavily`. Tavily does not require `model`. |
+| `search.extract_url` | Optional for Tavily only. HTTPS, same host and effective port as search. Enables `read_webpage`. |
 | `plugins.<id>.enabled` | Optional boolean startup preference. See [Plugin switch precedence](#plugin-switch-precedence) |
 | `network.proxy_url` | Optional HTTPS proxy origin, without path/query |
 | `network.proxy_basic` | Optional Base64 of username:password; requires proxy URL |
@@ -80,6 +101,7 @@ In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `dis
 | Reasoning | `openai_responses` | Responses requests, function calls, completed output and tool results |
 | Reasoning | `openai_chat_completions` | Non-streamed Chat Completions, function tools and tool-result messages |
 | Search | `openai_responses` | Responses with hosted `web_search` capability and available citations |
+| Search | `tavily` | Search results and optional extraction on the same origin |
 
 The firmware uses the **full endpoint exactly as configured**. It does not append `/v1`, infer a protocol from a hostname or follow API redirects. A text-chat provider is not automatically a Live provider. Confirm model/voice availability and capabilities with the selected deployment; model names are intentionally not hardcoded into the example.
 
@@ -97,7 +119,7 @@ Replace only the corresponding section of the complete private configuration. Th
 {"search":{"url":"https://search.example.com/v1/responses","api_key":"YOUR_SEARCH_KEY","model":"YOUR_SEARCH_MODEL"}}
 ```
 
-`web_search` reports unavailability when the search service is absent or paused. Existing Tavily configurations still load. Legacy `extract_url` applies to same-origin HTTPS Tavily extraction only.
+When Search is disabled, guarded inference omits `web_search` and `weather_forecast`. An enabled service can still return `search_unavailable`. Only same-origin Tavily extraction exposes `read_webpage`. [Tool reference](family-tools.md)
 
 ## Transport, credentials and language
 
@@ -106,11 +128,3 @@ Use `network: {}` for direct verified TLS. An optional standard HTTPS CONNECT pr
 Set `agent.language` to `zh-CN` for Chinese dialogue; leave `en` for the default English experience. The `--language` option of the interactive setup tools changes their UI prompts, independently of the configuration value. Changing a display name does not retrain the English wake phrase. Role instructions guide responses but cannot add an unimplemented tool or protocol.
 
 [Quick start](getting-started.md) · [FAQ](faq.md) · [Security](../SECURITY.md)
-
-## Agent 3.0
-
-Optional `agent.max_volume_db` accepts an integer from −50 to 0, default 0. A fresh Audio Board starts at −6 dB. Existing gain is retained subject to the ceiling. `agent.timezone` defaults to `Asia/Shanghai` and also accepts `UTC` or a fixed offset such as `UTC+08:00`. Fixed offsets do not track daylight saving changes. Weather reuses Search.
-
-```json
-{"version":1,"agent":{"name":"Pikoo","language":"zh","timezone":"Asia/Shanghai","max_volume_db":-6}}
-```

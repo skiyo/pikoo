@@ -2,6 +2,8 @@
 
 [English](THIRD_PARTY.md) | **简体中文**
 
+核对 Agent 3.0 产物时，请确认[板型](docs/hardware-profiles.zh-CN.md)与构建清单中的模型哈希。[常规模型](models/hi-pikoo/README.zh-CN.md) · [可选试验](models/hi-pikoo-20261211/MODEL_CARD.zh-CN.md) · [公开检查](docs/public-audit.zh-CN.md)
+
 板级集成参考微雪 DualEye 与 Audio Board 文档。JD9853 屏幕初始化表保留来源署名与 Apache-2.0 声明。各固件只使用所选板型和扩展需要的驱动。[第三方来源与依赖详情](THIRD_PARTY.md)
 
 圆板相机使用 [esp32-camera](https://github.com/espressif/esp32-camera) 2.2.0。识图短答使用 GNU Unifont 16.0.04 的位图子集，按照 [SIL OFL 1.1](firmware/plugins/display/fonts/LICENSE-OFL.txt) 分发，保留[来源与署名](firmware/plugins/display/fonts/NOTICE.txt)。

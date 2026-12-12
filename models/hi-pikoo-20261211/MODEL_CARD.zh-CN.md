@@ -4,6 +4,8 @@
 
 这个 ESP32-S3 候选模型识别完整的「Hi, Piku」和「Hi, Piko」。标准构建使用[已发布模型](../hi-pikoo/README.zh-CN.md)。候选权重供[非商业试验](LICENSE.md)使用。ESP32-S3 内存分配、与其他插件并行时的推理速度、成人和儿童现场唤醒及 72 小时稳定性仍待验证。
 
+比较候选模型与常规模型时，记录板型、固件提交及[设备诊断](../../docs/firmware.zh-CN.md)中的 `wake_model_sha` 和 `wake_policy_sha`。试验结果与 [Agent 执行测试](../../docs/release.zh-CN.md)分开记录。
+
 ## 构建 Audio Board 试验固件
 
 激活 ESP-IDF 5.5.5 后，在仓库根目录运行下列命令。构建产物写入单独目录，命令只编译固件。

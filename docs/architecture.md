@@ -1,30 +1,24 @@
-# Agent architecture
+# Agent 3.0 architecture
 
-**English** | [简体中文](architecture.zh-CN.md)
+**English** | [简体中文](architecture.zh-CN.md) · [Documentation](README.md)
 
-Pikoo shares a C++ Agent and ESP32-S3 platform across profiles. A board JSON selects drivers, wiring, logical roles and the interaction preset at build time. The minimal firmware serves onboard memory over USB.
+Each board runs one C++ Agent. A board profile selects the hardware at build time. Probes determine which operations are currently available. The latest request determines which of those operations the model can propose. The session task owns dispatch and checks the result. [System overview](../README.md) · [Trace a task](agent-execution.md)
+
+## From wiring to a callable capability
 
 ```mermaid
-flowchart TB
-    Profile["Board JSON · wiring and extension defaults"]
-    Preset["Interaction preset · shutter and session timing"]
-    Drivers["Chip drivers · TCA9555 or GPIO"]
-    Plugins["Capability plugins · button audio volume"]
-    Platform["ESP32-S3 platform · tasks USB buses storage"]
-    Agent["Shared Agent · sessions memory tool dispatch"]
-    Services["Services · Live LLM Search"]
-    SDK["Public plugin SDK · tools and Skills"]
-    Profile --> Drivers
-    Profile --> Preset
-    Drivers <--> Platform
-    Drivers <--> Plugins
-    Plugins --> Preset
-    Preset <--> Agent
-    Plugins <--> Agent
-    Platform <--> Agent
-    Agent <--> Services
-    SDK -.-> Plugins
-    SDK -.-> Agent
+flowchart TD
+    B["Board JSON · pins, buses and roles"] --> G["Profile resolver"]
+    G --> D["Chip drivers · ES8311, OV5640, JD9853"]
+    G --> I["Interaction preset · BOOT or K1/K2"]
+    D <--> P["ESP32 platform · tasks and buses"]
+    D --> X["Plugins · volume, camera, display"]
+    X --> C["SDK · probes and Skills"]
+    X --> T["Tool executors"]
+    C --> A["Agent · capability and tool registries"]
+    I <--> A
+    A --> T
+    T --> X
 ```
 
 ## Modules and responsibilities
@@ -42,28 +36,20 @@ The Audio Board binds K1 (TCA9555 P11) to `camera` and K2 (P12) to `conversation
 
 The first platform baseline is ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 
-## A delegated turn
+## Runtime ownership
 
-### Offline memory over USB
-
-1. Enter muted standby and send an `agent memory` operation to add a disposable, explicitly named item.
-2. The Agent validates the operation and commits it to the onboard `agent_data` partition. The minimal profile supports this path.
-3. Reboot, list memory over USB to verify the item and remove it. Follow the [User guide](usage.md#try-the-local-tools) for commands.
-
-### Adjust speaker volume through voice
-
-1. A button or local wake starts the session. Once Live is ready, the Agent uses transcripts and client delegation to start a backend task.
-2. The LLM receives available tool definitions and the volume Skill. On “a bit louder,” it can call `body_set_audio` with `{"mode":"delta_db","value":3}`.
-3. The Agent rechecks that the volume plugin is ready before dispatch. The device executor validates the arguments and call ID, then applies the gain through the driver.
-4. The driver reports actual gain, application and persistence. The Agent sends confirmed progress and the final result to Live under the same delegation ID. Hardware and save failures have separate receipts.
-
-Committed changes survive later voice failures. Call-ID receipts suppress repeat execution within their retention window. Body routing combines transcript fragments and retains negation and quotation tails. A body delegation waits for 2.5 seconds of quiet before the foreground task interprets the full request.
+| Layer | Input → responsibility | Source |
+|---|---|---|
+| Session | Live events and USB requests → task context, interruption and final delivery | [Agent](../firmware/core/pikoo_agent.cpp) |
+| Capabilities | Compiled plugins and probes → connection snapshot, permission labels and available Skills | [Registration](../firmware/platform/esp32/main/agent_tools.inc) |
+| Policy and tools | Latest user text → eligible schemas → argument and availability checks → ordered execution | [Policy](../firmware/core/include/pikoo_policy.hpp) · [Backend](../firmware/core/pikoo_backend.cpp) |
+| Persistence | List or memory change → validate snapshot, commit data and receipt together | [Memory](../firmware/core/memory.inc) · [Storage](../firmware/platform/esp32/main/agent_storage.cpp) |
 
 ## Scheduling and cancellation
 
-Realtime audio tasks do not wait synchronously for backend HTTP. At most one backend HTTP request runs at once. Each task permits four model rounds and 30 seconds overall; search has an eight-second deadline. Responses are bounded to 64 KiB and normalized search results to 16 KiB.
+Audio processing runs independently of backend HTTP. Each delegation runs one backend HTTP request at a time. Normalized search results are limited to 16 KiB, HTTP responses to 64 KiB. [Execution deadlines](agent-execution.md) distinguish normal tasks, forecasts, hardware actions and confirmed image transfers.
 
-Only the session task changes family state. Worker results carry request tokens; cancellation invalidates the token before late data is handled. Playback epochs prevent old queued samples from being replayed after interruption. Farewell cancels backend work while allowing goodbye playback to drain.
+Only the session task mutates family state. Workers return results with tokens. Cancellation invalidates pending tokens and changes the playback generation so old audio cannot reappear. Committed steps survive interruption. [Asynchronous tools](plugin-sdk.md) · [Voice lifecycle](conversation-lifecycle.md)
 
 ## Transport and memory
 

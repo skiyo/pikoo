@@ -8,3 +8,7 @@ The preset embeds two synthesized, nonverbal cues as mono 16 kHz signed little-e
 | `round_connected.pcm` | Three notes when the Live session is ready |
 
 The configured Live voice delivers the greeting, conversation, photo answer and idle farewell. No spoken fallback is embedded. See [Session lifecycle](../../../../docs/conversation-lifecycle.md) · [会话时序](../../../../docs/conversation-lifecycle.zh-CN.md).
+
+[Audio Board controls](../../../../docs/audio-board.md) · [圆板操作](../../../../docs/audio-board.zh-CN.md)
+
+圆板固件内置两段非语音提示音，格式为单声道 16 kHz 有符号小端 PCM16。连接时每五秒播放一秒 450 Hz 回铃音，Live 就绪后播放三音接通提示。问候、对话、识图结果和空闲道别由 Live 播报。

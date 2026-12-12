@@ -1,0 +1,36 @@
+# Audio Board v1.1 · Controls and status
+
+**English** | [简体中文](audio-board.zh-CN.md) · [Documentation](README.md)
+
+For the Waveshare round board with the `camera_companion` preset. [Check the wiring](hardware.md) and [install the correct build](getting-started.md). For vision, fit the 1.47-inch SKU 30499 rear display and OV5640. The card slot is optional.
+
+## Start a conversation
+
+1. [Configure Wi-Fi, Live and LLM](configuration.md) for voice tasks. Set `agent.language` to `zh-CN` for Chinese. Start at low volume. The factory gain is −6 dB before any configured limit.
+2. On battery, switch ON from a cold start. In standby, press K2 or say “Hi, Pikoo”. Wait for ringback, the connection cue and the end of the Live greeting. Then speak.
+3. Ask “What is your current volume?” Compare with [the device state](capabilities.md). If there is no greeting, check mute, connectivity and service settings. In muted standby send `unmute` via USB to resume voice.
+
+| Control | During normal use |
+|---|---|
+| ON/OFF | Physical battery power. USB can keep the board powered when switched OFF. |
+| Press K2 | Start chat, cancel connection, interrupt speech or renew the listening timer depending on state |
+| Hold K2 | Exit to standby, including during camera use |
+| Hold K1, then press K1 | Open local preview, then capture after the first frame. [Review the image](camera.md) before sending. |
+
+After 30 seconds of inactivity, once speech and pending work finish, Live can say goodbye. Standby turns off the screen, ring and Wi-Fi. Local wake stays enabled unless muted or disabled. [Session timing](conversation-lifecycle.md)
+
+## Screen, touch and status ring
+
+The centered waveform follows listening or playback level. The USB icon means a data host was detected. Check the charging LED for battery charging. For orientation and touch diagnostics see [Display checks](hardware-profiles.md#audio-board-147-inch-display).
+
+The seven LEDs breathe warm white while the 1.47-inch screen is lit and Pikoo is idle. Ice blue indicates a voice connection or actual playback, and mint green indicates microphone capture. If the microphone stays on during playback, two green LEDs stay visible alongside the blue. Lilac indicates a delegated Agent task in progress. One amber pulse confirms muting, and two flag a failed operation. The separate charging indicator follows the battery charger. At low brightness, the ring refreshes every 4 ms and alternates adjacent values across the LEDs to smooth the fade.
+
+Use `rgb status` over USB to read the current effect, actual capture and preview flags, and the last RGB frame. While idle, `rgb test colors` plays red, green and blue and then lights each LED in sequence. Other samples include `rgb test listening`, `rgb test speaking`, `rgb test preview`, `rgb test shutter`, `rgb test review` and `rgb test sending`. Samples stop in five seconds, at the start of a real operation, or with `rgb test off`. They control the ring only. The preview, shutter and submission indications follow the current camera operation. `extension rgb off` turns the ring off, including its microphone indicator.
+
+“Turn off the idle light” controls decoration through `rgb_control`. Active microphone, preview and sending indicators take priority. For `rgb status` and `button check` use the [raw USB console](firmware.md).
+
+## Optional microSD
+
+The `sd` plugin is compiled in but starts disabled. [Mount and unmount](hardware-profiles.md#microsd-on-audio-board) with `extension sd on` and `extension sd off`. Wait for both `sd_busy` and `sd_mounted` to be false before removal. An unmounted card may still be inserted. Memory stays in Flash and photos in RAM.
+
+[Camera controls](camera.md) · [Troubleshooting](troubleshooting.md) · [Everyday tasks](usage.md)

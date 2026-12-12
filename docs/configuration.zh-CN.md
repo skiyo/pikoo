@@ -1,6 +1,6 @@
 # 配置参考
 
-[English](configuration.md) | **简体中文**
+[English](configuration.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
 配置是一份完整、有版本号的 JSON，保存在 Git 仓库外，通过 USB 写入设备。从 [device.example.json](../examples/device.example.json) 开始；示例域名和 `YOUR_...` 只是占位内容，不是可直接使用的服务。
 
@@ -25,6 +25,24 @@ Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的�
 
 圆板的拍照识图复用 `llm`，发送需使用 `openai_responses` 和支持图片输入的模型。相机启动开关可设 `"plugins":{"camera":{"enabled":false}}`。
 
+## 按任务选择服务
+
+| 目标 | 所需配置 | 首次验证 |
+|---|---|---|
+| 本地记忆 | `{"version":1}` | [USB 写入与读回](usage.zh-CN.md) |
+| USB 文本或时间 | Wi-Fi、校时、`llm` | `agent ask 今天星期几` |
+| 语音任务 | 语音板上再配 `live` | 问候结束后询问设备设置 |
+| 天气与检索 | 在 LLM 基础上增加 `search` | 指定城市和日期，核对引用 |
+| 发送已复核的照片 | Wi-Fi 和支持图片的 `openai_responses` LLM | [在设备上确认](camera.zh-CN.md)。播报还需要 Live。 |
+
+提供 `agent` 时，必须同时提供 `name` 和 `language`。下面的离线示例设置了音量上限和固定时区。联网设备请先合并到私有配置，单独写入会替换全部服务设置。
+
+```json
+{"version":1,"agent":{"name":"Pikoo","language":"zh-CN","timezone":"UTC+08:00","max_volume_db":-6}}
+```
+
+各服务 URL 最多 2048 字符。必填模型 ID 为 1～128 个 UTF-8 字节。先执行上面的本地校验，再通过实际请求核对对应服务。本地校验未访问网络。
+
 ## 字段与限制
 
 普通字符串限制按 UTF-8 字节计算，另行注明的除外；规范化后的完整文档上限 16 KiB。
@@ -37,6 +55,8 @@ Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的�
 | `agent.name` | 1–64 字节；整个 agent 段省略时默认 Pikoo |
 | `agent.language` | 1–32 字节；默认 `en`，中文设为 `zh-CN` |
 | `agent.instructions` | 可选角色指令，最多 2048 字节 |
+| `agent.timezone` | 默认 `Asia/Shanghai`。也支持 `UTC` 或 ±14:00 内的固定偏移 `UTC±HH:MM`，不自动调整夏令时。 |
+| `agent.max_volume_db` | 整数 −50 至 0，默认 0。限制重启时读回的增益及新的调节请求。应用上限前，圆板新装为 −6 dB，双眼板为 −24 dB。 |
 | `live.protocol` | 默认 `openai_live` |
 | `live.url` | 完整 WSS 地址，最多 2048 字符 |
 | `live.api_key` | 该服务密钥；为空时不发送 Authorization |
@@ -45,9 +65,10 @@ Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的�
 | `live.audio_rate` | 整数 `16000` 或 `24000`，默认 16000 |
 | `llm.protocol` | 默认 `openai_responses`，也支持 `openai_chat_completions` |
 | `llm.url`、`api_key`、`model` | 独立的完整 HTTPS 地址、密钥和模型 |
-| `search.url`、`api_key`、`model` | 支持托管 `web_search` 的完整 Responses HTTPS 地址、独立密钥和模型 |
+| `search.url`、`api_key`、`model` | 完整 HTTPS 搜索地址、独立密钥与模型。Responses 需要支持托管 `web_search` 并指定模型。 |
 | `search.enabled` | 可选布尔值。填写地址即启用，显式设为 `false` 可暂停调用 |
-| `search.protocol` | 默认 `openai_responses` |
+| `search.protocol` | 默认 `openai_responses`，也支持 `tavily`。Tavily 可省略 `model`。 |
+| `search.extract_url` | 仅 Tavily 可选，需与搜索地址同主机、同有效端口且使用 HTTPS。启用 `read_webpage`。 |
 | `plugins.<id>.enabled` | 可选启动设置，布尔值。见[插件开关的生效顺序](#插件开关的生效顺序) |
 | `network.proxy_url` | 可选 HTTPS 代理源地址，不带路径或查询参数 |
 | `network.proxy_basic` | 可选 username:password 的 Base64，要求同时配置代理地址 |
@@ -80,6 +101,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 | 推理 | `openai_responses` | Responses 请求、函数调用、完成输出、工具结果 |
 | 推理 | `openai_chat_completions` | 非流式 Chat Completions、函数工具、工具结果消息 |
 | 搜索 | `openai_responses` | 支持托管 `web_search` 的 Responses 和可用引用 |
+| 搜索 | `tavily` | 支持结果检索及可选的同源网页提取 |
 
 固件使用配置的**完整 endpoint**，不自动添加 `/v1`，不根据域名猜协议，也不跟随 API 重定向。文字聊天服务不能自动替代 Live。模型与音色权限应向对应服务商确认，因此公开示例不固定具体商业模型名称。
 
@@ -97,7 +119,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 {"search":{"url":"https://search.example.com/v1/responses","api_key":"YOUR_SEARCH_KEY","model":"YOUR_SEARCH_MODEL"}}
 ```
 
-搜索服务未配置或暂停时，`web_search` 返回不可用。有 Tavily 配置的旧设备仍可读取原设置。旧配置中的 `extract_url` 只对同源 HTTPS 的 Tavily 提取端点有效。
+停用 Search 时，设备不向模型提供 `web_search` 和 `weather_forecast`。已启用的服务仍可能返回 `search_unavailable`。只有同源 Tavily 提取配置会提供 `read_webpage`。[工具参考](family-tools.zh-CN.md)
 
 ## 网络、凭证与语言
 
@@ -106,11 +128,3 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 `agent.language: zh-CN` 控制中文对话，`en` 为默认英文。设置助手的 `--language` 仅改变交互提示，与设备配置独立。修改名称不会重新训练英文唤醒词；角色指令也不能添加尚未实现的工具或协议。
 
 [快速开始](getting-started.zh-CN.md) · [常见问题](faq.zh-CN.md) · [安全说明](../SECURITY.zh-CN.md)
-
-## Agent 3.0
-
-可选的 `agent.max_volume_db` 为 −50 至 0 的整数，默认 0。圆板新装默认 −6 dB，已有增益保留并受上限约束。`agent.timezone` 默认 `Asia/Shanghai`，也可设置 `UTC` 或固定偏移，例如 `UTC+08:00`。固定偏移不自动调整夏令时。天气沿用 Search，不增加必填服务。
-
-```json
-{"version":1,"agent":{"name":"Pikoo","language":"zh","timezone":"Asia/Shanghai","max_volume_db":-6}}
-```

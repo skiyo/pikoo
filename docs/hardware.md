@@ -1,6 +1,8 @@
 # Hardware
 
-**English** | [简体中文](hardware.zh-CN.md)
+**English** | [简体中文](hardware.zh-CN.md) · [Documentation](README.md)
+
+Match the physical board to its [build profile](hardware-profiles.md) first. Agent features depend on the fitted peripherals. After assembly, check [Audio Board controls](audio-board.md), [DualEye controls](dualeye.md) or [Core USB](usage.md). Use [status and capabilities](capabilities.md) to distinguish a build omission from a disabled or unready driver.
 
 ## Audio Board and core-only
 

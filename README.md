@@ -1,56 +1,68 @@
-# 🐱 Hi Pikoo · Hardware AI Agent
+# Pikoo · Hardware AI Agent 3.0
 
 **English** | [简体中文](README.zh-CN.md)
 
-Pikoo is a hardware Agent on ESP32-S3. All profiles share sessions, onboard memory, tool dispatch and the Live, LLM and Search interfaces. Each firmware build selects drivers, wiring and interaction through a board profile in JSON. The minimal Agent can use local memory over USB.
+Pikoo runs on an ESP32-S3. It knows which hardware is available, keeps shared memories on the board and checks the result of each action. Connect your choice of compatible services for speech, reasoning and search.
 
-- **Install for the first time** [Choose a board, download and back up](docs/getting-started.md) → [Verify offline memory](docs/usage.md#try-the-local-tools)
-- **Use or maintain a device** [Everyday controls](docs/usage.md) · [Firmware updates and backups](docs/firmware.md)
-- **Add a board or a driver** [Add a JSON profile](docs/development.md#add-or-change-a-board-profile) · [Plugin SDK](docs/plugin-sdk.md) · [All documentation](docs/README.md)
+**[Set up a board](docs/getting-started.md)** · [Use Pikoo](docs/usage.md) · [Upgrade an existing device](docs/migration.md) · [All guides](docs/README.md)
 
-![DualEye Pikoo enclosure concept](docs/images/pikoo-enclosure.webp)
+![Concept for the DualEye enclosure](docs/images/pikoo-enclosure.webp)
 
-## Pick a board profile
+## What Pikoo can do
 
-| Profile | Interaction |
+| Try saying | What to look for |
 |---|---|
-| DualEye 1.28 | Local “Hi, Pikoo” wake, BOOT button and expressive dual eyes |
-| Audio Board v1.1 | Battery power-on greeting, local standby wake with K2 for conversation and K1 for photos. SKU 30499 LCD, touch diagnostics, RGB status and optional microSD |
-| Core only | USB text and local memory on an ESP32-S3 with native USB, 16 MiB Flash and 8 MiB octal PSRAM |
+| “Remember that my default city is Shanghai.” Then “Will it rain tomorrow?” | [Explicit memory](docs/context-memory.md) supplies the city. The forecast needs a synced clock, Search and a source for that day. |
+| “Read this page.” | On Audio Board, [review the photo](docs/camera.md) on the rear screen. Send it with K1 or the on-screen check mark. |
+| “Look up the ESP-IDF repository and give me the source.” | Check the link returned by the [search service](docs/configuration.md). |
+| “A bit louder, then turn off the screen.” | Check the actual gain and screen separately. If the second step fails, the first change stays applied. |
+| “Don't open the camera.” | A negative request grants no permission to open it. |
 
-All profiles include persistent memory and search. Search needs a configured provider. Optional body tools depend on the drivers enabled and ready on the device. Set `agent.language` to `zh-CN` for Chinese dialogue. The DualEye wake phrase remains English.
+## How it works
 
-## Install and use
+```mermaid
+flowchart TD
+    U["Voice"] --> L["Live · speech and delegation"]
+    L <--> A["Agent · sessions and tasks"]
+    D["USB and buttons"] --> A
+    A <--> C["Capability registry and Skills"]
+    A <--> M["Onboard memory"]
+    A --> R["LLM · proposes calls"]
+    R --> P["TurnPolicy · latest request"]
+    P --> T["Tool registry · check and dispatch"]
+    T --> H["Hardware plugins"]
+    T --> S["Clock, weather and web"]
+    T --> M
+    H --> E["Results and errors"]
+    S --> E
+    M --> E
+    E --> A
+```
 
-Follow the [quick start](docs/getting-started.md) to select firmware and installer from the same commit, back up the board, run the preflight and install. First write a temporary memory over USB, restart, read it back and remove it. Then configure Wi-Fi, voice or search as needed.
+Live gets a capability summary when it connects. Each reasoning round uses current tools and Skills. The device checks the latest user request and hardware readiness before execution. Direct USB memory commands work offline. [Follow a request](docs/agent-execution.md) · [Permissions](docs/capabilities.md)
 
-All three profiles have separate GitHub Actions bench ZIPs. Commit `1701f4b` passed simulator, firmware build and artifact checks. Hardware acceptance for its images is pending. Release 2.0.0 is the earlier DualEye baseline. See [camera controls](docs/usage.md#camera) for the Audio Board OV5640 workflow. [Verification and publishing](docs/release.md#hardware-and-build-records)
+## Supported hardware
 
-## Architecture and extension
+| Board | Choose it for | First check |
+|---|---|---|
+| [Audio Board v1.1](docs/audio-board.md) | Voice and vision with the SKU 30499 rear display, OV5640, touch and RGB ring | K2 for conversation, hold K1 for local preview |
+| [DualEye 1.28](docs/dualeye.md) | Voice, animated eyes and gaze on two round displays | BOOT or “Hi, Pikoo” |
+| [ESP32-S3 Core](docs/hardware-profiles.md) | USB development and local memory without peripherals | USB readback. Build with `--wifi` for network tasks. |
 
-The ESP32-S3 platform supplies boot, tasks, USB, storage and shared buses. The Agent calls capabilities such as `volume` to adjust output gain. Drivers implement specific chips, such as ES8311 playback and ES7210 capture. The board JSON connects drivers to logical roles and interaction presets. [Architecture and request flow](docs/architecture.md) · [Tool contracts](docs/family-tools.md)
+## Quick start
 
-| Directory | Contents |
-|---|---|
-| `firmware/core` | Shared C++ session, configuration, tools and adapters |
-| `firmware/plugins` | Capabilities, chip and bus drivers, and interaction presets |
-| `firmware/boards` | JSON profiles for buses, pins, logical roles and extension defaults |
-| `firmware/platform/esp32` | ESP-IDF boot, tasks, USB, transport, storage and bus resources |
-| `sdk/plugin` | Public C++ plugin contracts and registration API |
-| `firmware/simulator` | C++ interaction and fake-driver fixtures, and the browser eye preview |
-| `tools` | Build, USB setup, validation and packaging |
-| `models/hi-pikoo` | TFLite weights, checkpoint, policy and model documentation |
-| `training` | Training and evaluation tooling |
-| `hardware/enclosure` | DualEye STLs and bilingual offline assembly guide |
+1. [Identify the board and install](docs/getting-started.md) using a verified backup and a matching build and installer. The [main CI builds](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain) are bench artifacts. Match the installer to the manifest’s `source_commit`. After installation, run `status` and check for `agent_version` 3.
+2. [Save a temporary memory](docs/usage.md#try-the-local-tools), reboot, read it and remove it by ID. No provider key is needed.
+3. [Configure services](docs/configuration.md). For English speech use `en`, for Chinese use `zh-CN`. The wake phrase stays “Hi, Pikoo”.
 
-## Downloads, privacy and licenses
+## Build your own Pikoo
 
-[December 11 wake candidate](models/hi-pikoo-20261211/MODEL_CARD.md) · Opt-in non-commercial build for Audio Board testing.
+[Map a board in JSON](docs/hardware-profiles.md) · [Add a driver or service](docs/development.md) · [Implement a plugin](docs/plugin-sdk.md) · [Tool reference](docs/family-tools.md) · [Contribute](CONTRIBUTING.md)
 
-The published DualEye Release includes firmware/model ZIPs, an application BIN, a manifest and SHA256SUMS. The GitHub Actions run supplies bench ZIPs for all three profiles. The approved Hi Pikoo wake weights are tracked in Git. See [model documentation](models/hi-pikoo/README.md).
+Agent 3.0 identifies the device architecture. The default firmware version is `2.0.0`, the plugin SDK is v1 and family snapshots use v2. [Build and verification records](docs/release.md)
 
-DualEye and Audio Board standby wake audio stays on the device. Active-session audio and network task data go to the configured providers. Private NVS and exports require careful handling. See [security and privacy](SECURITY.md).
+## Privacy & licensing
 
-Original source, documentation and Pikoo-authored artwork use **Apache-2.0**. Wake weights and firmware containing them retain **separate non-commercial model terms** and third-party restrictions. Preserve notices and attribution when redistributing.
+Standby wake audio stays local. Active requests can send speech, relevant memory or search terms to configured services. A photo requires confirmation on the device. [Data flow and security](SECURITY.md)
 
-[LICENSE](LICENSE) · [NOTICE](NOTICE) · [Model terms](models/hi-pikoo/LICENSE.md) · [Third-party sources](THIRD_PARTY.md) · [Contributing](CONTRIBUTING.md)
+Original code, docs and artwork use [Apache-2.0](LICENSE). Wake weights and firmware containing them carry [separate non-commercial terms](models/hi-pikoo/LICENSE.md). [Model files](models/hi-pikoo/README.md) · [Third-party notices](THIRD_PARTY.md) · [NOTICE](NOTICE)

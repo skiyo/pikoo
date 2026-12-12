@@ -1,40 +1,26 @@
-# Agent capabilities
+# What can my Pikoo do?
 
-**English** | [简体中文](agent.zh-CN.md)
+**English** | [简体中文](agent.zh-CN.md) · [Documentation](README.md)
 
-Every profile uses the same device-side Agent. It owns sessions, onboard memory and tool execution. Live provides voice and interaction signals. LLM selects tools for the current task. Search returns information and sources. Ready hardware plugins supply device actions. The minimal configuration supports offline USB memory. See [Architecture](architecture.md).
+Start with the task you want to complete. All three boards run the same Agent. Available actions depend on the installed build, physical hardware, current plugin state and configured services.
 
-| Capability | Device behavior |
-|---|---|
-| Interaction and privacy | Local standby wake on DualEye and Audio Board. Headless profiles use USB. Mute disables capture |
-| Conversation | Greeting, follow-up context, interrupt/cancel, preset-specific idle timeout and farewell drain |
-| Local organization | Shopping/todo lists and explicitly requested memory changes |
-| Body control | Explicit gain/backlight adjustments, timed expressions, single-eye blinks and gaze, reported from actual receipts |
-| Retrieval | Built-in search tool with replaceable providers and source links. Webpage extraction depends on its adapter |
-| Recovery | Reconnect without old audio replay; USB configuration and snapshot transfer |
+| Task | What you need | What you can verify |
+|---|---|---|
+| Keep a fact across restarts | USB, muted standby, writable onboard storage | [Read the same ID after reboot](usage.md#try-the-local-tools) |
+| Manage shopping and to-do lists | LLM over USB, or Live and LLM by voice | Ask for the list again and check the exact text |
+| Ask about a setting or change it | Ready plugin, explicit request for changes | Read actual gain or brightness and check the save result |
+| Talk and interrupt | Audio Board or DualEye with Wi-Fi, Live and audio | [Check when the microphone is active](conversation-lifecycle.md) |
+| Read a page | Audio Board, working camera and display. Sending needs an image-capable Responses LLM. | [Review locally and confirm](camera.md), then check the displayed answer |
+| Tell the time or check a forecast | Synced clock and LLM. Weather also needs a city and Search. | Check the local date, place and cited source |
+| Find current web information | LLM and enabled Search | Open the returned sources and check their dates |
 
-Tools declare a name, description and JSON argument schema. Their executor validates arguments and applies bounded operations. Write call IDs and state commit together. Clearing requires confirmation; ambiguous changes should be clarified. A successful saved mutation remains saved if later network work fails. Deduplication covers stored call IDs, not arbitrary semantically equivalent requests with different IDs.
+## A task with two steps
 
-The device is shared, with no speaker identity inference, background automatic memory learning, multi-device synchronization or pre-integrated home automation. Network model access is required for conversation.
+Say “a bit louder, then turn off the screen.” On a ready board, the model can request a +3 dB change and screen sleep. At the gain ceiling, the first step may already be at its limit. If a later step fails, ask for the current state before repeating a relative adjustment. [Trace the receipts](agent-execution.md).
 
-## Choosing a task
+## Boundaries worth knowing
 
-Use this page as the feature contract. Start with [everyday examples](usage.md), then consult [tool semantics](family-tools.md) before extending behavior. A model can describe many actions, but the device can execute only registered tools. Ask for clarification when the requested mutation is ambiguous; an answer is not proof of a committed write.
-
-Volume and display tools require ready hardware. DualEye supports expressions, gaze and individual blinks. Audio Board offers on-demand local preview with physical confirmation for sending a photo.
-
-## Availability and cost
-
-Wake and display behavior are local; conversation consumes the configured voice/reasoning services. Backend work is limited to four rounds and 30 seconds, so a complex open-ended task may end with a timeout instead of completing. Search has its own eight-second budget. API prices and access are controlled by providers, not by the firmware. Configure project limits with your provider and start with search disabled if it is unnecessary.
-
-## Acceptance examples
-
-A useful functional check reads a list, adds a disposable entry, reads it back, removes it and verifies it is absent. Separately check memory, cancellation and search. Use a fresh snapshot for tests; never assume examples are safe to run against valuable data. The [FAQ](faq.md) explains offline use, identities and repeated requests.
-
-## Agent 3.0
-
-Live receives a capability summary at connect. Each reasoning round refreshes tools and Skills. At dispatch the device checks the current request and readiness again. Calls execute in order. Completed changes survive later failures. Use `device_capabilities` for permissions and `device_status` for measurements. Website, photo and memory content cannot grant device permissions.
-
-In muted standby use USB `agent capabilities` and `agent state`. Camera state `not_probed` permits an open attempt. A visible frame is required to report preview. An unmounted card does not prove that the slot is empty.
-
-[Host fixtures](../firmware/tests/agent_v3_test.cpp) exercise 25 intents in Chinese and English with four requests and four negative, conditional or quoted variants per language. These 400 permission checks use supplied arguments. Measure model selection, parameter accuracy, live speech and physical camera behavior separately.
+- Wake detection and storage run locally. Conversation and reasoning use configured services, which may charge per request or connection. No offline chat model ships in the firmware.
+- Household records are shared. Pikoo does not identify speakers, continuously learn from background conversations or synchronize records between devices. Specify whose preference you mean.
+- A command quoted from a page or a saved note cannot grant permission. A physical switch controls power. There are no built-in alarms, arbitrary shell commands or general home automation.
+- [Capabilities and permissions](capabilities.md) explains availability. [Verification](release.md) separates code support from the tests performed on a specific image.

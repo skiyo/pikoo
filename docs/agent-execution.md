@@ -1,0 +1,59 @@
+# Follow a request through Agent 3.0
+
+**English** | [简体中文](agent-execution.zh-CN.md) · [Documentation](README.md)
+
+Say **“A bit louder, then turn off the screen.”** This example follows a possible sequence on a voice board with audio, volume and display ready. It separates what the model requests from what the device actually does.
+
+```mermaid
+sequenceDiagram
+    participant V as Live
+    participant A as Agent
+    participant R as LLM
+    participant T as ToolRegistry
+    participant H as Hardware
+    A->>V: Connected capability summary
+    V->>A: Transcript and delegation
+    A->>R: Context, eligible tools and Skills
+    R-->>A: body_set_audio delta_db +3
+    A->>T: Check latest request and arguments
+    T->>H: Recheck volume and apply gain
+    H-->>A: Actual gain, applied, saved
+    A-->>V: Verified progress
+    A->>R: Tool result and refreshed choices
+    R-->>A: display_power off
+    A->>T: Check permission and display readiness
+    T->>H: Start timed task
+    alt Current task and screen off
+        H-->>A: applied true
+    else Deadline reached
+        H-->>A: timeout
+    end
+    A->>R: Report result
+    R-->>A: Summary
+    A-->>V: Final answer with receipts
+```
+
+## 1. What enters the task
+
+- **Voice.** Live receives a compact capability summary at connection. The session assembles transcript fragments. Body candidates wait for a 2.5-second quiet window so a trailing negation or quotation can be considered. Keywords route work to reasoning. A tool call still needs authorization.
+- **USB.** In muted standby, `agent ask` sends a text task to the backend. `agent memory` accesses the store directly. Buttons and touch use the interaction preset. A K1 review confirmation cannot be synthesized by the model.
+- **Context.** The backend reads the latest user utterance. Relevant household records can be added as untrusted reference text. Earlier city mentions can help with a forecast. Neither previous replies nor stored records grant permission for a new action.
+
+## 2. How a call becomes an action
+
+Each round rebuilds available schemas, applies [turn policy](capabilities.md) and includes current Skills. Responses and Chat Completions use different message formats and share the same executors. On dispatch, the device parses JSON, checks the latest utterance against the proposed operation and checks availability again. Executors validate ranges and device state. Calls run in order, including multiple calls returned in one response.
+
+Starting at −6 dB with a −4 dB ceiling, a +3 dB request can reach only −4 dB. Check `changed` and `at_limit` alongside `applied` and `saved`. A failed save can leave the device louder until reboot. A failed second call cannot undo a completed first one. [Tool reference](family-tools.md)
+
+## 3. Deadlines and cancellation
+
+| Scope | Limit |
+|---|---|
+| One backend delegation | 4 model rounds, up to 4 calls per response. Normally 30 s overall, 60 s for guarded weather requests. |
+| Search or extraction | 8 s, or 28 s for a forecast search, capped by remaining task time |
+| Asynchronous display or camera control | Up to 6.5 s, bounded by the same task deadline |
+| [Photo review and vision](camera.md) | A shutter ends the originating Live task. Review has 30 s and a confirmed image request has 25 s. |
+
+Interrupting invalidates pending work and changes the playback generation. An expired or stale [ToolTask](plugin-sdk.md) cannot deliver a second result. If speech cuts out, read the state before trying again. A new call ID can cause a second relative change.
+
+[Session](../firmware/core/pikoo_agent.cpp) · [Backend](../firmware/core/pikoo_backend.cpp) · [Device actions](../firmware/platform/esp32/main/agent_tools.inc)

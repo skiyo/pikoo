@@ -1,16 +1,18 @@
 # Pikoo 板型与外设
 
-[English](hardware-profiles.md) | **简体中文**
+[English](hardware-profiles.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
 三种板型共用同一套 Agent。板型配置负责装配外设和选择默认插件。实际能力还取决于接线、运行时开关以及服务是否就绪。概念分层见[架构](architecture.zh-CN.md)，实物接线见[硬件](hardware.zh-CN.md)。
 
 | 板型 ID | 默认编入 | 出厂启动默认 | 接线与验证 |
 |---|---|---|---|
-| `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB；`1701f4b` 的构建和打包已验 |
+| `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB |
 | `waveshare-dualeye-1.28` | `wifi`、`button`、`audio`、`volume`、`wake`、`display` | 这些插件默认启用；语音需配置并解除静音 | 非触摸版，BOOT、两块 GC9A01 圆屏，ES7210／ES8311；历史实机见对应镜像 |
-| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 默认关闭外，其余默认启用 | K1、K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC；`1701f4b` 的实机待验 |
+| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 默认关闭外，其余默认启用 | K1、K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC |
 
 表中的启用值适用于没有设备覆盖的默认构建。接线、插卡和服务鉴权各自影响就绪状态。圆板用 `camera_companion`，DualEye 和最小 Agent 用 `companion`。详细协议、旧镜像实测和新镜像验证分开记录。 [会话时序](conversation-lifecycle.zh-CN.md) · [验证与发布](release.zh-CN.md#实机与构建记录)
+
+对照构建清单与 `status`，再在静音待机下查询[当前动作](capabilities.zh-CN.md)。`extensions` 是否包含插件、开机时是否启用以及当前能否使用，要分开核对。操作见[圆板](audio-board.zh-CN.md)、[双眼板](dualeye.zh-CN.md)和[最小板 USB](usage.zh-CN.md)。
 
 ## 选择构建
 
@@ -25,7 +27,7 @@ bash tools/build-device.sh --board waveshare-audio-v1.1
 
 默认产物目录分别是 `firmware/build-core`、`firmware/build-dualeye` 和 `firmware/build-audio`。用 `PIKOO_BUILD_DIR` 为不同插件组合保留独立产物。唤醒构建使用模型及匹配策略。
 
-用 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-rgb` 或 `--no-sd` 裁剪对应插件。`--no-display` 同时裁去触控，`--no-audio` 同时裁去唤醒及音量调节。未传 `--board` 时仍构建 DualEye。安装及产物校验见[快速开始](getting-started.zh-CN.md)。
+通过 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-camera`、`--no-rgb` 或 `--no-sd` 裁剪插件。裁去显示时还会裁去触控与相机。裁去音频时还会裁去唤醒和音量。不指定 `--board` 时默认构建 DualEye。[安装指南](getting-started.zh-CN.md) · [构建脚本](../tools/build-device.sh)
 
 Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控。未保存方向时默认使用 90° 的 320 × 172 横屏。横屏可用 `rotate 90` 或 `rotate 270`，竖屏可用 `rotate 0` 或 `rotate 180`，此前保存的方向继续生效。先按[硬件说明](hardware.zh-CN.md)核对实物。DualEye 支持 `rotate 90` 与 `rotate 270`。
 
@@ -53,15 +55,15 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 沿用 `display` 构建和运行开关。USB 状态显示 `display_panel: jd9853-1.47`、当前宽高和角度。右上角显示 Agent 名称和 Wi-Fi 信号。识别到电脑等 USB 数据主机时，会单独显示 USB 图标，串口状态也会报告 `display_usb_host`。只靠电池运行或使用仅供电的 USB 连接时，这个位置留空。屏幕的 USB 图标只报告数据主机连接。充电状态由板载充电灯指示。
 
-以下命令用于检查页面。两条显示命令各打开 15 秒本地测试图，复核测试页可以检查相机操作按钮的触控位置。诊断期间只显示本地图案并报告坐标。
+在屏幕和触控均启用的空闲设备上，打开[原始 USB 串口](firmware.zh-CN.md)，逐行输入。前两条命令分别显示本地示例和复核测试页，每次 15 秒。在复核测试页显示期间执行最后一条命令，点一下控件。每次只记录一次触摸，检查下一点前需再次输入 `touch check`。
 
-```sh
-python tools/device.py diagnose --port PORT --command 'display sample'
-python tools/device.py diagnose --port PORT --command 'display review'
-python tools/device.py diagnose --port PORT --command 'touch check'
+```text
+display sample
+display review
+touch check
 ```
 
-`PIKOO_TOUCH` 继续报告传感器原始坐标。新增的 `PIKOO_SCREEN_TOUCH` 报告当前方向下的逻辑坐标，复核测试页也会报告命中的控件。横屏的 4:3 图像区为 224 × 168。显示插件同步读取相机的 RGB565 帧。设备交互负责复核和确认，Agent 负责识图请求。
+`PIKOO_TOUCH` 继续报告传感器原始坐标。`PIKOO_SCREEN_TOUCH` 报告当前方向下的逻辑坐标，复核测试页也会报告命中的控件。横屏的 4:3 图像区为 224 × 168。显示插件同步读取相机的 RGB565 帧。设备交互负责复核和确认，Agent 负责识图请求。
 
 ## Audio Board 存储卡
 

@@ -1,28 +1,31 @@
-# Pikoo Plugin SDK v1
+# Plugin SDK v1 for Agent 3.0
 
-**English** | [简体中文](plugin-sdk.zh-CN.md)
+**English** | [简体中文](plugin-sdk.zh-CN.md) · [Documentation](README.md)
 
-The ESP32 Agent owns sessions, memory, tool dispatch and the Live, LLM and Search services. A board profile includes hardware plugins. A plugin can report readiness, receive a local switch change and optionally supply model tools and Skill text. The [volume plugin](../firmware/plugins/volume/volume_plugin.cpp) is the working reference.
+The [C++17 header](../sdk/plugin/include/pikoo_plugin.hpp) keeps `PluginSdkVersion = 1`. Agent 3.0 adds capability descriptions and asynchronous tools to the existing synchronous API. Plugins compile into firmware and register at startup. [Architecture](architecture.md) · [Working source examples](../sdk/plugin/README.md)
 
-## Register a plugin
+## Choose the right extension point
 
-1. Keep each capability, its chip or bus drivers and optional `SKILL.md` under `firmware/plugins/<id>/`. Drivers share the platform I²C and GPIO interfaces.
-2. Register the driver and its dependencies in the [profile resolver](../tools/hardware_profiles.py), select its sources in the [ESP32 build](../firmware/platform/esp32/main/CMakeLists.txt), and bind an instance in the board JSON. Use a plugin-specific filename for embedded Skill text.
-3. Add a `pikoo::Plugin` to the ESP startup table `extensions[]`. IDs are unique on the device. Use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. The descriptor and referenced state live for the Agent's lifetime.
-4. For a model-facing tool, call `register_plugin_tool(backend, plugin, tool)` after `backend.configure(...)` and before starting the session task. Input, transport, indicator and storage plugins can register only device status and switches.
-
-The [C++17 header](../sdk/plugin/include/pikoo_plugin.hpp) identifies the source SDK as `PluginSdkVersion`. The SDK header is outside `firmware/` and can be included without ESP-IDF or Agent internals. The core implements registration. v1 plugins are compiled into the selected firmware and registered explicitly at startup.
-
-| Contract | Plugin supplies |
+| Goal | Change |
 |---|---|
-| `Plugin` | ID, compiled flag, mutable enabled state, readiness probe, optional dependency and switch callbacks, and board startup default |
-| `PluginTool` | OpenAI function schema, executor, monotonic clock, optional Skill text and result observer |
-| `PluginCall` | Call ID, input JSON and time in milliseconds when the call started |
-| Result | JSON object with the actual applied values. Report `applied`, `saved` and a stable `error` such as `invalid_setting` or `hardware_failed` for unsuccessful mutations |
+| Wire supported parts differently | [Board JSON](hardware-profiles.md), including bus, pins, roles and defaults |
+| Add a chip for an existing feature | Driver under `firmware/plugins`, resolver and platform build list. Keep tool names stable. |
+| Report a hardware capability | Register a `Plugin` and `Capability` with a fast state probe |
+| Apply an immediate change | `register_plugin_tool`, as in [Volume](../firmware/plugins/volume/volume_plugin.cpp) |
+| Wait for a device event | `register_async_tool` and a session-owned `ToolTask`, as in [Camera](../firmware/platform/esp32/main/agent_tools.inc) |
 
-Keep readiness probes fast. USB status reports `absent`, `disabled`, `needs_config`, `connecting`, `unavailable` or `ready`. Only ready tools are published and callable. Registration rejects duplicate tool names. The device persists a switch before invoking `on_change`. Drivers can initialize asynchronously and update readiness later, as microSD does.
+## 1. Register state and actions
 
-In the volume registration, the application supplies the platform clock and body controller to the SDK.
+1. Add the driver and plugin to [profile resolution](../tools/hardware_profiles.py) and the [ESP32 build](../firmware/platform/esp32/main/CMakeLists.txt). Bind the device in the board JSON. Keep hardware addresses out of model instructions.
+2. Register `Plugin` in the [extension list](../firmware/platform/esp32/main/main.cpp). IDs use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. Keep the descriptor, enabled flag, callbacks and referenced state alive for the Agent lifetime.
+3. Set compiled status, default enablement, `probe` and optional dependency and change callbacks. Keep probing fast. Schedule slow work on a worker, then let the session observe its state. See [switch precedence](configuration.md#plugin-switch-precedence).
+4. After `backend.configure` resets the tool registry, register capabilities and tools before session work starts. `CapabilityRegistry::register_capability` takes an ID, description, JSON arrays for actions and dependencies, state probe, optional Skill, plugin pointer, version and permission label. Reject duplicate IDs. The capability and tool registries each hold up to 32 entries.
+
+For every new action, define its [authorization checks](../firmware/core/include/pikoo_policy.hpp) for both schema filtering and concrete arguments. The policy's fallback for unfamiliar names is permissive. A permission label or a Skill cannot enforce an action boundary. Also validate input and recheck the hardware inside the executor.
+
+## 2. Volume · synchronous execution
+
+“Much louder” maps to `{"mode":"delta_db","value":6}` in the [Volume Skill](../firmware/plugins/volume/SKILL.md). The [registration wrapper](../firmware/plugins/volume/volume_plugin.cpp) supplies the schema, executor, monotonic clock and Skill. Here is the equivalent call without the optional observer.
 
 ```cpp
 pikoo::register_plugin_tool(
@@ -30,41 +33,21 @@ pikoo::register_plugin_tool(
     {pikoo::Body::volume_definition(), execute_volume, now, volume_skill});
 ```
 
-### Reuse or add a chip driver
+The SDK requires a compiled plugin, an executor, a clock and a description. It appends up to 1024 bytes of Skill text to the tool description. Check the registration result. The same readiness probe runs during tool selection and dispatch. `PluginCall` exposes `id`, `arguments` and millisecond `now`. Copy any needed values before returning.
 
-Change a [board JSON](hardware-profiles.md#add-a-board-profile) when pins, addresses or input roles change, and validate it with the profile resolver. To support a new chip, implement the driver under its capability, register the build dependencies and readiness probe, then bind its parameters to platform bus interfaces. The `volume` tool still checks readiness, applies gain through the selected audio driver and returns actual gain and persistence. Its `SKILL.md` explains how a model calls the tool and interprets the receipt.
+The [body controller](../firmware/plugins/body/include/pikoo_body.hpp) checks one mode, bounds and call ID. The [gain driver](../firmware/plugins/volume/volume_extension.cpp) applies the ceiling and saves the preference. Compare `gain_db`, `changed`, `applied` and `saved`. A persistence failure after application must appear in the result. Test duplicate IDs, a changed argument on retry, disabled volume and a value at the limit.
 
-Use [host regression](development.md#simulate-a-profile-and-shutter) to test switching a wired driver. The fake camera verifies registration and readiness. The Audio Board `ov5xxx` driver acquires frames in its own worker.
+## 3. Camera · asynchronous execution
 
-## Device configuration
+Follow `register_agent_tools` and `tick_device_action` in [the ESP32 implementation](../firmware/platform/esp32/main/agent_tools.inc). The camera uses a capability Skill and an async executor. Its [Skill](../firmware/plugins/camera/SKILL.md) describes local capture. The [photo state machine](../firmware/plugins/interaction/photo_flow.hpp) owns the confirmation transition.
 
-The profile selects built-in plugins. Private `device.json` provides startup settings and USB can override them. See [Configuration](configuration.md#plugin-switch-precedence) for fields, states and precedence. Plugins retain ownership of hardware preferences such as speaker gain.
+1. Supply a nonblocking availability check, a positive timeout and a start callback. On Audio Board, opening requires a ready display, active voice and a detected or probeable camera. Save the `ToolTask` and copy the action string.
+2. On the session task, check `ticket.active(backend)` **and** the deadline before acting. The active check compares session, token, task sequence and cancellation state. It does not check elapsed time. Recheck screen and network conditions.
+3. A visible frame completes `open`. For a voice shutter, wait for a stable view for at least 250 ms. Capture ends the originating Live scope. Only a JPEG displayed for review proves capture. No model tool can send the image. [Review workflow](camera.md)
+4. For an ordinary completion call `complete_tool` once, or `cancel_tool` while the ticket is current. Discard stale results. A late completion becomes `timeout` if the ticket is still active. Test cancellation, duplicate completion and a response from an earlier session.
 
-## Skill and execution
+## 4. Validate before enabling a tool
 
-Write `SKILL.md` to explain when to call a tool, how phrases map to arguments, when to ask a question and how to interpret actual results. The volume Skill maps “a bit louder” to +3 dB and “half” to 50 percent. It explains how to report a limit or a saving failure.
+Function definitions fit within 4096 bytes. The backend accepts up to 2 KiB of arguments, the body controller up to 512 bytes. Return a JSON object up to 16 KiB. Keep Skill text in the appropriate embedded file. Use short positive, negated, conditional and quoted requests in both languages. Confirm that late callbacks and repeated writes cannot duplicate an action.
 
-The registrar attaches up to 1024 bytes of Skill text to the matching model tool description. The SDK checks for JSON objects and the executor validates fields, units, ranges and prerequisites. The Agent caps tool arguments at 2 KiB and the SDK caps JSON results at 16 KiB. v1 executors run synchronously on the session task. Longer or user-confirmed workflows belong to device-managed tasks. For example, photo upload requires device confirmation.
-
-Reuse the call ID to prevent repeated relative mutations. Volume reuses the body controller's receipt cache and deduplication. Skills are built from trusted firmware sources. Device code enforces availability, argument bounds and confirmation gates.
-
-## Hardware capabilities
-
-| Plugin ID | Device capability | Model exposure today |
-|---|---|---|
-| `wifi` | Connectivity, status and clock sync | Transport for core services |
-| `audio` | Microphone capture and speaker playback | Audio for Live and session stop or mute actions |
-| `volume` | Adjustable persisted speaker gain | `body_set_audio` with a Skill registered through the SDK |
-| `display` | Backlight, status, DualEye eyes and pose | `body_set_display` and DualEye `body_perform` actions |
-| `button`, `wake` | Physical button or local wake input | Start the shared Agent session |
-| `touch`, `rgb` | Touch diagnostics and status lights | Device-side operation |
-| `sd` | Mount, unmount and capacity | USB maintenance |
-| `camera` | OV5xxx/OV5640 driver on Audio Board. Capture requires the rear review screen | Local voice capture, physical confirmation to send |
-
-Volume is the complete SDK v1 tool and Skill example. Display, eyes and session actions use the established body tool registration. See [Board profiles](hardware-profiles.md) for capabilities and prerequisites.
-
-[Device configuration](configuration.md) · [Board profiles](hardware-profiles.md) · [Volume Skill](../firmware/plugins/volume/SKILL.md)
-
-## Agent 3.0 asynchronous tools
-
-Keep v1 for short synchronous calls. Use `CapabilityRegistry::register_capability` for probes, descriptions, actions, dependencies, permissions and Skills. The registry accepts 32 tools. Start slow work with `register_async_tool`. Keep the session, token, call ID, task sequence and deadline in `ToolTask`. Check `active` on the session task before accessing hardware, then use `complete_tool` or `cancel_tool`. The shutter ends Live and local review verifies the JPEG. No confirmation tool is exposed. See the [device integration](../firmware/platform/esp32/main/agent_tools.inc).
+[SDK implementation](../firmware/core/pikoo_plugin.cpp) · [Host tests](../firmware/tests/agent_v3_test.cpp) · [Build and simulate](development.md) · [Tool catalog](family-tools.md)

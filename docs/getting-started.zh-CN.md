@@ -1,6 +1,6 @@
 # 快速开始
 
-[English](getting-started.md) | **简体中文**
+[English](getting-started.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
 ## 1. 选择目标板
 
@@ -12,11 +12,15 @@
 
 先核对实物型号、PCB 修订版与接线。使用 16 MiB Flash、8 MiB Octal PSRAM、稳定 USB 供电及可传数据的线。对照[板型与外设](hardware-profiles.zh-CN.md)和[硬件说明](hardware.zh-CN.md)。
 
-## 2. 获取匹配的固件与安装器
+## 2. 匹配固件和安装工具
 
-从[主干 Software checks](https://github.com/skiyo/pikoo/actions/runs/48207854415)选择对应板型的台架 ZIP，或按[板型页](hardware-profiles.zh-CN.md#选择构建)自行构建。解压后在产物目录运行 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux）。从 `release-manifest.json` 读出 `source_commit`，在源码仓库切到该提交，再从对应源码根目录运行 USB 工具。后续的 `--build` 指向台架 ZIP 解压目录或本机构建目录。
+已有数据的设备请先看[迁移指南](migration.zh-CN.md)。首装可能覆盖原有数据。
 
-[已发布的 2.0.0 DualEye 包](https://github.com/skiyo/pikoo/releases/tag/v2.0.0)对应当时的源码与安装器。先校验下载归档，再校验解压内容，按随包文档操作。
+1. 打开[主干 Software checks](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain)，选择通过的 Agent 3.0 构建和对应的 `pikoo-<board>` 产物。下载可能需要登录。产物过期时[从源码构建](hardware-profiles.zh-CN.md#选择构建)。
+2. 解开 Actions 归档，再解开其中的板型 ZIP。在含有 `release-manifest.json` 的目录运行 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux）。校验不符时停止安装。
+3. 核对清单的 `board` 和 `extensions`。下载 `source_commit` 指定的仓库源码，在该源码根目录使用配套安装器。`--build` 指向内层解压目录。自行构建时使用对应源码树及构建目录。
+
+仅凭文件名中的 `2.0.0` 无法判断 Agent 代际。[构建记录](release.zh-CN.md)列出了已知的 Agent 3.0 提交。
 
 ## 3. 准备 Python 和私有配置目录
 
@@ -33,6 +37,13 @@ chmod 700 "$HOME/.config/pikoo"
 Windows 可在 PowerShell 用 `.venv\Scripts\Activate.ps1` 启用环境，手动创建仓库外的私有配置。把后续命令中的变量换成带引号的实际路径。构建命令使用 ESP-IDF 支持的 Bash 环境。
 
 **先做离线检查。** 可将 `{"version":1}` 保存为私有的 `device-offline.json`，供安装器使用。DualEye 首装需要传 `--config`，这份最小配置即可。最小 Agent 和 Audio Board 首装可以省略配置。
+
+```sh
+(set -C; printf '%s\n' '{"version":1}' > "$HOME/.config/pikoo/device-offline.json")
+python tools/configure.py --config "$HOME/.config/pikoo/device-offline.json" --dry-run
+```
+
+第一条命令会拒绝覆盖已有文件。若文件已存在，先私下核对其内容再使用。第二条命令仅检查格式，不连接 USB。
 
 ## 4. 确认 USB 串口并备份
 
@@ -69,9 +80,11 @@ python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
 
 使用台架 ZIP 时，把 `BUILD` 指向解压目录。对 Audio Board 或最小 Agent，未创建离线配置时可从两条命令移除 `--config "$CONFIG"`。试运行检查本地输入。实际写入前安装器会核对连接设备与完整备份。保持供电稳定，重启后如遇端口变化请重新列出。
 
-## 6. 检查首次交互
+## 6. 离线验证 Agent 3.0
 
-先运行 `python tools/device.py diagnose --port PORT --command status`，核对板型与插件状态。然后按[离线记忆示例](usage.zh-CN.md#尝试本地工具)完成写入一条临时记忆、重启读回和删除。所有板型都支持这一流程。
+关闭其他串口监视器，执行 `python tools/device.py diagnose --port PORT --command status`。核对板型以及 `PIKOO_EXTENSIONS` 里的 `"agent_version":3`。缺少此字段时先[检查镜像与 USB 输出](troubleshooting.zh-CN.md)。
+
+在任一板型上[保存、重启、读回并删除测试记录](usage.zh-CN.md#尝试本地工具)。重启后查到原 ID 对应的内容，才说明写入已持久化。
 
 ### 完成离线记忆后再配置联网
 
@@ -88,6 +101,6 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 
 - **DualEye 语音**使用 `unmute` 解除静音后，说完整的 **“Hi, Pikoo”**。
 - **圆板语音**电池供电时拨到 ON，等接通音和 Live 问候播完后说话。待机时喊「Hi, Pikoo」。若手动静音，先通过 USB 发送 `unmute`。
-- **USB 文本与搜索**保持静音待机，先配置 LLM。需要搜索时再配置 Search，并按[使用指南](usage.zh-CN.md#尝试本地工具)检查返回的来源。
+- **USB 文本与搜索**保持静音待机，先配置 LLM。需要搜索时再配置 Search，并按[使用指南](usage.zh-CN.md#时间天气和搜索)检查返回的来源。
 
 升级和恢复见[固件与 USB](firmware.zh-CN.md)。首轮检查失败时从[故障排查](troubleshooting.zh-CN.md)的 `status` 开始。

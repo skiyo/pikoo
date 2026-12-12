@@ -14,7 +14,9 @@
 | `MODEL_CARD.md` | 输入输出契约、测量和限制 |
 | `LICENSE.md`、`ATTRIBUTION.md`、`PERMISSION.md` | 模型条款、来源和发布记录 |
 
-克隆仓库或下载 [2.0.0 模型 ZIP](https://github.com/skiyo/pikoo/releases/download/v2.0.0/hi-pikoo-model-2.0.0.zip)，不需要 Git LFS。在本目录，macOS 执行 `shasum -a 256 -c SHA256SUMS`，Linux 执行 `sha256sum -c SHA256SUMS`。模型和策略必须配套，单独修改会导致构建校验失败。
+克隆仓库后在本目录运行 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux），无需 Git LFS。权重和策略必须配套。校验失败时请从同一提交重新获取文件再构建。
+
+[Agent 3.0 板型构建](../../docs/hardware-profiles.zh-CN.md)的常规唤醒 CI 镜像使用此模型。[12 月试验权重](../hi-pikoo-20261211/MODEL_CARD.zh-CN.md)需要主动选择。可通过 [USB 诊断](../../docs/firmware.zh-CN.md)的 `wake_model_sha` 和 `wake_policy_sha` 核对实际嵌入的模型与策略。
 
 烧录应用参阅[快速开始](../../docs/getting-started.zh-CN.md)，重建或训练网络参阅[训练指南](../../training/README.zh-CN.md)与[模型卡](MODEL_CARD.zh-CN.md)。checkpoint 元数据还包含说明字段，不要把 JSON 的所有键直接作为模型构造参数。
 

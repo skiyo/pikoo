@@ -1,6 +1,6 @@
 # 故障排查
 
-[English](troubleshooting.md) | **简体中文**
+[English](troubleshooting.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
 从 USB `status` 开始，依次确认板型和构建、插件就绪、网络与时钟、服务鉴权、任务与回执。每次只改一层设置。
 
@@ -19,6 +19,13 @@ python tools/device.py diagnose --port PORT --command status
 
 | 现象 | 检查内容 | 下一步 |
 |---|---|---|
+| `agent state` 或 `agent capabilities` 看不到回执 | 查 `agent_version: 3`、静音待机与串口占用 | 用[原始串口](firmware.zh-CN.md)看 `PIKOO_DEVICE`。诊断脚本会过滤此前缀。 |
+| `permission_denied` | 最新发言、目标动作和确认 | 直接说出自己的需求。引用内容不能授权。[授权规则](capabilities.zh-CN.md) |
+| `unknown_tool` 或 `capability_unavailable` | 镜像、插件开关和实时状态 | 对照能力与状态。选择和执行之间工具可能变得不可用。 |
+| `persistence_failed` | `applied`、`saved` 及实际设置 | 再次相对调节前先读状态，重启后复查。 |
+| `memory_full` 或 `storage_full` | 128 条记录或 48 KiB 共享快照 | [先备份](migration.zh-CN.md)，按 ID 找出目标，仅删除确认的条目。 |
+| `city_required`、`clock_unsynced` 或 `weather_unverified` | 城市、设备时间及带日期的来源 | 明确地点、完成校时并检查来源。天气耗时可能超过脚本的 34 秒读取窗口。 |
+| `not_probed` 或复核时无法发送 | 首帧、复核照片及 `confirmation_ready` | [等待完整复核画面](camera.zh-CN.md)，请求失败后须重新确认。 |
 | 没有 USB 端口 | 数据线、直连、供电、系统权限 | 重新列端口，更换已知可传数据的线，检查供电 |
 | 有端口但占用或超时 | 是否被监视器或其他程序打开 | 关闭竞争程序，只保留一个维护进程，复位后重查端口 |
 | `MIC OFF` | USB 导出或配置后是否保持静音 | 发送 `unmute`，不用重编译 |
@@ -32,7 +39,7 @@ python tools/device.py diagnose --port PORT --command status
 | 不能读网页 | Tavily 提取能力、同源地址、HTTPS 目标 | 检查 `extract_url`，其他适配器不提供任意网页读取 |
 | 说话断续 | Wi-Fi 抖动、帧错误、播放队列、堆内存 | 降低并发负载，记录计数器，以低音量测试 |
 | 扬声器无声 | 静音、音量、接线、供电 | 核对硬件并取消静音，合适时再做声音测试 |
-| 眼睛不亮但语音正常 | 已保存亮度与独立麦克风状态 | 查询 `body_get_state`，用 `body_set_display` 设置 `{"percent":100}` |
+| 聊天时屏幕黑了 | `screen_sleep` 和 `brightness_percent` | 先说“打开屏幕”，再调节亮度。 |
 | 身体指令未生效 | 实际回执、Live 转交和推理错误 | 重试前查询实际状态；相对调整重试复用 USB 调用 ID |
 | 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270`（DualEye），圆板另支持 `rotate 0` 与 `rotate 180` |
 | 圆板 K1 长按显示 `CAMERA NOT READY` | 查看 `camera`、`camera_error`、屏幕就绪和亮度 | 断电后核对 J3 排线和模组。用 `button check` 可验证实体键 |

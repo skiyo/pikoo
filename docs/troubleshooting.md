@@ -1,6 +1,6 @@
 # Troubleshooting
 
-**English** | [简体中文](troubleshooting.zh-CN.md)
+**English** | [简体中文](troubleshooting.zh-CN.md) · [Documentation](README.md)
 
 Start with USB `status`. Check board and build, plugin readiness, network and time, service authentication, then tool receipts. Change one layer at a time.
 
@@ -19,6 +19,13 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 
 | Symptom | What to check | Next step |
 |---|---|---|
+| `agent state` or `agent capabilities` gives no line | Check `agent_version: 3`, muted standby and which program owns USB | Use the [raw console](firmware.md) and look for `PIKOO_DEVICE`. The helper filters this prefix. |
+| `permission_denied` | Latest wording, requested action and confirmation | Restate your own intent. Quoted material cannot grant permission. [Policy](capabilities.md) |
+| `unknown_tool` or `capability_unavailable` | Build, plugin switches and live state | Compare capability and state. A tool may disappear between selection and execution. |
+| `persistence_failed` | `applied`, `saved` and actual setting | Read state before another relative change. Recheck after reboot. |
+| `memory_full` / `storage_full` | 128 records / 48 KiB shared snapshot | [Back up](migration.md), find the target by ID and remove only confirmed records. |
+| `city_required` / `clock_unsynced` / `weather_unverified` | City, device time, dated sources | Specify city, synchronize and verify sources. Weather can exceed the helper's 34 s read window. |
+| `not_probed` or review cannot send | First frame, displayed photo, `confirmation_ready` | [Wait for review](camera.md) and confirm again after any failed request. |
 | No USB port | Data cable, direct connection, power, OS device permissions | Re-list ports; try a known data cable; inspect board power |
 | Port exists but busy/times out | Another monitor or application holds the port | Close it; use one maintenance process; re-list after reset |
 | `MIC OFF` | Mute state, especially following USB export/configuration | Send `unmute`; do not rebuild |
@@ -32,7 +39,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | Cannot read a webpage | Tavily extraction enabled, same origin, HTTPS target | Check `extract_url`; unsupported adapters cannot read arbitrary URLs |
 | Broken speech | Wi-Fi jitter, streaming errors, playback queues, heap | Lower concurrent load; collect counters; test at low volume |
 | Silent speaker | Mute, volume, connector and supply | Verify wiring/power, unmute; acoustic check only when appropriate |
-| Eyes dark but voice works | Saved brightness, separate microphone state | Query `body_get_state`; set `body_set_display` to `{"percent":100}` |
+| Dark display during chat | `screen_sleep` and `brightness_percent` | Ask to turn on the screen first, then adjust brightness. |
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
 | Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye. Audio Board also accepts `rotate 0` and `rotate 180` |
 | K1 shows `CAMERA NOT READY` | Inspect `camera`, `camera_error`, display readiness and brightness | Power off before checking the J3 ribbon and module. Use `button check` to verify the physical input |

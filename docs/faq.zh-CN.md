@@ -1,6 +1,24 @@
 # 常见问题
 
-[English](faq.md) | **简体中文**
+[English](faq.md) | **简体中文** · [文档目录](README.zh-CN.md)
+
+## Agent 3.0 常见疑问
+
+### 为什么固件还显示 2.0.0？
+
+固件版本和 Agent 代际独立。查看 `PIKOO_EXTENSIONS` 里的 `agent_version: 3`，并核对源码提交。[版本与迁移](migration.zh-CN.md)
+
+### 说一句话能直接把照片发出去吗？
+
+不能。语音可以发起本地取景或拍摄。照片完整显示 600 毫秒后需用 K1 或触屏确认，发送失败后也要重新确认。[相机流程](camera.zh-CN.md)
+
+### 为什么连续两个要求只完成了第一个？
+
+每个动作独立核对就绪状态和授权。第二步失败时第一步仍生效。重复相对调节前先读当前状态。[跟踪一次任务](agent-execution.zh-CN.md)
+
+### 为什么查天气要先问城市？
+
+Pikoo 会查本次请求、近期提到的地点和明确保存的默认城市。它不会推断你的位置。天气还需校时、启用 Search 并取得可用来源。[配置参考](configuration.zh-CN.md)
 
 ## 产品与硬件
 
@@ -14,7 +32,7 @@ USB 无需外部服务即可读取本地记忆。语音、模型推理和联网�
 不需要应用服务器，直接配置语音与推理服务即可。可选的通用网络传输配置见配置参考。
 
 ### 能烧到任意 ESP32 板上吗？
-先从三种已出货配置中选择，或为已支持的驱动添加板型 JSON。核对 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。三种板型都有 CI 台架 ZIP，正式 2.0.0 对应较早的 DualEye 镜像。见[板型与外设](hardware-profiles.zh-CN.md)。
+先从[现有板型](hardware-profiles.zh-CN.md)中选择，或为已支持的驱动添加板型 JSON。核对 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG，安装前确认 PCB 修订版。
 
 ### 必须打印外壳吗？其他打印机可以用吗？
 可以在外壳外完成电子部分配置。仓库提供 STL 与离线图文装配指南。更换打印机或材料后仍需检查配合尺寸；成功导入 STL 或选好参数不代表机械装配已经通过。
@@ -26,7 +44,7 @@ USB 无需外部服务即可读取本地记忆。语音、模型推理和联网�
 ## 安装与服务
 
 ### 应该下载哪个文件？
-按板型选择固件 ZIP，并使用对应源码版本的安装器。研究唤醒模型用模型 ZIP。Release 中独立 BIN 只包含应用分区，GitHub 源码 ZIP 不含板级构建镜像。
+使用[板型 ZIP 和匹配的安装器](getting-started.zh-CN.md)。核对 `source_commit` 和 `SHA256SUMS`。单独的应用 BIN 缺少安装元数据。[唤醒模型](../models/hi-pikoo/README.zh-CN.md)已在源码树中提供。
 
 ### 模型在哪？需要 Git LFS 吗？
 位于 `models/hi-pikoo/`，文件为 `hi_pikoo.tflite` 与 `checkpoint.weights.h5`，不需要 Git LFS。checkpoint 用于训练；固件使用 TFLite 及匹配的唤醒策略。

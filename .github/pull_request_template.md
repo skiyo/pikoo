@@ -8,7 +8,8 @@ List affected board profiles, chip drivers or capabilities, interaction presets,
 
 ## Contribution checklist / 提交检查
 
-- [ ] English and Chinese core documents updated where relevant.
+- [ ] English and Chinese guides, examples and anchors match. / 已核对中英文指南、示例与章节锚点。
+- [ ] For tool changes, record authorization, availability and receipt checks. / 工具变更已记录授权、可用性和回执检查。
 - [ ] No credentials, household information, raw audio/conversations or restricted weights included.
 - [ ] New dependencies/references have documented licenses and provenance.
 - [ ] Appropriate checks completed; hardware/model limitations stated accurately.

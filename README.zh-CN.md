@@ -1,56 +1,68 @@
-# 🐱 Hi Pikoo · 硬件 AI Agent
+# Pikoo · 硬件 AI Agent 3.0
 
 [English](README.md) | **简体中文**
 
-Pikoo 是运行在 ESP32-S3 上的硬件 Agent。所有板型共用会话、板载记忆、工具调度和 Live、LLM、Search 接口。每个固件用一份板型 JSON 选择驱动、接线和交互。最小 Agent 只接 USB 就能使用本地记忆。
+Pikoo 是运行在 ESP32-S3 上的硬件 AI Agent。它能查到这块板上有哪些可用的硬件，把家庭记忆保存在本地，并核对每个动作的执行结果。语音、推理和搜索可以分别接入兼容的服务。
 
-- **第一次安装** [选板、下载和备份](docs/getting-started.zh-CN.md) → [验证离线记忆](docs/usage.zh-CN.md#尝试本地工具)
-- **使用或维护设备** [日常操作](docs/usage.zh-CN.md) · [固件升级和数据备份](docs/firmware.zh-CN.md)
-- **接入新板或驱动** [添加板型 JSON](docs/development.zh-CN.md#添加或修改板型) · [插件 SDK](docs/plugin-sdk.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
+**[第一次安装](docs/getting-started.zh-CN.md)** · [日常使用](docs/usage.zh-CN.md) · [升级已有设备](docs/migration.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
 
-![Pikoo 双眼板外壳概念](docs/images/pikoo-enclosure.webp)
+![Pikoo 双眼板外壳概念图](docs/images/pikoo-enclosure.webp)
 
-## 选择板型
+## Pikoo 能做什么
 
-| 板型 | 交互方式 |
+| 试着说 | 如何判断结果 |
 |---|---|
-| DualEye 1.28 | 本地 “Hi, Pikoo” 唤醒、BOOT 键、双眼表情 |
-| Audio Board v1.1 | 拨杆开机问候，待机本地唤醒，K2 对话，K1 拍照，支持 SKU 30499 屏幕、触控检查、RGB 状态灯和可选 microSD |
-| 最小 Agent | 具备原生 USB、16 MiB Flash 和 8 MiB Octal PSRAM 的 ESP32-S3，通过 USB 输入文本和验证本地记忆 |
+| “记住我的默认城市是上海。”再问“明天会下雨吗？” | 从[明确保存的记忆](docs/context-memory.zh-CN.md)取城市，结合本地日期和有来源的天气预报回答。需要校时并配置搜索。 |
+| “帮我读一下这页书。” | 在圆板背屏[复核照片](docs/camera.zh-CN.md)，按 K1 或点对钩才发送。 |
+| “查一下 ESP-IDF 的官方仓库，给我来源。” | 核对[搜索服务](docs/configuration.zh-CN.md)返回的链接。 |
+| “把声音调大一点，再关掉屏幕。” | 分别核对实际增益和屏幕状态。第二步失败时，已完成的第一步仍生效。 |
+| “不要打开摄像头。” | 否定句不会授权打开相机。 |
 
-所有板型都内置持久记忆和搜索。启用联网搜索需要配置服务。设备按实际启用且就绪的驱动提供身体工具。将 `agent.language` 设为 `zh-CN` 可用中文对话，DualEye 仍使用英文唤醒词。
+## Agent 如何工作
 
-## 安装与使用
+```mermaid
+flowchart TD
+    U["语音"] --> L["Live · 语音与委派"]
+    L <--> A["Agent · 会话与任务"]
+    D["USB 与按键"] --> A
+    A <--> C["能力注册表与 Skill"]
+    A <--> M["板载记忆"]
+    A --> R["LLM · 提出工具调用"]
+    R --> P["TurnPolicy · 校验本轮授权"]
+    P --> T["工具注册表 · 复查与派发"]
+    T --> H["硬件插件"]
+    T --> S["时间、天气与检索"]
+    T --> M
+    H --> E["执行回执与错误"]
+    S --> E
+    M --> E
+    E --> A
+```
 
-按[快速开始](docs/getting-started.zh-CN.md)选择同一提交的固件和安装器，备份、预检并安装。首次验收可先用 USB 写入、重启读回和删除一条临时记忆。完成后按需配置 Wi-Fi、语音或搜索服务。
+Live 连接时收到设备能力摘要，推理服务每轮获得当前工具和 Skill。设备执行前再次核对用户最新指令与硬件状态。直接通过 USB 读写记忆可全程离线。[跟踪一次请求](docs/agent-execution.zh-CN.md) · [授权机制](docs/capabilities.zh-CN.md)
 
-三种板型均有独立的 GitHub Actions 台架 ZIP。`1701f4b` 已通过模拟器、固件构建和产物校验，同提交镜像的实机验收待完成。已发布的 2.0.0 对应早期 DualEye 基线。圆板的 OV5640 交互见[摄像头操作](docs/usage.zh-CN.md#摄像头)。 [验证与发布](docs/release.zh-CN.md#实机与构建记录)
+## 选择硬件
 
-## 架构与扩展
+| 板型 | 适用场景 | 首次检查 |
+|---|---|---|
+| [Audio Board v1.1 圆板](docs/audio-board.zh-CN.md) | 语音和视觉，配 SKU 30499 背屏、OV5640、触控和灯环 | K2 对话，长按 K1 本地取景 |
+| [DualEye 1.28 双眼板](docs/dualeye.zh-CN.md) | 语音、双圆屏表情与视线 | BOOT 键或喊 “Hi, Pikoo” |
+| [ESP32-S3 最小板](docs/hardware-profiles.zh-CN.md) | 无外设的 USB 开发和本地记忆 | USB 读回。联网需用 `--wifi` 构建。 |
 
-ESP32-S3 平台提供启动、任务、USB、存储和共享总线。Agent 通过能力调用插件，例如用 `volume` 调节输出增益。驱动实现具体芯片，例如 ES8311 播放或 ES7210 录音。板型 JSON 将驱动接到逻辑角色和交互预设。 [架构与调用流程](docs/architecture.zh-CN.md) · [工具契约](docs/family-tools.zh-CN.md)
+## 快速开始
 
-| 目录 | 内容 |
-|---|---|
-| `firmware/core` | 共享 C++ 会话、配置、工具和适配器 |
-| `firmware/plugins` | 按能力组织的插件、按芯片或总线实现的驱动及交互预设 |
-| `firmware/boards` | 板型 JSON、总线与引脚声明、逻辑角色和默认扩展 |
-| `firmware/platform/esp32` | ESP-IDF 启动、任务、USB、传输、存储与总线资源 |
-| `sdk/plugin` | 公共 C++ 插件接口与注册 API |
-| `firmware/simulator` | C++ 交互与假驱动验证、双眼浏览器预览 |
-| `tools` | 构建、USB 设置、验证和打包 |
-| `models/hi-pikoo` | TFLite 权重、checkpoint、策略和模型文档 |
-| `training` | 训练与评估工具 |
-| `hardware/enclosure` | DualEye 外壳 STL 和双语离线装配指南 |
+1. [核对板型并安装](docs/getting-started.zh-CN.md)。先备份，使用相同提交的镜像和安装工具。[主干 CI](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain) 提供台架包。用清单的 `source_commit` 匹配安装器。安装后运行 `status`，确认 `agent_version` 为 3。
+2. [写入一条临时记忆](docs/usage.zh-CN.md#尝试本地工具)，重启读回并按 ID 删除。全程无需服务密钥。
+3. [配置服务](docs/configuration.zh-CN.md)。英文对话使用 `en`，中文使用 `zh-CN`，唤醒词仍为 “Hi, Pikoo”。
 
-## 下载、隐私与许可
+## 开发自己的 Pikoo
 
-[12 月 11 日唤醒候选模型](models/hi-pikoo-20261211/MODEL_CARD.zh-CN.md)提供圆板非商业试验构建命令和静默回归结果。
+[用 JSON 适配板型](docs/hardware-profiles.zh-CN.md) · [接入驱动或服务](docs/development.zh-CN.md) · [开发插件](docs/plugin-sdk.zh-CN.md) · [工具参考](docs/family-tools.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
-已发布的 DualEye Release 提供固件和模型 ZIP、应用 BIN、清单及 SHA256SUMS。三种板型的台架 ZIP 随对应 GitHub Actions 运行提供。获准分发的 Hi Pikoo 唤醒模型随 Git 仓库提供，详见[模型说明](models/hi-pikoo/README.zh-CN.md)。
+Agent 3.0 表示设备架构代际。固件默认版本为 `2.0.0`，插件 SDK 为 v1，家庭快照为 v2。[构建与验证记录](docs/release.zh-CN.md)
 
-DualEye 和 Audio Board 的待机音频只用于本地唤醒。活动会话的语音和网络任务数据交给配置的服务商。应妥善保管私有 NVS 和导出文件。见[安全与隐私](SECURITY.zh-CN.md)。
+## 隐私与许可
 
-原创源码、文档和 Pikoo 原创图形采用 **Apache-2.0**；唤醒权重及包含权重的固件另受**非商业模型条款**和第三方限制约束。再分发时保留声明和署名。
+待机唤醒音频在本地处理。活动请求可能向所配置的服务发送语音、相关记忆或检索词。照片需要在设备上确认发送。[数据流与安全](SECURITY.zh-CN.md)
 
-[LICENSE](LICENSE) · [NOTICE](NOTICE) · [模型条款](models/hi-pikoo/LICENSE.md) · [第三方来源](THIRD_PARTY.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md)
+原创代码、文档和图形采用 [Apache-2.0](LICENSE)。唤醒权重及包含权重的固件另受[非商业条款](models/hi-pikoo/LICENSE.md)约束。[模型文件](models/hi-pikoo/README.zh-CN.md) · [第三方声明](THIRD_PARTY.zh-CN.md) · [NOTICE](NOTICE)

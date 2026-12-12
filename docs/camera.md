@@ -1,0 +1,52 @@
+# Camera and vision · Audio Board
+
+**English** | [简体中文](camera.zh-CN.md) · [Documentation](README.md)
+
+**Try it without sending a photo.** Aim at a test card. Hold K1, wait for a moving preview, press K1, inspect the still image and press K2 to discard. A local preview never gives the model a live video feed. [Hardware requirements](audio-board.md)
+
+## From a question to an answer
+
+1. During chat say “open the camera” to preview, or “read this page” to request capture. A voice shutter waits for a visible, stable frame. Capture ends the original Live session and closes the microphone.
+2. Inspect the exact image. After the image has been fully visible for 600 ms, press K1 again or tap the green check. **Voice, model calls and USB cannot confirm upload.**
+3. Check the on-screen answer. With Live configured, a new voice session can read the answer and listen for a follow-up. The image goes to the configured image model, the answer text goes to Live.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Preview : Hold K1 or request preview
+    Preview --> Capture : Visible frame and shutter
+    Capture --> Review : JPEG displayed
+    Review --> Preview : Retake
+    Review --> Sending : Fresh K1 press or touch confirmation
+    Sending --> Review : Failure or timeout
+    Sending --> Answer : Vision result
+    Review --> Idle : Cancel or expire
+    Preview --> Idle : Close or expire
+    Answer --> Idle : Close camera
+```
+
+## Controls and time limits
+
+Hold for one second. A short press acts on release. Chat starts with the camera closed.
+
+| State | Press K1 | Hold K1 | Press K2 |
+|---|---|---|---|
+| Standby or chat | Show camera hint | Open preview | Wake, cancel connection, interrupt playback or refresh the listening timer |
+| Preview | Capture after the first displayed frame | Close preview | Add voice to standalone preview |
+| Review | Confirm send | Return to preview | Cancel |
+| Analyzing | Cancel | Close camera | Cancel |
+| Answer | Return to preview | Close camera and keep chat | Interrupt and listen |
+
+The top right of the 1.47-inch landscape display shows the agent name, network and USB data connection. A centered waveform follows the audio level while listening or speaking. The viewfinder and review keep the picture on the left and the controls in the rightmost 92 pixels. Touching the picture does nothing. Answers appear below the status area.
+
+Tap the white shutter on the right to capture or the cross to close. During review, tap the cross to cancel, the arrow to retake or the green check to send. The clock below the check shows seconds remaining. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
+
+Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. It stays in RAM and does not require a microSD card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
+
+The device probes the camera on first capture or preview. Use USB `status` to inspect `photo_stage`, `camera_error`, and frame/capture/confirmation counters. Use `extension camera off` to disable the built-in camera. `default` restores the configured startup choice. [Lifecycle](conversation-lifecycle.md)
+
+## If something goes wrong
+
+`not_probed` means the device can attempt to open the camera. Confirm a visible frame before calling preview successful. The shutter ends the original tool task, so the review image is the capture receipt. A failed send requires another physical confirmation. Cancel stops further processing but cannot recall bytes already transmitted.
+
+[Diagnose the display or camera](troubleshooting.md) · [Photo state machine](../firmware/plugins/interaction/photo_flow.hpp) · [Data flow](../SECURITY.md)

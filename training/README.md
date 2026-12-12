@@ -8,9 +8,11 @@ Target: complete **Hi + piku / piko**, naturally connected or spoken with Chines
 
 [December 11 wake candidate](../models/hi-pikoo-20261211/MODEL_CARD.md) · Opt-in non-commercial build for Audio Board testing.
 
+**Scope of a wake test** — Record the weight and policy hashes, audio source, board, microphone state and trial count. For Agent 3.0, test the [transition into a voice session](../docs/conversation-lifecycle.md) separately. A detector hit alone cannot establish a successful connection or a spoken reply.
+
 ## Use the published model
 
-[Model card](../models/hi-pikoo/MODEL_CARD.md) · [Weights and checkpoint](https://github.com/skiyo/pikoo/releases/tag/v2.0.0) · [Terms and sources](../models/hi-pikoo/ATTRIBUTION.md)
+[Model card](../models/hi-pikoo/MODEL_CARD.md) · [Weights and checkpoint](../models/hi-pikoo/README.md) · [Terms and sources](../models/hi-pikoo/ATTRIBUTION.md)
 
 The package contains `hi_pikoo.tflite`, `checkpoint.weights.h5`, `model-config.json`, `wake-policy.json` and checksums. Source weights are 98,064 bytes; family recordings and raw datasets are excluded. The checkpoint configuration is 96 channels, 64 head units, 72 ordered context steps, no batch normalization, seed 42. Reconstruct with `hi_pikoo_model.build(upstream, **configuration)` using only its supported arguments; the JSON also contains metadata, not all fields are function arguments.
 
@@ -49,15 +51,26 @@ The repository provides code and the current checkpoint, not the raw private tra
 
 ## Deployment checks
 
+To check the standard model, run both commands from the repository root in the training environment. The first checks tensors, operators and the specified Flash budget. The second checks the exact model hash, frontend settings and policy. Use temporary output paths.
+
 ```sh
-.venv/bin/python training/check_esp32_model.py --model /absolute/models/hi_pikoo.tflite --max-model-bytes 524288 --output /tmp/pikoo-model-check.json
-python3 tools/check_wake_policy.py --model /absolute/models/hi_pikoo.tflite --policy models/hi-pikoo/wake-policy.json --output /tmp/wake_policy_generated.hpp
+.venv/bin/python training/check_esp32_model.py --model models/hi-pikoo/hi_pikoo.tflite --max-model-bytes 524288 --output /tmp/pikoo-model-check.json
+.venv/bin/python tools/check_wake_policy.py --model models/hi-pikoo/hi_pikoo.tflite --policy models/hi-pikoo/wake-policy.json --output /tmp/wake_policy_generated.hpp
 ```
 
 Use the correct Micro backend for agreement. Device inference/arena numbers, full concurrent audio/display behavior, natural-rate family recall and continuous background false wakes are different checks. Do not reset the audio frontend between negative clips in a continuous playback trial. Formal real-child/8-hour/72-hour acceptance remains incomplete; see the model card.
 
-
 Optional Node-based synthesis and audit tools use their own locked dependency: run `npm ci --ignore-scripts` in `training/` before explicit generation. Importing planning/unit-test modules does not access providers.
+
+## Run the training tests locally
+
+Point both test variables at the pinned checkout above. Some tests skip when only one path is set. Check the final count and any skips. The suite exercises local features, model export and evaluation code without acquiring a corpus or generating paid audio.
+
+```sh
+export PIKOO_WAKE_UPSTREAM="$PWD/training/vendor/micro-wake-word"
+export PIKOO_MWW_UPSTREAM="$PIKOO_WAKE_UPSTREAM"
+.venv/bin/python -m unittest discover -s training -p 'test_*.py'
+```
 
 ## Choose a workflow
 

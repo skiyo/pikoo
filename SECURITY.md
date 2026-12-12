@@ -4,6 +4,26 @@
 
 ## Data boundaries
 
+```mermaid
+flowchart LR
+    subgraph Board["ESP32-S3"]
+        W["Local wake"]
+        A["Session and tools"]
+        F["Flash · lists and memory"]
+        J["RAM · reviewed JPEG"]
+        W -->|Wake event| A
+        A <--> F
+    end
+    A -->|Active voice| L["Live"]
+    A -->|Task context and relevant records| R["LLM"]
+    A -->|Query or city and date| S["Search"]
+    J -->|K1 or touch confirmation| R
+    R -->|Answer text| A
+    F -->|USB export| B["Private backup"]
+```
+
+**Before using a service**, check which information the task needs. A relevant personal question can send matching records to the LLM. Weather can send a city from a saved profile to Search. `agent memory` stays local. `agent ask` can use external services even while the microphone is muted. [Data lifetime](docs/context-memory.md)
+
 Explicit memory and family lists live in onboard Flash. USB local memory works offline. With local wake enabled, DualEye and Audio Board process standby audio on the device. Once voice is active, audio and task inputs go to the configured Live, LLM or Search service. Online USB text goes to the relevant services as well. Mute stops capture and closes voice.
 
 `agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, memory and context. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.

@@ -1,6 +1,6 @@
-# Dual-eye display
+# DualEye 1.28 · BOOT and expressions
 
-**English** | [简体中文](dualeye.zh-CN.md)
+**English** | [简体中文](dualeye.zh-CN.md) · [Documentation](README.md)
 
 This guide covers the DualEye display extension. Its two round panels and rendered eye controls are specific to the DualEye profile. For the Audio Board single panel and its orientation, see [Board profiles](hardware-profiles.md).
 
@@ -9,6 +9,27 @@ Two circular 240 × 240 panels share the C++ renderer in `firmware/plugins/eyes`
 The DualEye JSON selects two GC9A01 panels, `display_view: eyes` and `interaction: companion`. The controller drives the panels, the view selects eye rendering, and the preset supplies BOOT and standby behavior. For supported changes to wiring or rotation defaults, start with the board JSON. [Board profiles](hardware-profiles.md)
 
 Run the offline [eye preview](#run-the-preview). It does not capture audio or contact providers. A slow browser receives the latest pose instead of an unbounded frame backlog. Hardware frame rate and transfer time must be measured on the target board.
+
+| Listening | Thinking | Speaking | Muted |
+|:---:|:---:|:---:|:---:|
+| ![Listening](images/dualeye/listening.png) | ![Thinking](images/dualeye/thinking.png) | ![Speaking](images/dualeye/speaking.png) | ![Muted](images/dualeye/muted.png) |
+
+## DualEye wake and BOOT controls
+
+With valid configuration and an unmuted device, say **“Hi, Pikoo”**. Wake detection runs locally; wait for the greeting before asking a question. Network availability and provider response time affect readiness. The default language is English; `agent.language: "zh-CN"` selects Chinese without changing the wake phrase.
+
+| Control | Effect |
+|---|---|
+| BOOT short press | Wake from standby; stop an active answer |
+| BOOT double press | End the conversation and clear short-term context |
+| BOOT hold | Toggle microphone mute |
+| RESET | Restart with saved configuration and stored data |
+| Spoken interruption | Cancel the current work and queued speech when recognized |
+| Farewell | Finish goodbye playback and return to local standby |
+
+Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when an immediate explicit action is needed. Mute clears playback and closes the session. Inactive DualEye sessions close after 60 seconds. Audio Board enters local standby after 30 seconds of quiet. Explicit End clears recent context; ordinary idle sleep retains bounded context.
+
+**Try a gesture.** Say “blink left” or “look right” after the greeting. Directions follow the person facing the screen. A blink lasts 350 ms. Expressions and gaze can be timed for up to 10 seconds. The rendered eyes have no camera. If the response looks wrong, compare with the offline preview below.
 
 ## Run the preview
 
@@ -23,7 +44,7 @@ Open `http://127.0.0.1:8793/dualeye`. Use state/expression controls to compare i
 
 Session state supplies natural expressions; the body controller independently schedules temporary expressions, blinks and gaze. Expiry restores the current conversation appearance. An explicit single-eye blink overrides automatic binocular blinking; necessary states such as microphone-off retain priority. Directions follow a person facing the screens. Board-level `mounted_pose` reverses horizontal gaze and swaps the commanded blink side for the current wiring/mounting; the common renderer retains logical coordinates.
 
-Both backlights use synchronized 20 kHz PWM from 0 to 100%, saved as a device preference. Zero switches off backlights without ending the conversation. See the [user guide](usage.md) for commands and recovery.
+The two backlights share synchronized 20 kHz PWM. On the device `body_set_display` clamps brightness to 5–100% and saves the preference. Use `display_power` for temporary screen sleep during chat. [Controls and recovery](usage.md)
 
 Preview body actions offline using the same C++ controller and renderer:
 

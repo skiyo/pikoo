@@ -1,10 +1,13 @@
 # Device Agent reference
 
-**English** | [简体中文](local-agent.zh-CN.md)
+**English** | [简体中文](local-agent.zh-CN.md) · [Documentation](README.md)
 
-Start with [Architecture](architecture.md) for the ESP32-S3 platform, Agent, capability plugins, chip drivers and board JSON. Every profile shares sessions, memory, tools and search. See [Board profiles](hardware-profiles.md) for connected hardware and switches.
+Use this page to choose an entry point. The [architecture](architecture.md) describes the whole system.
 
-- [Offline USB memory](usage.md#try-the-local-tools) exercises onboard memory.
-- [Configuration](configuration.md) covers Live, LLM, Search and switch precedence.
-- [Tools](family-tools.md), [Context and memory](context-memory.md) and [Conversation lifecycle](conversation-lifecycle.md) define behavior.
-- [Plugin SDK](plugin-sdk.md) and [Development](development.md) cover new boards and plugins.
+| Need | Start here |
+|---|---|
+| Identify a device | [Read `status`, `agent capabilities` and `agent state`](firmware.md) |
+| Check a supported action | [Capabilities and permissions](capabilities.md) → [Tool reference](family-tools.md) |
+| Follow a model request | [Execution](agent-execution.md) → [Session lifecycle](conversation-lifecycle.md) |
+| Manage local data | [Offline USB](usage.md#try-the-local-tools) → [Memory](context-memory.md) → [Migration](migration.md) |
+| Extend a build | [Board profiles](hardware-profiles.md) → [Plugin SDK](plugin-sdk.md) → [Regression tests](development.md) |

@@ -1,9 +1,15 @@
-# Pikoo Plugin SDK v1
+# Pikoo plugin SDK v1 · Agent 3.0
 
-The public C++17 header is [pikoo_plugin.hpp](include/pikoo_plugin.hpp). It defines plugin state, tool descriptors and the registration entry point. Plugin code can include the header directly. The Agent provides the registration implementation when linked into firmware. Implementations and their Skill text live under `firmware/plugins/`. Keep wiring and defaults in board JSON under `firmware/boards/`. Platform bus access lives under `firmware/platform/esp32/`. A chip driver serves a capability, and tool definitions use the stable capability contract. [Development and simulation](../../docs/development.md#simulate-a-profile-and-shutter) · [插件 SDK](../../docs/plugin-sdk.zh-CN.md)
+[English guide](../../docs/plugin-sdk.md) · [中文开发指南](../../docs/plugin-sdk.zh-CN.md) · [C++17 header](include/pikoo_plugin.hpp) · [Agent implementation](../../firmware/core/pikoo_plugin.cpp)
 
-- [Plugin SDK and configuration](../../docs/plugin-sdk.md)
-- [插件 SDK 与配置](../../docs/plugin-sdk.zh-CN.md)
-- [Volume reference plugin](../../firmware/plugins/volume) · [Bundled Skill](../../firmware/plugins/volume/SKILL.md)
+The header defines the source API. Firmware supplies registration and completion. Keep the plugin descriptor and probe state alive for the Agent lifetime. Register after backend configuration, before session work starts.
 
-设备侧接口由 Agent 内核实现。插件目录保留驱动与 Skill，板型目录记录接线与默认开关。
+头文件定义源码接口，固件提供注册与完成逻辑。插件描述符和探测状态应与 Agent 同寿命，在后端配置之后、会话任务开始前注册。
+
+| Contract / 接口 | Example / 示例 |
+|---|---|
+| `Plugin`, `PluginTool`, `PluginCall` | [Volume / 同步音量](../../firmware/plugins/volume/volume_plugin.cpp) · [Skill](../../firmware/plugins/volume/SKILL.md) |
+| `CapabilityRegistry`, `Capability` | [State, actions and permissions / 状态、动作与授权](../../firmware/platform/esp32/main/agent_tools.inc) |
+| `ToolTask`, `register_async_tool`, `complete_tool`, `cancel_tool` | [Camera / 异步相机](../../firmware/platform/esp32/main/agent_tools.inc) · [Policy and cancellation tests / 授权与取消测试](../../firmware/tests/agent_v3_test.cpp) |
+
+[Simulate a profile](../../docs/development.md#simulate-a-profile-and-shutter) · [无板模拟](../../docs/development.zh-CN.md#无板模拟硬件配置与快门)

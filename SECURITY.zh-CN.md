@@ -4,6 +4,26 @@
 
 ## 数据边界
 
+```mermaid
+flowchart LR
+    subgraph Board["ESP32-S3"]
+        W["本地唤醒"]
+        A["会话与工具"]
+        F["Flash · 清单与记忆"]
+        J["内存 · 待复核照片"]
+        W -->|唤醒事件| A
+        A <--> F
+    end
+    A -->|活动语音| L["Live"]
+    A -->|任务上下文与相关记忆| R["LLM"]
+    A -->|检索词或城市与日期| S["Search"]
+    J -->|K1 或触屏确认| R
+    R -->|答案文字| A
+    F -->|USB 导出| B["私有备份"]
+```
+
+**使用服务前**先确认任务需要哪些信息。个人相关问题可能把命中记忆交给 LLM。天气查询可能将保存的城市发送至 Search。`agent memory` 在本地完成。即使麦克风静音，`agent ask` 仍可调用外部服务。[数据保留时间](docs/context-memory.zh-CN.md)
+
 显式记忆和家庭清单保存在板载 Flash，USB 本地记忆可离线使用。DualEye 和 Audio Board 启用本地唤醒时，待机音频在设备上处理。语音会话就绪后，音频和任务所需数据发给对应的 Live、LLM 或 Search 服务。在线 USB 文本请求同样交给配置的服务商。静音会停采并关闭语音会话。
 
 `agent_secret` 使用可更新的普通 NVS。完整 Flash 备份和私有 JSON 含敏感配置，请放在 Git 之外并限制权限。家庭导出排除凭证，仍含私有清单、记忆和上下文。默认设备配置未启用 Flash 加密或安全启动，物理读取 Flash 可能暴露凭证。

@@ -2,6 +2,10 @@
 
 [English](CONTRIBUTING.md) | **简体中文**
 
+## 修改 Agent 能力时
+
+选一个具体请求，对照[设备注册](firmware/platform/esp32/main/agent_tools.inc)、[本轮授权](firmware/core/include/pikoo_policy.hpp)、[工具参考](docs/family-tools.zh-CN.md)与[主机测试](firmware/tests/agent_v3_test.cpp)。中英文都要覆盖获准和被拒绝或不可用的情况。涉及设备动作时，检查取消或保存失败后的状态。保持板型、Skill 与执行器一致。
+
 ## 准备聚焦的修改
 
 先阅读[架构](docs/architecture.zh-CN.md)与[开发指南](docs/development.zh-CN.md)。新增协议或工具前说明用户可见的问题和预期行为。板级代码放在共享核心之外，使用明确协议名称和有界数据结构。

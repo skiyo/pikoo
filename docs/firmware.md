@@ -1,6 +1,8 @@
 # Firmware installation, updates and USB maintenance
 
-**English** | [简体中文](firmware.zh-CN.md)
+**English** | [简体中文](firmware.zh-CN.md) · [Documentation](README.md)
+
+> **Upgrading from an older build?** [Export family data and take a full backup](migration.md) before the first boot with Agent 3.0. The first read can migrate the snapshot format.
 
 ## Choose the operation
 
@@ -74,7 +76,37 @@ Restore overwrites all Flash, including newly created data and credentials. The 
 
 ## Diagnostic commands
 
-Use `status` for board identity and `PIKOO_EXTENSIONS`. In muted standby, `agent memory` uses the local store and `agent ask` uses the configured reasoning provider. See [Board profiles](hardware-profiles.md) for commands and per-board controls. For replies such as `PIKOO_AGENT_REPLY` or `PIKOO_TOUCH`, close other serial monitors or read the response in the monitor that owns USB.
+### Read unfiltered USB results
+
+Close the existing monitor. Open a local 115200 baud serial terminal, with DTR and RTS off and LF line endings. The following uses pySerial from the [quick start](getting-started.md). Do not share the raw session.
+
+```sh
+python -m serial.tools.miniterm --dtr 0 --rts 0 --eol LF PORT 115200
+```
+
+Enter one line at a time. After `mute` wait for `status` to report `muted=1`, `state=5` and `upload=0`. Exit miniterm with Ctrl+] before opening another USB tool.
+
+```text
+mute
+status
+agent capabilities
+agent state
+agent memory {"tool":"memory_list","offset":0}
+```
+
+| Input | Look for |
+|---|---|
+| `status` | `diag: board=` and `PIKOO_EXTENSIONS`, including `agent_version` |
+| `agent capabilities` | `PIKOO_DEVICE` with `capabilities`, actions and permission metadata |
+| `agent state` | `PIKOO_DEVICE` with current microphone, network and available readings |
+| `agent memory …` | `PIKOO_AGENT_MEMORY` with local data or an error |
+| `agent ask …` | `PIKOO_AGENT_REPLY` from a configured LLM task |
+
+`device.py diagnose` filters its output and omits `PIKOO_DEVICE`, `PIKOO_SCREEN_TOUCH`, `PIKOO_BUTTON` and `PIKOO_RGB`. Its standalone `agent ask` read window is 34 seconds. A weather task can take longer. The bundled `monitor.py` accepts a limited command list. Use the raw console for these cases. [Inspect the device](capabilities.md)
+
+### Routine diagnostics
+
+Use `status` for board identity and `PIKOO_EXTENSIONS`. In muted standby, `agent memory` uses the local store and `agent ask` uses the configured reasoning provider. See [Board profiles](hardware-profiles.md) for commands and per-board controls. Close other monitors before using the raw console or running diagnostics directly.
 
 Check the board, `drivers`, `interaction_preset`, `display_view`, plugin readiness and service configuration in order. The screen USB icon indicates a data host. The separate onboard light indicates charging. [Status walkthrough](troubleshooting.md)
 

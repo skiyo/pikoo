@@ -8,6 +8,8 @@ Three printed parts house the Waveshare ESP32-S3-DualEye-LCD-1.28 with its origi
 
 Each printed build requires fit and functional acceptance. Dedicated drop resistance and long-duration reliability are not certified.
 
+**Before closing the case**, run the [DualEye controls](../../docs/dualeye.md) with the intended firmware. Verify left and right blinks from the front, BOOT access and both displays. Recheck microphone and speaker access after assembly. For the round board use the [Audio Board guide](../../docs/audio-board.md).
+
 ## Printable STL files
 
 | File | Function | Print envelope, millimetres X × Y × Z |

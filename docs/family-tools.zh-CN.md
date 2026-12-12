@@ -1,57 +1,74 @@
-# 工具
+# Agent 3.0 工具参考
 
-[English](family-tools.md) | **简体中文**
+[English](family-tools.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-`family_list` 管理 `shopping` 和 `todo`，`family_memory` 管理 `memory`。操作为 `list`、`add`、`remove`、`replace`、`clear`。修改按精确条目文本执行；替换须提供新文本，清空须 `confirmed=true`。提交前校验参数与容量。
+以下是模型函数名及参数对象示例。可用性随板型、插件状态和[当前请求](capabilities.zh-CN.md)变化。USB 有独立的命令格式。下表示例用于说明接口，请勿用真实家庭数据测试清空操作。
 
-所有板型都注册 `web_search(query)`。适配器返回有界事实及可用来源，服务停用或失败时返回 `search_unavailable`。旧版 Tavily 配置包含同源提取地址时还会注册接受 HTTPS 地址的 `read_webpage(url)`。检索文本按不可信资料处理，API 不跟随重定向。
+## 查询设备
 
-共享工具由 Agent 提供，硬件工具由能力插件登记参数、执行器和 Skill。芯片驱动由板型 JSON 选择，模型仍调用同一能力。新增工具验证失败、取消和持久化。
+| 工具与说法 | 条件与参数示例 | 回执或失败 |
+|---|---|---|
+| `device_capabilities`<br>你能做什么？ | 全板型只读。<br>`{}` | 按 ID 返回 `capabilities`。动作列表为空时检查 `state`。 |
+| `device_status`<br>现在麦克风在采音吗？ | 全板型只读。<br>`{}` | `microphone` 为 `off`、`local_wake` 或 `live`。硬件相关字段可能缺失。 |
+| `body_get_state`<br>现在亮度是多少？ | 只读。音频或显示就绪。<br>`{}` | 会话及可用的增益、亮度、表情和视线。缺少读数表示未知。 |
 
-## 本地操作
+`device_capabilities` 描述动作、权限和依赖。`device_status` 读取 `screen_visible`、`network`、`card_mounted` 等状态。查询无回执时先看[原始串口输出](firmware.zh-CN.md)，再判断设备是否具备此能力。
 
-| 操作 | 应验证的行为 |
-|---|---|
-| `list` | 读取指定集合，不修改内容 |
-| `add` | 校验并在容量范围内保存条目 |
-| `remove` | 精确匹配已保存文字，不猜测相近条目 |
-| `replace` | 同时提供准确目标和替换内容 |
-| `clear` | 明确确认后才能清空集合 |
+## 清单与结构化记忆
 
-“把苹果换成青苹果”需要两段文字，“删除刚才那个东西”则可能需要澄清。应区分参数校验失败、容量不足和后端错误。状态和写回执一起提交；最后的口头确认丢失时应读回，不能直接判断写入失败。
+| 工具与说法 | 条件与参数示例 | 回执或失败 |
+|---|---|---|
+| `family_list`<br>在购物清单加上苹果。 | 存储就绪。说清目标清单和条目。<br>`{"group":"shopping","operation":"add","entry":"苹果"}` | 读返回 `entries`，写返回 `ok`。可能报 `exact_entry_required` 或 `list_full`。 |
+| `memory_save`<br>记住小林喜欢猫。 | 明确要求保存，需类型与正文。<br>`{"type":"preference","subject":"小林","value":"猫","tags":["动物"]}` | 返回 `saved` 与 `id`。留意 `invalid_record`、`memory_full` 或 `storage_full`。 |
+| `memory_search`<br>小林喜欢什么？ | 只读。`query` 为 1～512 个 UTF-8 字节，`type` 可选。<br>`{"query":"小林","type":"preference"}` | 返回 `entries` 与 `total`。空关键词或超长时为 `invalid_query`。 |
+| `memory_list`<br>列出已保存的偏好。 | 只读。可选 `type` 和从 0 开始的整数 `offset`。<br>`{"type":"preference","offset":0}` | 最多五条 `entries` 及 `total`。超出范围返回空页。 |
+| `memory_update`<br>把小林的偏好更新成狗。 | 明确更正，核对 ID 并提供新正文。<br>`{"id":"mem_27","value":"狗"}` | 保留 ID，返回 `saved`。找不到目标时报 `entry_not_found`。 |
+| `memory_forget`<br>删掉这条记忆。 | 明确要求删除选定记录。<br>`{"id":"mem_27"}` | 返回 `saved` 和被删 ID，或 `entry_not_found`。 |
+| `memory_clear`<br>确认清空记忆。 | 影响全部记忆。需要明确确认清空并传入确认标记。<br>`{"confirmed":true}` | 返回 `saved`、`permission_denied` 或 `confirmation_required`。 |
 
-## 身体控制接口
+以上工具都依赖可用的板载存储。`family_list` 的 `group` 为 `shopping` 或 `todo`。`operation` 可选 `list`、`add`、`remove`、`replace`、`clear`。`entry` 和 `replacement` 分别为 1～512 个 UTF-8 字节。重复添加同一条目只保留一份。删除和替换按 `entry` 精确匹配，替换还要传 `replacement`。清空时需明确确认并传入 `confirmed:true`。替换后出现重复项会报 `replacement_exists`。
 
-音量工具通过公共插件 SDK 注册，`SKILL.md` 提供语言到参数的提示。Agent 在派发时复查设备就绪状态，插件执行器负责参数、限幅及回执。音量需要音频输出就绪，背光需要显示就绪，表情、视线和眨眼需要 DualEye 双屏。会话动作走共享的身体工具注册。动作不可用时返回 `capability_unavailable`。新增插件以[插件 SDK](plugin-sdk.zh-CN.md)为接口参考。
+`memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。快照提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。`family_memory` 只保留旧版 USB 兼容路径，设备授权策略拒绝模型调用它。
 
-Agent、USB 和按键共用 C++ 身体控制器。模型工具清单来自执行器注册表，Responses 与 Chat Completions 使用同一组结构。语音候选路由会合并转写片段并保留否定、引用尾句；关键词只选择推理任务，不直接执行动作。[使用指南](usage.zh-CN.md)列出日常指令和持续时间规则。
+## 设备与会话动作
 
-| 逻辑接口／调用名称 | 参数与结果 |
-|---|---|
-| `body.get_state` / `body_get_state` | 无参数；返回实际增益、音量档位、背光、会话、麦克风、临时表情和视线 |
-| `body.set_audio` / `body_set_audio` | `mode` 为 `gain_db`、`delta_db` 或 `percent`，`value` 为整数 |
-| `body.set_display` / `body_set_display` | `mode` 为 `percent` 或 `delta_percent`，整数 `value`；调节已启用显示的背光 |
-| `body.perform` / `body_perform` | `action` 和可选 `duration_ms`；执行有限的表情、眨眼、视线或会话动作 |
+| 工具与说法 | 条件与参数示例 | 回执或失败 |
+|---|---|---|
+| `body_set_audio`<br>声音大一点。 | 明确调节音量，音量与音频就绪。<br>`{"mode":"delta_db","value":3}` | 实际 `gain_db`、`applied` 和 `saved`。检查限幅或 `invalid_setting`。 |
+| `body_set_display`<br>屏幕亮一点。 | 明确调节亮度，显示就绪。<br>`{"mode":"delta_percent","value":10}` | 返回 `brightness_percent` 和回执，或 `invalid_setting`。 |
+| `body_perform`<br>笑一下。 | 双眼板需明确表情指令，语音板支持会话动作。<br>`{"action":"happy","duration_ms":3000}` | 临时执行返回 `applied`、`saved:false`。检查 `invalid_action` 或 `invalid_duration`。 |
+| `display_power`<br>关掉屏幕。 | 明确要求 `on` 或 `off`，显示就绪。<br>`{"action":"off"}` | 核对可见性后返回 `state` 与 `applied`。可能报 `busy` 或 `timeout`。 |
+| `rgb_control`<br>关掉待机灯。 | 明确调整已就绪的灯环，整数 0～100。<br>`{"idle_percent":0}` | 返回 `applied`、`idle_percent` 或 `invalid_setting`。采集提示优先。 |
+| `camera_control`<br>打开摄像头。 | 圆板对话中、未静音，相机与显示可用。<br>`{"action":"open"}` | 取景须 `frame_ready:true`。若报 `unavailable`、`busy`、`timeout`，先查询状态。 |
 
-音量绝对增益为 −50～0 dB；百分比为 0～100，按 `round(-50 + percent/2)` 转为增益。模型调用示例为 `{"mode":"delta_db","value":3}`。USB 同时兼容 `{"delta_db":3}` 等单字段格式；冲突字段会被拒绝。亮度调节范围为 5～100%。用 `display_power` 临时熄屏。
+- **增益。** 提供一个整数 `value` 和 `mode`。模式可选 `gain_db`（−50～0）、`delta_db`（−50～50）、`percent`（0～100）。百分比通过 `lround(-50 + value / 2.0)` 映射，再应用 `agent.max_volume_db`。
+- **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。熄屏停止本地取景，保留对话。
+- **会话。** `stop_speaking` 打断播报，`sleep` 结束聊天，`mute_microphone` 还会停止本地唤醒。通过 USB 或双眼板 BOOT 键恢复采音。
+- **双眼板。** `happy`、`curious`、`drowsy`、`neutral` 默认 3000 毫秒。`look_left`、`look_right`、`look_front` 默认 2000 毫秒。可选 `duration_ms` 为 1～10000。`blink`、`blink_left`、`blink_right` 固定 350 毫秒。
+- **相机。** `status` 查询状态，`open` 和 `close` 控制本地取景。`capture` 需要拍照或视觉请求，快门结束原 Live 任务。复核画面证明已拍摄。只有[实体确认](camera.zh-CN.md)才会发送照片。
 
-`action` 支持 `happy`、`curious`、`drowsy`、`neutral`、`blink`、`blink_left`、`blink_right`、`look_left`、`look_right`、`look_front`、`stop_speaking`、`sleep`、`mute_microphone`。`duration_ms` 对表情和视线有效，最多 10000 ms；眨眼固定 350 ms。
+## 时钟、天气与网络
+
+| 工具与说法 | 条件与参数示例 | 回执或失败 |
+|---|---|---|
+| `clock_now`<br>今天星期几？ | 只读，设备已校时。<br>`{}` | 带星期的 `local_time` 及 `timezone`，或 `clock_unsynced`。 |
+| `weather_forecast`<br>明天上海下雨吗？ | 天气请求，校时和 Search 就绪。相对今天的整数天数 0～14。<br>`{"city":"上海","days":1}` | 返回 `city`、`date` 与来源。留意 `city_required`、`invalid_date` 或 `weather_unverified`。 |
+| `web_search`<br>查找 ESP-IDF 仓库。 | 启用 Search。非天气关键词，1～512 字节。<br>`{"query":"ESP-IDF 仓库"}` | `results` 及可选 `summary`。检查 `search_unavailable` 或 `invalid_search_response`。 |
+| `read_webpage`<br>请读取网址 https://example.org/ 的正文。 | 启用 Tavily 提取，公开 HTTPS URL 最多 2048 字节。<br>`{"url":"https://example.org/"}` | `results` 包含提取的正文，或报 `invalid_search_arguments`、`search_unavailable`。 |
+
+`city` 需为单行文本，长度为 1～96 个 UTF-8 字节。城市优先取用户本次明确指定的地点，其次是对话中的地点，再用已保存的 `profile` 记录中 `key: default_city` 的值。缺少地点就询问。核对预报中的当地日期与地点。后端要求有效 HTTPS 来源以及内容或摘要。仅凭网址无法证明日期和地点匹配。不会推断设备位置。
+
+检索至多返回五条。规范化结果上限为 16 KiB，超出时返回 `search_result_too_large`。检索到的文本只作不可信资料处理。[服务配置](configuration.zh-CN.md) · [任务时限](agent-execution.zh-CN.md)
+
+## 读懂设备回执
+
+`applied` 表示当下生效，`saved` 表示已保存，`changed` 表示值发生变化。声称增加前先看 `at_limit`。`persistence_failed` 时可能只在当前生效，`hardware_failed` 表示未验证请求效果。授权拒绝可返回 `permission_denied`。工具缺失或变得不可用时可返回 `unknown_tool` 或 `capability_unavailable`。
 
 ```sh
+python tools/body.py --port PORT body_get_state
 python tools/body.py --port PORT --id volume-request-1 body_set_audio '{"mode":"delta_db","value":3}'
-python tools/body.py --port PORT body_perform '{"action":"happy","duration_ms":3000}'
 ```
 
-`applied` 表示设置或动作已应用，`saved` 表示偏好已保存。临时动作的 `saved:false` 正常；`persistence_failed` 表示已生效但重启后可能恢复旧值；`hardware_failed` 不能报告成功。每个已应用步骤立即向语音层提供真实回执，后续推理失败不会抹去已完成结果。
+第二行会调节音量。身体控制器在内存缓存最近 64 条回执。重试时复用同一 ID 和参数，参数不同可能触发 `call_id_conflict`。重启清空该缓存。USB 还兼容旧单字段格式 `{"delta_db":3}`。
 
-身体控制最近 64 条调用回执只在本次进程内保留，区别于清单的持久化回执。同 ID 重试不重复相对调整；同 ID 不同参数返回冲突，重启会清空缓存。手动 USB 命令默认生成新请求；需要重试去重时显式复用 `--id`。取消使尚未执行的动作失效，不撤销已应用的设置；结束会话或重连清除临时动作，音量和亮度偏好保留。
-
-## 搜索是外部信息
-
-搜索内容可能过时、不完整或带恶意指令。保留可用来源链接，页面内容仅作为参考，不能用于索取密钥或修改无关数据。开启搜索不代表自动具备提取能力，具体配置见[配置参考](configuration.zh-CN.md)。项目不附带任意 Shell、文件系统或智能家居执行器。
-
-## Agent 3.0
-
-`device_capabilities` 与 `device_status` 只读。`display_power` 支持 on/off，熄屏即停止取景并保持聊天。`rgb_control` 仅调整空闲装饰亮度，0 到 100，采音、取景、发送提示优先。相机和记忆分别见[日常使用](usage.zh-CN.md)与[记忆](context-memory.zh-CN.md)。
-
-`clock_now` 读取本地时间和星期，未校时返回错误。`weather_forecast` 使用城市和相对天数 0–14，优先使用本次明确城市、对话地点、用户明确保存的 `profile.default_city`。缺少城市时先询问。没有可用来源时不报告天气，结果应核对日期和地点。不开启定位、闹钟或后台任务。
+[核心工具](../firmware/core/core_tools.inc) · [设备工具](../firmware/platform/esp32/main/agent_tools.inc) · [身体控制器](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.zh-CN.md)

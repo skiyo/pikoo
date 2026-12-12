@@ -1,6 +1,15 @@
 # 开发与测试
 
-[English](development.md) | **简体中文**
+[English](development.md) | **简体中文** · [文档目录](README.zh-CN.md)
+
+## 选择开发任务
+
+| 目标 | 实现路径 | 先验证 |
+|---|---|---|
+| 改接线 | [板型 JSON](hardware-profiles.zh-CN.md) → 解析器 → 生成板型定义 | 解析下方真实和模拟板型 |
+| 添加快速工具 | [音量插件](../firmware/plugins/volume/volume_plugin.cpp) → [本轮授权](../firmware/core/include/pikoo_policy.hpp) → 执行器 | `bash tools/test-body.sh` |
+| 等待硬件 | [相机注册](../firmware/platform/esp32/main/agent_tools.inc) → [异步 SDK](plugin-sdk.zh-CN.md) → 交互状态 | 身体与内核测试，覆盖取消 |
+| 接入新服务 | [配置](configuration.zh-CN.md) → [请求与结果处理](../firmware/core/pikoo_backend.cpp) | 模拟服务和网络测试 |
 
 ## 准备适当的环境
 
@@ -43,6 +52,8 @@ bash tools/test-local-agent.sh 28800
 
 ## 定向验证与真实语音
 
+`bash tools/test-body.sh` 同时运行身体控制器和 [Agent 3.0 测试](../firmware/tests/agent_v3_test.cpp)。400 条用例由 25 组意图 × 2 种语言 × 8 种表达组成，使用已给定的参数检查授权。该测试还覆盖快照转换、存储写满、任务取消和天气来源缺失。模型选择工具、语音识别和实机动作需要独立验证。
+
 根据改动选择最小相关检查，复用已通过且未受影响的结果。身体控制用 `bash tools/test-body.sh`，传输重试用 `bash tools/test-body-http.sh`，安装方向和绘制用 `bash tools/test-eyes.sh`。完整软件检查通过后不重复运行相同子集。代码或出现的新失败确实影响多个模块时，再扩大回归范围。
 
 真实语音测试会通过 Mac 扬声器发声并调用已配置服务，只在明确允许时执行；不会随静默检查自动运行：
@@ -59,6 +70,8 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 ## 扩展适配器或工具
 
 服务协议适配放在 `firmware/core/`，网络传输和存储接入放在 ESP32 平台。更新协议时对齐 C++ 与 Python 配置校验，核查参数、认证、取消、错误映射和持久化。用模拟服务测试成功、畸形数据和迟到结果。供应商协议和任务超时定义集中在[架构](architecture.zh-CN.md)及[配置参考](configuration.zh-CN.md)。
+
+接入新推理协议时，同步更新 [Python](../tools/configure.py) 与[固件](../firmware/core/pikoo_config.cpp)校验。映射服务商回复时保留调用 ID，按相同协议回传结果，遵守[任务时限](agent-execution.zh-CN.md)。测试正常读取、畸形参数、令牌过期，以及写入提交后服务失败。夹具中不要包含真实凭证。
 
 ## 添加或修改板型
 
@@ -88,6 +101,6 @@ bash tools/test-core.sh
 
 用 `tools/build-device.sh` 构建受影响的[板型](hardware-profiles.zh-CN.md)。Software checks 流水线编译最小 Agent、DualEye 与 Audio Board。对同一目标在本地构建，记录镜像大小、分区余量和静态内存。板上在语音与后端并发时测量堆低水位、最大连续块、栈余量、队列峰值和 I²S 错误，使用临时数据验证重启读回与取消。声学、断电和长稳必须有实机证据，应报告时长与负载而不是笼统写“通过”。
 
-训练 Python 检查需要单独安装 `training/requirements.txt`，再执行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。服务商生成和语料采集是明确执行的独立活动，不是普通检查的副作用。
+如要包含训练测试，请先[准备训练环境并设置两个上游源码路径](../training/README.zh-CN.md)，再使用该 Python 解释器运行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。检查是否有跳过项。语料下载和付费音频生成需要单独执行。
 
 [架构](architecture.zh-CN.md) · [发布流程](release.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)

@@ -1,35 +1,48 @@
-# Context and memory
+# Context, lists and shared memory
 
-**English** | [简体中文](context-memory.zh-CN.md)
+**English** | [简体中文](context-memory.zh-CN.md) · [Documentation](README.md)
 
-Every profile shares onboard family storage. USB muted standby supports offline explicit memory. Follow the [disposable memory workflow](usage.md#try-the-local-tools) to write, read back and remove an item. Shopping and todo each allow up to 32 items. Explicit memory supports up to 128 items of 512 UTF-8 bytes. Recent context holds up to 24 fragments, and the full snapshot is bounded to 48 KiB.
+“Add apples to the shopping list” updates a collection. “Remember that Lin likes apples” creates a record you can find and correct by ID. A follow-up such as “What kind?” may rely only on recent conversation. Only an explicit request should create a long-term memory.
 
-Hardware JSON and chip driver selection are independent of the data stores below. On the same board, changing the plugin build preserves offline memory in `agent_data` when using the application-only upgrade. USB overrides remain in preferences when `device.json` is replaced. [Configuration precedence](configuration.md#plugin-switch-precedence)
+| Content | Limit | Lifecycle |
+|---|---|---|
+| Shopping / to-do | 32 items each | Exact text for edits, explicit confirmation to clear |
+| Structured records | 128, each value up to 512 UTF-8 bytes | Persistent. Shared by everyone with access to the device. |
+| Recent context | 24 fragments, up to 512 bytes each | Ordinary idle sleep keeps context. Explicit End clears it. |
+| List and memory write receipts | Last 32 call IDs combined | Stored with the changes. A replay can return `already_applied`. |
 
-## Distinguish the stores
+All four share a **48 KiB** serialized snapshot. A large record can fill the snapshot before the record count limit. Temporary gestures and body receipts have a [different lifetime](family-tools.md).
 
-| Location | Content and lifetime |
-|---|---|
-| Onboard Flash `agent_data` | Shopping, todo, explicit memory, write receipts and bounded recent context |
-| Onboard Flash `agent_secret` | Separately updated Wi-Fi and service configuration and plugin startup settings |
-| Onboard Flash `nvs` | Device preferences and USB plugin-switch overrides |
-| Audio Board `/sdcard` | microSD mount point. Memory and configuration live in onboard Flash. The Agent currently supplies no card file tools. |
+## Write and retrieve a record
 
-Explicit requests control long-term memory. End clears recent context and ordinary idle sleep retains it. Two-slot commits preserve the previous snapshot on incomplete writes. Data shares one snapshot budget, and excess writes return an error. Family import replaces the snapshot; family export excludes credentials. See [USB maintenance](firmware.md).
+```mermaid
+flowchart TD
+    Q["Latest request"] --> W{"Explicit change?"}
+    W -->|Yes| V["Check fields, ID, confirmation and size"]
+    V --> B["Write other slot and read back"]
+    B -->|Verified| F["Switch current slot and return receipt"]
+    B -->|Failed| O["Keep prior snapshot"]
+    W -->|Recall| S["Rank matching records"]
+    S --> T["Up to five results for reference"]
+    T --> I["Use ID for a requested correction or deletion"]
+    I --> V
+```
 
-## Durable does not mean unlimited recovery
-
-Two slots protect against an incomplete software commit; they are not a replacement for a private backup or a guarantee against all Flash/power faults. Export before importing or destructive clear operations. A full-Flash backup contains credentials as well as data; a family export excludes credentials but remains private. Import replaces rather than merges. See [USB maintenance](firmware.md) for commands and reboot requirements.
-
-Only one shared device store is provided. There is no per-speaker access control, automatic synchronization, conflict resolution across devices or automatic learning from ambient conversation.
-
-## Snapshot v2 and retrieval
-
-The first v1 read gives each text a stable ID, preserving lists, context and receipts. The device writes and reads back the other slot before switching. Keep a pre-upgrade backup for rollback because older firmware cannot read v2. The full snapshot limit can bind before the entry count. New writes fail without evicting long-term records.
-
-Use `memory_save` only on explicit requests. Types are `profile`, `preference`, `relationship`, `fact`, `experience` and `instruction`. Timestamps may be null before sync. Sequence numbers order changes. Retrieval uses adjacent Chinese characters, English terms, tags and structured fields. `memory_search` returns up to five hits. `memory_list` supports type and offset. Target `memory_update` or `memory_forget` by ID. Confirm `memory_clear` explicitly. Corrections and deletions clear saved recent context. Photos stay in RAM during review and vision text supports follow-up in the current conversation. Ask when household attribution is ambiguous.
+In [muted USB standby](firmware.md) use the following examples on test data. The first command writes a preference. Use the returned ID for later changes. [Full cleanup exercise](usage.md#try-the-local-tools)
 
 ```text
-agent memory {"tool":"memory_search","query":"恐龙"}
-agent memory {"tool":"memory_list","type":"profile","offset":0}
+agent memory {"tool":"memory_save","type":"preference","subject":"Lin","key":"favorite_fruit","value":"apples","tags":["fruit","苹果"]}
+agent memory {"tool":"memory_search","query":"苹果"}
+agent memory {"tool":"memory_list","type":"preference","offset":0}
 ```
+
+- The six types are `profile`, `preference`, `relationship`, `fact`, `experience` and `instruction`. Even stored instructions are reference data. No record authenticates a speaker or authorizes an action.
+- `subject` and `key` allow 96 bytes each. Up to eight tags of 64 bytes each are accepted. A stable `mem_…` ID identifies a record. Sequence advances on changes. Timestamps can be null before clock sync.
+- Search uses text, tags, short adjacent Chinese character sequences and English words. Use specific terms, then check the subject and ID. Browse in pages of five by increasing `offset`. Corrections, deletions and clears discard saved recent history to prevent stale answers.
+- For relevant personal questions the Agent can include matching records in the LLM request. Weather can use a saved `profile` with `key` set to `default_city`. Ask before saving a default. [Privacy](../SECURITY.md)
+
+## Storage and recovery
+
+`agent_data` holds two family snapshot slots in Flash. `agent_secret` holds private configuration, including network and service credentials. Ordinary `nvs` holds preferences and USB overrides. The optional microSD card stores none of these. A reviewed photo stays in RAM.
+
+Exporting family data excludes credentials but retains private content. Import replaces the snapshot. Back up before crossing versions. [Migration and rollback](migration.md) · [Record implementation](../firmware/core/memory.inc) · [Flash commit](../firmware/platform/esp32/main/agent_storage.cpp)

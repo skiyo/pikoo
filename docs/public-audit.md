@@ -1,8 +1,18 @@
 # Public repository quality
 
-**English** | [简体中文](public-audit.zh-CN.md)
+**English** | [简体中文](public-audit.zh-CN.md) · [Documentation](README.md)
 
 Public documentation describes the product, its interfaces and reproducible workflows. Examples use placeholders. Personal deployment details, private endpoints, credentials, device backups, recordings and user snapshots do not belong in source or release packages.
+
+## Review the documentation by purpose
+
+| Content | What to verify |
+|---|---|
+| [Home](../README.md) and [guide index](README.md) | Both languages reach the same setup, usage, developer and recovery tasks. Check anchors and Mermaid rendering as well as file paths. |
+| [Tools](family-tools.md), [configuration](configuration.md), [USB](firmware.md) | Compare registered names, fields, default values, errors and response prefixes with the current checkout. Validate example payloads using synthetic data. |
+| SDK and embedded Skills | Treat `SKILL.md` files as runtime inputs. Confirm a documentation edit does not change model behavior. |
+| Wake model and enclosure docs | Verify the affected `SHA256SUMS` or `checksums.sha256`. Preserve weight, policy, STL and license identities. |
+| [Historic evidence](release.md), attribution and vendor material | Keep measurements with the tested version. Reference upstream notices verbatim. Route users to current controls separately. |
 
 ## Technical review
 

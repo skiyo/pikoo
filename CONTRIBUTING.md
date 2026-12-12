@@ -2,6 +2,10 @@
 
 **English** | [简体中文](CONTRIBUTING.zh-CN.md)
 
+## Changing an Agent capability
+
+Follow one concrete request across [device registration](firmware/platform/esp32/main/agent_tools.inc), [turn policy](firmware/core/include/pikoo_policy.hpp), [tool reference](docs/family-tools.md) and [host tests](firmware/tests/agent_v3_test.cpp). Include a permitted case and a denied or unavailable case in both languages. For a device action, verify what happens after cancellation or a save failure. Keep the board profile, Skill and executor consistent.
+
 ## Prepare a focused change
 
 Read the [architecture](docs/architecture.md) and [development guide](docs/development.md). Describe the user-visible problem and expected behavior before adding a protocol or tool. Keep board-specific code outside shared core logic. Use explicit protocol names and bounded data structures.

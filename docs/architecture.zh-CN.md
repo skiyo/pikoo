@@ -1,30 +1,24 @@
-# Agent 架构
+# Agent 3.0 架构
 
-[English](architecture.md) | **简体中文**
+[English](architecture.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-Pikoo 的 Agent 是共享的 C++ 软件内核。每块板用同一套 ESP32-S3 平台，板型 JSON 在构建时选择驱动、接线、逻辑角色和交互预设。最小固件通过 USB 使用板载记忆。
+所有板型运行同一套 C++ Agent。板型配置决定构建时包含哪些硬件，运行时探测决定此刻可用的操作，本轮用户发言进一步约束模型能提出哪些请求。会话任务负责派发并核对结果。[系统总览](../README.zh-CN.md) · [跟踪一次任务](agent-execution.zh-CN.md)
+
+## 从接线到可调用能力
 
 ```mermaid
-flowchart TB
-    Profile["板型 JSON · 接线与默认扩展"]
-    Preset["交互预设 · 快门与会话时序"]
-    Drivers["芯片驱动 · TCA9555 或 GPIO"]
-    Plugins["能力插件 · 按键 音频 音量"]
-    Platform["ESP32-S3 平台 · 任务 USB 总线 板载存储"]
-    Agent["共享 Agent · 会话 记忆 工具调度"]
-    Services["外部服务 · Live LLM Search"]
-    SDK["公共插件 SDK · 工具与 Skill"]
-    Profile --> Drivers
-    Profile --> Preset
-    Drivers <--> Platform
-    Drivers <--> Plugins
-    Plugins --> Preset
-    Preset <--> Agent
-    Plugins <--> Agent
-    Platform <--> Agent
-    Agent <--> Services
-    SDK -.-> Plugins
-    SDK -.-> Agent
+flowchart TD
+    B["板型 JSON · 引脚、总线与角色"] --> G["板型解析器"]
+    G --> D["芯片驱动 · ES8311、OV5640、JD9853"]
+    G --> I["交互预设 · BOOT 或 K1/K2"]
+    D <--> P["ESP32 平台 · 任务与总线"]
+    D --> X["插件 · 音量、相机、屏幕"]
+    X --> C["SDK · 探测与 Skill"]
+    X --> T["工具执行器"]
+    C --> A["Agent · 能力与工具注册表"]
+    I <--> A
+    A --> T
+    T --> X
 ```
 
 ## 模块与职责
@@ -42,28 +36,20 @@ flowchart TB
 
 首版目标为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 
-## 一次委派的过程
+## 运行时职责
 
-### USB 离线记忆
-
-1. 设备进入静音待机后，从 USB 发送 `agent memory`，添加一条明确指定的临时记忆。
-2. Agent 校验操作并提交到板载 Flash 的 `agent_data`。最小 Agent 也可执行此路径。
-3. 重启后通过 USB 列出记忆，读回条目，再删除测试项。完整命令见[使用指南](usage.zh-CN.md#尝试本地工具)。
-
-### 语音调节音量
-
-1. 按键或本地唤醒启动会话。Live 就绪后，Agent 根据转写和客户端委派创建后端任务。
-2. LLM 收到可用工具的参数定义和音量插件的 Skill。用户说「声音大一点」时，模型可调用 `body_set_audio`，传入 `{"mode":"delta_db","value":3}`。
-3. Agent 在派发前检查音量插件是否就绪，设备执行器校验参数及调用 ID，并将增益调整交给驱动。
-4. 驱动返回实际增益、是否生效和是否保存。Agent 将已执行的步骤反馈给 Live，再按同一委派 ID 回传最终结果。执行失败和保存失败有各自的回执。
-
-已提交的数据在后续语音失败后仍然保留。调用 ID 回执在保留窗口内防止重复执行。身体候选路由会合并同一段转写并保留否定和引用尾句。身体委派等待 2.5 秒静默窗口，由前台推理判断完整意图。
+| 层次 | 输入与职责 | 实现 |
+|---|---|---|
+| 会话 | 从 Live 事件和 USB 输入组织上下文，处理插话和最终回传 | [Agent](../firmware/core/pikoo_agent.cpp) |
+| 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [设备注册](../firmware/platform/esp32/main/agent_tools.inc) |
+| 策略与工具 | 根据最新发言筛选工具，复查参数与可用性，再顺序执行 | [策略](../firmware/core/include/pikoo_policy.hpp) · [后端](../firmware/core/pikoo_backend.cpp) |
+| 持久化 | 清单或记忆变化后校验快照，一起提交数据和回执 | [记忆](../firmware/core/memory.inc) · [存储](../firmware/platform/esp32/main/agent_storage.cpp) |
 
 ## 调度与取消
 
-实时音频任务不等待后端 HTTP。最多同时执行一个后端 HTTP 请求，每项任务最多四轮模型调用、总期限 30 秒，搜索期限 8 秒。HTTP 响应上限 64 KiB，标准化搜索结果上限 16 KiB。
+实时音频独立于后端 HTTP。一次委派同一时刻只执行一个后端 HTTP 请求。标准化搜索结果上限 16 KiB，HTTP 响应上限 64 KiB。[执行时限](agent-execution.zh-CN.md)区分常规任务、天气预报、硬件动作和确认后的图片传输。
 
-只有会话任务可以修改家庭状态。工作任务结果携带请求标识，取消时先使标识失效，再处理迟到数据。播放代次避免插话后重播旧样本。告别立即取消后端工作，同时允许告别音频排空。
+只有会话任务可以修改家庭状态。工作任务携带令牌返回结果。取消会使未完成的令牌失效并切换播放代次，防止旧音频重播。已提交的操作不会因插话撤销。[异步工具](plugin-sdk.zh-CN.md) · [语音生命周期](conversation-lifecycle.zh-CN.md)
 
 ## 网络与内存
 

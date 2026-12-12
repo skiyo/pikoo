@@ -1,10 +1,13 @@
-# 设备 Agent 参考
+# 设备 Agent 速查
 
-[English](local-agent.md) | **简体中文**
+[English](local-agent.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-从[架构](architecture.zh-CN.md)区分 ESP32-S3 平台、Agent、能力插件、芯片驱动和板型 JSON。三种板型共用会话、记忆、工具和搜索接口，外设连接和开关见[板型与外设](hardware-profiles.zh-CN.md)。
+按想完成的操作选择入口。系统全貌见[架构](architecture.zh-CN.md)。
 
-- [USB 离线记忆](usage.zh-CN.md#尝试本地工具)用于设备端记忆验收。
-- [配置参考](configuration.zh-CN.md)维护 Live、LLM、Search 及插件开关的生效顺序。
-- [工具](family-tools.zh-CN.md)、[上下文与记忆](context-memory.zh-CN.md)和[会话生命周期](conversation-lifecycle.zh-CN.md)维护接口行为。
-- [插件 SDK](plugin-sdk.zh-CN.md)和[开发指南](development.zh-CN.md)供硬件适配与插件开发。
+| 需求 | 入口 |
+|---|---|
+| 确认设备身份 | [读取 `status`、`agent capabilities` 和 `agent state`](firmware.zh-CN.md) |
+| 判断动作是否支持 | [能力与授权](capabilities.zh-CN.md) → [工具参考](family-tools.zh-CN.md) |
+| 追踪模型请求 | [任务执行](agent-execution.zh-CN.md) → [会话生命周期](conversation-lifecycle.zh-CN.md) |
+| 管理本地数据 | [离线 USB](usage.zh-CN.md#尝试本地工具) → [记忆](context-memory.zh-CN.md) → [迁移](migration.zh-CN.md) |
+| 扩展固件 | [板型配置](hardware-profiles.zh-CN.md) → [插件 SDK](plugin-sdk.zh-CN.md) → [回归测试](development.zh-CN.md) |

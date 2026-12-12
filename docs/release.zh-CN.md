@@ -1,6 +1,16 @@
 # 验证与发布
 
-[English](release.md) | **简体中文**
+[English](release.md) | **简体中文** · [文档目录](README.zh-CN.md)
+
+## 识别 Agent 3.0 构建
+
+从[主干成功运行记录](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain)选择当前台架产物。按板型下载并验证内层校验和，安装器与 `source_commit` 匹配。安装后检查 `PIKOO_EXTENSIONS` 的 `agent_version: 3`。只看默认固件版本 `2.0.0` 无法判断代际。[安装](getting-started.zh-CN.md) · [迁移](migration.zh-CN.md)
+
+| [`0fba0a7`](https://github.com/skiyo/pikoo/commit/0fba0a7589c5d2ece9b04ffcd4544b0a63179c6e) 的证据 · 2026-12-12 | 范围 |
+|---|---|
+| [软件检查](https://github.com/skiyo/pikoo/actions/runs/48927777609) | 主机测试及三个 ESP-IDF 板型构建通过，包括升级预检和台架打包。 |
+| [Agent 用例](../firmware/tests/agent_v3_test.cpp) | 400 条带给定参数的双语授权检查，以及存储、取消与天气测试。没有测量模型准确率。 |
+| [公开仓库审查](https://github.com/skiyo/pikoo/actions/runs/48927777590) | 仓库检查通过。该镜像的实机、真人语音与真实服务需另行举证。 |
 
 ## 按环境理解证据
 
@@ -24,7 +34,8 @@
 | [Audio Board SDK 台架](https://github.com/skiyo/pikoo/pull/4) | Audio Board v1.1，PR #4 的 SDK 版本，无屏镜像 `2.0.0-sdk1-bench`，裁去显示和触控 | USB 实测覆盖增益调节、重复调用、停用音量后拒绝、配置优先级、重启读回、microSD 挂载／卸载／重挂载。待机采音和上传计数为零。屏幕、触控与真实 Live／LLM／Search 联调待验 |
 | [目录重组构建](https://github.com/skiyo/pikoo/actions/runs/47636943942) | 主干目录重组提交 [`5387221`](https://github.com/skiyo/pikoo/commit/5387221983c4a954e899c9989e1a03ffe2958a23)，三个默认板型 | GitHub 软件检查及三种固件构建通过。上一行离线实机记录对应无屏 SDK 镜像 |
 | [通用 ESP32-S3 重构](https://github.com/skiyo/pikoo/actions/runs/48207854415) | 主干提交 [`1701f4b`](https://github.com/skiyo/pikoo/commit/1701f4b9586c554d2e6e4b06f038189d09520266)，三个默认板型 | 主机和模拟通过，三种固件构建、预检及打包通过。GPIO 快门夹具验证了回铃、开麦门控、退场与假相机就绪。该提交的实机待验 |
-| [已发布 2.0.0](releases/2.0.0.zh-CN.md) | 当时的 DualEye 基线及发布清单 | 以对应发布说明、产物和校验和确认该镜像的使用范围 |
+| [2.0.0 说明](releases/2.0.0.zh-CN.md) | 历史双眼板说明 | 旧镜像按它自己的清单核验。 |
+| [2.1.0-rc.1 说明](releases/2.1.0-rc.1.md) | 圆板相机预发行 | K2 快门仅属于当时镜像。Agent 3.0 请用 [K1 操作](camera.zh-CN.md)。 |
 
 自然家庭唤醒、主观听感、最终外壳 AEC、真实断电恢复和长稳应各自记录。后续提交查看对应的 [Software checks](https://github.com/skiyo/pikoo/actions/workflows/checks.yml)。
 
@@ -38,13 +49,15 @@ python tools/package-target.py --board waveshare-audio-v1.1 --build firmware/bui
 
 ### 主干构建产物索引
 
+> **以下校验和仅供历史核对。** 该构建早于 Agent 3.0。安装当前镜像请使用页首的主干工作流。
+
 以下 SHA256 对应 ZIP 里的应用镜像 `pikoo.bin`。完整清单位于包内 `SHA256SUMS`，源码身份位于 `release-manifest.json`；这三份产物的 `source_commit` 为 `1701f4b9586c554d2e6e4b06f038189d09520266`。下载过期时，从对应版本的源码按板型重建。
 
 | 台架 ZIP | 应用镜像 SHA256 | 实机 |
 |---|---|---|
-| [`esp32s3-core`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16238472854) | `d63ecd8555a11f1cbbcd5a02c5336bdfa1d08c433c20b917b7fd57f2eb900ada` | 待验 |
-| [`waveshare-dualeye-1.28`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16239322894) | `5f2234cbb04812cb2c0b49e9dcedfdd31cb73b0ec5c273fc0ec0e1e6a902e895` | 待验 |
-| [`waveshare-audio-v1.1`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16238193839) | `5102777c998b47d65e470fcb2cae1b6fc386ba0b106c2f4055bc67e388420140` | 待验 |
+| `esp32s3-core` | `d63ecd8555a11f1cbbcd5a02c5336bdfa1d08c433c20b917b7fd57f2eb900ada` | 待验 |
+| `waveshare-dualeye-1.28` | `5f2234cbb04812cb2c0b49e9dcedfdd31cb73b0ec5c273fc0ec0e1e6a902e895` | 待验 |
+| `waveshare-audio-v1.1` | `5102777c998b47d65e470fcb2cae1b6fc386ba0b106c2f4055bc67e388420140` | 待验 |
 
 ## 准备 DualEye 正式 Release
 

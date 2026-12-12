@@ -1,6 +1,8 @@
 # 固件安装、升级与 USB 维护
 
-[English](firmware.md) | **简体中文**
+[English](firmware.md) | **简体中文** · [文档目录](README.zh-CN.md)
+
+> **从旧镜像升级时**，请在首次运行 Agent 3.0 前[导出家庭数据并整机备份](migration.zh-CN.md)。第一次读取数据时可能迁移快照格式。
 
 ## 选择正确的操作
 
@@ -74,7 +76,37 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 
 ## 诊断命令
 
-用 `status` 查看板型和 `PIKOO_EXTENSIONS`。静音待机时，`agent memory` 走本地存储，`agent ask` 使用配置的推理服务。命令和板型差异见[板型与外设](hardware-profiles.zh-CN.md)。要读取 `PIKOO_AGENT_REPLY` 或 `PIKOO_TOUCH`，关闭其他串口监视器，或直接在已占用 USB 的监视器里查看。
+### 读取未过滤的 USB 回执
+
+关闭已有监视器，用本地串口终端以 115200 波特率连接，关闭 DTR 与 RTS，使用 LF 换行。下面使用[快速开始](getting-started.zh-CN.md)安装的 pySerial。不要公开原始会话。
+
+```sh
+python -m serial.tools.miniterm --dtr 0 --rts 0 --eol LF PORT 115200
+```
+
+逐行输入。执行 `mute` 后等待 `status` 显示 `muted=1`、`state=5` 和 `upload=0`。改用其他 USB 工具前按 Ctrl+] 退出 miniterm。
+
+```text
+mute
+status
+agent capabilities
+agent state
+agent memory {"tool":"memory_list","offset":0}
+```
+
+| 输入 | 查看 |
+|---|---|
+| `status` | `diag: board=` 和 `PIKOO_EXTENSIONS`，含 `agent_version` |
+| `agent capabilities` | `PIKOO_DEVICE` 的 `capabilities`、动作与授权信息 |
+| `agent state` | `PIKOO_DEVICE` 的当前麦克风、网络及可用读数 |
+| `agent memory …` | `PIKOO_AGENT_MEMORY` 中的本地数据或错误 |
+| `agent ask …` | 已配置的 LLM 任务返回 `PIKOO_AGENT_REPLY` |
+
+`device.py diagnose` 会过滤掉 `PIKOO_DEVICE`、`PIKOO_SCREEN_TOUCH`、`PIKOO_BUTTON` 和 `PIKOO_RGB`。它独立运行时只等待 `agent ask` 34 秒，天气请求可能更久。随附的 `monitor.py` 也只接受部分命令。以上情况请使用原始串口。[检查设备能力](capabilities.zh-CN.md)
+
+### 日常诊断
+
+用 `status` 查看板型和 `PIKOO_EXTENSIONS`。静音待机时，`agent memory` 走本地存储，`agent ask` 使用配置的推理服务。命令和板型差异见[板型与外设](hardware-profiles.zh-CN.md)。使用原始串口或直接运行诊断前先关闭其他监视器。
 
 诊断时依次核对板型、`drivers`、`interaction_preset`、`display_view`、插件运行状态和服务配置。识别到 USB 数据主机才显示 USB 图标，充电信息来自板载指示灯。 [按状态排查](troubleshooting.zh-CN.md)
 

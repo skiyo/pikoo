@@ -1,6 +1,16 @@
 # Verification and publishing
 
-**English** | [简体中文](release.zh-CN.md)
+**English** | [简体中文](release.zh-CN.md) · [Documentation](README.md)
+
+## Identify a build of Agent 3.0
+
+Use [successful main runs](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain) for current bench artifacts. Select the board, verify the inner checksums, and match the installer to `source_commit`. Look for `agent_version: 3` in `PIKOO_EXTENSIONS` after installation. The default firmware version `2.0.0` alone is ambiguous. [Installation](getting-started.md) · [Migration](migration.md)
+
+| Evidence for [`0fba0a7`](https://github.com/skiyo/pikoo/commit/0fba0a7589c5d2ece9b04ffcd4544b0a63179c6e) · 2026-12-12 | Scope |
+|---|---|
+| [Software checks](https://github.com/skiyo/pikoo/actions/runs/48927777609) | Host suite and three ESP-IDF builds passed, including upgrade preflight and bench packaging. |
+| [Agent fixtures](../firmware/tests/agent_v3_test.cpp) | 400 bilingual policy checks with supplied arguments, plus storage, cancellation and weather tests. No model accuracy score. |
+| [Public audit](https://github.com/skiyo/pikoo/actions/runs/48927777590) | Repository checks passed. Hardware, real voice and live services require separate evidence for that image. |
 
 ## Read evidence by environment
 
@@ -24,7 +34,8 @@
 | [Audio Board SDK bench](https://github.com/skiyo/pikoo/pull/4) | Audio Board v1.1, SDK revision in PR #4, headless image labelled `2.0.0-sdk1-bench` with display and touch omitted | Physical USB tests passed for gain adjustments, duplicate calls, disabled-volume rejection, configuration precedence, reboot readback and microSD mount/unmount/remount. Standby capture and upload counters stayed at zero. Screen, touch and real Live/LLM/Search integration remain pending |
 | [Firmware layout build](https://github.com/skiyo/pikoo/actions/runs/47636943942) | Directory reorganization at [`5387221`](https://github.com/skiyo/pikoo/commit/5387221983c4a954e899c9989e1a03ffe2958a23), all three default profiles | GitHub software checks and profile builds passed. The earlier offline hardware evidence belongs to the headless SDK image above |
 | [Shared ESP32-S3 refactor](https://github.com/skiyo/pikoo/actions/runs/48207854415) | Main commit [`1701f4b`](https://github.com/skiyo/pikoo/commit/1701f4b9586c554d2e6e4b06f038189d09520266), all three default profiles | Host and simulator passed, and all three builds passed preflight and packaging. The GPIO shutter fixture covered ringback, microphone gating, standby and fake-camera readiness. Hardware acceptance is pending for these images |
-| [Published 2.0.0](releases/2.0.0.md) | Published DualEye baseline and its release manifest | Use the matching release notes and assets for that binary |
+| [2.0.0 notes](releases/2.0.0.md) | Historical DualEye description | Match any archived image to its own manifest. |
+| [2.1.0-rc.1 notes](releases/2.1.0-rc.1.md) | Audio Board camera prerelease | Its K2 shutter belongs to that build. For Agent 3.0 use [K1 controls](camera.md). |
 
 Record natural household wake behavior, listening quality, final-enclosure AEC, physical power-cut recovery and long-duration operation as separate acceptance runs. See the commit-specific [Software checks](https://github.com/skiyo/pikoo/actions/workflows/checks.yml) for later builds.
 
@@ -38,13 +49,15 @@ python tools/package-target.py --board waveshare-audio-v1.1 --build firmware/bui
 
 ### Main build artifacts
 
+> **Historical checksums only.** This build predates Agent 3.0. Use the current workflow above to choose an image for installation.
+
 These SHA256 values identify `pikoo.bin` inside each ZIP. Use `SHA256SUMS` to verify the complete package and `release-manifest.json` to identify its source. All three artifacts show `source_commit` `1701f4b9586c554d2e6e4b06f038189d09520266`. If a download expires, build the profile from that source revision.
 
 | Bench ZIP | Application SHA256 | Hardware acceptance |
 |---|---|---|
-| [`esp32s3-core`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16238472854) | `d63ecd8555a11f1cbbcd5a02c5336bdfa1d08c433c20b917b7fd57f2eb900ada` | Pending |
-| [`waveshare-dualeye-1.28`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16239322894) | `5f2234cbb04812cb2c0b49e9dcedfdd31cb73b0ec5c273fc0ec0e1e6a902e895` | Pending |
-| [`waveshare-audio-v1.1`](https://github.com/skiyo/pikoo/actions/runs/48207854415/artifacts/16238193839) | `5102777c998b47d65e470fcb2cae1b6fc386ba0b106c2f4055bc67e388420140` | Pending |
+| `esp32s3-core` | `d63ecd8555a11f1cbbcd5a02c5336bdfa1d08c433c20b917b7fd57f2eb900ada` | Pending |
+| `waveshare-dualeye-1.28` | `5f2234cbb04812cb2c0b49e9dcedfdd31cb73b0ec5c273fc0ec0e1e6a902e895` | Pending |
+| `waveshare-audio-v1.1` | `5102777c998b47d65e470fcb2cae1b6fc386ba0b106c2f4055bc67e388420140` | Pending |
 
 ## Prepare the public DualEye Release
 
