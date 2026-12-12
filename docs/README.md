@@ -25,7 +25,7 @@
 
 ## 5. Build and extend
 
-- [Build and simulate](development.md) · [Plugin SDK with Volume and Camera](plugin-sdk.md) · [Contribute](../CONTRIBUTING.md)
+- [Build and simulate](development.md) · [Plugin SDK with Volume and Camera](plugin-sdk.md) · [Run Volume and Camera](../examples/README.md) · [Plugins and Skills](../firmware/plugins/README.md) · [Contribute](../CONTRIBUTING.md)
 - [Hi Pikoo wake model](../models/hi-pikoo/README.md) · [Model card](../models/hi-pikoo/MODEL_CARD.md) · [Training and evaluation](../training/README.md)
 
 ## 6. Maintain and troubleshoot

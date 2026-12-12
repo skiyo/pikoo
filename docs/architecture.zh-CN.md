@@ -13,6 +13,9 @@ flowchart TD
     G --> I["交互预设 · BOOT 或 K1/K2"]
     D <--> P["ESP32 平台 · 任务与总线"]
     D --> X["插件 · 音量、相机、屏幕"]
+    M["plugin.json 与 SKILL.md"] --> K["编译期目录"]
+    G --> K
+    K --> X
     X --> C["SDK · 探测与 Skill"]
     X --> T["工具执行器"]
     C --> A["Agent · 能力与工具注册表"]
@@ -34,14 +37,14 @@ flowchart TD
 
 圆板上的 K1、K2 分别接 TCA9555 的 P11、P12，对应 `camera` 和 `conversation`。两个角色都可以接直连 GPIO，继续使用 `camera_companion`。`companion` 保留 DualEye 的 BOOT 和双眼交互。屏幕驱动、原生面板几何和 `display_view` 在配置里分别指定，当前支持对应的双圆屏和单屏布局。
 
-首版目标为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
+硬件基线为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 
 ## 运行时职责
 
 | 层次 | 输入与职责 | 实现 |
 |---|---|---|
 | 会话 | 从 Live 事件和 USB 输入组织上下文，处理插话和最终回传 | [Agent](../firmware/core/pikoo_agent.cpp) |
-| 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [设备注册](../firmware/platform/esp32/main/agent_tools.inc) |
+| 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [插件与 Skill](../firmware/plugins/README.md) · [注册](../firmware/core/include/pikoo_runtime.hpp) |
 | 策略与工具 | 根据最新发言筛选工具，复查参数与可用性，再顺序执行 | [策略](../firmware/core/include/pikoo_policy.hpp) · [后端](../firmware/core/pikoo_backend.cpp) |
 | 持久化 | 清单或记忆变化后校验快照，一起提交数据和回执 | [记忆](../firmware/core/memory.inc) · [存储](../firmware/platform/esp32/main/agent_storage.cpp) |
 

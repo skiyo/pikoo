@@ -1,0 +1,9 @@
+{
+  "id": "clock",
+  "version": 1,
+  "description": "Synchronized local time",
+  "actions": ["now"],
+  "dependencies": [],
+  "permission": "read",
+  "tools": ["clock_now"]
+}

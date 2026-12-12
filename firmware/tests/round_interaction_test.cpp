@@ -121,10 +121,15 @@ void simulate_shutter() {
   assert(std::string_view(button_driver->driver) == (fixture ? "gpio" : "tca9555"));
   assert(std::string_view(rgb_driver->driver) == "ws2812");
 
-  pikoo::hardware::CameraPlugin camera(find_driver("camera"));
-  assert(camera.state() == PluginState::Unavailable);
-  camera.initialize([](const auto &) { return false; });
-  assert(camera.state() != PluginState::Ready);
+  const auto *sensor = find_driver("camera");
+  assert(sensor && std::string_view(sensor->driver) == "ov5xxx" &&
+         std::string_view(sensor->model) == "ov5640");
+  std::atomic<bool> enabled{true};
+  pikoo::Plugin camera{"camera", true, enabled, [] { return PluginState::Unavailable; }};
+  using pikoo::plugins::camera_state;
+  assert(std::string_view(camera_state(camera, true, false)) == "unavailable");
+  assert(std::string_view(camera_state(camera, true, true)) == "not_probed");
+  assert(std::string_view(camera_state(camera, false, true)) == "unavailable");
 
   Policy policy;
   policy.standby();
@@ -214,12 +219,10 @@ void simulate_shutter() {
   policy.retire(83000);
   assert(policy.tick(83001, connection) == Action::Standby);
 
-  camera.initialize([](const auto &driver) {
-    return std::string_view(driver.driver) == "ov5xxx" &&
-           std::string_view(driver.model) == "ov5640";
-  });
-  assert(camera.state() == PluginState::Ready);
-  assert(camera.state(false) == PluginState::Disabled);
+  camera.probe = [] { return PluginState::Ready; };
+  assert(std::string_view(camera_state(camera, true, false)) == "ready");
+  enabled = false;
+  assert(std::string_view(camera_state(camera, true, true)) == "disabled");
 
   std::cout << "PASS: " << pikoo::hardware::Name
             << " shutter, ringback, greeting gate, inactivity and camera readiness\n";

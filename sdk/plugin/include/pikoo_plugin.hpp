@@ -75,6 +75,11 @@ class BackendAgent;
 bool register_plugin_tool(BackendAgent &agent, const Plugin &plugin,
                           PluginTool tool);
 // Additive API. All probes and completions run on the device session task.
+// Generated from plugin.json and SKILL.md. All strings have static storage.
+struct PluginManifest {
+  const char *id, *description, *actions, *dependencies, *permission, *skill;
+  unsigned version;
+};
 struct Capability {
   std::string id, description, actions, dependencies;
   std::function<std::string()> state;

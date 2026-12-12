@@ -57,7 +57,7 @@ Live gets a capability summary when it connects. Each reasoning round uses curre
 
 ## Build your own Pikoo
 
-[Map a board in JSON](docs/hardware-profiles.md) · [Add a driver or service](docs/development.md) · [Implement a plugin](docs/plugin-sdk.md) · [Tool reference](docs/family-tools.md) · [Contribute](CONTRIBUTING.md)
+[Map a board in JSON](docs/hardware-profiles.md) · [Add a driver or service](docs/development.md) · [Implement a plugin](docs/plugin-sdk.md) · [Run Volume and Camera](examples/README.md) · [Plugins and Skills](firmware/plugins/README.md) · [Tool reference](docs/family-tools.md) · [Contribute](CONTRIBUTING.md)
 
 Agent 3.0 runs on the `3.0.0-dev` [firmware](VERSION) for new installations. The plugin SDK and device configuration use v1. Family snapshots use v2. [Build and verification](docs/release.md)
 

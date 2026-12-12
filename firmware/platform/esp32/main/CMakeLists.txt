@@ -18,7 +18,7 @@ if(PIKOO_AUDIO OR PIKOO_DRIVER_TCA9555 OR PIKOO_TOUCH OR PIKOO_BUTTON OR PIKOO_D
   list(APPEND PIKOO_MAIN_SRCS "hardware_io.cpp")
 endif()
 if(PIKOO_DRIVER_TCA9555)
-  list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/io/tca9555.cpp")
+  list(APPEND PIKOO_MAIN_SRCS "${firmware_dir}/platform/esp32/drivers/tca9555.cpp")
 endif()
 if(PIKOO_BUTTON)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/button/button_driver.cpp")
@@ -50,16 +50,8 @@ if(PIKOO_WAKE_BENCHMARK)
   endif()
   set(PIKOO_MAIN_SRCS "hardware_io.cpp" "${plugins_dir}/wake/wake_benchmark.cpp" "${plugins_dir}/display/gc9a01.cpp" "${plugins_dir}/wake/wake_model.cpp")
 endif()
-if(PIKOO_CAMERA_COMPANION)
-  set(PIKOO_DEFAULT_GAIN_DB -6)
-else()
-  set(PIKOO_DEFAULT_GAIN_DB -24)
-endif()
 if(PIKOO_VOLUME AND NOT PIKOO_WAKE_BENCHMARK)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/volume/volume_extension.cpp")
-  list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/volume/volume_plugin.cpp")
-  set(volume_skill "${CMAKE_CURRENT_BINARY_DIR}/volume_skill.md")
-  configure_file("${plugins_dir}/volume/SKILL.md" "${volume_skill}" @ONLY)
 endif()
 set(extension_dependencies "")
 if("$ENV{PIKOO_DEP_AUDIO}" STREQUAL "1")
@@ -81,7 +73,7 @@ if("$ENV{PIKOO_DEP_SD}" STREQUAL "1")
   list(APPEND extension_dependencies fatfs esp_driver_sdmmc)
 endif()
 idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
-  PRIV_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}" "${profile_headers}" "${plugins_dir}/interaction" "${plugins_dir}/camera" "${plugins_dir}/io" "${plugins_dir}/touch" "${plugins_dir}/audio" "${plugins_dir}/audio/include"
+  PRIV_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}" "${firmware_dir}" "${profile_headers}" "${plugins_dir}/interaction" "${plugins_dir}/camera" "${firmware_dir}/platform/esp32/drivers" "${plugins_dir}/touch" "${plugins_dir}/audio" "${plugins_dir}/audio/include"
     "${plugins_dir}/body/include" "${plugins_dir}/button/include" "${plugins_dir}/display"
     "${plugins_dir}/rgb" "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"
     "${plugins_dir}/wake" "${plugins_dir}/wake/include" "${plugins_dir}/wifi"
@@ -109,28 +101,26 @@ if(PIKOO_CAMERA)
   target_add_binary_data(${COMPONENT_LIB}
     "${plugins_dir}/display/fonts/pikoo_photo_font.bin" BINARY)
 endif()
-if(DEFINED volume_skill)
-  target_add_binary_data(${COMPONENT_LIB} "${volume_skill}" TEXT)
-endif()
 if(PIKOO_CAMERA_COMPANION AND PIKOO_AUDIO)
   foreach(prompt ringback connected)
     target_add_binary_data(${COMPONENT_LIB}
       "${plugins_dir}/interaction/prompts/round_${prompt}.pcm" BINARY)
   endforeach()
 endif()
-# Embed trusted skills as raw literals. Changing a skill triggers CMake again.
-set(skill_header "${CMAKE_CURRENT_BINARY_DIR}/agent_skills.hpp")
-set(skill_code "#pragma once\nnamespace skills {\n")
-foreach(cap camera display rgb interaction eyes memory search)
-  set(path "${plugins_dir}/${cap}/SKILL.md")
-  if(cap STREQUAL "memory" OR cap STREQUAL "search")
-    set(path "${plugins_dir}/../core/${cap}/SKILL.md")
-  endif()
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
-  file(READ "${path}" skill)
-  string(APPEND skill_code "inline constexpr char ${cap}[] = R\"PIKOO(${skill})PIKOO\";\n")
-endforeach()
-file(GENERATE OUTPUT "${skill_header}" CONTENT "${skill_code}}\n")
+# Shared with the host simulator. Reconfigure on additions, removals and edits.
+set(catalog_tool "${firmware_dir}/../tools/plugin_catalog.py")
+file(GLOB plugin_inputs CONFIGURE_DEPENDS
+  "${firmware_dir}/core/*/plugin.json" "${plugins_dir}/*/plugin.json"
+  "${firmware_dir}/core/*/SKILL.md" "${plugins_dir}/*/SKILL.md"
+  "${firmware_dir}/core/*/plugin.hpp" "${plugins_dir}/*/plugin.hpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${catalog_tool}" ${plugin_inputs})
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${catalog_tool}"
+  --board "${PIKOO_BOARD}" --output "${CMAKE_CURRENT_BINARY_DIR}"
+  RESULT_VARIABLE catalog_result)
+if(NOT catalog_result EQUAL 0)
+  message(FATAL_ERROR "Invalid Agent plugin catalog")
+endif()
 
 option(PIKOO_AGENT_TRACE "Log native Live event types during device diagnosis" OFF)
 if(PIKOO_AGENT_TRACE)

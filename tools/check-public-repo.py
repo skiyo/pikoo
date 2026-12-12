@@ -13,6 +13,7 @@ import re
 import subprocess
 
 from public_prompts import PUBLIC_PROMPTS
+from plugin_catalog import discover
 from check_wake_policy import BUILTIN_SHA256, validate
 
 MODEL = 'models/hi-pikoo'
@@ -96,6 +97,25 @@ def check_model(root):
     return []
 
 
+def check_plugins(root, files):
+    """Reject catalogs that work locally only because of untracked sources."""
+    tracked = set(files)
+    issues = []
+    for roots in (('firmware/core', 'firmware/plugins'), ('examples/plugins',)):
+        try:
+            modules = discover([root / path for path in roots], -24)
+        except (ValueError, OSError):
+            issues.append({'file': ', '.join(roots), 'kind': 'invalid_plugin_catalog'})
+            continue
+        for folder, _, _ in modules.values():
+            for name in ('plugin.json', 'SKILL.md', 'plugin.hpp'):
+                path = folder / name
+                relative = path.relative_to(root).as_posix()
+                if path.is_file() and relative not in tracked:
+                    issues.append({'file': relative, 'kind': 'untracked_plugin_file'})
+    return issues
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[1]);args=ap.parse_args();root=args.root.resolve()
     files=subprocess.check_output(['git','ls-files','-z'],cwd=root).decode().split('\0')[:-1];issues=[]
@@ -108,6 +128,7 @@ def main():
                 link=link.split(' "')[0].strip('<>');target=link.split('#')[0]
                 if target and not re.match(r'^[A-Za-z][\w+.-]*:',target) and not (p.parent/target).exists():issues.append({'file':name,'kind':'broken_local_link'})
     issues.extend(check_model(root))
+    issues.extend(check_plugins(root, files))
     expected = {f'{MODEL}/{name}' for name in MODEL_FILES | {'SHA256SUMS'}}
     if not expected.issubset(files):
         issues.append({'file': MODEL, 'kind': 'untracked_model_files'})

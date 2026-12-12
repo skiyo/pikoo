@@ -7,8 +7,8 @@
 | Goal | Implementation path | Test first |
 |---|---|---|
 | Change wiring | [Profile JSON](hardware-profiles.md) → resolver → generated board definitions | Resolve a real and a simulated profile below |
-| Add a fast tool | [Volume plugin](../firmware/plugins/volume/volume_plugin.cpp) → [turn policy](../firmware/core/include/pikoo_policy.hpp) → executor | `bash tools/test-body.sh` |
-| Wait for hardware | [Camera registration](../firmware/platform/esp32/main/agent_tools.inc) → [async SDK](plugin-sdk.md) → interaction state | Both body and core tests, including cancellation |
+| Add a fast tool | [Volume plugin](../firmware/plugins/volume/plugin.hpp) → [turn policy](../firmware/core/include/pikoo_policy.hpp) → executor | `bash tools/test-body.sh` |
+| Wait for hardware | [Camera registration](../firmware/plugins/camera/plugin.hpp) → [async SDK](plugin-sdk.md) → interaction state | Both body and core tests, including cancellation |
 | Add a service adapter | [Configuration](configuration.md) → [request and result handling](../firmware/core/pikoo_backend.cpp) | Simulated service and network suites |
 
 ## Set up the right environment
@@ -32,7 +32,7 @@ On macOS, install OpenSSL and set `OPENSSL_PREFIX` to its installation prefix wh
 | `sdk/plugin` | Public C++ plugin contracts and registration API |
 | `firmware/simulator` | Native fake drivers, shutter regression and eye preview |
 | `tools` | Changing installation, provisioning, packaging or checks |
-| `examples` | Maintaining placeholder-only public configuration |
+| `examples` | Configuration template and [runnable plugins](../examples/README.md) |
 | `models/hi-pikoo` | Updating a reviewed model/policy and its metadata |
 | `training` | Working on corpus validation, training or model evaluation |
 | `hardware/enclosure` | Editing printable parts and bilingual assembly instructions |

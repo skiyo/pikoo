@@ -1,0 +1,9 @@
+{
+  "id": "camera",
+  "version": 1,
+  "description": "Simulated local viewfinder",
+  "actions": ["open", "close"],
+  "dependencies": [],
+  "permission": "explicit_local_only",
+  "tools": ["camera_control"]
+}

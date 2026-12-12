@@ -13,6 +13,9 @@ flowchart TD
     G --> I["Interaction preset · BOOT or K1/K2"]
     D <--> P["ESP32 platform · tasks and buses"]
     D --> X["Plugins · volume, camera, display"]
+    M["plugin.json and SKILL.md"] --> K["Build-time catalog"]
+    G --> K
+    K --> X
     X --> C["SDK · probes and Skills"]
     X --> T["Tool executors"]
     C --> A["Agent · capability and tool registries"]
@@ -34,14 +37,14 @@ flowchart TD
 
 The Audio Board binds K1 (TCA9555 P11) to `camera` and K2 (P12) to `conversation`. Either input can also use direct GPIO under `camera_companion`. The `companion` preset keeps the DualEye BOOT and gaze interaction. The hardware profile selects the display controller, native panel layout and `display_view` separately for the supported dual-round and single-panel layouts.
 
-The first platform baseline is ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
+The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 
 ## Runtime ownership
 
 | Layer | Input → responsibility | Source |
 |---|---|---|
 | Session | Live events and USB requests → task context, interruption and final delivery | [Agent](../firmware/core/pikoo_agent.cpp) |
-| Capabilities | Compiled plugins and probes → connection snapshot, permission labels and available Skills | [Registration](../firmware/platform/esp32/main/agent_tools.inc) |
+| Capabilities | Compiled plugins and probes → connection snapshot, permission labels and available Skills | [Plugins and Skills](../firmware/plugins/README.md) · [Registration](../firmware/core/include/pikoo_runtime.hpp) |
 | Policy and tools | Latest user text → eligible schemas → argument and availability checks → ordered execution | [Policy](../firmware/core/include/pikoo_policy.hpp) · [Backend](../firmware/core/pikoo_backend.cpp) |
 | Persistence | List or memory change → validate snapshot, commit data and receipt together | [Memory](../firmware/core/memory.inc) · [Storage](../firmware/platform/esp32/main/agent_storage.cpp) |
 

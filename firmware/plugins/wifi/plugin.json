@@ -1,0 +1,9 @@
+{
+  "id": "wifi",
+  "version": 1,
+  "description": "Network connection",
+  "actions": ["status"],
+  "dependencies": [],
+  "permission": "read",
+  "tools": []
+}

@@ -25,7 +25,7 @@
 
 ## 5. 开发与扩展
 
-- [构建与模拟](development.zh-CN.md) · [用音量和相机学习插件 SDK](plugin-sdk.zh-CN.md) · [参与贡献](../CONTRIBUTING.zh-CN.md)
+- [构建与模拟](development.zh-CN.md) · [用音量和相机学习插件 SDK](plugin-sdk.zh-CN.md) · [运行音量与相机样例](../examples/README.zh-CN.md) · [插件与 Skill 清单](../firmware/plugins/README.md) · [参与贡献](../CONTRIBUTING.zh-CN.md)
 - [Hi Pikoo 唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练与评估](../training/README.zh-CN.md)
 
 ## 6. 维护与参考

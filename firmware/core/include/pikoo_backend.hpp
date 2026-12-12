@@ -22,6 +22,8 @@ public:
   bool add(const std::string &definition, Executor executor,
            Available available = {}, Describe describe = {});
   Json schemas() const;
+  size_t size() const { return tools_.size(); }
+  bool contains(const std::string &name, size_t first = 0) const;
   bool execute(const std::string &name, const std::string &id,
                const std::string &arguments, uint64_t now) const;
 
@@ -48,6 +50,9 @@ public:
     skills_ = std::move(skills);
   }
   void configure(const AgentConfig &config);
+  bool register_memory_tools();
+  bool register_clock_tool(ToolRegistry::Available ready);
+  bool register_search_tools(ToolRegistry::Available ready);
   void start(const std::string &id, const std::string &history, uint64_t now);
   void complete(const HttpResult &result, uint64_t now);
   void tick(uint64_t now);
@@ -77,7 +82,6 @@ private:
   void result(const std::string &value, uint64_t now);
   void record_body_receipt(const std::string &name, const std::string &value);
   void finish(const std::string &message);
-  void register_core_tools();
   void prepare_turn();
   bool storage_ready_ = true;
   std::function<std::string()> skills_;
@@ -96,5 +100,4 @@ private:
   unsigned rounds_ = 0;
   uint64_t token_ = 0, deadline_ = 0, scope_ = 0;
 };
-Json tool_schemas(bool search, bool extract);
 } // namespace pikoo

@@ -1,0 +1,9 @@
+{
+  "id": "rgb",
+  "version": 1,
+  "description": "Decorative ring",
+  "actions": ["idle_percent"],
+  "dependencies": [],
+  "permission": "decorative_only",
+  "tools": ["rgb_control"]
+}

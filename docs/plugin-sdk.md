@@ -1,53 +1,58 @@
-# Plugin SDK v1 for Agent 3.0
+# Agent 3.0 plugin development
 
-**English** | [简体中文](plugin-sdk.zh-CN.md) · [Documentation](README.md)
+**English** | [简体中文](plugin-sdk.zh-CN.md) · [Capabilities and Skills](../firmware/plugins/README.md) · [Runnable examples](../examples/README.md)
 
-The [C++17 header](../sdk/plugin/include/pikoo_plugin.hpp) keeps `PluginSdkVersion = 1`. Agent 3.0 adds capability descriptions and asynchronous tools to the existing synchronous API. Plugins compile into firmware and register at startup. [Architecture](architecture.md) · [Working source examples](../sdk/plugin/README.md)
+Each plugin ships a `plugin.json`, a `SKILL.md` and, when needed, a `plugin.hpp`. Firmware and host builds generate their catalogs from the same sources. Agent 3.0 identifies the architecture. `PluginSdkVersion = 1` identifies the [C++17 interface](../sdk/plugin/include/pikoo_plugin.hpp). Device JSON has its own `version: 1`.
 
-## Choose the right extension point
+## Run two examples
 
-| Goal | Change |
-|---|---|
-| Wire supported parts differently | [Board JSON](hardware-profiles.md), including bus, pins, roles and defaults |
-| Add a chip for an existing feature | Driver under `firmware/plugins`, resolver and platform build list. Keep tool names stable. |
-| Report a hardware capability | Register a `Plugin` and `Capability` with a fast state probe |
-| Apply an immediate change | `register_plugin_tool`, as in [Volume](../firmware/plugins/volume/volume_plugin.cpp) |
-| Wait for a device event | `register_async_tool` and a session-owned `ToolTask`, as in [Camera](../firmware/platform/esp32/main/agent_tools.inc) |
+With C++17 and ESP-IDF's cJSON available, run this from the repository root. The examples work offline without credentials or a board.
 
-## 1. Register state and actions
-
-1. Add the driver and plugin to [profile resolution](../tools/hardware_profiles.py) and the [ESP32 build](../firmware/platform/esp32/main/CMakeLists.txt). Bind the device in the board JSON. Keep hardware addresses out of model instructions.
-2. Register `Plugin` in the [extension list](../firmware/platform/esp32/main/main.cpp). IDs use 1–15 lowercase letters, digits, underscores or hyphens, starting with a letter. Keep the descriptor, enabled flag, callbacks and referenced state alive for the Agent lifetime.
-3. Set compiled status, default enablement, `probe` and optional dependency and change callbacks. Keep probing fast. Schedule slow work on a worker, then let the session observe its state. See [switch precedence](configuration.md#plugin-switch-precedence).
-4. After `backend.configure` resets the tool registry, register capabilities and tools before session work starts. `CapabilityRegistry::register_capability` takes an ID, description, JSON arrays for actions and dependencies, state probe, optional Skill, plugin pointer, version and permission label. Reject duplicate IDs. The capability and tool registries each hold up to 32 entries.
-
-For every new action, define its [authorization checks](../firmware/core/include/pikoo_policy.hpp) for both schema filtering and concrete arguments. The policy's fallback for unfamiliar names is permissive. A permission label or a Skill cannot enforce an action boundary. Also validate input and recheck the hardware inside the executor.
-
-## 2. Volume · synchronous execution
-
-“Much louder” maps to `{"mode":"delta_db","value":6}` in the [Volume Skill](../firmware/plugins/volume/SKILL.md). The [registration wrapper](../firmware/plugins/volume/volume_plugin.cpp) supplies the schema, executor, monotonic clock and Skill. Here is the equivalent call without the optional observer.
-
-```cpp
-pikoo::register_plugin_tool(
-    backend, volume_plugin,
-    {pikoo::Body::volume_definition(), execute_volume, now, volume_skill});
+```sh
+bash tools/test-local-agent.sh --examples
 ```
 
-The SDK requires a compiled plugin, an executor, a clock and a description. It appends up to 1024 bytes of Skill text to the tool description. Check the registration result. The same readiness probe runs during tool selection and dispatch. `PluginCall` exposes `id`, `arguments` and millisecond `now`. Copy any needed values before returning.
+The first receipt moves gain from −6 dB to the example ceiling of −4 dB and reports `applied`, `saved` and `at_limit`. The second arrives after a simulated preview becomes ready. The runner then checks negation, cancellation and timeout. For missing cJSON check `IDF_PATH` or `CJSON_SRC_DIR` in the [example guide](../examples/README.md).
 
-The [body controller](../firmware/plugins/body/include/pikoo_body.hpp) checks one mode, bounds and call ID. The [gain driver](../firmware/plugins/volume/volume_extension.cpp) applies the ceiling and saves the preference. Compare `gain_db`, `changed`, `applied` and `saved`. A persistence failure after application must appear in the result. Test duplicate IDs, a changed argument on retry, disabled volume and a value at the limit.
+## 1. Declare the capability
 
-## 3. Camera · asynchronous execution
+Start with the [volume directory](../firmware/plugins/volume). Create these files in `firmware/plugins/<directory>/` for a hardware plugin or `firmware/core/<directory>/` for a core service.
 
-Follow `register_agent_tools` and `tick_device_action` in [the ESP32 implementation](../firmware/platform/esp32/main/agent_tools.inc). The camera uses a capability Skill and an async executor. Its [Skill](../firmware/plugins/camera/SKILL.md) describes local capture. The [photo state machine](../firmware/plugins/interaction/photo_flow.hpp) owns the confirmation transition.
+| File | Responsibility |
+|---|---|
+| [plugin.json](../firmware/plugins/volume/plugin.json) | Unique `id`, positive integer `version`, `description`, `actions`, `dependencies`, `permission` and `tools`. A tool has a single owner. |
+| [SKILL.md](../firmware/plugins/volume/SKILL.md) | Describe intent, arguments, prohibited actions and receipts. After board substitution of `@PIKOO_DEFAULT_GAIN_DB@`, use 1–1024 UTF-8 bytes without NUL or blank-only content. |
+| [plugin.hpp](../firmware/plugins/volume/plugin.hpp) | Implement `install_<id>(PluginRuntime &, const PluginManifest &)` in `pikoo::plugins` and return registration success. Hyphens become underscores. A known hardware extension that only reports status can omit this file. |
 
-1. Supply a nonblocking availability check, a positive timeout and a start callback. On Audio Board, opening requires a ready display, active voice and a detected or probeable camera. Save the `ToolTask` and copy the action string.
-2. On the session task, check `ticket.active(backend)` **and** the deadline before acting. The active check compares session, token, task sequence and cancellation state. It does not check elapsed time. Recheck screen and network conditions.
-3. A visible frame completes `open`. For a voice shutter, wait for a stable view for at least 250 ms. Capture ends the originating Live scope. Only a JPEG displayed for review proves capture. No model tool can send the image. [Review workflow](camera.md)
-4. For an ordinary completion call `complete_tool` once, or `cancel_tool` while the ticket is current. Discard stale results. A late completion becomes `timeout` if the ticket is still active. Test cancellation, duplicate completion and a response from an earlier session.
+IDs start with a lowercase letter and contain 1–15 lowercase letters, digits, underscores or hyphens. The [generator](../tools/plugin_catalog.py) discovers immediate subdirectories and generates `pikoo_catalog.hpp` in dependency order. Duplicate IDs, duplicate tool owners, missing or circular dependencies and missing or oversized Skills fail the build. Only trusted source files participate. The device cannot install code from SD, USB settings or the network.
 
-## 4. Validate before enabling a tool
+## 2. Bind hardware and permissions
 
-Function definitions fit within 4096 bytes. The backend accepts up to 2 KiB of arguments, the body controller up to 512 bytes. Return a JSON object up to 16 KiB. Keep Skill text in the appropriate embedded file. Use short positive, negated, conditional and quoted requests in both languages. Confirm that late callbacks and repeated writes cannot duplicate an action.
+1. Describe new chips in the [profile resolver](../tools/hardware_profiles.py), [board JSON](hardware-profiles.md) and [ESP32 build](../firmware/platform/esp32/main/CMakeLists.txt). Drivers handle pins and buses. Shared I/O expanders belong to the platform.
+2. For an independent startup switch provide a `Plugin`, enable flag, fast probe and dependency check in [extensions](../firmware/platform/esp32/main/main.cpp). Model the same states in the [simulator](../firmware/simulator/plugin_host.hpp). Keep slow work off the session task. Review [switch precedence](configuration.md#plugin-switch-precedence).
+3. Define tool selection and argument checks in [TurnPolicy](../firmware/core/include/pikoo_policy.hpp). Unmatched tool names are denied. Skills and permission labels describe intent. The policy and executor enforce it. Check readiness, ranges and user confirmation again before acting.
+4. [PluginRuntime](../firmware/core/include/pikoo_runtime.hpp) configures the backend, installs the catalog and binds the Live summary and per-round Skills. Check its return value. Keep descriptors, probes, Skill text and hooks alive for the session. Limits are 4096 bytes per definition, 2 KiB per call, 512 bytes for body arguments, 16 KiB per JSON object result and 32 entries each for capabilities and tools.
 
-[SDK implementation](../firmware/core/pikoo_plugin.cpp) · [Host tests](../firmware/tests/agent_v3_test.cpp) · [Build and simulate](development.md) · [Tool catalog](family-tools.md)
+## 3. Synchronous speaker gain
+
+The [production plugin](../firmware/plugins/volume/plugin.hpp) binds its capability and Skill with `r.add` and registers `body_set_audio` through `register_plugin_tool`. `PluginCall` supplies the call ID, arguments and monotonic milliseconds. The executor validates `mode` and `value`. The driver clamps and saves the gain. The [sample](../examples/plugins/volume/plugin.hpp) uses an in-memory device.
+
+“Much louder” maps to `{"mode":"delta_db","value":6}`. Default gain is −24 dB on DualEye and −6 dB on Audio Board. Read `gain_db`, `changed`, `applied` and `saved`. Report a failed save even when playback changed. Leave `PluginTool.skill` empty when the catalog supplies the Skill.
+
+## 4. Asynchronous camera
+
+The [production plugin](../firmware/plugins/camera/plugin.hpp) registers `camera_control` via `r.action` and `register_async_tool`. The sensor can be probed on demand. Voice operation also requires the display, camera worker and voice connection. The [sample](../examples/plugins/camera/plugin.hpp) handles open and close only.
+
+1. Copy the action and retain the `ToolTask` in the start callback. Check `active`, deadline, dependencies and interaction state on the session task before acting. The local deadline is 6500 ms, capped by the enclosing task.
+2. The [board adapter](../firmware/platform/esp32/main/agent_tools.inc) waits for a real frame before reporting open. Voice capture requires at least 250 ms of stability. The shutter ends the issuing Live task. Review starts when the JPEG is visible. Only a physical key or touch can confirm sending. [Photo flow](camera.md)
+3. Use `complete_tool` once for normal completion or `cancel_tool` for cancellation. Stale session results are discarded. An active but expired ticket yields `timeout`.
+
+## 5. Verify
+
+```sh
+bash tools/test-local-agent.sh --services
+PIKOO_SIM_BOARD=waveshare-dualeye-1.28 bash tools/test-local-agent.sh --services
+PIKOO_SIM_BOARD=esp32s3-core bash tools/test-local-agent.sh --services
+```
+
+The default run exercises the Audio Board service suite and checks all three profiles. A Core-only run checks its catalog and disabled plugins. Core has no Wi-Fi or audio peripherals. Check Skill content on both provider protocols, board differences, tool removal after disabling a plugin and bilingual receipts. The simulator never captures or uploads photos. During [hardware validation](development.md), record physical readback, saving, cancellation and review separately.

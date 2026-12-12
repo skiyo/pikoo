@@ -71,4 +71,4 @@ python tools/body.py --port PORT --id volume-request-1 body_set_audio '{"mode":"
 
 The second command changes gain. The body controller caches 64 recent receipts in RAM. Reuse the same ID and arguments for a retry. Different arguments can trigger `call_id_conflict`. A reboot clears this cache. USB and model calls both require `mode` and `value`.
 
-[Core tools](../firmware/core/core_tools.inc) · [Device tools](../firmware/platform/esp32/main/agent_tools.inc) · [Body controller](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.md)
+[Plugins, Skills and tools](../firmware/plugins/README.md) · [Device tools](../firmware/core/device/plugin.hpp) · [Body controller](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.md)

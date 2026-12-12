@@ -183,6 +183,7 @@ void language_tests() {
   assert(
       !TurnPolicy("打开摄像头")
            .eligible("camera_control", parse(R"({"action":"capture"})").get()));
+  assert(!TurnPolicy("Turn up the speaker").eligible("unregistered_action"));
   assert(!TurnPolicy("清空记忆").eligible("memory_clear"));
   assert(TurnPolicy("确认清空记忆").eligible("memory_clear"));
   assert(clock_local("Asia/Shanghai", 1704067200) ==
@@ -220,6 +221,7 @@ void asynchronous() {
   cfg.search.protocol = "tavily";
   cfg.search.url = "https://search.invalid/";
   b.configure(cfg);
+  assert(b.register_search_tools([] { return true; }));
   b.protect(true);
   ToolTask ticket;
   int ran = 0;

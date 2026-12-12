@@ -1,0 +1,9 @@
+{
+  "id": "touch",
+  "version": 1,
+  "description": "Touch input",
+  "actions": ["status"],
+  "dependencies": ["display"],
+  "permission": "read",
+  "tools": []
+}

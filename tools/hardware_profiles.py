@@ -215,6 +215,10 @@ def resolve(profile, overrides=None):
     return features
 
 
+def default_gain(profile):
+    return -6 if profile['interaction'] == 'camera_companion' else -24
+
+
 def generate(profile, features, directory):
     devices, buses = device_map(profile), profile['buses']
     selected = dict.fromkeys((name for name in ('display', 'button', 'touch', 'rgb', 'sd')
@@ -241,6 +245,7 @@ def generate(profile, features, directory):
 
     cmake = {name.upper(): 'ON' if enabled else 'OFF' for name, enabled in features.items()}
     cmake.update({
+        'DEFAULT_GAIN_DB': default_gain(profile),
         'CAMERA_COMPANION': 'ON' if profile['interaction'] == 'camera_companion' else 'OFF',
         'DRIVER_TCA9555': 'ON' if using_expander else 'OFF',
         'VIEW_EYES': 'ON' if features['display'] and profile['display_view'] == 'eyes' else 'OFF',

@@ -173,7 +173,8 @@ struct TurnPolicy {
                !has({"unmute"});
       return a == "sleep" ? sleep : a == "stop_speaking" ? stop : eyes;
     }
-    return true;
+    // A new actuator needs an explicit rule before the model can call it.
+    return false;
   }
 };
 } // namespace pikoo

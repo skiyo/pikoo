@@ -1,15 +1,20 @@
-# Pikoo plugin SDK v1 · Agent 3.0
+# Pikoo Agent 3.0 plugin SDK · 插件开发
 
-[English guide](../../docs/plugin-sdk.md) · [中文开发指南](../../docs/plugin-sdk.zh-CN.md) · [C++17 header](include/pikoo_plugin.hpp) · [Agent implementation](../../firmware/core/pikoo_plugin.cpp)
+[English guide](../../docs/plugin-sdk.md) · [中文指南](../../docs/plugin-sdk.zh-CN.md) · [Examples](../../examples/README.md) · [可运行样例](../../examples/README.zh-CN.md)
 
-The header defines the source API. Firmware supplies registration and completion. Keep the plugin descriptor and probe state alive for the Agent lifetime. Register after backend configuration, before session work starts.
+Agent 3.0 uses the [C++17 SDK v1](include/pikoo_plugin.hpp). Every [production capability](../../firmware/plugins/README.md) has a manifest and a Skill. The build generates the catalog. The session task installs it and checks ownership of each tool. Keep descriptors, probes and callbacks alive for the session.
 
-头文件定义源码接口，固件提供注册与完成逻辑。插件描述符和探测状态应与 Agent 同寿命，在后端配置之后、会话任务开始前注册。
+Agent 3.0 采用 [C++17 SDK v1](include/pikoo_plugin.hpp)。每项[正式能力](../../firmware/plugins/README.md)都有声明和 Skill。构建时生成目录，会话任务安装插件并核验工具归属。描述符、探针和回调需要在整个会话期间有效。
 
-| Contract / 接口 | Example / 示例 |
+| Contract / 接口 | Source / 源码 |
 |---|---|
-| `Plugin`, `PluginTool`, `PluginCall` | [Volume / 同步音量](../../firmware/plugins/volume/volume_plugin.cpp) · [Skill](../../firmware/plugins/volume/SKILL.md) |
-| `CapabilityRegistry`, `Capability` | [State, actions and permissions / 状态、动作与授权](../../firmware/platform/esp32/main/agent_tools.inc) |
-| `ToolTask`, `register_async_tool`, `complete_tool`, `cancel_tool` | [Camera / 异步相机](../../firmware/platform/esp32/main/agent_tools.inc) · [Policy and cancellation tests / 授权与取消测试](../../firmware/tests/agent_v3_test.cpp) |
+| `PluginManifest`, `CapabilityRegistry` | [Build / 构建](../../tools/plugin_catalog.py) · [Runtime / 运行时](../../firmware/core/include/pikoo_runtime.hpp) · [Registry / 注册表](../../firmware/core/pikoo_plugin.cpp) |
+| `Plugin`, `PluginTool`, `PluginCall` | [Volume / 音量](../../firmware/plugins/volume/plugin.hpp) · [Skill](../../firmware/plugins/volume/SKILL.md) |
+| `ToolTask`, `register_async_tool`, `complete_tool`, `cancel_tool` | [Camera / 相机](../../firmware/plugins/camera/plugin.hpp) · [Skill](../../firmware/plugins/camera/SKILL.md) · [Session task / 会话任务](../../firmware/platform/esp32/main/agent_tools.inc) |
+| `TurnPolicy` | [Authorization / 授权](../../firmware/core/include/pikoo_policy.hpp) · [Tests / 测试](../../firmware/tests/agent_v3_test.cpp) |
 
-[Simulate a profile](../../docs/development.md#simulate-a-profile-and-shutter) · [无板模拟](../../docs/development.zh-CN.md#无板模拟硬件配置与快门)
+Run from the repository root after [setup](../../examples/README.md). 按[样例说明](../../examples/README.zh-CN.md)准备环境后，在仓库根目录运行。
+
+```sh
+bash tools/test-local-agent.sh --examples
+```

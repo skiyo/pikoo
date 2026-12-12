@@ -1,0 +1,9 @@
+{
+  "id": "volume",
+  "version": 1,
+  "description": "Speaker gain",
+  "actions": ["gain_db", "delta_db", "percent"],
+  "dependencies": ["audio"],
+  "permission": "explicit",
+  "tools": ["body_set_audio"]
+}

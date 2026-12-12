@@ -1,0 +1,9 @@
+{
+  "id": "search",
+  "version": 1,
+  "description": "Sourced web and weather lookup",
+  "actions": ["web_search", "weather_forecast", "read_webpage"],
+  "dependencies": ["wifi"],
+  "permission": "read",
+  "tools": ["web_search", "weather_forecast", "read_webpage"]
+}

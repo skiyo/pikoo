@@ -2,6 +2,7 @@
 // JSON-lines host driver for the actual C++ service adapters. No audio devices.
 #include "pikoo_backend.hpp"
 #include "pikoo_http.hpp"
+#include "plugin_host.hpp"
 #include <iostream>
 namespace {
 std::vector<pikoo::HttpRequest> requests;
@@ -34,6 +35,7 @@ pikoo::BackendAgent backend(
 } // namespace
 int main() {
   backend_ptr = &backend;
+  pikoo::sim::PluginHost plugins(backend);
   std::string line;
   pikoo::HttpResponse http;
   while (std::getline(std::cin, line)) {
@@ -46,6 +48,7 @@ int main() {
     auto now_field = pikoo::field(q.get(), "now");
     uint64_t now =
         cJSON_IsNumber(now_field) ? uint64_t(now_field->valuedouble) : 100;
+    pikoo::sim::PluginHost::now = now;
     auto out = pikoo::object();
     requests.clear();
     replies.clear();
@@ -58,10 +61,15 @@ int main() {
       cJSON_AddBoolToObject(out.get(), "valid", ok);
       cJSON_AddStringToObject(out.get(), "error", error.c_str());
       if (ok && op == "configure") {
-        backend.protect(true);
-        backend.configure(c);
+        if (!plugins.configure(c, &live))
+          return 2;
         live.configure(c);
       }
+    } else if (op == "catalog") {
+      cJSON_AddItemToObject(out.get(), "tools", backend.tools().schemas().release());
+      cJSON_AddItemToObject(out.get(), "device",
+          pikoo::parse(plugins.runtime.capabilities.snapshot()).release());
+      cJSON_AddStringToObject(out.get(), "skills", plugins.runtime.capabilities.skills().c_str());
     } else if (op == "start")
       backend.start(pikoo::text(q.get(), "id"),
                     pikoo::json(pikoo::field(q.get(), "history")), now);
@@ -75,6 +83,7 @@ int main() {
     } else if (op == "cancel")
       backend.cancel();
     else if (op == "tick") {
+      plugins.tick(now);
       backend.tick(now);
       live.tick(now);
     } else if (op == "live_start")

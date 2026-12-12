@@ -1,0 +1,9 @@
+{
+  "id": "display",
+  "version": 1,
+  "description": "Screen power and brightness",
+  "actions": ["on", "off", "brightness"],
+  "dependencies": [],
+  "permission": "explicit",
+  "tools": ["display_power", "body_set_display"]
+}

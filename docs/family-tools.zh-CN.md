@@ -71,4 +71,4 @@ python tools/body.py --port PORT --id volume-request-1 body_set_audio '{"mode":"
 
 第二行会调节音量。身体控制器在内存缓存最近 64 条回执。重试时复用同一 ID 和参数，参数不同可能触发 `call_id_conflict`。重启清空该缓存。 USB 和模型共用 `mode` 与 `value` 两个字段。
 
-[核心工具](../firmware/core/core_tools.inc) · [设备工具](../firmware/platform/esp32/main/agent_tools.inc) · [身体控制器](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.zh-CN.md)
+[插件、Skill 与工具](../firmware/plugins/README.md) · [设备工具](../firmware/core/device/plugin.hpp) · [身体控制器](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.zh-CN.md)

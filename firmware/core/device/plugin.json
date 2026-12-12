@@ -1,0 +1,9 @@
+{
+  "id": "device",
+  "version": 1,
+  "description": "Device capabilities and current status",
+  "actions": ["capabilities", "status"],
+  "dependencies": [],
+  "permission": "read",
+  "tools": ["device_capabilities", "device_status"]
+}

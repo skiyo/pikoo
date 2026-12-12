@@ -43,12 +43,15 @@ bool ToolRegistry::add(const std::string &definition, Executor executor,
       tools_.size() >= 32 || !executor ||
       text(value.get(), "type") != "function" ||
       !cJSON_IsObject(field(value.get(), "parameters")) ||
-      std::any_of(tools_.begin(), tools_.end(),
-                  [&](const Tool &t) { return t.name == name; }))
+      contains(name))
     return false;
   tools_.push_back({name, definition, std::move(executor), std::move(available),
                     std::move(describe)});
   return true;
+}
+bool ToolRegistry::contains(const std::string &name, size_t first) const {
+  return first < size() && std::any_of(tools_.begin() + first, tools_.end(),
+                     [&](const Tool &t) { return t.name == name; });
 }
 Json ToolRegistry::schemas() const {
   auto a = Json(cJSON_CreateArray(), cJSON_Delete);
@@ -75,27 +78,29 @@ BackendAgent::BackendAgent(FamilyStore &s, Request request, Reply reply,
                            Progress progress)
     : store_(s), request_(std::move(request)), reply_(std::move(reply)),
       progress_(std::move(progress)) {}
-#include "core_tools.inc"
+static std::string tool_definition(const std::string &name, const char *desc,
+                                   const char *properties, const char *required) {
+  auto schema = object();
+  put(schema.get(), "name", name);
+  put(schema.get(), "type", "function");
+  put(schema.get(), "description", desc);
+  auto params = cJSON_AddObjectToObject(schema.get(), "parameters");
+  put(params, "type", "object");
+  cJSON_AddItemToObject(params, "properties", parse(properties).release());
+  cJSON_AddItemToObject(params, "required", parse(required).release());
+  cJSON_AddBoolToObject(params, "additionalProperties", false);
+  return json(schema.get());
+}
+#include "clock/tools.inc"
+#include "memory/tools.inc"
+#include "memory/context.inc"
+#include "search/tools.inc"
+
 void BackendAgent::configure(const AgentConfig &c) {
   cancel();
   config_ = c;
   tools_ = ToolRegistry{};
-  register_core_tools();
-  auto definitions =
-      tool_schemas(true, c.search_enabled && !c.extract_url.empty());
-  for (auto t = definitions->child; t; t = t->next) {
-    const auto name = text(t, "name");
-    if (name == "family_list")
-      tools_.add(json(t),
-                 [this, name](const std::string &id,
-                              const std::string &arguments, uint64_t now) {
-                   result(store_.call(id, name, arguments), now);
-                 });
-    else
-      tools_.add(json(t),
-                 [this, name](const std::string &, const std::string &arguments,
-                              uint64_t now) { search(name, arguments, now); });
-  }
+  protect(false);
 }
 void BackendAgent::cancel() {
   ++token_;
@@ -218,8 +223,7 @@ void BackendAgent::llm(uint64_t now) {
     for (auto t = tools->child; t;) {
       auto next = t->next;
       auto name = text(t, "name");
-      if (!turn.eligible(name) || (name == "family_list" && !storage_ready_) ||
-          (name == "web_search" && !config_.search_enabled))
+      if (!turn.eligible(name))
         cJSON_Delete(cJSON_DetachItemViaPointer(tools.get(), t));
       t = next;
     }
@@ -512,7 +516,11 @@ void BackendAgent::advance(uint64_t now) {
       return result(tool_error("permission_denied"), now);
   }
   if (!tools_.execute(call.name, call.id, call.arguments, now))
-    result(tool_error("unknown_tool"), now);
+    result(tool_error(call.name == "web_search" || call.name == "read_webpage" ||
+                              call.name == "weather_forecast"
+                          ? "search_unavailable"
+                          : (call.name == "clock_now" ? "clock_unsynced" : "unknown_tool")),
+           now);
 }
 void BackendAgent::search(const std::string &name, const std::string &arguments,
                           uint64_t now) {

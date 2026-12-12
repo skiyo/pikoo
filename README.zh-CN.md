@@ -57,7 +57,7 @@ Live 连接时收到设备能力摘要，推理服务每轮获得当前工具和
 
 ## 开发自己的 Pikoo
 
-[用 JSON 适配板型](docs/hardware-profiles.zh-CN.md) · [接入驱动或服务](docs/development.zh-CN.md) · [开发插件](docs/plugin-sdk.zh-CN.md) · [工具参考](docs/family-tools.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+[用 JSON 适配板型](docs/hardware-profiles.zh-CN.md) · [接入驱动或服务](docs/development.zh-CN.md) · [开发插件](docs/plugin-sdk.zh-CN.md) · [运行音量与相机样例](examples/README.zh-CN.md) · [插件与 Skill 清单](firmware/plugins/README.md) · [工具参考](docs/family-tools.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
 Agent 3.0 当前提供面向新装设备的 `3.0.0-dev` [开发固件](VERSION)。插件 SDK 和设备配置使用 v1，家庭快照使用 v2。[构建与验证](docs/release.zh-CN.md)
 

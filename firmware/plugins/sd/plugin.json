@@ -1,0 +1,9 @@
+{
+  "id": "sd",
+  "version": 1,
+  "description": "Removable storage",
+  "actions": ["status"],
+  "dependencies": [],
+  "permission": "read",
+  "tools": []
+}

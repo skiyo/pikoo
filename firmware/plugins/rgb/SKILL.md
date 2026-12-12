@@ -1,3 +1,3 @@
-# Rgb
+# RGB
 
-Change only decorative idle intensity, never hide real microphone, preview or upload indicators.
+Use rgb_control only for the requested idle_percent. Never hide real microphone, preview or upload indicators.

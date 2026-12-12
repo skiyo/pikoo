@@ -1,6 +1,6 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 // Session task only. Neither the LLM nor USB can post physical photo events.
-pikoo::CapabilityRegistry capabilities;
+
 bool screen_lit() {
 #if PIKOO_DRIVER_JD9853
   return display_enabled && display_ready && board::lcd147::screen_visible();
@@ -164,149 +164,40 @@ void tick_device_action(uint64_t at) {
 #endif
 }
 
-void register_agent_tools() {
-  using namespace pikoo;
-  for (const auto &plugin : extensions) {
-    std::string id = plugin.id;
-    std::string_view skill;
-    std::string actions = R"(["status"])", deps = "[]", permission = "read",
-                desc = id;
-    if (id == "camera") {
-      actions = R"(["open","capture","close","status"])";
-      deps = R"(["display"])";
-      skill = skills::camera;
-      desc = "Local viewfinder and camera, physical confirmation for vision";
-      permission = "explicit_local_only";
-    } else if (id == "display") {
-      actions = R"(["on","off","brightness"])";
-      skill = skills::display;
-      permission = "explicit";
-    } else if (id == "rgb") {
-      actions = R"(["idle_percent"])";
-      skill = skills::rgb;
-      permission = "decorative_only";
-    } else if (id == "volume") {
-      actions = R"(["gain_db","delta_db","percent"])";
-      deps = R"(["audio"])";
-      permission = "explicit";
-    } else if (id == "wake")
-      deps = R"(["audio"])";
-    else if (id == "touch")
-      deps = R"(["display"])";
-    capabilities.register_capability(
-        {id, desc, actions, deps,
-         [&plugin, id]() -> std::string {
-#if PIKOO_HAS_CAMERA
-           if (id == "camera" && camera_enabled && camera_worker) {
-             if (!display_ready || !display_enabled)
-               return "unavailable";
-             if (!strcmp(camera::error(), "not_probed"))
-               return "not_probed";
-           }
-#endif
-           return plugin_state_name(plugin.state());
-         },
-         skill, &plugin, 1, permission});
-  }
-  capabilities.register_capability(
-      {"memory", "Persistent explicit household records",
-       R"(["search","list","save","update","forget","clear"])", "[]",
-       [] { return family_ready ? "ready" : "unavailable"; }, skills::memory,
-       nullptr, 2, "explicit_write_confirm_clear"});
-  capabilities.register_capability(
-      {"search", "Sourced web and weather lookup",
-       R"(["web_search","weather_forecast"])", R"(["wifi"])",
-       [] {
-         return !agent_config.search_enabled ? "needs_config"
-                : network_ready()            ? "ready"
-                                             : "unavailable";
-       },
-       skills::search});
-  capabilities.register_capability(
-      {"clock", "Local synchronized clock", R"(["now"])", "[]",
-       [] { return time(nullptr) >= 1700000000 ? "ready" : "unavailable"; }});
-  capabilities.register_capability(
-      {"session", "Voice conversation",
-       R"(["stop_speaking","sleep","mute_microphone"])", R"(["audio"])",
-       [] { return audio_ready && audio_enabled ? "ready" : "unavailable"; },
-       skills::interaction, nullptr, 1, "explicit"});
-#if PIKOO_VIEW_EYES
-  capabilities.register_capability(
-      {"eyes", "Rendered eyes", R"(["blink","gaze","expression"])",
-       R"(["display"])",
-       [] {
-         return display_ready && display_enabled ? "ready" : "unavailable";
-       },
-       skills::eyes, nullptr, 1, "explicit"});
-#endif
-  agent.capabilities_ = [] {
-    return " At connection, available or on-demand: " +
-           capabilities.snapshot(true) +
-           ". For changes ask device_status or device_capabilities. ";
-  };
-  backend.protect(family_ready, [] {
-    return capabilities.snapshot(true) + "\n" + capabilities.skills();
-  });
-  for (std::string name : {"device_status", "device_capabilities"}) {
-    std::string schema =
-        R"({"type":"function","name":")" + name +
-        R"(","description":"Read current device )" +
-        (name == "device_status" ? "state and measurements"
-                                 : "capabilities and permissions") +
-        R"(","parameters":{"type":"object","properties":{},"additionalProperties":false}})";
-    backend.tools().add(schema, [name](const std::string &id,
-                                       const std::string &, uint64_t at) {
-      backend.complete_tool(backend.token(), id,
-                            name == "device_status" ? device_status()
-                                                    : capabilities.snapshot(),
-                            at);
-    });
-  }
-#if PIKOO_HAS_RGB
-  backend.tools().add(
-      R"({"type":"function","name":"rgb_control","description":"Set idle decoration only, 0 disables idle light.","parameters":{"type":"object","properties":{"idle_percent":{"type":"integer","minimum":0,"maximum":100}},"required":["idle_percent"],"additionalProperties":false}})",
-      [](const std::string &id, const std::string &args, uint64_t at) {
-        auto obj = parse(args);
-        auto v = pikoo::field(obj.get(), "idle_percent");
-        std::string result = R"({"error":"invalid_setting"})";
-        if (cJSON_IsNumber(v) && v->valueint == v->valuedouble &&
-            v->valueint >= 0 && v->valueint <= 100) {
-          idle_percent = v->valueint;
-          result = R"({"applied":true,"idle_percent":)" +
-                   std::to_string(v->valueint) + "}";
-        }
-        backend.complete_tool(backend.token(), id, result, at);
-      },
-      [] { return rgb_ready && rgb_enabled; });
-#endif
-  auto add = [](std::string cap, std::string name, std::string actions) {
-    auto schema =
-        R"({"type":"function","name":")" + name +
-        R"(","description":"User requested local )" + cap +
-        R"( control","parameters":{"type":"object","properties":{"action":{"type":"string","enum":)" +
-        actions + R"(}},"required":["action"],"additionalProperties":false}})";
-    register_async_tool(
-        backend, schema,
-        [cap] {
-          if (!display_ready || !display_enabled)
-            return false;
-#if PIKOO_HAS_CAMERA
-          if (cap == "camera")
-            return camera_enabled && camera_worker && !muted &&
-                   voice_connected &&
-                   (camera::detected() ||
-                    !strcmp(camera::error(), "not_probed"));
-#endif
-          return cap == "display";
-        },
-        6500,
-        [cap](ToolTask task, const PluginCall &call) {
-          auto args = parse(call.arguments);
-          pending_action = {task, cap, text(args.get(), "action")};
-        });
-  };
-  add("display", "display_power", R"(["on","off"])");
-#if PIKOO_HAS_CAMERA
-  add("camera", "camera_control", R"(["open","close","capture","status"])");
-#endif
+// Only board bindings live here. The same catalog runs on the host.
+void trace_body_result(const char *name, const std::string &result, bool delivered) {
+  ESP_LOGI("body_trace", "tool=%s result=%s", name, result.c_str());
+  ESP_LOGI("body_trace", "tool_result_delivered=%d", int(delivered));
 }
+
+pikoo::PluginRuntime plugin_runtime{
+    backend,
+    {[](std::string_view id) -> const pikoo::Plugin * {
+       for (const auto &plugin : extensions)
+         if (id == plugin.id)
+           return &plugin;
+       return nullptr;
+     },
+     now, device_status, execute_body, [](int v) { idle_percent = v; },
+     [] {
+#if PIKOO_HAS_CAMERA
+       return camera_worker && !strcmp(pikoo::camera::error(), "not_probed");
+#else
+       return false;
+#endif
+     },
+     [] {
+#if PIKOO_HAS_CAMERA
+       return camera_worker && !muted && voice_connected;
+#else
+       return false;
+#endif
+     },
+     [](pikoo::ToolTask task, const std::string &cap, const std::string &action) {
+       pending_action = {std::move(task), cap, action};
+     },
+     bool(PIKOO_VIEW_EYES),
+     [](const std::string &result, bool delivered) {
+       trace_body_result("body_set_audio", result, delivered);
+     },
+     trace_body_result}};

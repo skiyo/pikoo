@@ -1,0 +1,9 @@
+{
+  "id": "memory",
+  "version": 2,
+  "description": "Explicit household records and lists",
+  "actions": ["search", "list", "save", "update", "forget", "clear", "family_list"],
+  "dependencies": [],
+  "permission": "explicit_write_confirm_clear",
+  "tools": ["memory_save", "memory_search", "memory_list", "memory_update", "memory_forget", "memory_clear", "family_list"]
+}

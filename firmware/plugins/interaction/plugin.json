@@ -1,0 +1,9 @@
+{
+  "id": "session",
+  "version": 1,
+  "description": "Voice conversation",
+  "actions": ["stop_speaking", "sleep", "mute_microphone"],
+  "dependencies": ["audio"],
+  "permission": "explicit",
+  "tools": []
+}

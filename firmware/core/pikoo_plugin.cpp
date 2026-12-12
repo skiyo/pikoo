@@ -43,6 +43,7 @@ bool register_plugin_tool(BackendAgent &agent, const Plugin &plugin,
 }
 bool CapabilityRegistry::register_capability(Capability item) {
   if (item.id.empty() || !item.state || items_.size() >= 32 ||
+      item.skill.size() > 1024 || item.skill.find('\0') != std::string_view::npos ||
       !cJSON_IsArray(parse(item.actions).get()) ||
       !cJSON_IsArray(parse(item.dependencies).get()))
     return false;

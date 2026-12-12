@@ -102,50 +102,7 @@ Json empty_store() {
   return o;
 }
 
-void add_tool(cJSON *tools, const char *name, const char *description,
-              const char *groups) {
-  auto o = event("function");
-  set_text(o.get(), "name", name);
-  set_text(o.get(), "description", description);
-  auto schema = parse(
-      std::string(
-          R"({"type":"object","properties":{"group":{"type":"string","enum":)") +
-      groups +
-      R"(},"operation":{"type":"string","enum":["list","add","remove","replace","clear"]},"entry":{"type":"string"},"replacement":{"type":"string"},"confirmed":{"type":"boolean"}},"required":["group","operation"],"additionalProperties":false})");
-  cJSON_AddItemToObject(o.get(), "parameters", schema.release());
-  cJSON_AddItemToArray(tools, o.release());
-}
 } // namespace
-
-Json tool_schemas(bool search, bool extract) {
-  auto tools = Json(cJSON_CreateArray(), cJSON_Delete);
-  add_tool(tools.get(), "family_list",
-           "Read or modify device shopping and todo lists",
-           R"(["shopping","todo"])");
-  auto add = [&](const char *name, const char *description, const char *key) {
-    auto t = event("function");
-    set_text(t.get(), "name", name);
-    set_text(t.get(), "description", description);
-    auto schema = object();
-    set_text(schema.get(), "type", "object");
-    auto properties = cJSON_AddObjectToObject(schema.get(), "properties");
-    set_text(cJSON_AddObjectToObject(properties, key), "type", "string");
-    auto required = cJSON_AddArrayToObject(schema.get(), "required");
-    cJSON_AddItemToArray(required, cJSON_CreateString(key));
-    cJSON_AddBoolToObject(schema.get(), "additionalProperties", false);
-    cJSON_AddItemToObject(t.get(), "parameters", schema.release());
-    cJSON_AddItemToArray(tools.get(), t.release());
-  };
-  if (search)
-    add("web_search", "Search current public information; return source links",
-        "query");
-  if (extract)
-    add("read_webpage",
-        "Extract public HTTPS webpage content through the configured search "
-        "provider",
-        "url");
-  return tools;
-}
 
 Json object() { return Json(cJSON_CreateObject(), cJSON_Delete); }
 Json parse(const std::string &value) {

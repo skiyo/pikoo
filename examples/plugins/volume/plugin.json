@@ -1,0 +1,9 @@
+{
+  "id": "volume",
+  "version": 1,
+  "description": "Simulated speaker",
+  "actions": ["gain_db", "delta_db", "percent"],
+  "dependencies": [],
+  "permission": "explicit",
+  "tools": ["body_set_audio"]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "wake",
+  "version": 1,
+  "description": "Local wake detector",
+  "actions": ["status"],
+  "dependencies": ["audio"],
+  "permission": "read",
+  "tools": []
+}

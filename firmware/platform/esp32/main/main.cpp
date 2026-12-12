@@ -1,4 +1,4 @@
-#include "agent_skills.hpp"
+#include "pikoo_catalog.hpp"
 #if PIKOO_HAS_VOLUME
 #include "volume_extension.hpp"
 #endif
@@ -66,9 +66,6 @@
 #include "pikoo_core.hpp"
 #include "pikoo_interaction.hpp"
 #include "pikoo_plugin.hpp"
-#if PIKOO_HAS_VOLUME
-#include "volume_plugin.hpp"
-#endif
 #include "pikoo_volume.hpp"
 #include "wake_model.hpp"
 #include "websocket_tx.hpp"
@@ -534,6 +531,7 @@ std::string execute_body(const std::string &id, const std::string &name,
   if ((name == "body_set_audio" &&
        (volume_plugin.state() != PluginState::Ready)) ||
       (name == "body_set_display" && (!display_enabled || !display_ready)) ||
+      (name == "body_perform" && session_action && (!audio_enabled || !audio_ready)) ||
       (name == "body_perform" && !session_action &&
        !(PIKOO_VIEW_EYES && display_enabled && display_ready)))
     return R"({"ok":false,"error":"capability_unavailable"})";
@@ -3042,7 +3040,7 @@ void session_task(void *) {
 #endif
       for (const auto &r : requests) {
         if(r.name=="usb_caps" || r.name=="usb_state") {
-          if(muted && !awake) printf("PIKOO_DEVICE %s\n",(r.name=="usb_caps"?capabilities.snapshot():device_status()).c_str());
+          if(muted && !awake) printf("PIKOO_DEVICE %s\n",(r.name=="usb_caps"?plugin_runtime.capabilities.snapshot():device_status()).c_str());
         } else if (r.name == "usb_memory") {
           if (family_ready && muted && !awake) {
             auto id = "usb-" + std::to_string(boot_id) + "-" +
@@ -3284,8 +3282,13 @@ extern "C" void app_main() {
   }
   initialize_device_id();
   agent.configure(agent_config);
-  backend.configure(agent_config);
-  register_agent_tools();
+  if (!plugin_runtime.configure(agent_config, family_ready,
+                                pikoo::plugins::install_catalog, &agent)) {
+    ESP_LOGE("agent", "Plugin registration failed, Agent disabled");
+    agent_ready = false;
+    muted = true;
+    session.mute();
+  }
 #if PIKOO_HAS_VOLUME
   board::gain_ceiling=agent_config.max_volume_db;
 #endif
@@ -3303,70 +3306,6 @@ extern "C" void app_main() {
   }
   config_ready = agent_ready;
   if (agent_ready) {
-#if PIKOO_HAS_VOLUME
-    if (!board::register_volume_tool(
-            backend, volume_plugin,
-            [](const pikoo::PluginCall &call) {
-              return execute_body(call.id, "body_set_audio", call.arguments,
-                                  call.now);
-            },
-            now))
-      ESP_LOGE("body", "volume tool registration failed");
-#endif
-    for (const auto &definition : pikoo::Body::definitions()) {
-      auto schema = pikoo::parse(definition);
-      auto name = pikoo::text(schema.get(), "name");
-      if (name == "body_set_audio")
-        continue;
-      if (!backend.tools().add(
-              definition,
-              [name](const std::string &id, const std::string &args,
-                     uint64_t at) {
-                auto token = backend.token();
-                auto result = execute_body(id, name, args, at);
-                ESP_LOGI("body_trace", "tool=%s result=%s", name.c_str(),
-                         result.c_str());
-                const bool delivered =
-                    backend.complete_tool(token, id, result, now());
-                ESP_LOGI("body_trace", "tool_result_delivered=%d",
-                         int(delivered));
-              },
-              [name] {
-                if (name=="body_perform" && !PIKOO_VIEW_EYES) return bool(audio_ready && audio_enabled);
-                if (name == "body_set_display")
-                  return bool(display_enabled && display_ready);
-                return bool((audio_enabled && audio_ready) ||
-                            (display_enabled && display_ready));
-              },
-              [name](cJSON *schema) {
-                if (name == "body_set_display" && PIKOO_VIEW_STATUS) {
-                  cJSON_ReplaceItemInObjectCaseSensitive(
-                      schema, "description",
-                      cJSON_CreateString(
-                          "Change screen brightness only on an explicit "
-                          "request. Set percent or use delta_percent."));
-                }
-                if (name != "body_perform" ||
-                    (PIKOO_VIEW_EYES && display_enabled && display_ready))
-                  return;
-                auto params =
-                    cJSON_GetObjectItemCaseSensitive(schema, "parameters");
-                auto properties =
-                    cJSON_GetObjectItemCaseSensitive(params, "properties");
-                auto action =
-                    cJSON_GetObjectItemCaseSensitive(properties, "action");
-                auto choices = pikoo::parse(
-                    R"(["stop_speaking","sleep","mute_microphone"])");
-                cJSON_ReplaceItemInObjectCaseSensitive(action, "enum",
-                                                       choices.release());
-                cJSON_ReplaceItemInObjectCaseSensitive(
-                    schema, "description",
-                    cJSON_CreateString(
-                        "Stop speaking, end the session or mute the microphone "
-                        "when explicitly requested."));
-              }))
-        ESP_LOGE("body", "tool registration failed");
-    }
     xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
                             &backend_handle, 1);
   } else

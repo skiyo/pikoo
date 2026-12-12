@@ -1,0 +1,9 @@
+{
+  "id": "button",
+  "version": 1,
+  "description": "Physical keys",
+  "actions": ["status"],
+  "dependencies": [],
+  "permission": "read",
+  "tools": []
+}

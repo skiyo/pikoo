@@ -1,0 +1,9 @@
+{
+  "id": "body",
+  "version": 1,
+  "description": "Body state and supported actions",
+  "actions": ["get_state", "perform"],
+  "dependencies": [],
+  "permission": "explicit",
+  "tools": ["body_get_state", "body_perform"]
+}

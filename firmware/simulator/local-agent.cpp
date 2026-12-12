@@ -1,5 +1,6 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "pikoo_agent.hpp"
+#include "plugin_host.hpp"
 #include "pikoo_backend.hpp"
 #include "pikoo_core.hpp"
 #include "pikoo_eyes.hpp"
@@ -129,6 +130,13 @@ struct Device {
                           [&](const std::string &id, const std::string &history,
                               uint64_t) { delegated.push_back(id + history); },
                           [] {}}};
+  pikoo::HttpRequest request;
+  unsigned backend_results = 0;
+  pikoo::BackendAgent backend{
+      store, [this](pikoo::HttpRequest r) { request = std::move(r); },
+      [this](const std::string &, const std::string &) { ++backend_results; }};
+  pikoo::sim::PluginHost plugins{backend};
+
   void start(uint64_t now) {
     ready = false;
     failure = -1;
@@ -137,6 +145,7 @@ struct Device {
     config.live.model = "test-live";
     config.llm.model = "test-llm";
     agent.configure(config);
+    assert(plugins.configure(config, &agent));
     agent.start(now, false);
   }
   void stop() {
@@ -167,23 +176,25 @@ void headless_tools() {
   pikoo::BackendAgent backend(
       store, [](pikoo::HttpRequest) {},
       [](const std::string &, const std::string &) {});
-  backend.protect(true);
-  backend.configure(parsed);
-  auto schemas = pikoo::json(backend.tools().schemas().get());
+  pikoo::sim::PluginHost plugins(backend);
+  // The installer cannot silently expose tools owned by a different manifest.
+  assert(!plugins.runtime.configure(parsed, true, [](pikoo::PluginRuntime &r) {
+    return r.install({"wrong", "Invalid adapter", "[]", "[]", "read", "test", 1},
+                     {"missing_tool"}, [](pikoo::PluginRuntime &host, const pikoo::PluginManifest &) {
+                       return host.backend.register_clock_tool([] { return true; });
+                     });
+  }));
+  assert(backend.tools().size() == 0 && plugins.runtime.capabilities.skills().empty());
+  assert(plugins.configure(parsed));
+  const auto schemas = pikoo::json(backend.tools().schemas().get());
   assert(schemas.find("memory_save") != std::string::npos);
-  assert(schemas.find("web_search") != std::string::npos);
-  bool attached = false, called = false;
-  assert(backend.tools().add(
-      R"({"type":"function","name":"blink","parameters":{}})",
-      [&](const auto &, const auto &, uint64_t) { called = true; },
-      [&] { return attached; }));
-  assert(pikoo::json(backend.tools().schemas().get()).find("blink") ==
+  assert(schemas.find("device_capabilities") != std::string::npos);
+  assert(plugins.runtime.capabilities.skills().find("# Memory") != std::string::npos);
+  parsed.plugins.push_back({"volume", false});
+  assert(plugins.configure(parsed));
+  assert(pikoo::json(backend.tools().schemas().get()).find("body_set_audio") ==
          std::string::npos);
-  assert(!backend.tools().execute("blink", "test", "{}", 0));
-  attached = true;
-  assert(pikoo::json(backend.tools().schemas().get()).find("blink") !=
-         std::string::npos);
-  assert(backend.tools().execute("blink", "test", "{}", 0) && called);
+  assert(plugins.runtime.capabilities.skills().find("Speaker volume") == std::string::npos);
 }
 
 void run_regressions() {
@@ -491,18 +502,16 @@ void bench(unsigned seconds, bool realtime) {
   device.stop();
   device.start(clock);
   device.agent.receive(Started, clock + 1);
-  pikoo::HttpRequest request;
-  unsigned backend_jobs = 0, backend_results = 0;
-  pikoo::BackendAgent backend(
-      device.store, [&](pikoo::HttpRequest r) { request = std::move(r); },
-      [&](const std::string &, const std::string &) { ++backend_results; });
+  auto &backend = device.backend;
+  auto &request = device.request;
+  auto &backend_results = device.backend_results;
+  unsigned backend_jobs = 0;
   pikoo::AgentConfig config;
   config.name = "Pikoo";
   config.language = "zh-CN";
   config.llm = {"openai_responses", "https://fixture.test/reason", "fake-key",
                 "fixture-model"};
-  backend.protect(true);
-  backend.configure(config);
+  assert(device.plugins.configure(config, &device.agent));
   long rss_warm = 0;
   for (uint64_t i = 0, frames = uint64_t(seconds) * 1000 / FrameMs; i < frames;
        ++i) {
@@ -546,7 +555,9 @@ void bench(unsigned seconds, bool realtime) {
         assert(pikoo::eyes::render_fast(
             pose, side, eyes.data() + side * pikoo::eyes::EyePixels,
             pikoo::eyes::EyePixels));
-      eye_checksum += eyes[(i * 101) % eyes.size()];
+      // Sample across both eyes, even on a one-second smoke run.
+      for (size_t pixel = 0; pixel < eyes.size(); pixel += 997)
+        eye_checksum += eyes[pixel];
       if (realtime && i % 1500 == 0) {
         rusage current{};
         getrusage(RUSAGE_SELF, &current);

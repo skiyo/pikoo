@@ -1,0 +1,9 @@
+{
+  "id": "eyes",
+  "version": 1,
+  "description": "Rendered eyes",
+  "actions": ["blink", "gaze", "expression"],
+  "dependencies": ["display"],
+  "permission": "explicit",
+  "tools": []
+}

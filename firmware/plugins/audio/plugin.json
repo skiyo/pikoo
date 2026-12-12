@@ -1,0 +1,9 @@
+{
+  "id": "audio",
+  "version": 1,
+  "description": "Microphone and speaker",
+  "actions": ["status"],
+  "dependencies": [],
+  "permission": "read",
+  "tools": []
+}

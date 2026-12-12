@@ -7,8 +7,8 @@
 | 目标 | 实现路径 | 先验证 |
 |---|---|---|
 | 改接线 | [板型 JSON](hardware-profiles.zh-CN.md) → 解析器 → 生成板型定义 | 解析下方真实和模拟板型 |
-| 添加快速工具 | [音量插件](../firmware/plugins/volume/volume_plugin.cpp) → [本轮授权](../firmware/core/include/pikoo_policy.hpp) → 执行器 | `bash tools/test-body.sh` |
-| 等待硬件 | [相机注册](../firmware/platform/esp32/main/agent_tools.inc) → [异步 SDK](plugin-sdk.zh-CN.md) → 交互状态 | 身体与内核测试，覆盖取消 |
+| 添加快速工具 | [音量插件](../firmware/plugins/volume/plugin.hpp) → [本轮授权](../firmware/core/include/pikoo_policy.hpp) → 执行器 | `bash tools/test-body.sh` |
+| 等待硬件 | [相机注册](../firmware/plugins/camera/plugin.hpp) → [异步 SDK](plugin-sdk.zh-CN.md) → 交互状态 | 身体与内核测试，覆盖取消 |
 | 接入新服务 | [配置](configuration.zh-CN.md) → [请求与结果处理](../firmware/core/pikoo_backend.cpp) | 模拟服务和网络测试 |
 
 ## 准备适当的环境
@@ -32,7 +32,7 @@ macOS 按需要将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录；Linux 安装�
 | `sdk/plugin` | 公共 C++ 插件接口与注册 API |
 | `firmware/simulator` | 原生假驱动、快门回归及双眼预览 |
 | `tools` | 安装、配置、打包与检查 |
-| `examples` | 只含占位值的公开配置 |
+| `examples` | 公开配置模板与[可运行插件样例](../examples/README.zh-CN.md) |
 | `models/hi-pikoo` | 已审核的模型、策略及元数据 |
 | `training` | 语料校验、训练与评估 |
 | `hardware/enclosure` | 可打印零件和双语装配说明 |

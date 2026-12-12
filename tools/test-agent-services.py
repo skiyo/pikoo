@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Silent behavioral tests for the shared C++ Agent and provider adapters."""
-import copy,json,subprocess,sys,unittest
+import copy,json,os,subprocess,sys,unittest
 from pathlib import Path
 from configure import validate
 BINARY=sys.argv.pop(1)
@@ -36,6 +36,144 @@ class Services(unittest.TestCase):
     def start(self,c=None):
         c=c or config();self.assertTrue(self.core.call('configure',config=c)['valid'])
         return self.core.call('start',id='delegation-one',history=history(),now=100)['requests'][0]
+    def test_catalog_matches_board_manifests_and_both_provider_formats(self):
+        base = Path(__file__).resolve().parents[1] / 'firmware'
+        board = os.getenv('PIKOO_SIM_BOARD', 'waveshare-audio-v1.1')
+        profile = json.loads((base / 'boards' / (board + '.json')).read_text())
+        bindings = {}
+        for path in sorted(base.glob('*/*/plugin.json')):
+            data = json.loads(path.read_text())
+            skill = path.with_name('SKILL.md').read_text().replace(
+                '@PIKOO_DEFAULT_GAIN_DB@', '-6' if profile['interaction'] == 'camera_companion' else '-24')
+            bindings[data['id']] = (data, skill)
+        for proto in ('openai_responses', 'openai_chat_completions'):
+            c = config()
+            c['llm']['protocol'] = proto
+            request = json.loads(self.start(c)['body'])
+            message = (request['instructions'] if proto == 'openai_responses'
+                       else request['messages'][0]['content'])
+            catalog = self.core.call('catalog')
+            caps = catalog['device']['capabilities']
+            declared = set()
+            for name, (manifest, skill) in bindings.items():
+                if name == 'eyes' and profile['display_view'] != 'eyes':
+                    self.assertNotIn('eyes', caps)
+                    self.assertNotIn(skill, message)
+                    continue
+                info = caps[name]
+                self.assertEqual(info['permission'], manifest['permission'])
+                self.assertEqual(info['dependencies'], manifest['dependencies'])
+                ready = info['state'] in ('ready', 'not_probed')
+                self.assertEqual(info['actions'], manifest['actions'] if ready else [])
+                self.assertEqual(message.count(skill), int(ready), name)
+                self.assertEqual(catalog['skills'].count(skill), int(ready), name)
+                if ready:
+                    declared.update(manifest['tools'])
+            self.assertEqual({tool['name'] for tool in catalog['tools']}, declared)
+            if board == 'esp32s3-core':
+                self.assertNotIn('web_search', declared)
+                self.assertFalse(any(t['name'].startswith('body_') for t in catalog['tools']))
+            self.assertNotIn('# Example', message)
+            self.assertNotIn('@PIKOO_', message)
+            self.assertEqual('eyes' in caps, profile['display_view'] == 'eyes')
+
+    def test_plugin_reconfiguration_removes_skills_and_tools(self):
+        c = config()
+        self.start(c)
+        c['plugins'] = {name: {'enabled': False}
+                        for name in ['audio', 'display', 'rgb', 'volume', 'camera', 'wifi']}
+        body = json.loads(self.start(c)['body'])
+        catalog = self.core.call('catalog')
+        for name in ('body_set_audio', 'body_perform', 'camera_control', 'rgb_control',
+                     'body_set_display', 'display_power', 'weather_forecast',
+                     'web_search', 'read_webpage'):
+            self.assertNotIn(name, [tool['name'] for tool in catalog['tools']])
+        for heading in ('Speaker volume', '# Camera', '# Display', '# Eyes', '# RGB',
+                        '# Wake', '# Audio', '# Interaction', '# Touch', '# Wi-Fi', '# Search'):
+            self.assertNotIn(heading, body['instructions'])
+        self.assertIn('# Memory', body['instructions'])
+        self.assertNotIn('# SD card', body['instructions'])
+
+    def test_camera_never_sends_a_simulated_frame(self):
+        if os.getenv('PIKOO_SIM_BOARD', 'waveshare-audio-v1.1') != 'waveshare-audio-v1.1':
+            self.skipTest('The camera requires the Audio Board fixture')
+        c = config()
+        self.assertTrue(self.core.call('configure', config=c)['valid'])
+        for action, error in [('capture', 'no_simulated_frame'), ('upload', 'permission_denied')]:
+            with self.subTest(action=action):
+                r = self.core.call('start', id=action, now=100,
+                                   history=[dict(role='user', content='Take a photo and send it')])['requests'][0]
+                out = self.complete(r, response('openai_responses', [
+                    tool('openai_responses', 'camera_control', dict(action=action), call=action)]))
+                if action == 'capture':
+                    self.assertFalse(out['requests'])
+                    out = self.core.call('tick', now=120)
+                self.assertEqual([req['url'] for req in out['requests']], [c['llm']['url']])
+                item = json.loads(out['requests'][0]['body'])['input'][-1]
+                self.assertEqual(json.loads(item['output'])['error'], error)
+
+    def test_bilingual_audio_board_tool_receipts(self):
+        if os.getenv('PIKOO_SIM_BOARD', 'waveshare-audio-v1.1') != 'waveshare-audio-v1.1':
+            self.skipTest('Full registry needs the Audio Board fixture')
+        c = config()
+        self.assertTrue(self.core.call('configure', config=c)['valid'])
+        calls = [
+            ('device_capabilities', 'What can you do?', '你能做什么？', {}),
+            ('device_status', 'Is the microphone active?', '麦克风开着吗？', {}),
+            ('body_get_state', 'What is the brightness?', '当前亮度？', {}),
+            ('family_list', 'Add rice to my shopping list', '把大米加入购物清单', dict(group='shopping', operation='add', entry='rice')),
+            ('memory_save', 'Remember that Lin likes cats', '记住小林喜欢猫', dict(type='preference', subject='Lin', value='cats')),
+            ('memory_search', 'What does Lin like?', '小林喜欢什么？', dict(query='Lin')),
+            ('memory_list', 'List my preferences', '列出我的偏好', dict(type='preference')),
+            ('memory_update', 'Update this memory', '更新这条记忆', dict(value='dogs')),
+            ('memory_forget', 'Forget this memory', '忘掉这条记忆', {}),
+            ('memory_clear', 'I confirm, clear all memories', '确认清空记忆', dict(confirmed=True)),
+            ('body_set_audio', 'A bit louder', '大声一点', dict(mode='delta_db', value=3)),
+            ('body_set_display', 'Make the screen brighter', '屏幕亮一点', dict(mode='delta_percent', value=10)),
+            ('body_perform', 'Stop speaking', '停止说话', dict(action='stop_speaking')),
+            ('display_power', 'Turn on the screen', '打开屏幕', dict(action='on')),
+            ('rgb_control', 'Turn off the idle light', '关掉待机灯', dict(idle_percent=0)),
+            ('camera_control', 'Open the camera', '打开相机', dict(action='open')),
+            ('clock_now', 'What time is it?', '几点了？', {}),
+            ('weather_forecast', 'Will it rain in Shanghai tomorrow?', '明天 Shanghai 会下雨吗？', dict(city='Shanghai', days=1)),
+            ('web_search', 'Find the ESP-IDF repository', '搜索 ESP-IDF 仓库', dict(query='ESP-IDF')),
+            ('read_webpage', 'Read https://example.org/', '读一下 https://example.org/', dict(url='https://example.org/')),
+        ]
+        self.assertEqual({row[0] for row in calls},
+                         {t['name'] for t in self.core.call('catalog')['tools']})
+        proto = 'openai_responses'
+        for lang in (1, 2):
+            for row in calls:
+                name, user, args = row[0], row[lang], dict(row[3])
+                with self.subTest(name=name, lang=lang):
+                    if name in ('memory_update', 'memory_forget'):
+                        args['id'] = mid
+                    key = name + str(lang)
+                    history = [dict(role='user', content=user)]
+                    r = self.core.call('start', id=key, history=history, now=100)['requests'][0]
+                    self.assertIn(name, [t['name'] for t in json.loads(r['body'])['tools']])
+                    out = self.complete(r, response(proto, [tool(proto, name, args, call=key)]))
+                    if name in ('camera_control', 'display_power'):
+                        self.assertFalse(out['requests'])
+                        out = self.core.call('tick', now=120)
+                    if name in ('web_search', 'read_webpage', 'weather_forecast'):
+                        service = out['requests'][0]
+                        self.assertIn(service['url'], [c['search']['url'], c['search']['extract_url']])
+                        out = self.complete(service, dict(results=[dict(
+                            title='fixture', url='https://example.org/',
+                            content='test result', raw_content='test extract')]), now=120)
+                    item = json.loads(out['requests'][0]['body'])['input'][-1]
+                    self.assertEqual(item['call_id'], key)
+                    receipt = json.loads(item['output'])
+                    self.assertNotIn('error', receipt)
+                    if name == 'memory_save':
+                        mid = receipt['id']
+                    if name in ('body_set_audio', 'body_set_display', 'rgb_control',
+                                'camera_control', 'display_power'):
+                        self.assertTrue(receipt['applied'])
+                    if name == 'camera_control':
+                        self.assertEqual(receipt['state'], 'preview')
+
     def test_openai_default_configuration_and_search_citations(self):
         c = config()
         for service in ('live', 'llm'):

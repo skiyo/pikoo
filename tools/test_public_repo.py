@@ -22,6 +22,16 @@ class PublicArtifacts(unittest.TestCase):
    self.assertTrue(module.check_file(name,b'fixture'),name)
   self.assertTrue(module.check_file('firmware/core/api.cpp',b'family_memory'))
 
+class PluginPublication(unittest.TestCase):
+    def test_untracked_skill_and_sample_implementation_block_publication(self):
+        root = Path(__file__).resolve().parents[1]
+        files = {str(f.relative_to(root)) for base in ('firmware/core', 'firmware/plugins', 'examples/plugins')
+                 for f in (root / base).glob('*/*') if f.is_file()}
+        self.assertFalse(module.check_plugins(root, files))
+        missing = {'firmware/core/device/SKILL.md', 'examples/plugins/volume/plugin.hpp'}
+        self.assertEqual({i['file'] for i in module.check_plugins(root, files - missing)}, missing)
+
+
 class FirmwareIdentity(unittest.TestCase):
     def test_both_voice_images_require_exact_detector_policy_and_skill(self):
         from hashlib import sha256

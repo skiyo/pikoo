@@ -1,53 +1,58 @@
-# Agent 3.0 的插件 SDK v1
+# Agent 3.0 插件开发
 
-[English](plugin-sdk.md) | **简体中文** · [文档目录](README.zh-CN.md)
+[English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.md) · [可运行样例](../examples/README.zh-CN.md)
 
-[C++17 头文件](../sdk/plugin/include/pikoo_plugin.hpp)保留 `PluginSdkVersion = 1`。Agent 3.0 在同步 API 上增加能力描述和异步工具。插件随固件编译并在启动时注册。[架构](architecture.zh-CN.md) · [源码示例](../sdk/plugin/README.md)
+一个插件目录包含 `plugin.json`、`SKILL.md` 和按需提供的 `plugin.hpp`。同一组源码生成固件和主机使用的能力表。Agent 3.0 是运行架构，`PluginSdkVersion = 1` 是 [C++17 接口版本](../sdk/plugin/include/pikoo_plugin.hpp)。设备配置中的 `version: 1` 只描述配置格式。
 
-## 选择扩展位置
+## 从两个样例开始
 
-| 目标 | 修改位置 |
-|---|---|
-| 已有芯片更换接线 | [板型 JSON](hardware-profiles.zh-CN.md)，包含总线、引脚、角色和默认值 |
-| 为已有能力增加芯片 | 修改 `firmware/plugins` 中的驱动、板型解析器及平台编译清单，沿用工具名称 |
-| 报告硬件能力 | 注册 `Plugin` 与 `Capability`，提供快速状态探测 |
-| 立即执行的修改 | 用 `register_plugin_tool`，参考[音量](../firmware/plugins/volume/volume_plugin.cpp) |
-| 等待设备事件 | 使用 `register_async_tool` 和会话任务持有的 `ToolTask`，参考[相机](../firmware/platform/esp32/main/agent_tools.inc) |
+准备好 C++17 和 ESP-IDF 的 cJSON 后，在仓库根目录运行。无需联网、API 密钥或硬件。
 
-## 1. 注册状态和动作
-
-1. 在[板型解析器](../tools/hardware_profiles.py)和 [ESP32 构建入口](../firmware/platform/esp32/main/CMakeLists.txt)中登记驱动与插件。板型 JSON 绑定设备。硬件地址留在接线配置里。
-2. 在[扩展列表](../firmware/platform/esp32/main/main.cpp)登记 `Plugin`。ID 以小写字母开头，共 1～15 位，可含小写字母、数字、下划线或连字符。描述符、启用标记、回调及引用状态与 Agent 同寿命。
-3. 指定编入标记、启动默认值、`probe` 及可选的依赖和开关回调。探测应快速完成，慢操作交给工作任务，会话读取其状态。见[开关优先级](configuration.zh-CN.md#插件开关的生效顺序)。
-4. `backend.configure` 会重置工具注册表。在它之后、启动会话任务之前登记能力和工具。`CapabilityRegistry::register_capability` 接收 ID、描述、动作与依赖的 JSON 数组、状态探针、可选 Skill、插件指针、版本及权限标签。ID 不能重复。能力表和工具表各最多 32 项。
-
-新增动作要在[授权策略](../firmware/core/include/pikoo_policy.hpp)中分别覆盖工具筛选和具体参数检查。未匹配名称的默认分支可能放行。权限标签和 Skill 本身不能实施授权限制。执行器仍需验证输入并复查硬件。
-
-## 2. 音量 · 同步执行
-
-“大声很多”在[音量 Skill](../firmware/plugins/volume/SKILL.md)中对应 `{"mode":"delta_db","value":6}`。[注册封装](../firmware/plugins/volume/volume_plugin.cpp)提供工具定义、执行器、单调时钟和 Skill。以下调用省略了可选观测回调。
-
-```cpp
-pikoo::register_plugin_tool(
-    backend, volume_plugin,
-    {pikoo::Body::volume_definition(), execute_volume, now, volume_skill});
+```sh
+bash tools/test-local-agent.sh --examples
 ```
 
-SDK 要求插件已编入，且具备执行器、时钟与工具描述。最多 1024 字节的 Skill 会附加到描述中。需检查注册返回值。选择工具和派发前都会执行就绪检查。`PluginCall` 提供 `id`、`arguments` 和毫秒时间 `now`。需要保留的内容应在返回前复制。
+第一条回执把音量从 −6 dB 调到样例上限 −4 dB，显示 `applied`、`saved` 和 `at_limit`。第二条回执在模拟预览就绪后才返回。最后检查否定、取消和超时。缺 cJSON 时检查 `IDF_PATH` 或 `CJSON_SRC_DIR`，详见[样例说明](../examples/README.zh-CN.md)。
 
-[身体控制器](../firmware/plugins/body/include/pikoo_body.hpp)校验单一模式、范围和调用 ID。[增益驱动](../firmware/plugins/volume/volume_extension.cpp)执行限幅并保存偏好。核对 `gain_db`、`changed`、`applied` 与 `saved`。应用成功但持久化失败时必须报告。测试重复 ID、同 ID 换参数、停用音量和已经达到上限。
+## 1. 声明能力
 
-## 3. 相机 · 异步执行
+以[音量目录](../firmware/plugins/volume)为例。新增硬件插件时，在 `firmware/plugins/<目录>/` 建立以下文件。核心服务使用 `firmware/core/<目录>/`。
 
-在 [ESP32 实现](../firmware/platform/esp32/main/agent_tools.inc)中跟踪 `register_agent_tools` 和 `tick_device_action`。相机通过能力注册 Skill，并使用异步执行器。[相机 Skill](../firmware/plugins/camera/SKILL.md)说明如何请求本地拍摄。[照片状态机](../firmware/plugins/interaction/photo_flow.hpp)控制确认发送的转换。
+| 文件 | 职责 |
+|---|---|
+| [plugin.json](../firmware/plugins/volume/plugin.json) | 唯一 `id`、正整数 `version`、`description`、`actions`、`dependencies`、`permission`、`tools`。每个工具只能有一个所有者。 |
+| [SKILL.md](../firmware/plugins/volume/SKILL.md) | 写清适用请求、参数、禁止行为与回执。按板型替换 `@PIKOO_DEFAULT_GAIN_DB@` 后，UTF-8 内容须非空、无 NUL 且不超过 1024 字节。 |
+| [plugin.hpp](../firmware/plugins/volume/plugin.hpp) | 在 `pikoo::plugins` 中实现 `install_<id>(PluginRuntime &, const PluginManifest &)` 并返回注册结果。连字符映射为下划线。仅报告状态的已知硬件扩展可省略此文件。 |
 
-1. 提供非阻塞可用性检查、正数超时和启动回调。圆板语音开相机需要显示就绪、语音连接和已探测或可按需探测的相机。保存 `ToolTask` 并复制动作字符串。
-2. 在会话任务中执行前同时检查 `ticket.active(backend)` **和截止时间**。有效性检查比较会话、令牌、任务序号与取消标志，时间需要单独判断。复查屏幕与网络状态。
-3. 看到有效帧后才能完成 `open`。语音快门需等待画面稳定至少 250 毫秒。拍照会结束原 Live 任务，只有 JPEG 上屏复核才能证明拍摄成功。模型没有发送图片的工具。[复核流程](camera.zh-CN.md)
-4. 常规完成时调用一次 `complete_tool`，或在票据仍有效时调用 `cancel_tool`。丢弃旧会话结果。票据仍有效但已过期时，完成结果变为 `timeout`。测试取消、重复完成和跨会话迟到回调。
+ID 用小写字母开头，共 1 至 15 位，可含数字、下划线和连字符。[构建器](../tools/plugin_catalog.py)发现一级子目录，按依赖顺序生成 `pikoo_catalog.hpp`。重复 ID、工具冲突、缺少依赖、依赖环、缺失或超限的 Skill 会让构建失败。只收录受信的源码。设备不会从 SD 卡、USB 配置或网络加载插件。
 
-## 4. 启用前验证
+## 2. 接入硬件和授权
 
-函数定义最多 4096 字节，后端工具参数最多 2 KiB，身体控制器参数最多 512 字节。返回最多 16 KiB 的 JSON 对象。将 Skill 放入对应的嵌入文件。中英文分别测试肯定、否定、条件和引用请求。验证迟到回调与重试不会造成重复执行。
+1. 新芯片在[板型解析器](../tools/hardware_profiles.py)、[板型 JSON](hardware-profiles.zh-CN.md)及 [ESP32 构建](../firmware/platform/esp32/main/CMakeLists.txt)中声明。芯片驱动负责总线和寄存器。共享 I/O 扩展器位于平台层。
+2. 需要独立启动开关时，在 [extensions](../firmware/platform/esp32/main/main.cpp) 提供 `Plugin`、启用标志、快速探针和依赖检查，并在[模拟器](../firmware/simulator/plugin_host.hpp)中提供对应状态。慢操作交给工作任务。检查[开关优先级](configuration.zh-CN.md#插件开关的生效顺序)。
+3. 在[授权策略](../firmware/core/include/pikoo_policy.hpp)中明确新工具何时可选、具体参数何时允许。未匹配的工具默认拒绝。Skill 和权限标签负责说明，实际权限由本轮策略和执行器落实。执行前复查设备、范围和用户确认。
+4. [PluginRuntime](../firmware/core/include/pikoo_runtime.hpp) 先配置后端，再安装目录并绑定 Live 摘要和每轮 Skill。检查安装结果。描述符、探针、Skill 字符串和钩子必须与会话同寿命。工具定义最多 4096 字节，参数最多 2 KiB，身体控制参数最多 512 字节，返回最多 16 KiB 的 JSON 对象。能力与工具各最多 32 项。
 
-[SDK 实现](../firmware/core/pikoo_plugin.cpp) · [主机测试](../firmware/tests/agent_v3_test.cpp) · [构建与模拟](development.zh-CN.md) · [工具目录](family-tools.zh-CN.md)
+## 3. 同步音量
+
+[正式插件](../firmware/plugins/volume/plugin.hpp)调用 `r.add` 绑定能力和 Skill，再用 `register_plugin_tool` 注册 `body_set_audio`。`PluginCall` 提供调用 ID、参数和单调毫秒时间。执行器校验 `mode` 与 `value`，驱动按配置限幅并保存。[样例](../examples/plugins/volume/plugin.hpp)用内存替身验证限幅。
+
+“调大很多”对应 `{"mode":"delta_db","value":6}`。恢复默认增益时 DualEye 使用 −24 dB，Audio Board 使用 −6 dB。检查 `gain_db`、`changed`、`applied` 和 `saved`，单独说明已生效但保存失败的情况。目录已经注入 Skill，避免再次填入 `PluginTool.skill`。
+
+## 4. 异步相机
+
+[正式插件](../firmware/plugins/camera/plugin.hpp)调用 `r.action` 注册 `camera_control`，共享实现使用 `register_async_tool`。摄像头允许按需探测，语音操作还要求屏幕、相机工作任务和语音连接可用。[样例](../examples/plugins/camera/plugin.hpp)只演示打开和关闭。
+
+1. 启动回调复制动作并保存 `ToolTask`。会话任务在执行前检查 `active`、截止时间、依赖和当前交互状态。本地动作期限为 6500 ms，受整轮任务期限约束。
+2. [设备适配](../firmware/platform/esp32/main/agent_tools.inc)要等到真实帧才返回打开成功。语音拍摄还需稳定至少 250 ms。快门结束原 Live 任务，JPEG 上屏才表示进入复核。只有实体键或触控能确认发送。[照片流程](camera.zh-CN.md)
+3. 常规完成调用一次 `complete_tool`，取消使用 `cancel_tool`。旧会话回执丢弃。仍有效但已到期的票据返回 `timeout`。
+
+## 5. 验证
+
+```sh
+bash tools/test-local-agent.sh --services
+PIKOO_SIM_BOARD=waveshare-dualeye-1.28 bash tools/test-local-agent.sh --services
+PIKOO_SIM_BOARD=esp32s3-core bash tools/test-local-agent.sh --services
+```
+
+默认运行 Audio Board 的服务测试和三板型目录检查。单选 Core 时只测目录和插件停用，因为该板型没有 Wi-Fi 或音频外设。检查两个推理协议实际收到的 Skill、板型差异、停用后工具消失和双语调用回执。模拟服务不拍摄或上传照片。继续做[实机验证](development.zh-CN.md)时，分别记录硬件读数、保存结果、取消和复核。
