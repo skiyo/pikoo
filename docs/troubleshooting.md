@@ -36,6 +36,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
 | Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye. Audio Board also accepts `rotate 0` and `rotate 180` |
 | K1 shows `CAMERA NOT READY` | Inspect `camera`, `camera_error`, display readiness and brightness | Power off before checking the J3 ribbon and module. Use `button check` to verify the physical input |
+| Preview fails after a call | Look for `cam_dma_config` and a 16384-byte allocation failure in USB logs | Build with `CONFIG_CAMERA_PSRAM_DMA=y`. Existing build directories can retain old settings. Set `PIKOO_BUILD_DIR` to a fresh directory and use the same path for the installer. |
 | USB powers the board but no icon appears | `display_usb_host`, cable data support and panel brightness | Test a data cable directly. The onboard light indicates charging |
 | Card does not mount | `sd`, `sd_error` and `sd_busy` | Enable `sd` and check again after the mount attempt |
 | Installation says backup mismatch | Backup does not match present device contents | Stop; retain old backup and create a new verified backup if intentional |

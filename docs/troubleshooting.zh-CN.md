@@ -36,6 +36,7 @@ python tools/device.py diagnose --port PORT --command status
 | 身体指令未生效 | 实际回执、Live 转交和推理错误 | 重试前查询实际状态；相对调整重试复用 USB 调用 ID |
 | 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270`（DualEye），圆板另支持 `rotate 0` 与 `rotate 180` |
 | 圆板 K1 长按显示 `CAMERA NOT READY` | 查看 `camera`、`camera_error`、屏幕就绪和亮度 | 断电后核对 J3 排线和模组。用 `button check` 可验证实体键 |
+| 对话后无法取景 | 查 USB 日志，确认是否有 `cam_dma_config` 申请 16384 字节失败 | 使用 `CONFIG_CAMERA_PSRAM_DMA=y`。旧构建目录可能保留旧值，设置 `PIKOO_BUILD_DIR` 指向新目录，安装器也使用该目录。 |
 | USB 供电但屏幕没有 USB 图标 | `display_usb_host`、线缆数据能力、背屏亮度 | 用数据线直连电脑验证图标。充电看板载指示灯 |
 | 卡未挂载 | `sd`、`sd_error`、`sd_busy` | 启用 `sd`，等挂载完成后复查状态 |
 | 安装提示备份不一致 | 备份是否对应设备当前内容 | 停止写入；确需更新时保留原备份并重新完整备份 |
