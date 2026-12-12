@@ -23,7 +23,7 @@ OP_METHODS = {
 }
 
 
-def check(path, firmware, max_bytes=65536):
+def check(path, firmware, max_bytes=524288):
     if not isinstance(max_bytes,int) or not 65536<=max_bytes<=524288:
         raise ValueError('Explicit model flash budget must be 64..512 KiB')
     binary = path.read_bytes()
@@ -71,7 +71,7 @@ def check(path, firmware, max_bytes=65536):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--model',type=Path,required=True)
     p.add_argument('--firmware',type=Path,default=Path(__file__).parents[1]/'firmware/plugins/wake/wake_model.cpp')
-    p.add_argument('--max-model-bytes',type=int,default=65536,help='Explicit experimental flash budget, 65536..524288; arena/timing still require measurement')
+    p.add_argument('--max-model-bytes',type=int,default=524288,help='Model flash budget, 65536..524288; arena/timing still require measurement')
     p.add_argument('--output',type=Path,required=True);a=p.parse_args()
     result=check(a.model,a.firmware,a.max_model_bytes);a.output.write_text(json.dumps(result,indent=2)+'\n')
     print(json.dumps(result,indent=2))

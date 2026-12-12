@@ -4,9 +4,9 @@
 
 ## Questions about Agent 3.0
 
-### Why does my image still say 2.0.0?
+### How do I check a build?
 
-The firmware version and Agent generation are independent. Look for `agent_version: 3` in `PIKOO_EXTENSIONS` and compare the source commit. [Version guide](migration.md)
+Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `status` reports `agent_version: 3` in `PIKOO_EXTENSIONS`. Check the board ID and source commit using the [build guide](release.md).
 
 ### Can speech alone send a photo?
 
@@ -43,11 +43,11 @@ A profile describes peripheral wiring, shared buses and defaults. Reusing a cont
 
 ## Setup and services
 
-### Which download should I choose?
-Use the [board ZIP and matching installer](getting-started.md). Verify `source_commit` and `SHA256SUMS`. A standalone application BIN omits installation metadata. The [wake model](../models/hi-pikoo/README.md) is already present in the source tree.
+### How do I get firmware for my board?
+[Build the selected profile](getting-started.md) with ESP-IDF 5.5.5. CI only offers the model-free Core archive.
 
 ### Where are the model files? Is Git LFS needed?
-They are tracked under `models/hi-pikoo/`: `hi_pikoo.tflite` and `checkpoint.weights.h5`. Git LFS is not required. The checkpoint is for training; firmware uses the TFLite model with its matching policy.
+[The detector and policy](../models/hi-pikoo/README.md) are ordinary Git files. There is no public training checkpoint.
 
 ### Can I use a chat-only provider for voice?
 Not with the Live adapter. It requires client delegation, transcript events, PCM and Decisions. A compatible HTTP chat endpoint is sufficient only for the reasoning role when it implements function calling and tool-result messages.
@@ -59,7 +59,7 @@ Yes. Each service has its own endpoint, protocol, key and model fields. Credenti
 No. Validation is local. The provider must separately accept the model/key, implement the required protocol and be reachable from the board. A 401 usually concerns authentication; 429 concerns provider limits or quota.
 
 ### Is search mandatory? Can Pikoo read arbitrary URLs?
-Providing a Responses search URL enables search. Existing Tavily configurations may additionally enable `read_webpage` through a same-origin extraction URL. Responses search exposes search results and citations, not arbitrary webpage extraction. Redirecting or authenticated pages are not guaranteed to work.
+Providing a Responses search URL enables search. Tavily configurations may additionally enable `read_webpage` through a same-origin extraction URL. Responses search exposes search results and citations, not arbitrary webpage extraction. Redirecting or authenticated pages are not guaranteed to work.
 
 ### How do I change English to Chinese?
 Set `agent.language` to `zh-CN` and run `device.py configure`. The wake phrase stays “Hi, Pikoo”. `configure.py --language zh-CN` changes setup prompts; the configuration's language controls the device.

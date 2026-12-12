@@ -1,42 +1,25 @@
-# 公开仓库质量
+# 公开提交检查
 
 [English](public-audit.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-公开文档描述产品、接口和可复现工作流程，示例使用占位值。私人部署细节、私人地址、凭证、设备备份、录音和用户快照不进入源码或发布包。
+推送前审查所有跟踪变更，特别是生成文件和二进制资源。按[开发环境](development.zh-CN.md)准备依赖，在仓库根目录运行。
 
-## 按用途审查文档
+```sh
+git status --short
+git diff --cached --check
+python tools/check-public-repo.py
+(cd models/hi-pikoo && shasum -a 256 -c SHA256SUMS)
+(cd hardware/enclosure && shasum -a 256 -c checksums.sha256)
+bash tools/check.sh
+```
 
-| 内容 | 核对重点 |
+## 分模块审查
+
+| 改动 | 核查内容 |
 |---|---|
-| [首页](../README.zh-CN.md)与[文档导航](README.zh-CN.md) | 中英文都能进入安装、使用、开发和恢复流程。除文件路径外，检查章节锚点与 Mermaid 渲染。 |
-| [工具](family-tools.zh-CN.md)、[配置](configuration.zh-CN.md)、[USB](firmware.zh-CN.md) | 按当前代码核对注册名、字段、默认值、错误和回执前缀。用合成数据检查示例。 |
-| SDK 与嵌入式 Skill | `SKILL.md` 是运行时输入。文档修改不能意外改变模型行为。 |
-| 唤醒模型与外壳文档 | 检查对应的 `SHA256SUMS` 或 `checksums.sha256`。保留权重、策略、STL 和许可的原始身份。 |
-| [历史证据](release.zh-CN.md)、署名与第三方资料 | 记录测量所用的版本，保留第三方声明原文。当前操作说明另设入口。 |
+| 固件与插件 | 板型、能力就绪条件、当轮授权、取消和回执。检查[三板编译](release.zh-CN.md)。 |
+| 文档 | 双语一致性、相对链接、图片、锚点、Mermaid、命令参数和示例占位符。 |
+| 检测器 | 唯一权重、匹配策略、完整校验和、授权记录和[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)。检查点与训练数据不公开。 |
+| 资源与依赖 | 核查依赖锁、来源、许可原文、提示音哈希、字体和外壳文件。[清单](../THIRD_PARTY.zh-CN.md) |
 
-## 技术审查
-
-在仓库根目录运行 `python tools/check-public-repo.py`，检查跟踪文件、示例凭证占位、本地 Markdown 链接及模型校验和。CI 另行运行脱敏 Gitleaks 历史扫描。处理发现时不打印匹配密钥。通过仅代表已实现规则没有发现问题，不保证识别所有私有内容。
-
-发布前审查实际跟踪差异与归档列表，确认中英文导航和命令一致，下载指向正确 Release，示例格式有效。构建产物不提交到源码。完整 Flash 备份即使有助于复现设备故障，也仍属于私有内容。
-
-架构变更后逐页核对 JSON 板型、能力 ID、芯片驱动、交互预设和 USB 状态字段。发布索引对齐 CI 运行、源提交、板型 ZIP 和 SHA256。把模拟器、已构建镜像及实机证据各自标明。复用版本化历史和第三方许可原文。
-
-## 许可边界
-
-原创源码和文档使用 Apache-2.0，模型权重另有非商业条款，依赖保留各自许可。参阅[第三方来源](../THIRD_PARTY.zh-CN.md)、[模型条款](../models/hi-pikoo/LICENSE.md)与[发布记录](../models/hi-pikoo/PERMISSION.md)，再分发时保留这些资料。
-
-`distribution-status.json` 将发布元数据与模型哈希绑定，打包前验证记录和文件完整性。这不授予新的商业许可或原始训练录音分发权。非商业模型条款不属于 OSI 开源许可。
-
-## 审查清单
-
-文档审查记录固件源码、板型、插件组合和验证环境。涉及架构或默认配置时核对中英文说明、旧链接、配置示例与历史证据链接。依赖、模型授权资料和已发布归档按其原有版本阅读。
-
-- 源码和示例不含个人凭证或数据。
-- 宣称能力均对应已实现适配器与工具。
-- 默认英文，中文说明与实际配置行为一致。
-- 链接、产物名称和校验和对应实际文件。
-- 固件说明标明板型、正式 Release 或 Actions 台架产物。硬件结果标明镜像和 PCB 修订版。
-- 相关资产附带许可、来源署名和模型条款。
-
-[安全](../SECURITY.zh-CN.md) · [发布流程](release.zh-CN.md) · [贡献](../CONTRIBUTING.zh-CN.md)
+[检查器](../tools/check-public-repo.py)读取 Git 跟踪文件。CI 另用 Gitleaks 扫描可达提交历史并脱敏输出。请在本地定位失败原因。录音、个人路径、设备标识、备份、私人服务地址和日志都留在仓库外。凭证泄露时按[安全指南](../SECURITY.zh-CN.md)处置。

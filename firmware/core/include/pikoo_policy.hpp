@@ -91,8 +91,6 @@ struct TurnPolicy {
       return !weather();
     if (n == "family_list" && text(args, "operation") == "list")
       return true;
-    if (n == "family_memory")
-      return false; // USB legacy only.
     if (n == "camera_control" && a == "status")
       return true;
     if (negative())

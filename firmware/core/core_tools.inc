@@ -25,8 +25,7 @@ void BackendAgent::register_core_tools() {
             if (city.empty() || city.size() > 96 ||
                 city.find_first_of("\r\n") != city.npos)
               return result(tool_error("city_required"), now);
-            if (guarded_ &&
-                TurnPolicy(city_context_).user.find(TurnPolicy(city).user) ==
+            if (TurnPolicy(city_context_).user.find(TurnPolicy(city).user) ==
                     std::string::npos &&
                 city != default_city_)
               return result(tool_error("city_required"), now);
@@ -103,7 +102,7 @@ void BackendAgent::prepare_turn() {
       city_context_ += "\n" + user_;
     }
   TurnPolicy turn(user_);
-  if (!guarded_ || !storage_ready_ || !turn.personal())
+  if (!storage_ready_ || !turn.personal())
     return;
   auto query = object();
   put(query.get(), "query",

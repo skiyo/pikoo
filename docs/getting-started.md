@@ -12,29 +12,28 @@
 
 Check the model, PCB revision and connections. Use 16 MiB Flash, 8 MiB octal PSRAM, stable USB power and a data cable. See [Board profiles](hardware-profiles.md) and [Hardware](hardware.md).
 
-## 2. Match the firmware to the installer
+## 2. Build the firmware
 
-For a device already in use, follow [Migration](migration.md) first. A fresh install can overwrite data.
-
-1. Open [Software checks on main](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain). Choose a successful Agent 3.0 run and its `pikoo-<board>` artifact. Sign in if prompted. If it has expired, [build from source](hardware-profiles.md#choose-a-build).
-2. Unzip both the Actions archive and the board ZIP inside. In the directory containing `release-manifest.json` run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Stop on any mismatch.
-3. Check `board` and `extensions` in the manifest. Download the repository at `source_commit` and run its installer from that source root. Point `--build` at the inner directory. A local build uses its own source tree and build directory.
-
-A filename containing `2.0.0` alone cannot identify the Agent generation. See [build evidence](release.md) for a known Agent 3.0 commit.
-
-## 3. Prepare Python and a private configuration directory
-
-Use Python 3.11 or newer. The examples below use Bash.
+Start with a new device. Activate ESP-IDF 5.5.5 in a Bash shell. Use one checkout for the builder, firmware and USB tools. Select **one** of the [board IDs](hardware-profiles.md) above.
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install pyserial esptool
+git clone https://github.com/skiyo/pikoo.git
+cd pikoo
+idf.py --version
+BOARD=waveshare-audio-v1.1
+bash tools/build-device.sh --board "$BOARD"
+```
+
+Use `firmware/build-audio`, `firmware/build-dualeye` or `firmware/build-core` for Audio Board, DualEye or Core respectively. Both voice boards embed the [non-commercial detector](../models/hi-pikoo/README.md). Only [Core](release.md) has a downloadable CI package. If model validation fails, check `SHA256SUMS` and the policy from the same checkout.
+
+## 3. Prepare a private configuration directory
+
+Use the activated ESP-IDF Python with pySerial and esptool.
+
+```sh
 mkdir -p "$HOME/.config/pikoo"
 chmod 700 "$HOME/.config/pikoo"
 ```
-
-On Windows use `.venv\Scripts\Activate.ps1` in PowerShell, create a private directory outside the checkout and substitute literal quoted paths for the shell variables shown below. Source builds use an ESP-IDF-supported Bash environment.
 
 **First, check the device offline.** Save `{"version":1}` as a private `device-offline.json` if you want to provision offline settings. DualEye first install requires `--config` and accepts this minimal file. Core and Audio Board first install can omit the configuration.
 
@@ -65,10 +64,10 @@ Expected: a verified full 16 MiB Flash image and a manifest. This backup may inc
 
 ## 5. Validate and install
 
-Replace `PORT` with the actual port and select the `BOARD` and `BUILD` values from [Board profiles](hardware-profiles.md#choose-a-build). This Audio Board example uses the minimal offline JSON from step 3.
+Keep `BOARD` from step 2, choose the matching `BUILD` directory and replace `PORT` with your port. The example uses Audio Board.
 
 ```sh
-BOARD=waveshare-audio-v1.1
+# Audio Board example
 BUILD=firmware/build-audio
 CONFIG="$HOME/.config/pikoo/device-offline.json"
 
@@ -78,7 +77,7 @@ python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
   --backup "$HOME/.config/pikoo/board-backup" --config "$CONFIG"
 ```
 
-For a bench ZIP, point `BUILD` at the extracted package. On Audio Board or Core you can omit `--config "$CONFIG"` from both commands if you skipped the offline file. The dry run checks local inputs. The write step matches the full backup to the connected board before writing. Keep power stable and list ports again if the device re-enumerates.
+A dry run checks local inputs. The write checks the attached board against the backup. Stop on any mismatch. On first boot use `status` to check the board ID and `agent_version` 3.
 
 ## 6. Verify Agent 3.0 offline
 

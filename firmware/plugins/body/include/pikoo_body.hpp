@@ -148,43 +148,22 @@ private:
     return json(o.get());
   }
   std::string execute(const std::string &name, const cJSON *a, uint64_t now) {
-    if ((name == "body_set_audio" || name == "body_set_display") &&
-        field(a, "mode")) {
-      if (cJSON_GetArraySize(a) != 2 || !cJSON_IsString(field(a, "mode")) ||
-          !field(a, "value"))
-        return error("invalid_setting");
-      auto mode = text(a, "mode");
-      const bool allowed =
-          name == "body_set_audio"
-              ? (mode == "gain_db" || mode == "delta_db" || mode == "percent")
-              : (mode == "percent" || mode == "delta_percent");
-      if (!allowed)
-        return error("invalid_setting");
-      auto legacy = object();
-      cJSON_AddItemToObject(legacy.get(), mode.c_str(),
-                            cJSON_Duplicate(field(a, "value"), true));
-      return execute(name, legacy.get(), now);
-    }
-    int value = 0, count = 0;
-    std::string key;
-    for (auto n = a->child; n; n = n->next) {
-      ++count;
-      key = n->string ? n->string : "";
-    }
     if (name == "body_set_audio" || name == "body_set_display") {
-      if (count != 1)
-        return error("exactly_one_setting_required");
+      if (cJSON_GetArraySize(a) != 2 || !cJSON_IsString(field(a, "mode")))
+        return error("invalid_setting");
+      const auto key = text(a, "mode");
+      int value = 0;
       bool audio = name == "body_set_audio";
       int requested = 0;
-      if (audio && key == "gain_db" && integer(a, "gain_db", -50, 0, value))
+      if (audio && key == "gain_db" && integer(a, "value", -50, 0, value))
         requested = value;
       else if (audio && key == "delta_db" &&
-               integer(a, "delta_db", -50, 50, value))
+               integer(a, "value", -50, 50, value))
         requested = db_ + value;
-      else if (key == "percent" && integer(a, "percent", 0, 100, value))
+      else if (key == "percent" && integer(a, "value", 0, 100, value))
         requested = audio ? int(std::lround(-50 + value * .5)) : value;
       else if (!audio && key == "delta_percent" &&
-               integer(a, "delta_percent", -100, 100, value))
+               integer(a, "value", -100, 100, value))
         requested = brightness_ + value;
       else
         return error("invalid_setting");

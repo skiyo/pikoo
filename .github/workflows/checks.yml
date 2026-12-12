@@ -31,6 +31,10 @@ jobs:
         env:
           IDF_PATH: .ci
           CJSON_SRC_DIR: .ci/cJSON
+      - run: bash tools/test-local-agent.sh 28800
+        env:
+          IDF_PATH: .ci
+          CJSON_SRC_DIR: .ci/cJSON
   esp32-firmware:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.5
@@ -55,14 +59,14 @@ jobs:
         run: |
           set -eo pipefail
           source "$IDF_PATH/export.sh"
-          if [[ "$BOARD" == waveshare-dualeye-1.28 ]]; then
-            bash tools/build-device.sh --board "$BOARD" "$PWD/models/hi-pikoo/hi_pikoo.tflite"
-          else
-            bash tools/build-device.sh --board "$BOARD"
-          fi
+          bash tools/build-device.sh --board "$BOARD"
+          python tools/wake_distribution.py --board "$BOARD" --build "$PIKOO_BUILD_DIR"
           python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$PIKOO_BUILD_DIR" --dry-run
-          python tools/package-target.py --board "$BOARD" --build "$PIKOO_BUILD_DIR" --output dist
+          if [[ "$BOARD" == esp32s3-core ]]; then
+            python tools/package-target.py --board "$BOARD" --build "$PIKOO_BUILD_DIR" --output dist
+          fi
       - uses: actions/upload-artifact@v4
+        if: matrix.board == 'esp32s3-core'
         with:
           name: pikoo-${{ matrix.board }}
           path: dist/*.zip

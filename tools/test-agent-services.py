@@ -21,7 +21,7 @@ class Core:
     def close(self):
         self.p.stdin.close();self.p.stdout.close();assert self.p.wait(timeout=10)==0
 
-def history():return [dict(type='message',role='user',content=[dict(type='input_text',text='请把测试条目加入购物清单，然后搜索天气')])]
+def history():return [dict(type='message',role='user',content=[dict(type='input_text',text='请把测试条目加入购物清单，然后搜索新闻')])]
 def tool(protocol,name,args,call='call-one'):
     f=dict(name=name,arguments=json.dumps(args,ensure_ascii=False))
     return dict(type='function_call',call_id=call,**f) if protocol=='openai_responses' else dict(type='function',id=call,function=f)
@@ -44,7 +44,7 @@ class Services(unittest.TestCase):
                            model='fixture-search', api_key='fake-search-key')
         request = self.start(c)
         reasoning = self.complete(request, response('openai_responses', [
-            tool('openai_responses', 'web_search', dict(query='天气'))
+            tool('openai_responses', 'web_search', dict(query='新闻'))
         ]))
         search = reasoning['requests'][0]
         self.assertEqual(search['url'], c['search']['url'])
@@ -55,7 +55,7 @@ class Services(unittest.TestCase):
         provider = response('openai_responses', [
             dict(type='web_search_call', status='completed'),
             dict(type='message', role='assistant', content=[
-                dict(type='output_text', text='晴天', annotations=[
+                dict(type='output_text', text='今日新闻', annotations=[
                     dict(type='url_citation', url='https://weather.fixture.test',
                          title='Forecast')
                 ])
@@ -86,17 +86,17 @@ class Services(unittest.TestCase):
                     if search=='openai_responses':c['search'].pop('extract_url');c['search']['model']='fixture-search'
                     r=self.start(c);self.assertEqual(r['authorization'],'Bearer fake-reason-key');self.assertEqual(r['url'],c['llm']['url'])
                     tools=[tool(protocol,'family_list',dict(group='shopping',operation='add',entry='测试条目')),
-                           tool(protocol,'web_search',dict(query='天气'),call='search-one')]
+                           tool(protocol,'web_search',dict(query='新闻'),call='search-one')]
                     result=self.complete(r,response(protocol,tools));request=result['requests'][0]
                     self.assertEqual(request['url'],c['search']['url']);self.assertEqual(request['authorization'],'Bearer fake-search-key')
                     self.assertEqual(request['scope'],r['scope']);self.assertNotEqual(request['token'],r['token'])
                     self.assertNotIn('fake-voice-key',json.dumps(request));self.assertNotIn('fake-reason-key',json.dumps(request))
                     self.assertEqual(json.loads(result['snapshot'])['shopping'],['测试条目'])
-                    data=dict(results=[dict(title='天气',url='https://source.fixture.test/news',content='晴')]) if search=='tavily' else dict(output=[dict(content=[dict(type='output_text',text='晴',annotations=[dict(type='url_citation',url='https://source.fixture.test/news',title='天气')])])])
+                    data=dict(results=[dict(title='新闻',url='https://source.fixture.test/news',content='报道')]) if search=='tavily' else dict(output=[dict(content=[dict(type='output_text',text='报道',annotations=[dict(type='url_citation',url='https://source.fixture.test/news',title='新闻')])])])
                     next_request=self.complete(request,data)['requests'][0];self.assertIn('source.fixture.test',next_request['body']);self.assertEqual(next_request['scope'],r['scope'])
                     final=self.complete(next_request,response(protocol));self.assertEqual(len(final['replies']),1);self.assertFalse(final['busy'])
     def test_cancellation_drops_late_write_and_reply(self):
-        r=self.start();self.core.call('cancel');out=self.complete(r,response('openai_responses',[tool('openai_responses','family_memory',dict(group='memory',operation='add',entry='不应写入'))]))
+        r=self.start();self.core.call('cancel');out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='不应写入'))]))
         self.assertEqual(json.loads(out['snapshot'])['memory'],[]);self.assertEqual(out['replies'],[])
     def test_new_task_supersedes_previous(self):
         old=self.start();new=self.core.call('start',id='new-task',history=history(),now=101)['requests'][0]
@@ -114,17 +114,23 @@ class Services(unittest.TestCase):
             if i<3:r=out['requests'][0]
         self.assertFalse(out['requests']);self.assertTrue(out['replies']);self.assertFalse(out['busy'])
     def test_search_disabled_does_not_request_search(self):
-        c=config();c['search']=dict(enabled=False);r=self.start(c);self.assertIn('web_search',r['body'])
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='天气'))]));self.assertEqual(out['requests'][0]['url'],c['llm']['url']);self.assertIn('search_unavailable',out['requests'][0]['body'])
+        c=config();c['search']=dict(enabled=False);r=self.start(c);self.assertNotIn('web_search',[t['name'] for t in json.loads(r['body'])['tools']])
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='新闻'))]));self.assertEqual(out['requests'][0]['url'],c['llm']['url']);self.assertIn('search_unavailable',out['requests'][0]['body'])
+    def test_unrequested_memory_write_is_denied(self):
+        r=self.start()
+        self.assertNotIn('memory_save',[t['name'] for t in json.loads(r['body'])['tools']])
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='test'))]))
+        self.assertIn('permission_denied',out['requests'][0]['body'])
+        self.assertEqual(json.loads(out['snapshot'])['memory'],[])
     def test_extract_is_capability_gated(self):
         r=self.start();out=self.complete(r,response('openai_responses',[tool('openai_responses','read_webpage',dict(url='https://public.fixture.test/page'))]));r=out['requests'][0]
         self.assertEqual(r['url'],config()['search']['extract_url']);out=self.complete(r,dict(results=[dict(url='https://public.fixture.test/page',raw_content='原文')]))
         self.assertIn('原文',out['requests'][0]['body'])
     def test_search_failure_returns_tool_error_then_reasoning(self):
-        r=self.start();r=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='天气'))]))['requests'][0]
+        r=self.start();r=self.complete(r,response('openai_responses',[tool('openai_responses','web_search',dict(query='新闻'))]))['requests'][0]
         out=self.complete(r,{},429);self.assertIn('search_unavailable',out['requests'][0]['body'])
     def test_incomplete_or_oversized_response_cannot_write(self):
-        r=self.start();out=self.complete(r,dict(status='incomplete',output=[tool('openai_responses','family_memory',dict(group='memory',operation='add',entry='不保存'))]));self.assertFalse(json.loads(out['snapshot'])['memory'])
+        r=self.start();out=self.complete(r,dict(status='incomplete',output=[tool('openai_responses','memory_save',dict(value='不保存'))]));self.assertFalse(json.loads(out['snapshot'])['memory'])
         r=self.start();out=self.core.call('complete',token=r['token'],status=200,body='x'*65537,now=101);self.assertTrue(out['replies']);self.assertFalse(out['requests'])
     def test_duplicate_call_and_restart_persistence(self):
         r=self.start();call=tool('openai_responses','family_list',dict(group='todo',operation='add',entry='测试待办'))
@@ -149,7 +155,7 @@ class Services(unittest.TestCase):
         speech('question','请记住测试内容','addressed',110)
         r=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='cancelled',target='client')),now=112)['requests'][0]
         speech('stop','停一下','interrupt',120)
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','family_memory',dict(group='memory',operation='add',entry='不应保存'))]),now=123)
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='不应保存'))]),now=123)
         self.assertEqual(json.loads(out['snapshot'])['memory'],[]);self.assertFalse(out['replies']);self.assertFalse(out['requests'])
     def test_many_live_tasks_and_ignored_speech_do_not_replay_old_context(self):
         self.core.call('configure',config=config());self.core.call('live_start',now=100)
@@ -173,7 +179,7 @@ class Services(unittest.TestCase):
         speech('first','保存测试内容','addressed',110)
         r=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='before-bye',target='client')),now=112)['requests'][0]
         speech('bye','Pikoo 再见','farewell',120)
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','family_memory',dict(group='memory',operation='add',entry='迟到写入'))]),now=123)
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='迟到写入'))]),now=123)
         self.assertFalse(out['replies']);self.assertEqual(json.loads(out['snapshot'])['memory'],[])
         speech('again','还有一个问题','addressed',130)
         out=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='after-bye',target='client')),now=132)

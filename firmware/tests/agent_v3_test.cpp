@@ -1,11 +1,43 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "pikoo_backend.hpp"
+#include "agent_storage.hpp"
+#include "nvs_flash.h"
 #include "pikoo_plugin.hpp"
 #include "pikoo_policy.hpp"
 #include <cassert>
 #include <iostream>
 using namespace pikoo;
 namespace {
+void storage_tests() {
+  FamilyStore store(write_family_snapshot);
+  assert(init_family_store(store));
+  assert(fixture::writes == 0);
+  assert(store.call("one", "memory_save", R"({"value":"one"})").find("mem_1") != std::string::npos);
+  assert(store.call("two", "memory_save", R"({"value":"two"})").find("mem_2") != std::string::npos);
+  const auto snapshot = store.snapshot();
+  assert(fixture::current == 1 && fixture::blobs.at("b") == snapshot);
+  const auto writes = fixture::writes;
+  // Even a valid inactive slot cannot silently replace a corrupt active slot.
+  for (auto payload : {"", "{", R"({"version":1,"memory":[],"shopping":[],"todo":[],"calls":[],"history":[]})"}) {
+    fixture::blobs["b"] = payload;
+    assert(!init_family_store(store));
+    assert(!import_family_snapshot(store, payload));
+    assert(store.snapshot() == snapshot && fixture::writes == writes);
+  }
+  fixture::blobs["b"] = snapshot;
+  for (int slot : {-1, 2}) {
+    fixture::current = slot;
+    assert(!init_family_store(store) && !write_family_snapshot(snapshot));
+  }
+  fixture::current = 1;
+  fixture::read_error = true;
+  assert(!init_family_store(store) && !write_family_snapshot(snapshot));
+  fixture::read_error = false;
+  FamilyStore restored(write_family_snapshot);
+  assert(init_family_store(restored) && restored.snapshot() == snapshot);
+  assert(fixture::writes == writes);
+}
+
 void memory_tests() {
   std::string disk;
   bool fail = false;
@@ -15,12 +47,13 @@ void memory_tests() {
     disk = value;
     return true;
   });
-  assert(store.load(
-      R"({"version":1,"memory":["旧事实"],"todo":["homework"],"shopping":["eggs"],"history":[{"role":"user","text":"旧事实"}],"calls":[{"id":"done"}]})"));
+  assert(store.call("seed", "memory_save", R"({"value":"initial"})").find("mem_1") != disk.npos);
   auto v2 = store.snapshot();
-  assert(v2.find("mem_1") != v2.npos && v2.find("eggs") != v2.npos &&
-         v2.find("homework") != v2.npos && v2.find("done") != v2.npos);
   assert(store.load(v2));
+  assert(!store.load(R"({"version":1,"memory":["test"],"todo":[],"shopping":[],"history":[],"calls":[]})"));
+  assert(!store.load(R"({"version":2,"sequence":1,"memory":["broken"],"todo":[],"shopping":[],"history":[],"calls":[]})"));
+  assert(!store.load("{"));
+  assert(store.snapshot() == v2 && disk == v2);
   auto invoke = [&](std::string name, std::string args,
                     std::string id = "read") {
     return store.call(id, "memory_" + name, args);
@@ -37,7 +70,7 @@ void memory_tests() {
   assert(invoke("update", patch, "patch").find("mem_1") != std::string::npos);
   assert(invoke("update", patch, "patch").find("already_applied") !=
          std::string::npos);
-  assert(disk.find("旧事实") == disk.npos && store.load(disk));
+  assert(disk.find("initial") == disk.npos && store.load(disk));
   for (int n = 2; n <= 128; ++n) {
     auto s = std::to_string(n);
     assert(invoke("save",
@@ -242,6 +275,7 @@ void asynchronous() {
 } // namespace
 int main() {
   language_tests();
+  storage_tests();
   memory_tests();
   asynchronous();
   std::cout << "PASS Agent 3.0: 400 bilingual policy fixtures (not live model "

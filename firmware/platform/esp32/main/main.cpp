@@ -75,9 +75,6 @@
 #if PIKOO_HAS_WIFI
 #include "wifi_extension.hpp"
 #endif
-#ifdef PIKOO_WAKE_VETO
-#include "wake_verifier.hpp"
-#endif
 #include "pikoo_continuous.hpp"
 #include <atomic>
 #include <cstdarg>
@@ -138,10 +135,6 @@ std::atomic<bool> uploading{false}, awake{false}, muted{false},
     net_open{false}, net_down{false}, overflow{false}, tone_request{false},
     tone_complete{false}, diagnostic_tone{false}, display_ready{false},
     config_ready{false}, finish_request{false};
-#ifdef PIKOO_WAKE_VETO
-std::atomic<bool> verified_wake_request{false};
-std::atomic<uint32_t> verified_wake_epoch{0};
-#endif
 std::atomic<bool> audio_ready{false}, wake_ready{false}, button_ready{false},
     touch_ready{false}, rgb_ready{false}, audio_enabled{PIKOO_HAS_AUDIO},
     wake_enabled{PIKOO_HAS_WAKE}, display_enabled{PIKOO_HAS_DISPLAY},
@@ -633,10 +626,6 @@ void backend_task(void *) {
   }
 }
 bool local_wake_test() { return now() < wake_test_until_ms.load(); }
-std::string field(cJSON *o, const char *key) {
-  auto x = cJSON_GetObjectItem(o, key);
-  return cJSON_IsString(x) ? x->valuestring : "";
-}
 std::string encode(const int16_t *p, size_t bytes) {
   std::string result(4 * ((bytes + 2) / 3) + 1, '\0');
   size_t n = 0;
@@ -729,10 +718,6 @@ void clear_audio(bool notify) {
 void gate_off() {
 #if PIKOO_CAMERA_COMPANION
   narration = Narration::None;
-#endif
-#ifdef PIKOO_WAKE_VETO
-  verified_wake_request = false;
-  wake_verifier_invalidate();
 #endif
   wake_cancel_diagnostics();
   uploading = false;
@@ -1243,9 +1228,6 @@ void processing_task(void *) {
     if (listening) {
       if (was_awake) {
         wake_reset();
-#ifdef PIKOO_WAKE_VETO
-        wake_verifier_reset();
-#endif
         wake_sequence = 0;
         xQueueReset(wake_queue);
       }
@@ -1257,21 +1239,11 @@ void processing_task(void *) {
             if (wake_epoch != local.epoch ||
                 (wake_sequence && local.sequence != wake_sequence + 1)) {
               wake_reset();
-#ifdef PIKOO_WAKE_VETO
-              wake_verifier_reset();
-#endif
             }
             wake_epoch = local.epoch;
             wake_sequence = local.sequence;
-#ifdef PIKOO_WAKE_VETO
-            if (wake_verifier_feed(local.pcm, local.count, local.epoch)) {
-              verified_wake_epoch = local.epoch;
-              verified_wake_request = true;
-            }
-#else
             if (wake_feed(local.pcm, local.count))
               wake_request = true;
-#endif
           });
     } else if (wake_queue) {
       xQueueReset(wake_queue);
@@ -1983,15 +1955,6 @@ void report_rgb() {
   }
 }
 void diagnostics() {
-#ifdef PIKOO_WAKE_VETO
-  ESP_LOGI("wake_veto",
-           "candidates=%lu rejected=%lu cancelled=%lu errors=%lu last_us=%lu",
-           (unsigned long)wake_verifier_candidates(),
-           (unsigned long)wake_verifier_rejected(),
-           (unsigned long)wake_verifier_cancelled(),
-           (unsigned long)wake_verifier_errors(),
-           (unsigned long)wake_verifier_last_us());
-#endif
 #if PIKOO_HAS_WIFI
   const int rssi = pikoo::wifi::rssi();
 #else
@@ -2011,8 +1974,7 @@ void diagnostics() {
       "send_max_us=%lu resample_max_us=%lu receive_max_us=%lu volume_db=%d "
       "dac_reg=%d rssi=%d playback_gaps=%lu playback_gap_max_us=%lu "
       "wake_score=%.3f wake_peak=%.3f wake_raw_peak=%.3f wake_hits=%lu "
-      "wake_errors=%lu wake_dropped=%lu wake_test=%d veto_candidates=%lu "
-      "veto_rejected=%lu veto_cancelled=%lu veto_errors=%lu veto_last_us=%lu "
+      "wake_errors=%lu wake_dropped=%lu wake_test=%d "
       "frame_tx=%lu frame_tx_errors=%lu stop_max_us=%lu upload_pending=%u "
       "session_steps=%lu tx_holds=%lu sender_stack_free=%u "
       "wake_model_sha=%s wake_policy_sha=%s",
@@ -2053,16 +2015,6 @@ void diagnostics() {
       wake_peak_score(), wake_raw_peak_score(),
       (unsigned long)wake_detection_count(), (unsigned long)wake_error_count(),
       (unsigned long)wake_dropped.load(), int(local_wake_test()),
-#ifdef PIKOO_WAKE_VETO
-      (unsigned long)wake_verifier_candidates(),
-      (unsigned long)wake_verifier_rejected(),
-      (unsigned long)wake_verifier_cancelled(),
-      (unsigned long)wake_verifier_errors(),
-      (unsigned long)wake_verifier_last_us()
-#else
-      0UL, 0UL, 0UL, 0UL, 0UL
-#endif
-          ,
       (unsigned long)pikoo::coalesced_frames(),
       (unsigned long)pikoo::frame_write_errors(),
       (unsigned long)transport_stop_max_us.load(),
@@ -2686,18 +2638,18 @@ void controls_task(void *) {
           last_tone = now();
           diagnostic_tone = true;
         } else if (!strcmp(command, "volume low"))
-          queue_body("body_set_audio", "{\"gain_db\":-36}");
+          queue_body("body_set_audio", "{\"mode\":\"gain_db\",\"value\":-36}");
         else if (!strcmp(command, "volume normal"))
-          queue_body("body_set_audio", "{\"gain_db\":-24}");
+          queue_body("body_set_audio", "{\"mode\":\"gain_db\",\"value\":-24}");
         else if (!strcmp(command, "volume higher"))
-          queue_body("body_set_audio", "{\"gain_db\":-12}");
+          queue_body("body_set_audio", "{\"mode\":\"gain_db\",\"value\":-12}");
         else if (!strcmp(command, "volume louder"))
-          queue_body("body_set_audio", "{\"gain_db\":-6}");
+          queue_body("body_set_audio", "{\"mode\":\"gain_db\",\"value\":-6}");
         else if (!strcmp(command, "volume full"))
-          queue_body("body_set_audio", "{\"gain_db\":0}");
+          queue_body("body_set_audio", "{\"mode\":\"gain_db\",\"value\":0}");
         else if (pikoo::volume_command(command, requested_db)) {
           queue_body("body_set_audio",
-                     "{\"gain_db\":" + std::to_string(requested_db) + "}");
+                     "{\"mode\":\"gain_db\",\"value\":" + std::to_string(requested_db) + "}");
         } else if (((PIKOO_DRIVER_GC9A01 || PIKOO_DRIVER_JD9853) &&
                     (!strcmp(command, "rotate 90") || !strcmp(command, "rotate 270"))) ||
                    (PIKOO_DRIVER_JD9853 && (!strcmp(command, "rotate 0") ||
@@ -2889,14 +2841,6 @@ void session_task(void *) {
       next_retry = 0;
     }
 
-#ifdef PIKOO_WAKE_VETO
-    if (verified_wake_request.exchange(false) && wake_enabled &&
-        verified_wake_epoch == stream_epoch && !muted && !active &&
-        session.state != State::AuthError) {
-      wake_mark_confirmed();
-      wake_request = true;
-    }
-#endif
 #if PIKOO_CAMERA_COMPANION
     if (voice_exit.exchange(false)) {
       voice_click = wake_request = cancel_request = false;
@@ -3105,7 +3049,9 @@ void session_task(void *) {
                       std::to_string(++usb_memory_counter);
             auto req=pikoo::parse(r.args);
             auto tool=pikoo::text(req.get(),"tool");
-            auto result = family.call(id,tool.rfind("memory_",0)==0?tool:"family_memory",r.args);
+            auto result = tool.rfind("memory_", 0) == 0
+                              ? family.call(id, tool, r.args)
+                              : R"({"error":"unknown_tool"})";
             printf("PIKOO_AGENT_MEMORY %s\n", result.c_str());
           } else
             printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
@@ -3253,14 +3199,6 @@ void start_audio() {
   if (PIKOO_HAS_WAKE && !wake_ready)
     ESP_LOGE("pikoo", "wake initialization failed; button fallback available; "
                       "acceptance blocked");
-#ifdef PIKOO_WAKE_VETO
-  if (!wake_verifier_init()) {
-    wake_ready = false;
-    ESP_LOGE(
-        "pikoo",
-        "verifier unavailable; voice wake disabled, BOOT fallback available");
-  }
-#endif
   sync_capture();
   xTaskCreatePinnedToCore(capture_task, "capture", 8192, nullptr, 8,
                           &capture_handle, 0);

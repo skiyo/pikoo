@@ -58,6 +58,7 @@ int main() {
       cJSON_AddBoolToObject(out.get(), "valid", ok);
       cJSON_AddStringToObject(out.get(), "error", error.c_str());
       if (ok && op == "configure") {
+        backend.protect(true);
         backend.configure(c);
         live.configure(c);
       }

@@ -28,7 +28,7 @@ These are model function names and example argument objects. Availability change
 
 All data tools require available onboard storage. For `family_list`, `group` is `shopping` or `todo`. `operation` is `list`, `add`, `remove`, `replace` or `clear`. Use 1–512 UTF-8 bytes for each `entry` or `replacement`. Adding an existing entry keeps a single copy. Remove and replace use exact `entry` text. Replace also needs `replacement`. Clearing must be confirmed in the request and with `confirmed:true`. A duplicate replacement fails with `replacement_exists`.
 
-For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 bytes gives `invalid_entry`. A failed snapshot commit can return `storage_failed`. Search before changing a memory. Replace the illustrative ID with the confirmed target. Save and update accept optional `subject`, `key` and `tags`. Update can change `type` and retains omitted fields. [Record types, limits and receipts](context-memory.md). `family_memory` remains a legacy USB compatibility path. Guarded model calls cannot use it.
+For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 bytes gives `invalid_entry`. A failed snapshot commit can return `storage_failed`. Search before changing a memory. Replace the illustrative ID with the confirmed target. Save and update accept optional `subject`, `key` and `tags`. Update can change `type` and retains omitted fields. [Record types, limits and receipts](context-memory.md).
 
 ## Device and session actions
 
@@ -69,6 +69,6 @@ python tools/body.py --port PORT body_get_state
 python tools/body.py --port PORT --id volume-request-1 body_set_audio '{"mode":"delta_db","value":3}'
 ```
 
-The second command changes gain. The body controller caches 64 recent receipts in RAM. Reuse the same ID and arguments for a retry. Different arguments can trigger `call_id_conflict`. A reboot clears this cache. USB also accepts the older single-field form `{"delta_db":3}`.
+The second command changes gain. The body controller caches 64 recent receipts in RAM. Reuse the same ID and arguments for a retry. Different arguments can trigger `call_id_conflict`. A reboot clears this cache. USB and model calls both require `mode` and `value`.
 
 [Core tools](../firmware/core/core_tools.inc) · [Device tools](../firmware/platform/esp32/main/agent_tools.inc) · [Body controller](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.md)

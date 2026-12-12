@@ -20,18 +20,6 @@ COHORTS = sorted(f'{age}:{accent}:{vowel}' for age, accent in
 NEGATIVES = ('hi-alone', 'name-alone', 'Tikoo', 'nihao-Pikoo', 'ordinary-English', 'ordinary-Chinese')
 
 
-def negative_categories(policy):
-    revision = policy.get('tolerance_policy_revision')
-    if revision is None:
-        return NEGATIVES
-    from wake_tolerated_confusables import POLICY
-    if (revision != POLICY or policy.get('tolerated_full_phrases') != ['Hi Tikoo', 'Hi Tiko'] or
-            policy.get('guaranteed_recall_for_tolerated_phrases') is not False or
-            len(policy.get('tolerance_policy_sha256', '')) != 64):
-        raise ValueError('Bounded full-T tolerance declaration required for revised TEST')
-    return tuple('missing-last-syllable' if name == 'Tikoo' else name for name in NEGATIVES)
-
-
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -88,7 +76,7 @@ def protocol(policy, policy_sha256, protected_sha256, declared_at):
                     'source_kind': 'synthetic' if synthetic else 'family',
                     'role': 'child' if age == 'childlike' else 'adult',
                     'accent': accent, 'prompt': 'Hi ' + vowel})
-    for category in negative_categories(policy):
+    for category in NEGATIVES:
         for i in range(5):
             slots.append({'id': f'TEST-{len(slots)+1:03}', 'expected_label': 0,
                 'negative_category': category, 'speaker': voices[i % 2],
@@ -104,11 +92,6 @@ def protocol(policy, policy_sha256, protected_sha256, declared_at):
         'protocol_does_not_authorize_recording': True,
         'family_two_sessions_and_eight_hour_acceptance_are_separate': True,
         'source_auditions_are_not_benchmark_cases': True}
-    if policy.get('tolerance_policy_revision'):
-        result.update(scope='post-freeze-mixed-independent-TEST-tolerant-t-v1',
-                      tolerance_policy_revision=policy['tolerance_policy_revision'],
-                      tolerance_policy_sha256=policy['tolerance_policy_sha256'],
-                      no_special_T_synthesis=True)
     return result
 
 
@@ -153,7 +136,7 @@ def family_proof(root, row, slot, plan, pcm, protocol_sha256):
 
 
 def validate_bundle(plan, rows, review, root, policy, policy_sha256, protected, protected_sha256,
-                    manifest_sha256, protocol_sha256, repair_path=None, policy_path=None):
+                    manifest_sha256, protocol_sha256):
     """Validate all cases and human labels BEFORE opening the inference backend."""
     expected = protocol(policy, policy_sha256, protected_sha256, plan['declared_at'])
     if plan != expected:
@@ -161,17 +144,8 @@ def validate_bundle(plan, rows, review, root, policy, policy_sha256, protected, 
     slots = {slot['id']: slot for slot in plan['slots']}
     if len(rows) != len(slots) or {row['id'] for row in rows} != set(slots):
         raise ValueError('Complete fixed TEST required; missing/duplicate attempts cannot disappear')
-    amended = {row['id'] for row in rows if row.get('source_repair_plan_sha256')}
-    if repair_path:
-        from wake_mixed_test_repair import repaired_rows
-        from wake_mixed_test_labels import assemble
-        replacements = repaired_rows(plan, root, policy_path, repair_path)
-        original_rows = {row['id']: row for row in assemble(plan, root)}
-        if (amended != set(replacements) or review.get('source_repair_plan_sha256') != sha(repair_path) or
-                any(row != replacements.get(row['id'], original_rows[row['id']]) for row in rows)):
-            raise ValueError('Explicit source repair evidence and exact new original rows required')
-    elif amended or review.get('source_repair_plan_sha256'):
-        raise ValueError('Repaired sources require the explicit pre-score amendment')
+    if any(r.get('source_repair_plan_sha256') for r in [*rows, review]):
+        raise ValueError('Only the predeclared original sources can be scored')
     if (review.get('protocol_sha256') != protocol_sha256 or
             review.get('manifest_sha256') != manifest_sha256 or
             review.get('model_sha256') != plan['model_sha256'] or
@@ -245,6 +219,6 @@ def validate_bundle(plan, rows, review, root, policy, policy_sha256, protected, 
         verified.append({'id': row['id'], 'path': path, 'label': slot['expected_label'],
             'cohort': group, 'completion_ms': label.get('completion_ms'),
             'source_kind': slot['source_kind'], 'role': slot['role'], 'sha256': digest})
-    if dict(groups) != {group: 20 for group in COHORTS} or dict(categories) != {cat: 5 for cat in negative_categories(policy)}:
+    if dict(groups) != {group: 20 for group in COHORTS} or dict(categories) != {cat: 5 for cat in NEGATIVES}:
         raise ValueError('Actual six-cohort and negative coverage incomplete; no partial TEST pass')
     return verified

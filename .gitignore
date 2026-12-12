@@ -23,7 +23,7 @@ __pycache__/
 .DS_Store
 sdkconfig
 sdkconfig.old
-# Training input and output: explicit reviewed releases only
+# Training input and output: reviewed weights only
 training/data/
 training/runs/
 training/vendor/
@@ -34,16 +34,17 @@ training/vendor/
 
 firmware/build-host/
 firmware/build-*/
-firmware/boards/legacy183/build*/
 
-# Private checkpoints remain excluded; approved frozen weights are tracked below.
+# Only the reviewed detector belongs in source control.
 *.weights.h5
-*.nvs.bin
-releases/
-
-# Reviewed public wake-model artifacts; all other model outputs stay ignored.
+*.npz
+*.npy
+*.keras
+*.h5
+*.flac
+*.m4a
+*.zip
+factory-full.bin
+*.bak
+dist/
 !models/hi-pikoo/hi_pikoo.tflite
-!models/hi-pikoo-20261211/hi_pikoo.tflite
-!models/hi-pikoo/checkpoint.weights.h5
-!docs/releases/
-!docs/releases/*.md

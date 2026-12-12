@@ -43,3 +43,8 @@ Revoke it at the relevant provider, create a replacement using that provider's a
 Use the repository's GitHub private vulnerability-reporting channel when available. Provide affected version, attack prerequisites, reproduction and impact with fake data. If private reporting is unavailable, open a minimal issue asking for a private channel without exploit secrets or sensitive data. Never publish live keys, raw household audio or device snapshots in an issue.
 
 [Configuration](docs/configuration.md) · [USB maintenance](docs/firmware.md) · [Public checks](docs/public-audit.md)
+
+
+## Local diagnostics
+
+USB can read and change family memory or start network tasks in muted standby. Restrict access to the port and monitor socket. Diagnostic output can include tool arguments, receipts and personal questions. Keep logs, photos and full Flash backups private. On a storage error, stop writing and preserve a backup.

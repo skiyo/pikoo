@@ -4,7 +4,7 @@
 
 Pikoo 是运行在 ESP32-S3 上的硬件 AI Agent。它能查到这块板上有哪些可用的硬件，把家庭记忆保存在本地，并核对每个动作的执行结果。语音、推理和搜索可以分别接入兼容的服务。
 
-**[第一次安装](docs/getting-started.zh-CN.md)** · [日常使用](docs/usage.zh-CN.md) · [升级已有设备](docs/migration.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
+**[第一次安装](docs/getting-started.zh-CN.md)** · [使用 Pikoo](docs/usage.zh-CN.md) · [构建与验证](docs/release.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
 
 ![Pikoo 双眼板外壳概念图](docs/images/pikoo-enclosure.webp)
 
@@ -51,7 +51,7 @@ Live 连接时收到设备能力摘要，推理服务每轮获得当前工具和
 
 ## 快速开始
 
-1. [核对板型并安装](docs/getting-started.zh-CN.md)。先备份，使用相同提交的镜像和安装工具。[主干 CI](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain) 提供台架包。用清单的 `source_commit` 匹配安装器。安装后运行 `status`，确认 `agent_version` 为 3。
+1. [选板并从源码构建](docs/getting-started.zh-CN.md)，使用 ESP-IDF 5.5.5，首装前备份板卡。两块语音板默认内置 [Hi Pikoo](models/hi-pikoo/README.zh-CN.md)。CI 只提供不含权重的 Core 固件包。
 2. [写入一条临时记忆](docs/usage.zh-CN.md#尝试本地工具)，重启读回并按 ID 删除。全程无需服务密钥。
 3. [配置服务](docs/configuration.zh-CN.md)。英文对话使用 `en`，中文使用 `zh-CN`，唤醒词仍为 “Hi, Pikoo”。
 
@@ -59,10 +59,10 @@ Live 连接时收到设备能力摘要，推理服务每轮获得当前工具和
 
 [用 JSON 适配板型](docs/hardware-profiles.zh-CN.md) · [接入驱动或服务](docs/development.zh-CN.md) · [开发插件](docs/plugin-sdk.zh-CN.md) · [工具参考](docs/family-tools.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
-Agent 3.0 表示设备架构代际。固件默认版本为 `2.0.0`，插件 SDK 为 v1，家庭快照为 v2。[构建与验证记录](docs/release.zh-CN.md)
+Agent 3.0 当前提供面向新装设备的 `3.0.0-dev` [开发固件](VERSION)。插件 SDK 和设备配置使用 v1，家庭快照使用 v2。[构建与验证](docs/release.zh-CN.md)
 
 ## 隐私与许可
 
 待机唤醒音频在本地处理。活动请求可能向所配置的服务发送语音、相关记忆或检索词。照片需要在设备上确认发送。[数据流与安全](SECURITY.zh-CN.md)
 
-原创代码、文档和图形采用 [Apache-2.0](LICENSE)。唤醒权重及包含权重的固件另受[非商业条款](models/hi-pikoo/LICENSE.md)约束。[模型文件](models/hi-pikoo/README.zh-CN.md) · [第三方声明](THIRD_PARTY.zh-CN.md) · [NOTICE](NOTICE)
+原创源码采用 [Apache-2.0](LICENSE)。[唤醒权重](models/hi-pikoo/LICENSE.md)仅供非商业使用。复用前请阅读[模型卡](models/hi-pikoo/MODEL_CARD.zh-CN.md)与[第三方条款](THIRD_PARTY.zh-CN.md)。

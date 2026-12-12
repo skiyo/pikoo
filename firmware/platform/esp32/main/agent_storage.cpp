@@ -2,6 +2,7 @@
 #include "agent_storage.hpp"
 #include "mbedtls/platform_util.h"
 #include "nvs_flash.h"
+#include "esp_log.h"
 #include <algorithm>
 #include <cctype>
 
@@ -42,8 +43,19 @@ bool init_secrets() {
   return nvs_flash_init_partition(SecretPartition) == ESP_OK;
 }
 
-bool use_slot(Handle &h, uint8_t &slot) {
-  return nvs_get_u8(h.value, "current", &slot) == ESP_OK && slot < 2;
+enum class SlotState { Empty, Ready, Invalid };
+
+SlotState current_slot(Handle &h, uint8_t &slot) {
+  const auto result = nvs_get_u8(h.value, "current", &slot);
+  if (result == ESP_OK && slot < 2)
+    return SlotState::Ready;
+  if (result == ESP_ERR_NVS_NOT_FOUND) {
+    size_t size = 0;
+    if (nvs_get_blob(h.value, "a", nullptr, &size) == ESP_ERR_NVS_NOT_FOUND &&
+        nvs_get_blob(h.value, "b", nullptr, &size) == ESP_ERR_NVS_NOT_FOUND)
+      return SlotState::Empty;
+  }
+  return SlotState::Invalid;
 }
 } // namespace
 
@@ -84,19 +96,13 @@ bool init_family_store(FamilyStore &store) {
       !h.open(DataPartition, Write))
     return false;
   uint8_t slot = 0;
-  if (!use_slot(h, slot))
+  const auto state = current_slot(h, slot);
+  if (state == SlotState::Empty)
     return true;
-  for (unsigned attempt = 0; attempt < 2; ++attempt, slot ^= 1) {
-    auto raw = h.blob(slot ? "b" : "a", FamilyStore::Capacity);
-    if (!store.load(raw))
-      continue;
-    if (attempt && (nvs_set_u8(h.value, "current", slot) != ESP_OK ||
-                    nvs_commit(h.value) != ESP_OK))
-      return false;
-    auto old = parse(raw);
-    return field(old.get(), "version")->valueint == 2 ||
-           write_family_snapshot(store.snapshot());
-  }
+  if (state == SlotState::Ready &&
+      store.load(h.blob(slot ? "b" : "a", FamilyStore::Capacity)))
+    return true;
+  ESP_LOGE("agent", "Family storage unreadable or invalid. Expected a v2 snapshot. No data changed.");
   return false;
 }
 
@@ -105,8 +111,10 @@ bool write_family_snapshot(const std::string &snapshot) {
   if (!h.open(DataPartition, Write))
     return false;
   uint8_t slot = 1;
-  use_slot(h, slot);
-  slot ^= 1;
+  const auto state = current_slot(h, slot);
+  if (state == SlotState::Invalid)
+    return false;
+  slot = state == SlotState::Empty ? 0 : (slot ^ 1);
   return !snapshot.empty() && snapshot.size() <= FamilyStore::Capacity &&
          h.save(slot ? "b" : "a", snapshot) &&
          h.blob(slot ? "b" : "a", FamilyStore::Capacity) == snapshot &&

@@ -45,4 +45,4 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 
 Flash 中的 `agent_data` 包含两个家庭快照槽，`agent_secret` 保存包括网络和服务凭证在内的私有配置，普通 `nvs` 保存设备偏好及 USB 覆盖。以上数据都不在可选存储卡上。复核照片留在内存。
 
-导出家庭数据排除服务凭证，但仍含私有内容。导入会替换快照。跨版本操作前先备份。[迁移及回退](migration.zh-CN.md) · [记忆实现](../firmware/core/memory.inc) · [Flash 提交](../firmware/platform/esp32/main/agent_storage.cpp)
+全新存储从空数据开始。当前槽必须包含有效的 **v2** 快照。数据或槽指针损坏会停用访问，两个槽的内容都保持不变。请检查 `PIKOO_EXTENSIONS` 的 `memory`。导出文件不含凭证，仍有隐私内容。[导入](firmware.zh-CN.md)会替换目标快照。[记录实现](../firmware/core/memory.inc) · [Flash 存储](../firmware/platform/esp32/main/agent_storage.cpp)

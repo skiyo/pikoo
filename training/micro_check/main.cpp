@@ -45,15 +45,15 @@ int main(int argc, char **argv) {
     std::array<float,3> peaks{};
     for (int round=0;round<3;++round) {
       if (interpreter.Reset()!=kTfLiteOk) return 6;
-      std::array<float,5> scores{};size_t count=0;
+      std::array<float,3> scores{};size_t count=0;
       for (size_t offset=0;offset<features.size();offset+=120) {
         std::copy_n(features.data()+offset,120,input->data.int8);
         if (interpreter.Invoke()!=kTfLiteOk) return 7;
         auto out=interpreter.output(0);
         if(trace_mode){trace.write(reinterpret_cast<const char *>(out->data.raw),out->bytes);if(!trace)return 10;}
         int raw=out->type==kTfLiteUInt8?int(out->data.uint8[0]):int(out->data.int8[0]);
-        scores[count++%5]=(raw-out->params.zero_point)*out->params.scale;
-        if(count>=5) {float sum=0;for(float score:scores)sum+=score;peaks[round]=std::max(peaks[round],sum/5);}
+        scores[count++%scores.size()]=(raw-out->params.zero_point)*out->params.scale;
+        if(count>=scores.size()) {float sum=0;for(float score:scores)sum+=score;peaks[round]=std::max(peaks[round],sum/scores.size());}
       }
     }
     if(trace_mode){

@@ -34,7 +34,8 @@ for index, (name, title, subtitle) in enumerate(states):
  ppm = root / f'firmware/build-host/{name}.ppm'
  subprocess.run([str(root / 'firmware/build-host/pikoo-eyes'), '--snapshot', str(index), '1000', str(ppm)], check=True)
  image = Image.open(ppm).copy()
- image.save(output / f'{name}.png')
+ if name in {'listening', 'thinking', 'speaking', 'muted'}:
+  image.save(output / f'{name}.png')
  x, y = 24 + index % 4 * 310, 132 + index // 4 * 235
  d.rounded_rectangle((x, y, x+300, y+222), 18, fill='#efe9dc')
  d.text((x+16, y+13), f'{index+1:02}  {title}', font=font(17), fill='#63533f')

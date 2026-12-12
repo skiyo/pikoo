@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Fresh small acoustic encoder from original authorized public TRAIN speech.
 
-CTC is training-only. No historical wake classifier/household/official TEST,
+CTC is training-only. No wake classifier, household data or official TEST,
 no cropped utterance paired with a full transcript, no downloads/cloud calls.
 """
 import argparse

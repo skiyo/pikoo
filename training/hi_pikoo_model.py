@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
-"""Independent Hi Pikoo causal model; no historical phrase head or weights.
+"""Causal Hi Pikoo encoder and streaming export.
 
 Import has no network, corpus access or training side effects. Both temporal
 variants keep the same frontend and stateful [1,3,40] device interface.

@@ -16,7 +16,7 @@ body:
     id: reproduce
     attributes:
       label: Reproduction / 复现步骤
-      description: Include expected and actual behavior, with sanitized errors.
+      description: Include expected and actual receipts. Remove private text, identifiers and configuration. / 请附上预期与实际回执，移除私人文本、设备标识与配置。
     validations:
       required: true
   - type: textarea

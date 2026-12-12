@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Explicit target revisions; never silently reinterpret a frozen experiment."""
+"""Hi Pikoo target and label validation."""
 import re
 
-TARGETS = {'hi-piku-v1': ['piku'], 'hi-piku-piko-v2': ['piku', 'piko']}
+TARGETS = {'hi-piku-piko-v2': ['piku', 'piko']}
 
 
 def validate_contract(contract):
@@ -20,5 +20,5 @@ def relabel_for_contract(row, target):
     result = {**row, 'target_contract': target}
     if target == 'hi-piku-piko-v2' and re.fullmatch(r'hi[\s,!.-]+piko[!.]?', row['text'], re.I):
         result.update(label=1, original_label=row['label'],
-            label_change_reason='user-expanded target to piku OR piko before corpus training; raw manifest unchanged')
+            label_change_reason='Piku and Piko are both target pronunciations')
     return result

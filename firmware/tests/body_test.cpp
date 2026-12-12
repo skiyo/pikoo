@@ -26,33 +26,33 @@ int main() {
   b.initialize(db, brightness);
   auto call = [&](std::string id, std::string tool, std::string args,
                   int at = 100) { return parse(b.call(id, tool, args, at)); };
-  auto r = call("1", "body_set_audio", R"({"delta_db":3})");
+  auto r = call("1", "body_set_audio", R"({"mode":"delta_db","value":3})");
   assert(db == -21 && calls == 1 && cJSON_IsTrue(field(r.get(), "saved")));
-  call("1", "body_set_audio", R"({"delta_db":3})");
+  call("1", "body_set_audio", R"({"mode":"delta_db","value":3})");
   assert(db == -21 && calls == 1);
-  assert(text(call("1", "body_set_audio", R"({"delta_db":-3})").get(),
+  assert(text(call("1", "body_set_audio", R"({"mode":"delta_db","value":-3})").get(),
               "error") == "call_id_conflict");
-  call("2", "body_set_audio", R"({"percent":50})");
+  call("2", "body_set_audio", R"({"mode":"percent","value":50})");
   assert(db == -25);
-  call("3", "body_set_audio", R"({"delta_db":50})");
+  call("3", "body_set_audio", R"({"mode":"delta_db","value":50})");
   assert(db == 0);
-  call("4", "body_set_audio", R"({"delta_db":3})");
+  call("4", "body_set_audio", R"({"mode":"delta_db","value":3})");
   assert(db == 0);
-  assert(!text(call("5", "body_set_audio", R"({"gain_db":-51})").get(), "error")
+  assert(!text(call("5", "body_set_audio", R"({"mode":"gain_db","value":-51})").get(), "error")
               .empty());
   assert(
-      !text(call("6", "body_set_audio", R"({"percent":20.5})").get(), "error")
+      !text(call("6", "body_set_audio", R"({"mode":"percent","value":20.5})").get(), "error")
            .empty());
-  call("7", "body_set_display", R"({"delta_percent":-10})");
+  call("7", "body_set_display", R"({"mode":"delta_percent","value":-10})");
   assert(brightness == 90);
-  call("8", "body_set_display", R"({"percent":0})");
+  call("8", "body_set_display", R"({"mode":"percent","value":0})");
   assert(brightness == 0);
   save = false;
-  r = call("9", "body_set_audio", R"({"gain_db":-10})");
+  r = call("9", "body_set_audio", R"({"mode":"gain_db","value":-10})");
   assert(cJSON_IsTrue(field(r.get(), "applied")) &&
          !cJSON_IsTrue(field(r.get(), "saved")));
   fail = true;
-  r = call("10", "body_set_audio", R"({"gain_db":-20})");
+  r = call("10", "body_set_audio", R"({"mode":"gain_db","value":-20})");
   assert(!cJSON_IsTrue(field(r.get(), "applied")) && db == -10);
   call("11", "body_perform", R"({"action":"happy"})");
   eyes::Input i;
@@ -143,16 +143,18 @@ int main() {
     live.flush_context();
     assert(temporary.snapshot().find("这是一只猫。") == std::string::npos);
   }
+  constexpr auto request_actions =
+      R"([{"role":"user","content":[{"type":"input_text","text":"Turn the volume up and smile"}]}])";
   agent.configure(config);
   for (auto &d : Body::definitions())
     assert(agent.tools().add(d, [](auto &, auto &, auto) {}));
-  agent.start("a", "[]", 0);
+  agent.start("a", request_actions, 0);
   assert(request.find("body_set_audio") != std::string::npos);
   config.llm.protocol = "openai_chat_completions";
   agent.configure(config);
   for (auto &d : Body::definitions())
     agent.tools().add(d, [](auto &, auto &, auto) {});
-  agent.start("b", "[]", 0);
+  agent.start("b", request_actions, 0);
   assert(request.find("body_set_audio") != std::string::npos);
   {
     std::atomic<bool> enabled{true};
@@ -192,7 +194,7 @@ int main() {
     assert(!register_plugin_tool(plugin_agent, absent, tool));
     assert(register_plugin_tool(plugin_agent, plugin, tool));
     assert(!register_plugin_tool(plugin_agent, plugin, tool));
-    plugin_agent.start("plugin-on", "[]", 100);
+    plugin_agent.start("plugin-on", request_actions, 100);
     assert(request.find("Volume skill fixture") != std::string::npos);
     constexpr auto response =
         R"({"status":"completed","output":[{"type":"function_call","call_id":"sdk-volume","name":"body_set_audio","arguments":"{\"mode\":\"delta_db\",\"value\":3}"}]})";
@@ -202,22 +204,26 @@ int main() {
            request.find("unknown_tool") != std::string::npos);
     assert(request.find("Volume skill fixture") == std::string::npos);
     enabled = true;
-    plugin_agent.start("plugin-on-again", "[]", 100);
+    plugin_agent.start("plugin-on-again", request_actions, 100);
     plugin_agent.complete({token, 200, response}, 101);
     assert(executions == 1 && plugin_gain == -21 &&
            request.find("previous_gain_db") != std::string::npos);
     plugin_agent.configure(config);
     assert(register_plugin_tool(plugin_agent, plugin, tool));
-    plugin_agent.start("plugin-invalid", "[]", 100);
+    plugin_agent.start("plugin-invalid", request_actions, 100);
     plugin_agent.complete(
         {token, 200,
          R"({"status":"completed","output":[{"type":"function_call","call_id":"sdk-invalid","name":"body_set_audio","arguments":"[]"}]})"},
         101);
     assert(executions == 1 &&
-           request.find("invalid_arguments") != std::string::npos);
+           request.find("permission_denied") != std::string::npos);
   }
   fail = false;
   save = true;
+  assert(text(call("old", "body_set_audio", R"({"gain_db":-3})").get(),
+              "error") == "invalid_setting");
+  assert(text(call("old-screen", "body_set_display", R"({"percent":50})").get(),
+              "error") == "invalid_setting");
   call("mode-a", "body_set_audio", R"({"mode":"delta_db","value":3})");
   assert(db == -7);
   call("mode-b", "body_set_audio", R"({"mode":"gain_db","value":-20})");
@@ -292,7 +298,7 @@ int main() {
       }
       return json(r.get());
     };
-    direct.start("body-roundtrip", "[]", 0);
+    direct.start("body-roundtrip", request_actions, 0);
     auto previous = db;
     auto id = std::string(protocol);
     direct.complete(
@@ -315,7 +321,7 @@ int main() {
     assert(!direct.busy() && replies.size() == 1 &&
            replies.back().find("body_set_audio") != std::string::npos &&
            replies.back().find("body_perform") != std::string::npos);
-    direct.start("body-followup-failure", "[]", 400);
+    direct.start("body-followup-failure", request_actions, 400);
     direct.complete({requests.back().token, 200,
                      tool_response("body_perform", R"({"action":"curious"})",
                                    id + "-partial")},
@@ -352,7 +358,7 @@ int main() {
         assert(deadline.complete_tool(token, id, result, 30001));
       });
     }
-    deadline.start("expiry", "[]", 0);
+    deadline.start("expiry", request_actions, 0);
     auto before = calls;
     deadline.complete(
         {requests.back().token, 200,

@@ -141,7 +141,7 @@ class FormalEvidenceTest(unittest.TestCase):
                 'candidate_frozen_at':'fixture','required_test_cohorts':groups}
             policy_path=root/'wake-policy.json';policy_path.write_text(json.dumps(policy))
             firmware={'model_sha256':module.sha(model),'policy_sha256':module.sha(policy_path),
-                'firmware_version':'0.2.2-fixture','app_sha256':'c'*64,'offline_qualified':True}
+                'firmware_version':'test-fixture','app_sha256':'c'*64,'offline_qualified':True}
             report={'status':'mixed-independent-TEST-completed','model_sha256':firmware['model_sha256'],
                 'policy_sha256':firmware['policy_sha256'],'protocol_sha256':'d'*64,'manifest_sha256':'e'*64,
                 'fixed_policy':{'rolling':3,'threshold':.9},'cases':150,'real_child_TEST_cases':40,
@@ -164,8 +164,10 @@ class FormalEvidenceTest(unittest.TestCase):
             path.write_text(json.dumps(report));marker_path.unlink()
             with self.assertRaises(ValueError):module.trial_configuration(firmware,model,policy_path,path)
             with self.assertRaises(ValueError):module.trial_configuration(firmware,None,None,None)
-            legacy=module.trial_configuration(firmware,None,None,None,diagnostic=True)
-            self.assertFalse(legacy['runtime_identity_required'])
+            with self.assertRaises(ValueError):
+                module.trial_configuration(firmware,None,None,None,diagnostic=True)
+            diagnostic=module.trial_configuration(firmware,model,policy_path,None,diagnostic=True)
+            self.assertTrue(diagnostic['runtime_identity_required'])
 
     def run_fixture(self,tester='adult-1',session=1,start=100,hits=18):
         raw={'status':'real-person-trials-complete','cleanup_verified':True,'diagnostic_only':False,

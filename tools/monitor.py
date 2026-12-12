@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hold USB open for observation; opening separate terminals can reset USB JTAG.
 
-Commands on stdin: status, wake, stop, end, mute, unmute, takeover, tone,
+Commands on stdin: status, wake, stop, end, mute, unmute, tone,
 volume low/normal/higher. Raw diagnostics are optional and private.
 """
 import argparse
@@ -15,7 +15,7 @@ import select
 import sys
 import time
 import serial
-from monitor_control import registry_path, ROOT
+from monitor_control import ROOT, registry_path, supported, diagnostic, command as send_command
 from usb_serial import ConsoleSerial
 
 p=argparse.ArgumentParser(description=__doc__)
@@ -26,14 +26,10 @@ p.add_argument('--control-socket',type=Path)
 p.add_argument('--send')
 a=p.parse_args()
 os.umask(0o077)
-commands={'status','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','takeover','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270','companion on','companion off'}
-commands.update({'eyes freeze','eyes resume'})
-commands.update(f'volume {db}' for db in range(-50,1))
 if a.send:
-    if a.send not in commands|{'close-monitor'} or not a.control_socket:p.error('Choose a supported command and --control-socket')
-    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
-        client.settimeout(3);client.connect(str(a.control_socket));client.sendall((a.send+'\n').encode())
-        print(client.recv(8192).decode())
+    if not a.control_socket:
+        p.error('Choose --control-socket')
+    print(json.dumps(send_command(a.control_socket, a.send), ensure_ascii=False))
     raise SystemExit(0)
 if not a.port:p.error('--port is required for a new monitor')
 running=True
@@ -79,7 +75,7 @@ try:
                     if a.private_log:
                         dest=a.private_log.with_suffix('.status.json');temp=dest.with_suffix('.tmp')
                         temp.write_text(json.dumps(state,indent=2)+'\n');temp.chmod(0o600);temp.replace(dest)
-                if any(tag in text for tag in ('diag:','pikoo:','wake:','Guru Meditation','assert failed','abort()','Backtrace:','Brownout')) or text.startswith('E ('):
+                if diagnostic(text) or any(tag in text for tag in ('Guru Meditation','assert failed','abort()','Backtrace:','Brownout')) or text.startswith('E ('):
                     print(text,flush=True)
         if len(pending)>65536:pending=b''
         if server and select.select([server],[],[],0)[0]:
@@ -87,16 +83,25 @@ try:
             with client:
                 client.settimeout(1)
                 try:
-                    command=client.recv(128).decode().strip()
-                    if command in commands:s.write((command+'\n').encode());s.flush()
-                    elif command=='close-monitor':running=False
-                    client.sendall(json.dumps({'queued':command,'status':state}).encode())
+                    with client.makefile('rb') as stream:
+                        request = stream.readline(513)
+                    command = request[:-1].decode() if request.endswith(b'\n') else ''
+                    result = {'status':state}
+                    if supported(command):
+                        s.write(request)
+                        s.flush()
+                        result['queued'] = command
+                    elif command == 'close-monitor':
+                        running = False
+                    else:
+                        result = {'error':'Unsupported USB monitor command'}
+                    client.sendall((json.dumps(result)+'\n').encode())
                 except (OSError,UnicodeError):pass
         if not a.headless and select.select([sys.stdin],[],[],0)[0]:
             command=sys.stdin.readline()
             if not command:break
             command=command.strip()
-            if command in commands:s.write((command+'\n').encode());s.flush()
+            if supported(command):s.write((command+'\n').encode());s.flush()
             else:print('Unknown diagnostic command',flush=True)
 except KeyboardInterrupt:
     pass

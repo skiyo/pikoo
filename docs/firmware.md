@@ -2,7 +2,7 @@
 
 **English** | [简体中文](firmware.zh-CN.md) · [Documentation](README.md)
 
-> **Upgrading from an older build?** [Export family data and take a full backup](migration.md) before the first boot with Agent 3.0. The first read can migrate the snapshot format.
+> Use a new installation and current formats. Only family snapshots with `version: 2` are accepted. A storage error disables family operations. Preserve the Flash contents for diagnosis.
 
 ## Choose the operation
 
@@ -16,7 +16,7 @@
 | `forget` | Remove private configuration, including Wi-Fi and plugin startup settings | Reboot afterward; family data retained |
 | `restore` | All 16 MiB from backup | Same-board verified backup; overwrites current data |
 
-Use [Quick start](getting-started.md) for first install. For maintenance, `device.py upgrade` replaces the application for a matching layout, and `configure` writes private settings. Pass the board and build directory from [Board profiles](hardware-profiles.md). The older interactive `tools/usb-setup.py` retains DualEye defaults.
+Follow [Quick start](getting-started.md) for installation. Use `upgrade` only for a rebuild with the same board, partitions and data formats. Use `configure` for private settings.
 
 ## Build artifacts and partitions
 
@@ -33,7 +33,7 @@ Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use match
 
 Use the checked installer rather than manually guessing offsets. Routine configuration does not require full erase, Flash encryption provisioning or eFuse changes.
 
-The bench `release-manifest.json` identifies the source commit and compiled extensions. `pikoo-board.json` identifies the board and flash layout. Pass `--board` and `--build` explicitly and use the installer from that source commit. Read driver and readiness fields from USB `status`. The dry run checks local files, metadata and partition ranges; the write flow checks the connected device and its flash layout.
+Use `pikoo-board.json` and `status` to cross-check board and plugin selection. [Core CI packages](release.md) also include a source commit and checksums. A dry run checks local files only.
 
 ## Upgrade and configuration update
 
@@ -46,7 +46,7 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 python tools/device.py diagnose --port PORT --command status
 ```
 
-Run `configure` when settings need updating. For Audio Board or Core, substitute the matching `--board` and point `--build` at its build or extracted bench ZIP. Send `unmute` when you intend to resume voice. Same-board application upgrades retain service settings, family data and device preferences, including extension switches. A board or partition mismatch requires investigation and the backed-up first-install flow when appropriate.
+Use `configure` for settings changes. Substitute the matching board and local build directory. An application-only update keeps service configuration, family data and preferences. Use `unmute` to resume voice.
 
 ## Export and import data
 
@@ -72,7 +72,7 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup
 ```
 
-Restore overwrites all Flash, including newly created data and credentials. The command verifies the restored bytes; reset the board if it remains in download mode. Keep backups private. No automatic family-data merge or cross-board full-Flash migration is provided.
+Restore overwrites the whole Flash, including credentials and family data. Only restore a verified backup from this device. Reset if the board stays in download mode.
 
 ## Diagnostic commands
 
@@ -102,7 +102,7 @@ agent memory {"tool":"memory_list","offset":0}
 | `agent memory …` | `PIKOO_AGENT_MEMORY` with local data or an error |
 | `agent ask …` | `PIKOO_AGENT_REPLY` from a configured LLM task |
 
-`device.py diagnose` filters its output and omits `PIKOO_DEVICE`, `PIKOO_SCREEN_TOUCH`, `PIKOO_BUTTON` and `PIKOO_RGB`. Its standalone `agent ask` read window is 34 seconds. A weather task can take longer. The bundled `monitor.py` accepts a limited command list. Use the raw console for these cases. [Inspect the device](capabilities.md)
+`device.py diagnose` and `monitor.py` display device, button, touch, RGB, body and Agent receipts. Standalone `agent ask` waits up to 80 seconds for network setup and the reply. With a registered monitor the command is queued and its receipt appears in that monitor. A queue acknowledgement does not confirm execution.
 
 ### Routine diagnostics
 

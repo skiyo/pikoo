@@ -1,18 +1,6 @@
 #include "wake_model.hpp"
 #include "pikoo/wake_decision.hpp"
-#ifdef PIKOO_HAS_WAKE_POLICY
 #include "wake_policy_generated.hpp"
-#else
-#define PIKOO_WAKE_ROLLING 5
-#define PIKOO_WAKE_THRESHOLD .90f
-#endif
-#ifndef PIKOO_WAKE_TRIAL
-#define PIKOO_WAKE_TRIAL 0
-#endif
-#ifndef PIKOO_WAKE_MODEL_SHA256
-#define PIKOO_WAKE_MODEL_SHA256 "unbound"
-#define PIKOO_WAKE_POLICY_SHA256 "unbound"
-#endif
 const char *wake_model_identity(){return PIKOO_WAKE_MODEL_SHA256;}
 const char *wake_policy_identity(){return PIKOO_WAKE_POLICY_SHA256;}
 #include "esp_heap_caps.h"
@@ -31,7 +19,7 @@ extern "C" {
 #include <cmath>
 #include <cstring>
 #include <atomic>
-#if PIKOO_WAKE_TRIAL && CONFIG_IDF_TARGET_ESP32S3
+#if PIKOO_WAKE_STREAM_CONV && CONFIG_IDF_TARGET_ESP32S3
 #include "stream_conv.hpp"
 #endif
 static std::atomic<uint32_t> inference_max{0}, inference_count{0};
@@ -58,9 +46,9 @@ uint32_t wake_error_count(){return error_count.load();}
 uint32_t wake_max_inference_us(){return inference_max.load();}
 uint32_t wake_inference_count(){return inference_count.load();}
 extern const unsigned char
-    model_start[] asm("_binary_nihao_pikoo_tflite_start");
+    model_start[] asm("_binary_hi_pikoo_tflite_start");
 extern const unsigned char
-    model_end[] asm("_binary_nihao_pikoo_tflite_end");
+    model_end[] asm("_binary_hi_pikoo_tflite_end");
 static FrontendState frontend{};
 static tflite::MicroInterpreter *interpreter;
 static tflite::MicroMutableOpResolver<19> resolver;
@@ -92,7 +80,7 @@ bool wake_init() {
   resolver.AddAssignVariable();
   resolver.AddStridedSlice();
   resolver.AddConcatenation();
-#if PIKOO_WAKE_TRIAL && CONFIG_IDF_TARGET_ESP32S3
+#if PIKOO_WAKE_STREAM_CONV && CONFIG_IDF_TARGET_ESP32S3
   resolver.AddConv2D(pikoo::stream_conv::registration());
 #else
   resolver.AddConv2D();
@@ -115,11 +103,11 @@ bool wake_init() {
     return false;
   auto allocator = tflite::MicroAllocator::Create(arena, 262144);
   auto variables = tflite::MicroResourceVariables::Create(allocator, 24);
-  // The trial graph streams more weights per 30 ms step than DIO flash
+  // The built-in graph streams more weights per 30 ms step than DIO flash
   // can deliver in real time. Keep the immutable FlatBuffer in octal PSRAM
   // for the interpreter's lifetime. Do not change its weights or thresholds.
   const auto *model = model_start;
-  if (PIKOO_WAKE_TRIAL) {
+  if (PIKOO_WAKE_STREAM_CONV) {
     const size_t bytes = model_end - model_start;
     auto *copy = static_cast<uint8_t *>(
         heap_caps_aligned_alloc(64, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -135,10 +123,8 @@ bool wake_init() {
   auto input = interpreter->input(0);
   if (input->type != kTfLiteInt8 || input->bytes != 120)
     return false;
-  ESP_LOGI("wake", "experimental model ready; arena=%u",
+  ESP_LOGI("wake", "model ready; arena=%u",
            unsigned(interpreter->arena_used_bytes()));
-  if (PIKOO_WAKE_TRIAL)
-    ESP_LOGW("wake", "private best-available trial; formal wake acceptance is pending");
   return true;
 }
 size_t wake_arena_used_bytes() {
@@ -153,7 +139,6 @@ void wake_reset() {
   if (interpreter)
     interpreter->Reset();
 }
-void wake_mark_confirmed(){++detection_count;}
 bool wake_feed(const int16_t *pcm, size_t count,bool count_detection) {
   if (!interpreter) {
     return false;

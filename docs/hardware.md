@@ -28,7 +28,7 @@ The [Audio Board JSON](../firmware/boards/waveshare-audio-v1.1.json) records the
 
 Target: [Waveshare ESP32-S3-DualEye-LCD-1.28](https://docs.waveshare.net/ESP32-S3-DualEye-LCD-1.28/), non-touch, ESP32-S3, 16 MiB Flash, 8 MiB PSRAM, two GC9A01A 240 × 240 round displays, ES8311 output codec and ES7210 ADC.
 
-Prepare a compatible speaker and matching speaker cable, data-capable USB-C cable, stable 5 V USB supply, 2.4 GHz Wi-Fi and optional [printed enclosure](../hardware/enclosure/README.md). This release needs no battery, SD card or external microphone.
+Prepare a compatible speaker and matching speaker cable, data-capable USB-C cable, stable 5 V USB supply, 2.4 GHz Wi-Fi and optional [printed enclosure](../hardware/enclosure/README.md). This profile needs no battery, SD card or external microphone.
 
 Connect the speaker only to the documented **speaker connector**, never a same-looking power connector. Confirm connector labels and speaker impedance with the board documentation/vendor before powering it. Low-volume playback comes first.
 

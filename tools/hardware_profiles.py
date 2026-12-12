@@ -43,7 +43,7 @@ def load_profile(board, folder=PROFILES, *, simulation=False):
 
 
 def device_map(profile):
-    """Normalize role bindings without mutating the JSON or legacy profiles."""
+    """Normalize role bindings for single-button and camera-companion boards."""
     devices = dict(profile['devices'])
     if 'conversation_button' in devices:
         raise ValueError('Use buttons for a conversation key')

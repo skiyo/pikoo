@@ -2,15 +2,11 @@
 
 **English** | [简体中文](THIRD_PARTY.zh-CN.md)
 
-For Agent 3.0 builds, check the selected [board profile](docs/hardware-profiles.md) and the model hashes in the artifact manifest. [Standard model](models/hi-pikoo/README.md) · [Optional trial](models/hi-pikoo-20261211/MODEL_CARD.md) · [Publication checks](docs/public-audit.md)
+The [board profile](docs/hardware-profiles.md) selects the hardware dependencies. The [model card](models/hi-pikoo/MODEL_CARD.md) identifies the detector embedded in voice builds.
 
 ## Software inventory
 
-Optional prosody augmentation and matched-prefix preparation use [Praat-Parselmouth](https://github.com/YannickJadoul/Parselmouth) 0.4.7 (GPL-3.0-or-later, including Praat). It is a separately installed workstation dependency, not copied into Pikoo or linked into firmware; see `training/requirements-prosody.txt`. Its own license remains authoritative.
-
-Optional workstation synthesis/review uses [MLX Audio](https://github.com/Blaizzy/mlx-audio) 0.5.9 and MLX 0.32.4 (MIT), with separate pins in `training/requirements-local-audio.txt`. The source model cards for [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) and [Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) specify Apache-2.0. Converted MLX weights retain source terms and are not included here. Corpus rights still govern the wake model. These are not ESP32 dependencies. See [pronunciation development](models/hi-pikoo/MODEL_CARD.md).
-
-Versions below describe the current pinned integration, not a claim that all components are the latest. npm transitive dependencies are listed in [the lockfile-derived license inventory](docs/dependency-licenses.csv); ESP-IDF components and hashes are in `firmware/dependencies.lock`. Upstream license texts remain the authority.
+Use the lockfiles and [training requirements](training/requirements.txt) to match the selected build.
 
 | Component and source | Version / revision | Used for / relationship | License |
 |---|---|---|---|
@@ -28,10 +24,7 @@ Versions below describe the current pinned integration, not a claim that all com
 | [ws](https://github.com/websockets/ws) | 8.22.0 in simulator lockfile | Installed Node WebSocket dependency used by local simulator | MIT |
 | [TensorFlow](https://github.com/tensorflow/tensorflow) | 2.18.1 | Optional training/inference dependency | Apache-2.0 plus bundled third-party notices |
 | [NumPy](https://github.com/numpy/numpy) | 2.0.2 | Optional training dependency | BSD-3-Clause core plus bundled dependencies |
-| [Apache Arrow / PyArrow](https://github.com/apache/arrow) | 19.0.1 | Optional importer for the pinned MInDS-14 Parquet data | Apache-2.0; retain bundled dependency notices |
-| [FFmpeg](https://ffmpeg.org/legal.html) | Optional external CLI; integration baseline 8.1 | Offline pitch/tempo processing in a separate process; no binary or library bundled | Build-dependent LGPL/GPL; the observed Homebrew build reports GPL-3.0-or-later |
-| [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) / [MLX checkpoint](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit) | VoiceDesign 4-bit checkpoint `5c390979e4b93af5f2932f90742ca99c7dd04687` | Locally evaluated text-only TTS prototypes; no reference voice; used for reviewed synthetic TRAIN speech in the current wake model | Apache-2.0 model/code; no weights bundled here |
-| [MLX-Audio](https://github.com/Blaizzy/mlx-audio) / [MLX](https://github.com/ml-explore/mlx) | 0.5.9 / 0.32.4 | Optional isolated Apple Silicon runtime for the TTS prototype | MIT; dependencies retain their own notices |
+| [MLX-Audio](https://github.com/Blaizzy/mlx-audio) / [MLX](https://github.com/ml-explore/mlx) | 0.5.9 / 0.32.4 | Optional isolated Apple Silicon runtime for offline transcript review | MIT; dependencies retain their own notices |
 | [PyYAML](https://github.com/yaml/pyyaml) | 6.0.2 | Optional training configuration dependency | MIT |
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | 0.55.0 | Optional research-only transcript-to-phoneme training labels; installed separately | MIT |
 | [webrtcvad-wheels](https://github.com/daanzu/py-webrtcvad-wheels) | 2.0.14 | Optional voice-activity dependency | MIT wrapper; bundled WebRTC VAD retains upstream BSD-style terms |
@@ -47,8 +40,8 @@ External voice, reasoning and search APIs are configured by the operator; their 
 
 ## Current wake weights and data
 
-The current weights are tracked in Git and available as release assets with [separate non-commercial model terms](models/hi-pikoo/LICENSE.md), a [model card](models/hi-pikoo/MODEL_CARD.md) and [source attribution](models/hi-pikoo/ATTRIBUTION.md). ChildMandarin, LibriSpeech, ESC-50, reviewed public speech and synthetic provider outputs contribute to the current model; original audio is not redistributed. ChildMandarin's gated conditions do not expressly name trained weights. Do not interpret attribution as an assertion of all additional permissions.
+The [Hi Pikoo detector](models/hi-pikoo/README.md) uses [non-commercial terms](models/hi-pikoo/LICENSE.md). The [source inventory](models/hi-pikoo/ATTRIBUTION.md) describes OpenAI API synthesis, Kokoro, Piper, FLEURS, LibriSpeech and MUSAN. Retain the model card, permissions, license and attribution with redistributed weights.
 
 Original Pikoo code, graphics and documentation use Apache-2.0. This does not relicense third-party source, data, provider models or the published wake weights. Binary release packages include the actual bundled dependency license texts.
 
-Model publication permission is confirmed by the project maintainer; see models/hi-pikoo/PERMISSION.md. Existing source and non-commercial terms remain applicable.
+The [maintainer record](models/hi-pikoo/PERMISSION.md) applies to the identified weights only. CI distributes only model-free Core firmware. Training audio, household data and checkpoints are excluded.

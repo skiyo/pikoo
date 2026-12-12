@@ -13,12 +13,11 @@ import os
 import re
 import signal
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import time
 from check_wake_policy import validate as validate_policy
-from monitor_control import registered_socket
+from monitor_control import command as send_command, registered_socket
 
 
 def sha(path):
@@ -27,21 +26,16 @@ def sha(path):
 
 def trial_configuration(firmware, model, policy_path, test_report, diagnostic=False):
     """Formal Hi trials require completed, consumed full TEST evidence."""
-    if not model and not policy_path:
-        if not diagnostic:
-            raise ValueError('Formal trials require the frozen Hi model and policy')
-        return {'wake_phrase': '你好 Pikoo', 'pronunciation': 'legacy Chinese diagnostic only',
-                'runtime_identity_required': False, 'policy_sha256': None}
     if not model or not policy_path:
         raise ValueError('Provide both wake model and policy')
-    policy = validate_policy(model, json.loads(policy_path.read_text()), allow_trial=diagnostic)
+    policy = validate_policy(model, json.loads(policy_path.read_text()))
     if firmware.get('model_sha256') != sha(model) or firmware.get('policy_sha256') != sha(policy_path):
         raise ValueError('Verified flash manifest differs from the frozen model/policy')
     version = firmware.get('firmware_version')
     if not isinstance(version, str) or not version:
         raise ValueError('Expected installed firmware version required')
     config = {'wake_phrase': 'Hi, Pikoo',
-        'pronunciation': 'piku or piko' if policy['target']=='hi-piku-piko-v2' else 'piku only',
+        'pronunciation': 'piku or piko',
         'runtime_identity_required': True, 'model_sha256': sha(model),
         'policy_sha256': sha(policy_path), 'firmware_version': version}
     if diagnostic:
@@ -109,14 +103,10 @@ class Monitor:
     def command(self, text):
         if text not in {'status', 'mute', 'unmute', 'wake test on', 'wake test off'}:
             raise ValueError('Trial tooling must never simulate a wake')
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-            connection.settimeout(3)
-            connection.connect(str(self.socket_path))
-            connection.sendall((text + '\n').encode())
-            reply = json.loads(connection.recv(8192))
-            if reply.get('queued') != text:
-                raise RuntimeError('Monitor did not queue requested trial command')
-            return reply
+        reply = send_command(self.socket_path, text)
+        if reply.get('queued') != text:
+            raise RuntimeError('Monitor did not queue requested trial command')
+        return reply
 
     def state(self):
         started = time.time()

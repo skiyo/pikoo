@@ -122,9 +122,6 @@ Json tool_schemas(bool search, bool extract) {
   add_tool(tools.get(), "family_list",
            "Read or modify device shopping and todo lists",
            R"(["shopping","todo"])");
-  add_tool(tools.get(), "family_memory",
-           "Read memory or change it only at the user's explicit request",
-           R"(["memory"])");
   auto add = [&](const char *name, const char *description, const char *key) {
     auto t = event("function");
     set_text(t.get(), "name", name);
@@ -181,10 +178,8 @@ bool FamilyStore::load(const std::string &value) {
     return false;
   auto o = parse(value);
   auto version = field(o.get(), "version");
-  if (!cJSON_IsNumber(version) ||
-      (version->valuedouble != 1 && version->valuedouble != 2))
-    return false;
-  if (!prepare_memory(o.get(), version->valueint == 1) ||
+  if (!cJSON_IsNumber(version) || version->valuedouble != 2 ||
+      !prepare_memory(o.get()) ||
       json(o.get()).size() > Capacity)
     return false;
   for (const auto key : {"shopping", "todo"})
@@ -195,15 +190,16 @@ bool FamilyStore::load(const std::string &value) {
   if (!cJSON_IsArray(calls) || cJSON_GetArraySize(calls) > int(MaxCalls) ||
       !cJSON_IsArray(history) || cJSON_GetArraySize(history) > int(MaxHistory))
     return false;
+  std::set<std::string> receipts;
   for (auto item = calls->child; item; item = item->next) {
     const auto id = text(item, "id");
-    if (id.empty() || id.size() > 128)
+    if (id.empty() || id.size() > 128 || !receipts.insert(id).second)
       return false;
   }
   for (auto item = history->child; item; item = item->next) {
     const auto role = text(item, "role");
     if ((role != "user" && role != "assistant") ||
-        text(item, "text").size() > MaxText)
+        !cJSON_IsString(field(item, "text")) || text(item, "text").size() > MaxText)
       return false;
   }
   data_ = std::move(o);
@@ -228,8 +224,7 @@ std::string FamilyStore::call(const std::string &id, const std::string &name,
     return error("invalid_call");
   const auto o = parse(arguments);
   const auto group = text(o.get(), "group");
-  if ((name == "family_memory" && group == "memory") ||
-      name.rfind("memory_", 0) == 0)
+  if (name.rfind("memory_", 0) == 0)
     return memory(id, name, o.get());
   if (name != "family_list" || (group != "shopping" && group != "todo"))
     return error("unknown_tool");

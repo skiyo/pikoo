@@ -13,15 +13,13 @@ import re
 import subprocess
 
 from public_prompts import PUBLIC_PROMPTS
-from check_wake_policy import validate
+from check_wake_policy import BUILTIN_SHA256, validate
 
-RELEASE_MODEL = 'models/hi-pikoo'
-TRIAL_MODEL = 'models/hi-pikoo-20261211'
-REVIEWED_WEIGHTS = {
-    f'{RELEASE_MODEL}/hi_pikoo.tflite',
-    f'{RELEASE_MODEL}/checkpoint.weights.h5',
-    f'{TRIAL_MODEL}/hi_pikoo.tflite',
-}
+MODEL = 'models/hi-pikoo'
+REVIEWED_WEIGHTS = {f'{MODEL}/hi_pikoo.tflite'}
+MODEL_FILES = {'hi_pikoo.tflite', 'wake-policy.json', 'README.md', 'README.zh-CN.md',
+               'MODEL_CARD.md', 'MODEL_CARD.zh-CN.md', 'LICENSE.md', 'ATTRIBUTION.md',
+               'PERMISSION.md', 'distribution-status.json'}
 AUDIO={'.wav','.pcm','.aiff','.mp3','.m4a','.flac'}
 SECRETS=[
     ('private_key',re.compile(rb'(?m)^\s*-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),
@@ -39,7 +37,22 @@ def check_file(name,data):
         or p.name in ('USER.md','MEMORY.md') or p.name.startswith('.env') and p.name!='.env.example'
         or any(part in ('node_modules','managed_components','__pycache__','private') for part in p.parts)):
         issue('private_or_generated_artifact')
-    if (p.suffix=='.tflite' or name.endswith('.weights.h5')) and name not in REVIEWED_WEIGHTS:issue('unreviewed_weights')
+    if p.suffix.lower() in {'.tflite', '.keras', '.h5', '.onnx', '.pt', '.ckpt'} and name not in REVIEWED_WEIGHTS:
+        issue('unreviewed_weights')
+    if (p.suffix.lower() in {'.log', '.pem', '.key', '.jsonl', '.npz', '.npy', '.bak', '.zip', '.elf'}
+            or (p.suffix.lower() == '.bin' and name != 'firmware/plugins/display/fonts/pikoo_photo_font.bin')
+            or p.name in {'device.json', 'credentials.json', 'snapshot.json', 'backup.json'}
+            or any(part in ('backups', 'recordings', 'runs') for part in p.parts)):
+        issue('private_or_generated_artifact')
+    if ((name.startswith('models/') and (p.parent != Path(MODEL) or p.name not in MODEL_FILES | {'SHA256SUMS'}))
+            or name.startswith(('docs/releases/', 'docs/migration.', 'training/policies/'))
+            or name in ('docs/verification.json', 'docs/body-verification.md', '.github/workflows/release.yml')):
+        issue('unexpected_publication_file')
+    if name.startswith(('firmware/', 'sdk/', 'docs/')) and p.suffix in {'.cpp', '.hpp', '.inc', '.md', '.cmake', '.txt'}:
+        if re.search(rb'\b(family_memory|PIKOO_ALLOW_TRIAL_WAKE|nihao_pikoo|PIKOO_WAKE_VETO)\b',data):
+            issue('retired_interface')
+    if re.search(rb'(?:/Users/|[A-Z]:\\Users\\)[\w.-]+[/\\]', data) and b'\0' not in data[:4096]:
+        issue('personal_path')
     for kind,pattern in SECRETS:
         if pattern.search(data):issue(kind)
     if name.startswith('examples/') and p.suffix=='.json':
@@ -55,48 +68,33 @@ def check_file(name,data):
         except (ValueError,UnicodeError):issue('invalid_example_json')
     return issues
 
-def check_model(root, name=RELEASE_MODEL):
-    folder = root / name
-    issues = []
-    trial = name == TRIAL_MODEL
-    required = {'hi_pikoo.tflite', 'LICENSE.md', 'ATTRIBUTION.md', 'MODEL_CARD.md',
-                'MODEL_CARD.zh-CN.md', 'wake-policy.json', 'distribution-status.json'}
-    if trial:
-        required.update({'PERMISSION.md', 'bench.json'})
-    else:
-        required.update({'checkpoint.weights.h5', 'model-config.json'})
-    listed = set()
-    for line in (folder/'SHA256SUMS').read_text().splitlines():
-        expected, filename = line.split('  ', 1)
-        path = folder / filename
-        if (Path(filename).name != filename or not path.is_file()
-                or hashlib.sha256(path.read_bytes()).hexdigest() != expected):
-            issues.append({'file': f'{name}/{filename}', 'kind': 'checksum_mismatch'})
-        listed.add(filename)
-    if not required.issubset(listed):
-        issues.append({'file': f'{name}/SHA256SUMS', 'kind': 'incomplete_model_checksums'})
-
-    policy = json.loads((folder/'wake-policy.json').read_text())
-    model = folder/'hi_pikoo.tflite'
-    if not model.is_file() or hashlib.sha256(model.read_bytes()).hexdigest() != policy['model_sha256']:
-        issues.append({'file': f'{name}/hi_pikoo.tflite', 'kind': 'policy_hash_mismatch'})
-    elif trial:
+def check_model(root):
+    folder = root / MODEL
+    try:
+        entries = {}
+        for line in (folder/'SHA256SUMS').read_text().splitlines():
+            sha, name = line.split('  ', 1)
+            if name not in MODEL_FILES or name in entries or sha != hashlib.sha256((folder/name).read_bytes()).hexdigest():
+                raise ValueError('Checksum entry mismatch')
+            entries[name] = sha
+        if set(entries) != MODEL_FILES:
+            raise ValueError('Incomplete checksums')
+        model = folder/'hi_pikoo.tflite'
+        if entries[model.name] != BUILTIN_SHA256 or model.stat().st_size != 516016:
+            raise ValueError('Model identity mismatch')
+        validate(model, json.loads((folder/'wake-policy.json').read_text()))
         status = json.loads((folder/'distribution-status.json').read_text())
-        bench = json.loads((folder/'bench.json').read_text())
-        try:
-            validate(model, policy, allow_trial=True)
-        except ValueError:
-            issues.append({'file': f'{name}/wake-policy.json', 'kind': 'invalid_trial_policy'})
-        if (policy['development_passed'] is not False or status.get('status') != 'maintainer_confirmed'
-                or status.get('applies_to') != ['hi_pikoo.tflite']
-                or status.get('clearance_evidence') != ['PERMISSION.md']
+        if (status.get('status') != 'maintainer_confirmed'
+                or status.get('model_sha256') != BUILTIN_SHA256
                 or status.get('release_eligible') is not False
-                or policy['model_sha256'] not in (folder/'PERMISSION.md').read_text()
-                or status.get('model_sha256') != policy['model_sha256']
-                or bench.get('model_sha256') != policy['model_sha256']
-                or bench.get('policy') != {k: policy[k] for k in ('rolling', 'threshold')}):
-            issues.append({'file': name, 'kind': 'trial_identity_mismatch'})
-    return issues
+                or status.get('applies_to') != [model.name]
+                or status.get('clearance_evidence') != ['PERMISSION.md']
+                or BUILTIN_SHA256 not in (folder/'PERMISSION.md').read_text()):
+            raise ValueError('Missing or mismatched weight permission')
+    except (ValueError, KeyError, OSError, TypeError, AttributeError):
+        return [{'file': MODEL, 'kind': 'invalid_model_manifest_or_policy'}]
+    return []
+
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[1]);args=ap.parse_args();root=args.root.resolve()
@@ -110,8 +108,9 @@ def main():
                 link=link.split(' "')[0].strip('<>');target=link.split('#')[0]
                 if target and not re.match(r'^[A-Za-z][\w+.-]*:',target) and not (p.parent/target).exists():issues.append({'file':name,'kind':'broken_local_link'})
     issues.extend(check_model(root))
-    issues.extend(check_model(root, TRIAL_MODEL))
-    status=json.loads((root/'models/hi-pikoo/distribution-status.json').read_text())
-    print(json.dumps({'tracked_files':len(files),'technical_publication_check':'failed' if issues else 'passed','issues':issues,'model_distribution_status':status['status'],'board_acceptance':'separate review required'},ensure_ascii=False))
+    expected = {f'{MODEL}/{name}' for name in MODEL_FILES | {'SHA256SUMS'}}
+    if not expected.issubset(files):
+        issues.append({'file': MODEL, 'kind': 'untracked_model_files'})
+    print(json.dumps({'tracked_files':len(files),'technical_publication_check':'failed' if issues else 'passed','issues':issues,'firmware_distribution':'model-free Core only','board_acceptance':'separate review required'},ensure_ascii=False))
     return bool(issues)
 if __name__=='__main__':raise SystemExit(main())

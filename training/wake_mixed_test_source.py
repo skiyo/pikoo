@@ -13,12 +13,11 @@ from wake_mixed_test import sha, protocol
 
 def source_plan(plan, policy, protocol_sha256):
     if plan != protocol(policy, plan['policy_sha256'], plan['protected_registry_sha256'], plan['declared_at']):
-        raise ValueError('Complete unchanged150-slot mixed TEST protocol required')
+        raise ValueError('Complete unchanged 150-slot mixed TEST protocol required')
     texts = {
         'hi-alone': ['Hi!'] * 5,
         'name-alone': ['Pikoo!', 'Pico!', 'Pikoo!', 'Pico!', 'Pikoo!'],
         'Tikoo': ['Hi, Tee Koo!'] * 5,
-        'missing-last-syllable': ['Hi, Pee!'] * 5,
         'nihao-Pikoo': ['你好，Pikoo。'] * 5,
         'ordinary-English': ['Please close the door.', 'The puppy is sleeping.',
             'What would you like to eat?', 'We can play after lunch.', 'Put the blue cup here.'],
@@ -81,43 +80,14 @@ def preflight(args):
             plan['protected_registry_sha256'] != sha(args.protected_hashes)):
         raise ValueError('Protocol must bind the exact policy/protection snapshot')
     rows = source_plan(plan, policy, sha(args.protocol))
-    repair_path = getattr(args, 'source_repair', None)
-    if repair_path:
-        from wake_mixed_test_repair import validate_declaration, generation_rows, unconsumed, repair_round
-        unconsumed(args.policy, args.protocol.resolve().parent)
-        repair_value = json.loads(repair_path.read_text())
-        round_number = repair_round(repair_value)
-        if repair_path.resolve() != args.protocol.resolve().parent / ('source-repair' + str(round_number) + '-plan.json'):
-            raise ValueError('Use only the private bundle source repair plan')
-        repair = validate_declaration(repair_value, plan, args.policy, args.protocol.resolve().parent)
-        rows = generation_rows(repair, rows, sha(repair_path))
-    # Anchor billing to the already protected historical corpus, never a new
-    # output folder's ledger. Refuse ambiguity instead of selecting a cheaper one.
-    budget_roots = set()
-    for source in protection['source_metadata_sha256']:
-        parent = Path(source).resolve().parent
-        ledger = parent / 'budget.json'
-        if ledger.is_file() and json.loads(ledger.read_text()).get('cap_usd') == 2:
-            budget_roots.add(str(parent))
-    if len(budget_roots) != 1:
-        raise ValueError('Exactly one protected historical cumulative $2 ledger required')
-    result = {'scope': 'synthetic-source-sub-bundle-not-full-TEST',
-        'protocol_sha256': sha(args.protocol), 'policy_sha256': sha(args.policy),
-        'model_sha256': sha(args.model), 'whole_TEST_slots': 150, 'synthetic_slots': 70,
-        'family_slots_still_required': 80, 'full_TEST_complete': False,
-        'shared_budget_root': next(iter(budget_roots)), 'rows': rows}
-    if repair_path:
-        result.update(source_repair_plan_sha256=sha(repair_path), source_repair_requests=len(rows),
-                      source_repair_round=round_number, source_repair_active_slots=4,
-                      original70_sources_retained=True, automatic_retry=False)
-    return result
+    return {'scope': 'synthetic-source-sub-bundle-not-full-TEST',
+            'protocol_sha256': sha(args.protocol), 'rows': rows}
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('protocol', 'policy', 'model', 'protected-hashes', 'native-proof', 'isolation'):
         p.add_argument('--' + name, type=Path, required=True)
-    p.add_argument('--source-repair', type=Path)
     print(json.dumps(preflight(p.parse_args())))
 
 

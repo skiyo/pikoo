@@ -44,7 +44,6 @@ public:
   BackendAgent(FamilyStore &store, Request request, Reply reply,
                Progress progress = {});
   void protect(bool storage_ready, std::function<std::string()> skills = {}) {
-    guarded_ = true;
     storage_ready_ = storage_ready;
     skills_ = std::move(skills);
   }
@@ -80,7 +79,7 @@ private:
   void finish(const std::string &message);
   void register_core_tools();
   void prepare_turn();
-  bool guarded_ = false, storage_ready_ = true;
+  bool storage_ready_ = true;
   std::function<std::string()> skills_;
   std::string user_, weather_date_, weather_city_, city_context_, default_city_;
   FamilyStore &store_;

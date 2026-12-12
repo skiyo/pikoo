@@ -21,9 +21,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('manifest','review','model','policy','protected-hashes','micro-check','output'):
         p.add_argument('--'+name,type=Path,required=True)
-    p.add_argument('--allow-trial',action='store_true')
     a=p.parse_args();os.umask(0o077)
-    policy=frozen(a.model,a.policy,a.allow_trial)
+    policy=frozen(a.model,a.policy)
     review=json.loads(a.review.read_text())
     if (not review.get('complete') or review['manifest_sha256']!=sha(a.manifest)
             or review['model_sha256']!=sha(a.model) or review['policy_sha256']!=sha(a.policy)):
@@ -72,7 +71,7 @@ def main():
         'quality_invalid':len(rows)-len(cases),'real_child_tested':False,
         'household_used':False,'hardware_tested':False,'formal_goal_completed':False,
         'development_passed':policy['development_passed'],
-        'trial_only':policy.get('trial_authorized',False),'model_or_policy_selected_using_test':False}
+        'model_or_policy_selected_using_test':False}
     (a.output/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     marker_data=json.loads(marker.read_text());marker_data['status']='completed-consumed';marker_data['report_sha256']=sha(a.output/'report.json')
     marker.write_text(json.dumps(marker_data,indent=2)+'\n')

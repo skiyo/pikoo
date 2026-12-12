@@ -1,81 +1,64 @@
-# Wake-model training
+# Train and evaluate Hi Pikoo
 
 **English** | [简体中文](README.zh-CN.md)
 
-This guide covers local wake-model development. Current DualEye and Audio Board firmware both compile `wake` by default. Audio Board selects the approved Hi Pikoo model by default, and the DualEye build takes an explicit model path. Training is a separate workflow. [Board profiles](../docs/hardware-profiles.md)
+The [bundled detector](../models/hi-pikoo/README.md) is ready for local builds. A public checkpoint and the original recordings are unavailable. Use this pipeline with your own authorized material to train a compatible model or measure the frozen detector. A new run will not reproduce the bundled weights byte for byte.
 
-Target: complete **Hi + piku / piko**, naturally connected or spoken with Chinese-accented Hi. Incidental full Hi Tikoo/Tiko triggers are tolerated, not a recall promise. Hi alone, an isolated name and incomplete phrases remain negative. This pipeline runs offline and is not part of live dialogue.
+## Environment
 
-[December 11 wake candidate](../models/hi-pikoo-20261211/MODEL_CARD.md) · Opt-in non-commercial build for Audio Board testing.
-
-**Scope of a wake test** — Record the weight and policy hashes, audio source, board, microphone state and trial count. For Agent 3.0, test the [transition into a voice session](../docs/conversation-lifecycle.md) separately. A detector hit alone cannot establish a successful connection or a spoken reply.
-
-## Use the published model
-
-[Model card](../models/hi-pikoo/MODEL_CARD.md) · [Weights and checkpoint](../models/hi-pikoo/README.md) · [Terms and sources](../models/hi-pikoo/ATTRIBUTION.md)
-
-The package contains `hi_pikoo.tflite`, `checkpoint.weights.h5`, `model-config.json`, `wake-policy.json` and checksums. Source weights are 98,064 bytes; family recordings and raw datasets are excluded. The checkpoint configuration is 96 channels, 64 head units, 72 ordered context steps, no batch normalization, seed 42. Reconstruct with `hi_pikoo_model.build(upstream, **configuration)` using only its supported arguments; the JSON also contains metadata, not all fields are function arguments.
-
-The model belongs to the local wake plugin. To build with published weights, choose a wake-enabled board build in [Board profiles](../docs/hardware-profiles.md#choose-a-build). Model training and evaluation apply to the named model and policy. Firmware builds and board acceptance have their own records.
-
-## Training environment
+Use Python 3.11 in a separate environment. Run commands from the repository root. The CMake target needs the managed components from a completed [voice board build](../docs/getting-started.md). Use a fresh private directory for all inputs and outputs.
 
 ```sh
 python3.11 -m venv .venv
-.venv/bin/pip install -r training/requirements.txt
-git clone https://github.com/OHF-Voice/micro-wake-word.git training/vendor/micro-wake-word
-git -C training/vendor/micro-wake-word checkout 4665173cd35f1cff9a61e06fc427f124766c488e
-.venv/bin/python training/hi_pikoo_train.py --help
-.venv/bin/python training/wake_int8_iterate.py --help
+. .venv/bin/activate
+python -m pip install -r training/requirements.txt
+python -m unittest discover -s training -p 'test_*.py'
+WORK="$HOME/.config/pikoo/lab"
+mkdir -p "$WORK"
+chmod 700 "$WORK"
+MODEL=models/hi-pikoo/hi_pikoo.tflite
+python training/check_esp32_model.py --model "$MODEL" --output "$WORK/static.json"
+cmake -S training/micro_check -B "$WORK/micro"
+cmake --build "$WORK/micro" -j 2
+MICRO="$WORK/micro/pikoo_micro_check"
+"$MICRO" "$MODEL"
 ```
 
-TensorFlow 2.18.1, NumPy 2.0.2 and pymicro-features 2.0.2 are pinned. Streaming layers/conversion come from the pinned Apache-2.0 microWakeWord checkout. Install FFmpeg separately for pitch-preserving `atempo` augmentation; no FFmpeg binary is bundled.
+The static checker inspects model size, tensors and operators. The host Micro runtime allocates a 256 KiB arena and probes state resets. A failure here calls for checking the exact model, pinned components and runtime versions. Measure actual ESP32-S3 memory and timing on the board.
 
-## Data contract
+## Evaluate the included detector
 
-Declare the target in a JSON contract before preparing data: `target=hi-piku-piko-v2`, `accepted_names=[piku,piko]`, `declared_before_corpus_training=true`. Manifests contain local relative paths, waveform SHA-256, split, binary label, target contract, source family/speaker and content-review evidence. Read `hi_pikoo_train.py:admit` and the command `--help` before preparing a corpus. A protected-hash registry lists recordings that may never enter TRAIN/DEV.
-
-Use legally accessed source data locally. ChildMandarin contributes real-child ordinary speech, not recordings of the target phrase. Synthetic “childlike” is a delivery style, not real-child evidence. Exact generated-waveform pronunciation/content review is required; prompts and ASR alone cannot establish labels.
-
-TRAIN/DEV/TEST must isolate source families and all descendants. Family recordings are TEST only after a candidate is frozen, never training, augmentation, calibration or model selection. Keep original waveforms, review evidence and source terms private. No data/model downloads or paid synthesis are initiated by the normal software checks.
-
-## Pipeline
-
-1. `hi_pikoo_train.py` prepares bounded 16 kHz microfrontend features and trains/exports the independent causal network from reviewed manifests. See its explicit manifest, background, protected-registry, upstream, contract and output arguments.
-2. `wake_int8_iterate.py` supports controlled refinement with native Micro DEV scoring. Optional admission and tempo arguments require corresponding evidence; do not manufacture gate files to bypass validation.
-3. `wake_tempo.py` applies FFmpeg `atempo` at 1.15/1.30/1.50 to TRAIN while preserving pitch. Time labels are transformed before acoustic augmentation. Descendants remain in their source split.
-4. `sequence_export_check.py`, `streaming_runtime.py` and `micro_check/` validate stateful export, reset and backend agreement. Compare quantized/native decisions, not float accuracy alone.
-5. Freeze the candidate and its policy before opening independent TEST. `wake_native_finalize.py` retains strict evaluation/provenance gates; the distributed policy is its sanitized runtime subset, not a fabricated acceptance certificate.
-
-The repository provides code and the current checkpoint, not the raw private training manifests. Reproducing byte-identical weights requires the exact authorized data and evidence; rebuilding the released firmware only requires the published TFLite/policy pair.
-
-## Deployment checks
-
-To check the standard model, run both commands from the repository root in the training environment. The first checks tensors, operators and the specified Flash budget. The second checks the exact model hash, frontend settings and policy. Use temporary output paths.
+Prepare `test.json` as an array of distinct clips. Each row has a relative `path` to a mono PCM16 WAV at 16 or 24 kHz, a `sha256` of the file, `split` set to `test` and numeric `label` 1 or 0. For a target include `completion_ms` measured from clip start and an optional `cohort` such as `piku`. Include negatives such as incomplete phrases, near phrases, ordinary speech and room noise. Never tune on TEST.
 
 ```sh
-.venv/bin/python training/check_esp32_model.py --model models/hi-pikoo/hi_pikoo.tflite --max-model-bytes 524288 --output /tmp/pikoo-model-check.json
-.venv/bin/python tools/check_wake_policy.py --model models/hi-pikoo/hi_pikoo.tflite --policy models/hi-pikoo/wake-policy.json --output /tmp/wake_policy_generated.hpp
+python training/evaluate.py --manifest "$WORK/test.json" --micro-check "$MICRO" --output "$WORK/metrics.json"
 ```
 
-Use the correct Micro backend for agreement. Device inference/arena numbers, full concurrent audio/display behavior, natural-rate family recall and continuous background false wakes are different checks. Do not reset the audio frontend between negative clips in a continuous playback trial. Formal real-child/8-hour/72-hour acceptance remains incomplete; see the model card.
+The evaluator uses the frozen three-step mean and exact threshold. It compares three reset traces and reports per-cohort hits, negative clips with any trigger, early activations and p95 latency. Keep the report private. A passing host sample cannot establish population recall or device acceptance. [Known limits](../models/hi-pikoo/MODEL_CARD.md)
 
-Optional Node-based synthesis and audit tools use their own locked dependency: run `npm ci --ignore-scripts` in `training/` before explicit generation. Importing planning/unit-test modules does not access providers.
+## Train with admitted data
 
-## Run the training tests locally
+1. Establish provenance, consent, retention and permitted use. Reserve speakers and waveform hashes across TRAIN, validation and TEST. Keep family, evaluation-only and protected samples out of training. [Isolation checks](wake_test_isolation.py) · [Review](hi_pikoo_review.py) · [Admission](hi_pikoo_admit.py)
+2. Save the contract below as `target.json` before preparing labels. For offline ASR review on Apple Silicon use [separate dependencies](requirements-local-audio.txt) and a local ASR model. Confirm pronunciation independently. Inspect the quarantine output before proceeding.
 
-Point both test variables at the pinned checkout above. Some tests skip when only one path is set. Check the final count and any skips. The suite exercises local features, model export and evaluation code without acquiring a corpus or generating paid audio.
+```json
+{"target":"hi-piku-piko-v2","accepted_names":["piku","piko"],"declared_before_corpus_training":true}
+```
+
+3. Prepare `admitted.json` from the admission tool, `background.json` with eligible background metadata and `protected.json` with the `audio_sha256` registry. Keep the referenced files relative to their manifests. Use a clean checkout of the pinned microWakeWord source.
 
 ```sh
-export PIKOO_WAKE_UPSTREAM="$PWD/training/vendor/micro-wake-word"
-export PIKOO_MWW_UPSTREAM="$PIKOO_WAKE_UPSTREAM"
-.venv/bin/python -m unittest discover -s training -p 'test_*.py'
+git clone https://github.com/OHF-Voice/micro-wake-word.git "$WORK/upstream"
+git -C "$WORK/upstream" checkout 4665173cd35f1cff9a61e06fc427f124766c488e
+python training/hi_pikoo_admit.py --help
+python training/hi_pikoo_train.py --manifest "$WORK/admitted.json" --background-manifest "$WORK/background.json" \
+  --protected-hashes "$WORK/protected.json" --target-contract "$WORK/target.json" \
+  --upstream "$WORK/upstream" --output "$WORK/comparison"
+python training/hi_pikoo_verify.py --comparison "$WORK/comparison" --micro-check "$MICRO" --freeze-output "$WORK/frozen"
 ```
 
-## Choose a workflow
+4. Training checks source isolation, exports stateful INT8 and compares sequence and streaming outputs. Verification uses TRAIN fixtures and development data. If no eligible candidate survives, inspect the comparison report and leave TEST sealed. For fresh independent testing, [review](hi_pikoo_sealed_review.py) before [scoring](hi_pikoo_sealed_score.py). Retain consumption markers.
 
-- To use Pikoo, use the published TFLite/policy pair; training is unnecessary.
-- To inspect a checkpoint, reconstruct the architecture described in `model-config.json`, load weights and verify stateful export before changing thresholds.
-- To train a replacement, obtain authorized data, create the required reviewed manifests and reserve independent TEST before selection.
+## Board checks
 
-Keep corpus roots, generated audio, API credentials and experiment outputs outside the public repository. Start with each script's `--help`; do not copy private paths into public commands. Feature extraction, floating-point training, quantization, native runtime agreement and board scheduling are separate validation stages. Report skips and the actual data/evaluation scope. Read the [model card](../models/hi-pikoo/MODEL_CARD.md) before comparing metrics.
+From an ESP-IDF shell, `bash tools/build-device.sh --board waveshare-dualeye-1.28 --wake-benchmark` builds a dedicated synthetic diagnostic in `firmware/build-wake-benchmark`. It drives the display with the microphone, amplifier and network off. Record `wake_bench` allocation status, arena use, 600 measured steps, p99, maximum and steps over 30 ms. For each production profile also test capture, playback, environmental false wakes and simultaneous plugins with the normal build. See [diagnostic trials](../tools/wake-trials.py) and [USB controls](../docs/firmware.md).

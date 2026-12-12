@@ -35,7 +35,7 @@ def read_audio(p):
         rate = w.getframerate()
         pcm = np.frombuffer(w.readframes(w.getnframes()), '<i2').astype(np.float32)
     if rate != 16000:
-        from generate_google import resample
+        from resampling import resample
         pcm = resample(pcm, rate).astype(np.float32)
     return pcm
 
@@ -317,7 +317,7 @@ def main():
         snapshot.mkdir()
         for name in ('hi_pikoo_train.py', 'hi_pikoo_model.py', 'hi_pikoo_contract.py',
                      'hi_pikoo_review.py', 'hi_pikoo_timing.py', 'hi_pikoo_contrast.py', 'streaming_runtime.py', 'acoustic_augment.py',
-                     'generate_google.py', 'sequence_export_check.py', 'check_esp32_model.py', 'requirements.txt'):
+                     'resampling.py', 'sequence_export_check.py', 'check_esp32_model.py', 'requirements.txt'):
             shutil.copyfile(Path(__file__).with_name(name), snapshot/name)
     sets = prepare(selected, background)
     x, y, w, info = sets['train']

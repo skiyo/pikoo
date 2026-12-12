@@ -43,3 +43,8 @@ USB `status` 的 `drivers`、`interaction_preset`、`display_view` 和就绪字�
 优先使用 GitHub 私密漏洞报告渠道，附上影响版本、攻击前提、使用假数据的复现步骤与影响。若未启用私密报告，可只发一个请求私密联系渠道的最小 Issue，不公开敏感内容。不要在 Issue 中上传真实密钥、家庭录音或设备快照。
 
 [配置](docs/configuration.zh-CN.md) · [USB 维护](docs/firmware.zh-CN.md) · [公开检查](docs/public-audit.zh-CN.md)
+
+
+## 本地诊断
+
+USB 可在静音待机时读写家庭记忆或发起联网任务。限制他人接触串口和监视器套接字。诊断输出可能包含工具参数、回执和私人问题，请勿公开日志、照片或完整 Flash 备份。遇到存储错误时停止写入，保留原始备份。

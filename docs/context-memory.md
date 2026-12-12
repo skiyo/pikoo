@@ -45,4 +45,4 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 
 `agent_data` holds two family snapshot slots in Flash. `agent_secret` holds private configuration, including network and service credentials. Ordinary `nvs` holds preferences and USB overrides. The optional microSD card stores none of these. A reviewed photo stays in RAM.
 
-Exporting family data excludes credentials but retains private content. Import replaces the snapshot. Back up before crossing versions. [Migration and rollback](migration.md) · [Record implementation](../firmware/core/memory.inc) · [Flash commit](../firmware/platform/esp32/main/agent_storage.cpp)
+A new store starts empty. The active slot must contain a valid **v2** snapshot. Invalid data or a damaged slot pointer disables access without modifying either slot. Check `memory` in `PIKOO_EXTENSIONS`. [Export and import](firmware.md) replace the destination snapshot. Exported data excludes credentials and still contains private content. [Records](../firmware/core/memory.inc) · [Flash storage](../firmware/platform/esp32/main/agent_storage.cpp)

@@ -30,9 +30,44 @@ def registered_socket(port):
     return target
 
 
+commands={'status','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270'}
+commands.update({'eyes freeze','eyes resume'})
+commands.update(f'volume {db}' for db in range(-50,1))
+
+commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
+                 'touch check', 'button check', 'button check off', 'rgb status',
+                 'rotate 0', 'rotate 180'})
+RECEIPTS = ('PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
+            'PIKOO_BODY_RESULT ', 'PIKOO_DEVICE ', 'PIKOO_TOUCH ',
+            'PIKOO_SCREEN_TOUCH ', 'PIKOO_BUTTON ', 'PIKOO_RGB ')
+
+
+def supported(value):
+    return (0 < len(value.encode()) <= 511 and not any(c in value for c in '\r\n\0')
+            and (value in commands or value.startswith(
+                ('agent ask ', 'agent memory ', 'body ', 'extension ', 'rgb test '))))
+
+
+def diagnostic(line):
+    return line.startswith(RECEIPTS) or any(tag in line for tag in ('diag:', 'wake:', 'pikoo:'))
+
+
+def wait_seconds(value):
+    # Up to 15 s to join Wi-Fi, 60 s for weather and a short serial margin.
+    if value.startswith('agent ask '):
+        return 80
+    return 16 if value == 'button check' else 3
+
+
 def command(target, value):
+    if value != 'close-monitor' and not supported(value):
+        raise ValueError('Unsupported USB monitor command')
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(3)
         client.connect(str(target))
         client.sendall((value+'\n').encode())
-        return json.loads(client.recv(8192))
+        with client.makefile('rb') as stream:
+            result = json.loads(stream.readline(262144))
+        if result.get('error'):
+            raise ValueError(result['error'])
+        return result

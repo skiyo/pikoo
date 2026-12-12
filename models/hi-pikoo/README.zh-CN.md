@@ -1,23 +1,31 @@
-# Hi Pikoo 唤醒模型
+# Hi Pikoo · 本地唤醒
 
 [English](README.md) | **简体中文**
 
-本目录保存完整“Hi, Pikoo”本地唤醒模型。对话推理由配置的外部服务提供，这些文件不包含聊天大语言模型。
+请连贯地说 **“Hi, Pikoo”**。支持 Piku 和 Piko 两种读音。圆板和双眼板在本地运行检测器，最小板不编入。
 
-| 文件 | 用途 |
-|---|---|
-| `hi_pikoo.tflite` | 固件嵌入的量化流式推理模型 |
-| `checkpoint.weights.h5` | 训练权重，需要匹配的 Python 网络结构 |
-| `model-config.json` | checkpoint 结构和配置元数据 |
-| `wake-policy.json` | 与模型哈希绑定的前端和判定策略 |
-| `SHA256SUMS` | 分发文件完整性校验 |
-| `MODEL_CARD.md` | 输入输出契约、测量和限制 |
-| `LICENSE.md`、`ATTRIBUTION.md`、`PERMISSION.md` | 模型条款、来源和发布记录 |
+## 构建与核对
 
-克隆仓库后在本目录运行 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux），无需 Git LFS。权重和策略必须配套。校验失败时请从同一提交重新获取文件再构建。
+激活 ESP-IDF 5.5.5，在仓库根目录按硬件选择对应板型执行。
 
-[Agent 3.0 板型构建](../../docs/hardware-profiles.zh-CN.md)的常规唤醒 CI 镜像使用此模型。[12 月试验权重](../hi-pikoo-20261211/MODEL_CARD.zh-CN.md)需要主动选择。可通过 [USB 诊断](../../docs/firmware.zh-CN.md)的 `wake_model_sha` 和 `wake_policy_sha` 核对实际嵌入的模型与策略。
+```sh
+(cd models/hi-pikoo && shasum -a 256 -c SHA256SUMS)
+bash tools/build-device.sh --board waveshare-audio-v1.1
+python tools/wake_distribution.py --board waveshare-audio-v1.1 --build firmware/build-audio
+bash tools/build-device.sh --board waveshare-dualeye-1.28
+python tools/wake_distribution.py --board waveshare-dualeye-1.28 --build firmware/build-dualeye
+```
 
-烧录应用参阅[快速开始](../../docs/getting-started.zh-CN.md)，重建或训练网络参阅[训练指南](../../training/README.zh-CN.md)与[模型卡](MODEL_CARD.zh-CN.md)。checkpoint 元数据还包含说明字段，不要把 JSON 的所有键直接作为模型构造参数。
+将输出的 `model_sha256` 和 `policy_sha256` 与 USB `status` 的 `wake_model_sha`、`wake_policy_sha` 对照。文件缺失、阈值不正确或哈希不符会阻止构建，请从同一源码提交取回配对文件。[安装与测试](../../docs/getting-started.zh-CN.md)
 
-模型产物版本独立于 Pikoo 应用版本。权重及包含权重的固件适用非商业条款，源码采用 Apache-2.0。不分发原始数据集或私有录音；公开 checkpoint 不代表已经完成所有自然说话人或长稳验收。
+## 使用自有检测器
+
+将有权使用、输入输出兼容的 INT8 模型和配套 `wake-policy.json` 放在私有目录，构建命令的最后一个参数传入模型绝对路径。策略另存时可指定 `PIKOO_WAKE_POLICY`。自有权重须匹配 SHA256、冻结目标和前端指纹，并通过开发集评估。烧录前核查[校验器](../../tools/check_wake_policy.py)、[训练流程](../../training/README.zh-CN.md)和板载内存预算。
+
+```sh
+PIKOO_BUILD_DIR=build-custom bash tools/build-device.sh --board waveshare-audio-v1.1 /absolute/private/detector.tflite
+```
+
+内置权重**仅供非商业使用**，不附带训练检查点和语料。CI 编译并检查两块语音板，不公开分发内嵌权重的固件。
+
+[模型卡](MODEL_CARD.zh-CN.md) · [条款](LICENSE.md) · [来源](ATTRIBUTION.md) · [授权记录](PERMISSION.md) · [校验和](SHA256SUMS)

@@ -9,9 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import numpy as np
-import tensorflow as tf
-from train import features,load
-from evaluate import predict
+from hi_pikoo_train import features_and_times, read_audio
 from streaming_runtime import interpreter as create_interpreter,quantize
 
 
@@ -22,10 +20,13 @@ def main():
     rows=json.loads(a.manifest.read_text());cases=[]
     for label in [1,0]:
         cases.extend([r for r in rows if r['split']=='validation' and r['label']==label and not r.get('real_child')][:3])
+    if {r['label'] for r in cases} != {0, 1}:
+        raise ValueError("Validation requires both positive and negative clips")
     results=[]
     for row in cases:
-        pcm=np.pad(load(a.manifest.parent/row['path']).astype(np.int16),(16000,16000))
-        spec=features(pcm);spec=spec[:len(spec)//3*3]
+        pcm=np.pad(read_audio(a.manifest.parent/row['path']),(16000,16000))
+        spec, _ = features_and_times(pcm)
+        spec=spec[:len(spec)//3*3]
         interpreter=create_interpreter(a.model);interpreter.allocate_tensors()
         inp=interpreter.get_input_details()[0];scale,zero=inp['quantization']
         quant=quantize(spec,scale,zero)
@@ -33,7 +34,15 @@ def main():
             fixture=Path(tmp)/'features.bin';fixture.write_bytes(quant.tobytes())
             r=subprocess.run([str(a.micro_check.resolve()),str(a.model.resolve()),str(fixture)],capture_output=True,text=True,check=True)
             micro=json.loads(r.stdout)
-        reference=predict(a.model,pcm)
+        output = interpreter.get_output_details()[0]
+        scale, zero = output['quantization']
+        scores = []
+        for chunk in quant.reshape(-1, 1, 3, 40):
+            interpreter.set_tensor(inp['index'], chunk)
+            interpreter.invoke()
+            raw = int(interpreter.get_tensor(output['index']).flat[0])
+            scores.append((raw - zero) * scale)
+        reference = float(np.max(np.convolve(scores, np.ones(3)/3, 'valid')))
         assert max(micro['peaks'])-min(micro['peaks'])<.00001,'State reset changes predictions'
         assert max(abs(v-reference) for v in micro['peaks'])<=.02,'Micro/reference predictions differ'
         results.append({'label':row['label'],'context':row.get('context'),'tf_reference_peak':reference,

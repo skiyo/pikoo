@@ -30,12 +30,12 @@ def validate_test(row, root, protected, policy):
     return path
 
 
-def frozen(model, policy_path, allow_trial=False):
+def frozen(model, policy_path):
     import sys
     sys.path.insert(0, str(Path(__file__).parents[1]/'tools'))
     from check_wake_policy import validate
     policy = json.loads(policy_path.read_text())
-    validate(model, policy, allow_trial)
+    validate(model, policy)
     return policy
 
 
@@ -43,9 +43,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('manifest','model','policy','protected-hashes','admitted-manifest','asr-model','output'):
         p.add_argument('--'+name,type=Path,required=True)
-    p.add_argument('--allow-trial',action='store_true')
     a=p.parse_args();os.umask(0o077)
-    policy=frozen(a.model,a.policy,a.allow_trial)
+    policy=frozen(a.model,a.policy)
     rows=json.loads(a.manifest.read_text())
     protected=set(json.loads(a.protected_hashes.read_text())['audio_sha256'].values())
     admitted=json.loads(a.admitted_manifest.read_text())

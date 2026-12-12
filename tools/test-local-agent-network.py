@@ -152,7 +152,7 @@ def fixture(name,tls):
                 _,payload=read_frame(stream,True);session=json.loads(payload)['session'];assert session['model']=='fixture-live' and session['delegation']['type']=='client'
                 events=[dict(type='session.started',session=dict(audio=dict(format=dict(type='audio/pcm',rate=16000)))),
                         dict(type='session.output_audio.delta',delta=PCM),
-                        dict(type='session.input_transcript.delta',event_id='input',delta='加入测试条目，然后搜索天气'),
+                        dict(type='session.input_transcript.delta',event_id='input',delta='把 fixture item 加入购物清单，然后搜索新闻'),
                         dict(type='decision.event',source_event_id='input',source_event_type='session.input_transcript.delta',event=dict(type='decision.completed',decision=dict(answers=[dict(name='interaction',choice='addressed')]))),
                         dict(type='session.delegation.created',delegation=dict(id='network-task',target='client'))]
                 for e in events:frame(stream,json.dumps(e).encode())
@@ -171,7 +171,7 @@ def fixture(name,tls):
                     assert 'source.fixture.test' in json.dumps(data)
                     body=dict(choices=[dict(finish_reason='stop',message=dict(role='assistant',content='Completed from actual tool results.'))]) if chat else dict(status='completed',output=[dict(type='message',role='assistant',content=[dict(type='output_text',text='Completed from actual tool results.')])])
                 else:
-                    functions=[dict(name='family_list',arguments=json.dumps(dict(group='shopping',operation='add',entry='fixture item'))),dict(name='web_search',arguments=json.dumps(dict(query='weather')))]
+                    functions=[dict(name='family_list',arguments=json.dumps(dict(group='shopping',operation='add',entry='fixture item'))),dict(name='web_search',arguments=json.dumps(dict(query='news')))]
                     calls=[dict(type='function',id='call-'+str(i),function=f) for i,f in enumerate(functions)] if chat else [dict(type='function_call',call_id='call-'+str(i),**f) for i,f in enumerate(functions)]
                     body=dict(choices=[dict(finish_reason='tool_calls',message=dict(role='assistant',content=None,tool_calls=calls))]) if chat else dict(status='completed',output=calls)
             send_response(stream,200,body,chunked=True)

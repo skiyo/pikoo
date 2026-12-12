@@ -1,9 +1,7 @@
-# Model publication permission
+# Permission to distribute the wake model
 
-The project maintainer confirms permission to publish the current Pikoo 2.0.0
-release with the unchanged wake-model artifacts identified in
-`distribution-status.json`.
+The Pikoo maintainer confirmed public distribution of the non-commercial **detector weights** with SHA256 `ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f`.
 
-The existing non-commercial model terms, dataset/source attribution and
-third-party restrictions remain applicable. No commercial license or right
-to redistribute source recordings is granted by this record.
+The maintainer identified the [OpenAI Services Agreement](https://openai.com/policies/services-agreement/) as applicable to the API account used to synthesize example utterances for training this on-device keyword detector. The permission covers the weight file in this directory. The training audio, household recordings and firmware release have separate scopes.
+
+[Model terms](LICENSE.md) · [Sources](ATTRIBUTION.md) · [Distribution metadata](distribution-status.json)

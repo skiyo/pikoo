@@ -62,3 +62,6 @@ The eyes plugin uses the display wiring and mounting mapping supplied by the boa
 Keep pose/state mapping separate from provider messages. A decorative expression does not confirm network readiness or a saved tool action. Check both panels, clipping at the circular boundary and transitions at different expression intensities. Use the shared renderer to avoid platform drift.
 
 For hardware, verify brightness, orientation and SPI timing with audio running. Set orientation through USB (`rotate 90` / `rotate 270`) and restart to check persistence. Browser smoothness cannot establish the panel frame rate; collect board timing and heap/queue metrics separately.
+
+
+![DualEye state reference](images/dualeye/states.png)

@@ -1,17 +1,14 @@
 {
   "schema_version": 1,
   "status": "maintainer_confirmed",
-  "reviewed_on": "2026-11-13",
-  "model_sha256": "5efc03a7bbe992eb66ccefb1e1d14a81e071fceb45df3c2d6c2caa3df251ca50",
-  "reason": "The project maintainer confirms permission to publish the current Pikoo release under its existing non-commercial model terms.",
+  "reviewed_on": "2026-12-11",
+  "model_sha256": "ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f",
   "applies_to": [
-    "hi_pikoo.tflite",
-    "checkpoint.weights.h5",
-    "firmware embedding the model"
+    "hi_pikoo.tflite"
   ],
+  "scope": "Non-commercial distribution of the detector weights only",
   "clearance_evidence": [
     "PERMISSION.md"
   ],
-  "upstream_terms": "https://huggingface.co/datasets/BAAI/ChildMandarin",
-  "release_version": "2.0.0"
+  "release_eligible": false
 }

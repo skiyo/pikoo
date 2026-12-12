@@ -2,7 +2,7 @@
 
 [English](firmware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-> **从旧镜像升级时**，请在首次运行 Agent 3.0 前[导出家庭数据并整机备份](migration.zh-CN.md)。第一次读取数据时可能迁移快照格式。
+> 请使用新装设备和当前格式。家庭快照只接受 `version: 2`。存储出错时家庭数据操作会停用，请保留 Flash 原始内容供诊断。
 
 ## 选择正确的操作
 
@@ -16,7 +16,7 @@
 | `forget` | 删除私有配置，包括 Wi-Fi 和插件启动设置 | 操作后重启，家庭数据保留 |
 | `restore` | 从备份恢复全部 16 MiB | 同一设备的已验证备份，会覆盖当前数据 |
 
-用[快速开始](getting-started.zh-CN.md)完成首装。维护时用 `device.py upgrade` 替换同分区布局的应用，或用 `configure` 更新私有设置。对照[板型页](hardware-profiles.zh-CN.md)传入板型和产物目录。旧版交互式 `tools/usb-setup.py` 保留 DualEye 默认值。
+首次安装见[快速开始](getting-started.zh-CN.md)。`upgrade` 仅用于板型、分区和数据格式都相同的重新构建，私有配置请用 `configure`。
 
 ## 构建产物与分区
 
@@ -33,7 +33,7 @@
 
 使用安装器而不是手工猜测偏移。日常配置不需要整片擦除、配置 Flash 加密或烧写 eFuse。
 
-台架包的 `release-manifest.json` 记录源码提交和入包扩展，`pikoo-board.json` 标识板型与 Flash 布局。维护时显式传 `--board` 和 `--build`，并使用清单中对应提交的安装器。运行时接线和插件状态从 `status` 读取。`--dry-run` 校验本机文件、清单和分区；设备身份与实际 Flash 布局在写入时核对。
+通过 `pikoo-board.json` 和 `status` 核对板型与插件。[Core CI 包](release.zh-CN.md) 还提供源码提交和校验和。预检只检查本地文件。
 
 ## 升级和更新配置
 
@@ -46,7 +46,7 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 python tools/device.py diagnose --port PORT --command status
 ```
 
-按需执行 `configure`。Audio Board 与最小 Agent 请替换为对应的 `--board`，并把 `--build` 指向构建目录或解压后的台架 ZIP。需要恢复语音时发送 `unmute`。同板型应用升级保留服务配置、家庭数据和设备偏好，包括扩展开关。板型或分区不匹配时先核对原因，必要时走完整备份后的首次安装流程。
+按需执行 `configure`，请将 `--board` 和 `--build` 换成所选板型和对应的本地构建目录。同板型应用更新保留服务配置、家庭数据和设备偏好。需要恢复语音时发送 `unmute`。
 
 ## 导出与导入数据
 
@@ -72,7 +72,7 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup
 ```
 
-恢复会覆盖全部 Flash，包括新增数据和凭证。工具会验证写回内容；如停留在下载模式，完成后复位设备。备份应私密保管，不提供自动家庭数据合并或跨设备整片迁移。
+恢复将覆盖整片 Flash，包括凭证和家庭数据。只使用这台设备已经校验过的备份。若仍处于下载模式，请复位。
 
 ## 诊断命令
 
@@ -102,7 +102,7 @@ agent memory {"tool":"memory_list","offset":0}
 | `agent memory …` | `PIKOO_AGENT_MEMORY` 中的本地数据或错误 |
 | `agent ask …` | 已配置的 LLM 任务返回 `PIKOO_AGENT_REPLY` |
 
-`device.py diagnose` 会过滤掉 `PIKOO_DEVICE`、`PIKOO_SCREEN_TOUCH`、`PIKOO_BUTTON` 和 `PIKOO_RGB`。它独立运行时只等待 `agent ask` 34 秒，天气请求可能更久。随附的 `monitor.py` 也只接受部分命令。以上情况请使用原始串口。[检查设备能力](capabilities.zh-CN.md)
+`device.py diagnose` 和 `monitor.py` 会显示设备、按键、触摸、灯环、身体控制和 Agent 回执。独立运行 `agent ask` 最多等待 80 秒，包含联网时间。如已有注册的监视器，请在该窗口查看回执。排队成功不表示指令已经执行。
 
 ### 日常诊断
 

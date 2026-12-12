@@ -14,22 +14,33 @@ def frontend_fingerprint():
     return hashlib.sha256(re.sub(r'\s+', '', config).encode()).hexdigest()
 
 
-def validate(model, policy, allow_trial=False):
-    targets = {'hi-piku-v1': ['piku'], 'hi-piku-piko-v2': ['piku', 'piko']}
-    if policy.get('target') not in targets or policy.get('schema_version') != 1:
-        raise ValueError('Unknown wake target/policy version')
-    if policy['target'] != 'hi-piku-v1' and policy.get('accepted_names') != targets[policy['target']]:
-        raise ValueError('Target pronunciation list mismatch')
+BUILTIN_DIR = Path(__file__).resolve().parents[1] / 'models/hi-pikoo'
+BUILTIN_SHA256 = 'ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f'
+
+
+def validate(model, policy):
+    if (policy.get('target') != 'hi-piku-piko-v2' or policy.get('schema_version') != 1
+            or policy.get('accepted_names') != ['piku', 'piko']):
+        raise ValueError('Expected the two Hi Pikoo pronunciations and policy schema 1')
     if hashlib.sha256(model.read_bytes()).hexdigest() != policy.get('model_sha256'):
         raise ValueError('Policy belongs to a different model')
     if policy.get('frontend') != {'sample_rate': 16000, 'feature_bins': 40,
         'window_ms': 30, 'feature_step_ms': 10, 'inference_step_ms': 30}:
         raise ValueError('Frontend configuration mismatch')
-    trial = (allow_trial and policy.get('development_passed') is False and
-        policy.get('trial_authorized') is True and policy.get('status') == 'best-available-unqualified-trial' and
-        policy.get('release_eligible') is False and policy.get('formal_goal_passed') is False)
-    if (policy.get('development_passed') is not True and not trial) or not policy.get('candidate_frozen_at'):
-        raise ValueError('A frozen, DEV-qualified candidate is required')
+    builtin = policy['model_sha256'] == BUILTIN_SHA256
+    if model.resolve() == (BUILTIN_DIR / 'hi_pikoo.tflite').resolve() and not builtin:
+        raise ValueError('Unexpected built-in model identity')
+    if not policy.get('candidate_frozen_at'):
+        raise ValueError('A frozen model and policy are required')
+    if builtin:
+        if (policy.get('threshold') != 679 / 768 or policy.get('rolling') != 3
+                or policy.get('threshold_source') != 'native-uint8-dev-grid'
+                or any(policy.get(key) is not False for key in (
+                    'development_passed', 'formal_goal_passed', 'sealed_test_passed',
+                    'real_child_accepted', 'release_eligible'))):
+            raise ValueError('Built-in detector settings or evaluation status changed')
+    elif policy.get('development_passed') is not True:
+        raise ValueError('A custom detector requires a matching DEV-qualified policy')
     rolling = policy.get('rolling')
     threshold = policy.get('threshold')
     if type(rolling) is not int or rolling not in (3, 5) or type(threshold) not in (int, float):
@@ -37,8 +48,8 @@ def validate(model, policy, allow_trial=False):
     if policy.get('threshold_source') == 'native-uint8-dev-grid':
         # Each native probability is an integer multiple of 1/256.
         steps = rolling * 256
-        if not trial or not .52 <= threshold < .999 or threshold != round(threshold * steps) / steps:
-            raise ValueError('Expected an explicit trial with a native DEV grid threshold')
+        if not .52 <= threshold < .999 or threshold != round(threshold * steps) / steps:
+            raise ValueError('Expected a quantized threshold on the native DEV grid')
     elif threshold not in (.8, .85, .9, .95):
         raise ValueError('Policy was not in the declared DEV grid')
     fingerprint = policy.get('frontend_fingerprint', '')
@@ -52,13 +63,12 @@ def main():
     p.add_argument('--model', type=Path, required=True)
     p.add_argument('--policy', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--allow-trial', action='store_true', help='Explicit best-available trial; does not mark DEV passed')
     a = p.parse_args()
-    result = validate(a.model, json.loads(a.policy.read_text()), a.allow_trial)
+    result = validate(a.model, json.loads(a.policy.read_text()))
     a.output.write_text('#pragma once\n'
         f'#define PIKOO_WAKE_ROLLING {result["rolling"]}\n'
         f'#define PIKOO_WAKE_THRESHOLD {result["threshold"]}f\n'
-        f'#define PIKOO_WAKE_TRIAL {int(result.get("development_passed") is not True)}\n'
+        f'#define PIKOO_WAKE_STREAM_CONV {int(result["model_sha256"] == BUILTIN_SHA256)}\n'
         f'#define PIKOO_WAKE_MODEL_SHA256 "{result["model_sha256"]}"\n'
         f'#define PIKOO_WAKE_POLICY_SHA256 "{hashlib.sha256(a.policy.read_bytes()).hexdigest()}"\n')
 

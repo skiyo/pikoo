@@ -62,3 +62,6 @@ python tools/body-preview.py --out /tmp/pikoo-body-preview
 将姿态和状态映射与服务商消息分离。装饰性表情不能证明网络就绪或工具保存成功。检查双屏、圆形边界裁切和不同强度间的过渡，继续使用共享渲染器避免平台偏差。
 
 实机同时运行音频时，检查亮度、方向和 SPI 时序。通过 USB 的 `rotate 90` / `rotate 270` 设置方向，重启验证持久化。浏览器流畅不能证明面板帧率，需单独采集板上时序、堆和队列数据。
+
+
+![双眼状态图](images/dualeye/states.png)

@@ -19,12 +19,12 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 
 | Symptom | What to check | Next step |
 |---|---|---|
-| `agent state` or `agent capabilities` gives no line | Check `agent_version: 3`, muted standby and which program owns USB | Use the [raw console](firmware.md) and look for `PIKOO_DEVICE`. The helper filters this prefix. |
+| No `agent state` or `agent capabilities` receipt | Confirm muted standby and USB ownership | Read `PIKOO_DEVICE` in the active monitor or use the [USB console](firmware.md). |
 | `permission_denied` | Latest wording, requested action and confirmation | Restate your own intent. Quoted material cannot grant permission. [Policy](capabilities.md) |
 | `unknown_tool` or `capability_unavailable` | Build, plugin switches and live state | Compare capability and state. A tool may disappear between selection and execution. |
 | `persistence_failed` | `applied`, `saved` and actual setting | Read state before another relative change. Recheck after reboot. |
-| `memory_full` / `storage_full` | 128 records / 48 KiB shared snapshot | [Back up](migration.md), find the target by ID and remove only confirmed records. |
-| `city_required` / `clock_unsynced` / `weather_unverified` | City, device time, dated sources | Specify city, synchronize and verify sources. Weather can exceed the helper's 34 s read window. |
+| `memory_full` / `storage_full` | 128 records / 48 KiB shared snapshot | [Back up](firmware.md), find the target by ID and remove only confirmed records. |
+| `city_required` / `clock_unsynced` / `weather_unverified` | City, clock, dated sources | Specify a city, sync time and check the sources. Allow up to 60 seconds for a forecast. |
 | `not_probed` or review cannot send | First frame, displayed photo, `confirmation_ready` | [Wait for review](camera.md) and confirm again after any failed request. |
 | No USB port | Data cable, direct connection, power, OS device permissions | Re-list ports; try a known data cable; inspect board power |
 | Port exists but busy/times out | Another monitor or application holds the port | Close it; use one maintenance process; re-list after reset |

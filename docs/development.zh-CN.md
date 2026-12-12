@@ -103,4 +103,4 @@ bash tools/test-core.sh
 
 如要包含训练测试，请先[准备训练环境并设置两个上游源码路径](../training/README.zh-CN.md)，再使用该 Python 解释器运行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。检查是否有跳过项。语料下载和付费音频生成需要单独执行。
 
-[架构](architecture.zh-CN.md) · [发布流程](release.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)
+[架构](architecture.zh-CN.md) · [构建验证](release.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)

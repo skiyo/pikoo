@@ -1,48 +1,55 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Model clearance and identity checks for public firmware packages."""
-import hashlib
+"""Check local build identity. No packaging or device access."""
+import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 
-from check_wake_policy import validate
+from check_wake_policy import BUILTIN_DIR, BUILTIN_SHA256, validate
+from device import BOARDS, ROOT, build_files, build_marker
 
-PUBLIC_WAKE_DIR = Path('models/hi-pikoo')
-
-
-def require_model_clearance(root):
-    folder = root / PUBLIC_WAKE_DIR
-    status = json.loads((folder / 'distribution-status.json').read_text())
-    model = folder / 'hi_pikoo.tflite'
-    evidence = status.get('clearance_evidence', [])
-    permitted = status.get('status') in ('cleared', 'maintainer_confirmed')
-    if (not permitted or not evidence
-            or not all(Path(name).name == name and (folder / name).is_file()
-                       for name in evidence)
-            or status.get('model_sha256') != hashlib.sha256(model.read_bytes()).hexdigest()):
-        raise ValueError(
-            'Model redistribution permission is unresolved; public model/firmware packaging is blocked. '
-            'See models/hi-pikoo/distribution-status.json')
-    return evidence
+GAINS = {'waveshare-dualeye-1.28': -24, 'waveshare-audio-v1.1': -6}
+CORE = 'esp32s3-core'
 
 
-def public_wake_files(root, application):
-    evidence = require_model_clearance(root)
-    folder = root / PUBLIC_WAKE_DIR
-    model = folder / 'hi_pikoo.tflite'
-    policy = (folder / 'wake-policy.json').read_bytes()
-    model_digest = validate(model, json.loads(policy))['model_sha256']
-    policy_digest = hashlib.sha256(policy).hexdigest()
-    if (model.read_bytes() not in application
-            or model_digest.encode() + b'\0' not in application
-            or policy_digest.encode() + b'\0' not in application):
-        raise ValueError('Application does not embed the published model/policy pair')
-    documents = ('LICENSE.md', 'ATTRIBUTION.md', 'distribution-status.json', *evidence)
-    files = {str(PUBLIC_WAKE_DIR / name): (folder / name).read_bytes()
-             for name in documents}
-    files[str(PUBLIC_WAKE_DIR / 'wake-policy.json')] = policy
-    manifest = {
-        'model_sha256': model_digest,
-        'policy_sha256': policy_digest,
-        'model_terms': str(PUBLIC_WAKE_DIR / 'LICENSE.md'),
-    }
-    return manifest, files
+def check_image(board, extensions, app):
+    model = BUILTIN_DIR/'hi_pikoo.tflite'
+    binary = model.read_bytes()
+    if board == CORE:
+        if 'wake' in extensions or binary in app or BUILTIN_SHA256.encode() in app:
+            raise ValueError('Unexpected wake model in Core build')
+        return {}
+    if board not in GAINS or not {'wake', 'volume', 'audio'}.issubset(extensions):
+        raise ValueError('Expected a default voice board build')
+    policy = (BUILTIN_DIR/'wake-policy.json').read_bytes()
+    validate(model, json.loads(policy))
+    digest = sha256(policy).hexdigest()
+    if (app.count(binary) != 1 or BUILTIN_SHA256.encode()+b'\0' not in app
+            or digest.encode()+b'\0' not in app):
+        raise ValueError('Embedded wake model or policy identity mismatch')
+    gain = GAINS[board]
+    if f'mode gain_db with value {gain}.'.encode() not in app:
+        raise ValueError('Volume skill does not match the board default')
+    return {'model_sha256': BUILTIN_SHA256, 'policy_sha256': digest,
+            'default_gain_db': gain, 'model_bytes': len(binary)}
+
+
+def verify(build, board):
+    files, table = build_files(build, board)
+    ext = build_marker(build, board)['extensions']
+    version = json.loads((build/'project_description.json').read_text())['project_version']
+    if version != (ROOT/'VERSION').read_text().strip():
+        raise ValueError('Expected firmware version from VERSION')
+    factory = table['factory']
+    app = next(path.read_bytes() for addr, path in files if addr == factory['offset'])
+    return {'board': board, 'firmware_version': version, 'app_sha256': sha256(app).hexdigest(),
+            'app_bytes': len(app), 'free_bytes': factory['size'] - len(app),
+            'offline_qualified': False, **check_image(board, ext, app)}
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--board', required=True, choices=BOARDS)
+    parser.add_argument('--build', required=True, type=Path)
+    args = parser.parse_args()
+    print(json.dumps(verify(args.build, args.board), indent=2))

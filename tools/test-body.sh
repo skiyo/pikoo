@@ -11,5 +11,6 @@ c++ -std=c++17 "${opts[@]}" -I"$json" -Ifirmware/core/include -Ifirmware/plugins
  firmware/tests/body_test.cpp firmware/core/pikoo_agent.cpp firmware/core/pikoo_config.cpp firmware/core/pikoo_backend.cpp firmware/core/pikoo_plugin.cpp firmware/core/pikoo_http.cpp "$out/json.o" -o "$out/test-body"
 "$out/test-body"
 c++ -std=c++17 "${opts[@]}" -I"$json" -Ifirmware/core/include -Isdk/plugin/include \
+ -Ifirmware/tests/http_stubs -Ifirmware/platform/esp32/main firmware/platform/esp32/main/agent_storage.cpp \
  firmware/tests/agent_v3_test.cpp firmware/core/pikoo_agent.cpp firmware/core/pikoo_config.cpp firmware/core/pikoo_backend.cpp firmware/core/pikoo_plugin.cpp firmware/core/pikoo_http.cpp "$out/json.o" -o "$out/test-v3"
 "$out/test-v3"

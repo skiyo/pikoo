@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-**第一次使用**　[安装](getting-started.zh-CN.md) → [检查本地记忆](usage.zh-CN.md#尝试本地工具) → [连接服务](configuration.zh-CN.md)。**已经装过 Pikoo**　[先备份再升级](migration.zh-CN.md)。
+**第一次使用**　[安装](getting-started.zh-CN.md) → [验证本地记忆](usage.zh-CN.md#尝试本地工具) → [连接服务](configuration.zh-CN.md)。
 
 ## 1. 认识 Pikoo
 
@@ -26,11 +26,11 @@
 ## 5. 开发与扩展
 
 - [构建与模拟](development.zh-CN.md) · [用音量和相机学习插件 SDK](plugin-sdk.zh-CN.md) · [参与贡献](../CONTRIBUTING.zh-CN.md)
-- [常规唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [可选试验模型](../models/hi-pikoo-20261211/MODEL_CARD.zh-CN.md) · [训练与评估](../training/README.zh-CN.md)
+- [Hi Pikoo 唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练与评估](../training/README.zh-CN.md)
 
 ## 6. 维护与参考
 
-- [配置字段](configuration.zh-CN.md) · [USB、固件与恢复](firmware.zh-CN.md) · [迁移到 Agent 3.0](migration.zh-CN.md) · [按现象排查](troubleshooting.zh-CN.md)
-- [构建证据与发布](release.zh-CN.md) · [公开检查](public-audit.zh-CN.md) · [隐私与安全](../SECURITY.zh-CN.md) · [第三方条款](../THIRD_PARTY.zh-CN.md)
+- [配置字段](configuration.zh-CN.md) · [固件、USB 与恢复](firmware.zh-CN.md) · [按现象排查](troubleshooting.zh-CN.md)
+- [构建与分发](release.zh-CN.md) · [公开检查](public-audit.zh-CN.md) · [隐私与安全](../SECURITY.zh-CN.md) · [第三方条款](../THIRD_PARTY.zh-CN.md)
 
 除另有说明，在匹配的源码根目录执行命令。把 `PORT` 换成实际 USB 端口，私有文件保存在 Git 之外。页首的语言切换只影响文档。

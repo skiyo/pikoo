@@ -23,8 +23,8 @@ class PrivateBuildSafety(unittest.TestCase):
         env = {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
             'IDF_PATH': str(root/'unused-idf'), 'FAKE_IDF_VERSION': version,
             'FAKE_BUILD_REQUEST': str(root/'request.json'), 'PIKOO_BUILD_DIR': str(output),
-            'PIKOO_FIRMWARE_VERSION': '0.2.2-dev-fixture', 'PIKOO_ALLOW_TRIAL_WAKE': '0'}
-        for name in ('PIKOO_WAKE_MODEL', 'PIKOO_WAKE_POLICY', 'PIKOO_WAKE_VETO_PACK'):
+            'PIKOO_FIRMWARE_VERSION': 'custom-dev-fixture'}
+        for name in ('PIKOO_WAKE_MODEL', 'PIKOO_WAKE_POLICY'):
             env.pop(name, None)
         if not artifact_version: env.pop('PIKOO_FIRMWARE_VERSION', None)
         build_args = ['--board', board, *extensions] if board else [str(model)]
@@ -32,7 +32,7 @@ class PrivateBuildSafety(unittest.TestCase):
             env=env, capture_output=True, text=True, timeout=10)
         return result, root, output
 
-    def test_private_build_uses_separate_config_and_never_flashes_or_migrates_volume(self):
+    def test_private_build_uses_separate_config_and_never_flashes_a_device(self):
         with tempfile.TemporaryDirectory() as folder:
             result, root, output = self.run_build(folder)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -40,10 +40,8 @@ class PrivateBuildSafety(unittest.TestCase):
             self.assertEqual(args[args.index('-B')+1], str(output))
             self.assertIn('-DSDKCONFIG='+str(output/'sdkconfig'), args)
             self.assertIn('-DPIKOO_WAKE_POLICY='+str(root/'wake-policy.json'), args)
-            self.assertIn('-DPROJECT_VER=0.2.2-dev-fixture', args)
-            for flag in ('WAKE_VETO', 'AUDIO_CAPTURE_BENCHMARK', 'WAKE_BENCHMARK', 'COMMAND_BENCHMARK',
-                         'VOLUME_BOOT_UPGRADE', 'WAKE_ALLOW_TRIAL'):
-                self.assertIn('-DPIKOO_'+flag+'=OFF', args)
+            self.assertIn('-DPROJECT_VER=custom-dev-fixture', args)
+            self.assertIn('-DPIKOO_WAKE_BENCHMARK=OFF', args)
             self.assertEqual(args[-1], 'build')
             self.assertNotIn('flash', args)
             self.assertNotIn('--port', args)
@@ -66,21 +64,32 @@ class PrivateBuildSafety(unittest.TestCase):
 
     def test_board_defaults_use_the_expected_wake_configuration(self):
         public_model_dir = Path(__file__).resolve().parents[1] / 'models/hi-pikoo'
-        for board in ('esp32s3-core', 'waveshare-audio-v1.1'):
+        for board in ('esp32s3-core', 'waveshare-audio-v1.1', 'waveshare-dualeye-1.28'):
             with self.subTest(board=board), tempfile.TemporaryDirectory() as folder:
                 result, root, _ = self.run_build(folder, policy=False, board=board)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 args = json.loads((root/'request.json').read_text())
                 self.assertIn('-DPIKOO_BOARD='+board, args)
-                audio_board = board == 'waveshare-audio-v1.1'
+                audio_board = board != 'esp32s3-core'
                 enabled = 'ON' if audio_board else 'OFF'
-                for flag in ('AUDIO', 'DISPLAY', 'SD', 'WIFI', 'BUTTON', 'VOLUME', 'WAKE'):
+                for flag in ('AUDIO', 'DISPLAY', 'WIFI', 'BUTTON', 'VOLUME', 'WAKE'):
                     self.assertIn(f'-DPIKOO_{flag}={enabled}', args)
+                self.assertIn('-DPIKOO_SD=' + ('ON' if board == 'waveshare-audio-v1.1' else 'OFF'), args)
                 model = public_model_dir / 'hi_pikoo.tflite' if audio_board else ''
                 policy = public_model_dir / 'wake-policy.json' if audio_board else ''
                 self.assertIn(f'-DPIKOO_WAKE_MODEL={model}', args)
                 self.assertIn(f'-DPIKOO_WAKE_POLICY={policy}', args)
                 self.assertFalse(any(arg.startswith('-DPIKOO_LIVE=') for arg in args))
+
+    def test_benchmark_selection_requires_a_display_and_dualeye_wake(self):
+        for board in ('waveshare-dualeye-1.28','waveshare-audio-v1.1','esp32s3-core'):
+            with tempfile.TemporaryDirectory() as folder:
+                result, root, _ = self.run_build(folder, board=board, extensions=('--wake-benchmark',))
+                if board == 'waveshare-dualeye-1.28':
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('-DPIKOO_WAKE_BENCHMARK=ON', json.loads((root/'request.json').read_text()))
+                else:
+                    self.assertNotEqual(result.returncode, 0)
 
     def test_audio_board_can_explicitly_omit_wake(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -113,7 +122,7 @@ class PrivateBuildSafety(unittest.TestCase):
             result, root, _ = self.run_build(folder, artifact_version=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             args = json.loads((root/'request.json').read_text())
-            self.assertFalse(any(s.startswith('-DPROJECT_VER=') for s in args))
+            self.assertIn('-DPROJECT_VER=' + (Path(__file__).resolve().parents[1]/'VERSION').read_text().strip(), args)
 
 
 if __name__ == '__main__': unittest.main()

@@ -6,7 +6,7 @@ body:
     id: problem
     attributes:
       label: Use case / 使用场景
-      description: What would this help you do? Avoid personal information.
+      description: Which user request should the Agent handle? Use fictional data. / 希望 Agent 处理什么请求？请使用虚构数据。
     validations:
       required: true
   - type: textarea

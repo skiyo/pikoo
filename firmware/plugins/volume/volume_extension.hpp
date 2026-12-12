@@ -3,7 +3,7 @@
 #include "esp_err.h"
 
 namespace board {
-inline constexpr int DefaultSpeakerGain = -24;
+inline constexpr int DefaultSpeakerGain = PIKOO_DEFAULT_GAIN_DB;
 inline int gain_ceiling=0;
 int stored_speaker_gain();
 esp_err_t apply_speaker_gain(int db);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a board build for bench testing, with checksums and board metadata."""
+"""Package only a model-free Core build with checksums and board metadata."""
 import argparse
 import hashlib
 import json
@@ -9,13 +9,15 @@ import tempfile
 import zipfile
 
 from device import BOARDS, build_files, build_marker
-from wake_distribution import public_wake_files
+from wake_distribution import CORE, check_image
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def package(build, board, dest):
-    images, table = build_files(build, board)
+    if board != CORE:
+        raise ValueError('Only the model-free Core build can be packaged')
+    images, _ = build_files(build, board)
     build = build.resolve()
     marker = build_marker(build, board)
     description = json.loads((build/'project_description.json').read_text())
@@ -29,19 +31,8 @@ def package(build, board, dest):
         'nvs_included': False,
     }
     files = {image.relative_to(build).as_posix(): image.read_bytes() for _, image in images}
-    if 'wake' in marker['extensions']:
-        application = next((image for offset, image in images
-                            if offset == table['factory']['offset']), None)
-        if application is None:
-            raise ValueError('Missing application image for wake firmware')
-        wake_manifest, wake_files = public_wake_files(
-            ROOT, files[application.relative_to(build).as_posix()])
-        manifest.update(wake_manifest)
-        files.update(wake_files)
-    if 'camera' in marker['extensions']:
-        fonts = ROOT/'firmware/plugins/display/fonts'
-        for notice in ('LICENSE-OFL.txt', 'NOTICE.txt'):
-            files[f'licenses/photo-font/{notice}'] = (fonts/notice).read_bytes()
+    for contents in files.values():
+        check_image(board, marker['extensions'], contents)
     names = ('license', 'copying', 'notice')
     for name, directory in zip(description['build_components'], description['build_component_paths']):
         path = Path(directory)

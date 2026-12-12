@@ -60,7 +60,7 @@ try:
  for n,c in enumerate(cases):
   requested=c['expected_calls'] if 'expected_calls' in c else [{'tool':c['tool'],'expected':c['expected']}]
   if not requested:raw('stop');pump(1)  # Fresh session keeps idle expiry separate from quoted sleep.
-  ready();body('body_set_audio',{'gain_db':-12});body('body_set_display',{'percent':50});pump(.5)
+  ready();body('body_set_audio',{'mode':'gain_db','value':-12});body('body_set_display',{'mode':'percent','value':50});pump(.5)
   start_index=len(events);started=time.monotonic();player=subprocess.Popen(['afplay','-v','1.5',str(a.audio_dir/(str(n)+'.aiff'))])
   while player.poll() is None:pump(.1)
   if player.wait()!=0:raise RuntimeError('Synthetic audio playback failed')
@@ -95,7 +95,7 @@ try:
 finally:
  raw('stop')
  if original:
-  body('body_set_audio',{'gain_db':original['gain_db']});body('body_set_display',{'percent':original['brightness_percent']});pump(2)
+  body('body_set_audio',{'mode':'gain_db','value':original['gain_db']});body('body_set_display',{'mode':'percent','value':original['brightness_percent']});pump(2)
  s.close()
 print(json.dumps({'passed':sum(r['pass'] for r in results),'total':len(results)}),flush=True)
 

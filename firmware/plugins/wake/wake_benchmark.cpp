@@ -1,6 +1,8 @@
 // Synthetic-only development image. No microphone/audio initialization,
 // Wi-Fi, credentials, household recordings or cloud sessions are used.
 #include "display.hpp"
+#include "hardware_io.hpp"
+#include "hardware_profile.hpp"
 #include "wake_model.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -106,11 +108,7 @@ extern "C" void app_main() {
   ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
   usb_serial_jtag_vfs_use_driver();
   ESP_LOGI("wake_bench","starting synthetic-only diagnostic image");
-  gpio_config_t config{};
-  config.pin_bit_mask=1ULL<<board::Amp;
-  config.mode=GPIO_MODE_OUTPUT;
-  ESP_ERROR_CHECK(gpio_config(&config));
-  gpio_set_level(board::Amp,0);
+  ESP_ERROR_CHECK(pikoo::hardware::write(pikoo::hardware::SpeakerEnable, false));
   ESP_ERROR_CHECK(board::display_init());
   xTaskCreatePinnedToCore(graphics,"bench-eyes",8192,nullptr,2,nullptr,1);
   xTaskCreatePinnedToCore(benchmark,"wake-bench",12288,nullptr,6,nullptr,1);

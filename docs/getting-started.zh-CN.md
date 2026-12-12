@@ -12,29 +12,28 @@
 
 先核对实物型号、PCB 修订版与接线。使用 16 MiB Flash、8 MiB Octal PSRAM、稳定 USB 供电及可传数据的线。对照[板型与外设](hardware-profiles.zh-CN.md)和[硬件说明](hardware.zh-CN.md)。
 
-## 2. 匹配固件和安装工具
+## 2. 构建固件
 
-已有数据的设备请先看[迁移指南](migration.zh-CN.md)。首装可能覆盖原有数据。
-
-1. 打开[主干 Software checks](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain)，选择通过的 Agent 3.0 构建和对应的 `pikoo-<board>` 产物。下载可能需要登录。产物过期时[从源码构建](hardware-profiles.zh-CN.md#选择构建)。
-2. 解开 Actions 归档，再解开其中的板型 ZIP。在含有 `release-manifest.json` 的目录运行 `shasum -a 256 -c SHA256SUMS`（macOS）或 `sha256sum -c SHA256SUMS`（Linux）。校验不符时停止安装。
-3. 核对清单的 `board` 和 `extensions`。下载 `source_commit` 指定的仓库源码，在该源码根目录使用配套安装器。`--build` 指向内层解压目录。自行构建时使用对应源码树及构建目录。
-
-仅凭文件名中的 `2.0.0` 无法判断 Agent 代际。[构建记录](release.zh-CN.md)列出了已知的 Agent 3.0 提交。
-
-## 3. 准备 Python 和私有配置目录
-
-使用 Python 3.11 或更新版本。以下示例用 Bash。
+适用于新装设备。在 Bash 中激活 ESP-IDF 5.5.5。构建脚本、固件和 USB 工具使用同一份代码。将下方 `BOARD` 改为上表对应的[板型 ID](hardware-profiles.zh-CN.md)。
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install pyserial esptool
+git clone https://github.com/skiyo/pikoo.git
+cd pikoo
+idf.py --version
+BOARD=waveshare-audio-v1.1
+bash tools/build-device.sh --board "$BOARD"
+```
+
+圆板、双眼板、最小板的输出目录依次为 `firmware/build-audio`、`firmware/build-dualeye`、`firmware/build-core`。两块语音板内置[非商业唤醒模型](../models/hi-pikoo/README.zh-CN.md)。仅 [Core](release.zh-CN.md) 提供 CI 下载包。模型校验失败时，请核对同一检出中的 `SHA256SUMS` 和策略文件。
+
+## 3. 准备私有配置目录
+
+继续使用已激活且含 pySerial、esptool 的 ESP-IDF Python 环境。
+
+```sh
 mkdir -p "$HOME/.config/pikoo"
 chmod 700 "$HOME/.config/pikoo"
 ```
-
-Windows 可在 PowerShell 用 `.venv\Scripts\Activate.ps1` 启用环境，手动创建仓库外的私有配置。把后续命令中的变量换成带引号的实际路径。构建命令使用 ESP-IDF 支持的 Bash 环境。
 
 **先做离线检查。** 可将 `{"version":1}` 保存为私有的 `device-offline.json`，供安装器使用。DualEye 首装需要传 `--config`，这份最小配置即可。最小 Agent 和 Audio Board 首装可以省略配置。
 
@@ -65,10 +64,10 @@ python tools/device.py backup --port PORT --backup "$HOME/.config/pikoo/board-ba
 
 ## 5. 校验并安装
 
-把 `PORT` 换成实际端口，把 `BOARD` 和 `BUILD` 换成[板型页](hardware-profiles.zh-CN.md#选择构建)给出的组合。下面以 Audio Board 为例，配置文件采用第 3 步创建的最小离线 JSON。
+沿用第 2 步的 `BOARD`，选对应的 `BUILD` 目录，并把 `PORT` 换为设备串口。示例使用圆板。
 
 ```sh
-BOARD=waveshare-audio-v1.1
+# 圆板示例
 BUILD=firmware/build-audio
 CONFIG="$HOME/.config/pikoo/device-offline.json"
 
@@ -78,7 +77,7 @@ python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
   --backup "$HOME/.config/pikoo/board-backup" --config "$CONFIG"
 ```
 
-使用台架 ZIP 时，把 `BUILD` 指向解压目录。对 Audio Board 或最小 Agent，未创建离线配置时可从两条命令移除 `--config "$CONFIG"`。试运行检查本地输入。实际写入前安装器会核对连接设备与完整备份。保持供电稳定，重启后如遇端口变化请重新列出。
+预检只检查本地输入，实际写入时还会核对连接的设备和备份。发现不匹配请停止操作。首次启动后用 `status` 核对板型和 `agent_version` 3。
 
 ## 6. 离线验证 Agent 3.0
 

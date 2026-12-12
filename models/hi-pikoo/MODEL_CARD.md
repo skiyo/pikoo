@@ -2,33 +2,29 @@
 
 **English** | [简体中文](MODEL_CARD.zh-CN.md)
 
-## Intended use
-
-Full **Hi + piku / piko** local wake word for an ESP32-S3 household pet. Incidental complete “Hi Tikoo/Tiko” triggers are tolerated, with no recall promise. Hi alone, the name alone, incomplete phrases and ordinary speech are not intended wake phrases.
-
-## Runtime contract
+This INT8 detector recognizes a complete “Hi, Piku” or “Hi, Piko” wake phrase on ESP32-S3. Its output is a trigger, with no speaker identification or speech transcription.
 
 | Property | Value |
 |---|---|
-| Version | 1.0.0 |
-| Artifact | hi_pikoo.tflite |
-| Size | 98,064 bytes |
-| SHA-256 | `5efc03a7bbe992eb66ccefb1e1d14a81e071fceb45df3c2d6c2caa3df251ca50` |
-| Audio / frontend | 16 kHz mono PCM16, 40 microfrontend bins, 30 ms window / 10 ms step |
-| Model I/O | Stateful INT8 `[1,3,40]` input, scalar UINT8 probability |
-| Decision | Every 30 ms; average last 3 probabilities ≥ 0.90 |
-| Policy | [wake-policy.json](wake-policy.json), bound to model hash and frontend fingerprint |
+| File | `hi_pikoo.tflite` · 516,016 B · 8,272 B below 512 KiB |
+| SHA256 | `ec3cb64b839d4761bc70189ed59886e2a0b81cf5cad5baa0bb800f534590a48f` |
+| [Policy](wake-policy.json) | 16 kHz mono, 30 ms windows, 10 ms hop, three 40-bin frames per inference |
+| Trigger | Mean of the last three probabilities ≥ **679/768**. Keep the full threshold. |
 
-The checkpoint uses the independent causal model in `training/hi_pikoo_model.py`; the export uses microWakeWord streaming/conversion layers. Read the accompanying [checkpoint configuration](model-config.json) before reconstructing the network. A training checkpoint is not a portable inference runtime.
+## Evaluation and limits
 
-## Evidence and limits
+Training and development speakers were separated. The detector and threshold were fixed before scoring. Two host TFLite Micro runs agreed on a reused regression set of 60 synthetic targets and 300 negatives. A valid first trigger is between 120 ms before and 800 ms after the annotated end.
 
-Pinned native Micro and host feature/probability checks matched on the selected engineering fixtures. A device benchmark of 600 iterations measured inference p99 10.414 ms, maximum 10.437 ms and arena 48,796 bytes. This does not measure every full-pipeline scheduling condition.
+| Measure | Result |
+|---|---|
+| Recall | 60/60, 30/30 per pronunciation |
+| Precision | 60/62 (96.77%) |
+| False triggers | 2/122 near phrases, 0/28 fragments, 0/90 ordinary English, 0/60 environmental clips |
+| Latency | p95 220.5 ms after the end, no early or late triggers |
+| Continuous English | 0 in 15.38 hours |
 
-Formal family acceptance, independent real-child recall, 8-hour mixed background false-wake and 72-hour endurance are incomplete. Synthetic/development results do not establish those outcomes. This release publishes the currently used model; version 1.0.0 is not a claim that all accuracy targets passed.
+“Hi Biku” and “Hi Biko” variants caused the two false positives. Two Audio Board recordings from one speaker both triggered. Shifting the same recordings by 0–29 ms gave 25/30 and 19/30 hits. A 160 ms pause after “Hi” gave 344/384 synthetic hits and a pause after “Pi” gave 204/384. Timing and syllable breaks affect recall.
 
-## Download and terms
+The policy keeps development, formal, sealed TEST, child and release qualification false. Validate PSRAM allocation, sustained 30 ms inference under plugin load, fresh adult and child speech and a 72-hour device run independently. Raw data and a matching checkpoint are unavailable in this repository.
 
-**Publication permission is confirmed by the project maintainer.** See [PERMISSION.md](PERMISSION.md). Existing non-commercial model terms and attribution remain applicable.
-
-The weights are tracked directly in this directory: [hi_pikoo.tflite](hi_pikoo.tflite) for ESP inference and [checkpoint.weights.h5](checkpoint.weights.h5) for training. Clone the repository to obtain both; Git LFS is not required. Verify [SHA256SUMS](SHA256SUMS). [Build and verify the matching model](README.md). Read [model terms](LICENSE.md) and [source attribution](ATTRIBUTION.md). Raw datasets, family audio and private manifests are excluded. Original source code remains Apache-2.0; model terms are separate.
+[Build](README.md) · [Evaluation](../../training/README.md) · [Sources](ATTRIBUTION.md) · [Terms](LICENSE.md) · [Permission](PERMISSION.md)

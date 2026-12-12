@@ -90,12 +90,10 @@ class HiPikooContracts(unittest.TestCase):
         with self.assertRaises(ValueError):
             speech_endpoint(np.zeros(16000))
 
-    def test_dual_pronunciation_is_an_explicit_derived_target_revision(self):
+    def test_dual_pronunciation_keeps_source_label(self):
         original = {'label': 0, 'text': 'Hi, Piko!'}
-        old = relabel_for_contract(original, 'hi-piku-v1')
         new = relabel_for_contract(original, 'hi-piku-piko-v2')
         self.assertEqual(original['label'], 0)
-        self.assertEqual(old['label'], 0)
         self.assertEqual(new['label'], 1)
         self.assertEqual(new['original_label'], 0)
         self.assertTrue(content_match(new, 'Hi Pico!'))

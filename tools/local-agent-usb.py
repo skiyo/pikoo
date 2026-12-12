@@ -50,7 +50,13 @@ def main():
             data = source.read(2 * MAX_SNAPSHOT + 1)
         if len(data) > 2 * MAX_SNAPSHOT:
             parser.error("snapshot is too large")
-        payload = json.dumps(json.loads(data), ensure_ascii=False, separators=(",", ":")).encode()
+        try:
+            snapshot = json.loads(data)
+        except (ValueError, UnicodeError):
+            parser.error("invalid snapshot JSON")
+        if not isinstance(snapshot, dict) or snapshot.get("version") != 2:
+            parser.error("expected a v2 family snapshot")
+        payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()
         if len(payload) > MAX_SNAPSHOT:
             parser.error("snapshot is too large")
     else:

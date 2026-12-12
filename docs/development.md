@@ -101,6 +101,6 @@ For a new board, copy a shipped profile, set a unique `id` and `build_name`, ver
 
 Build the affected [profiles](hardware-profiles.md) using `tools/build-device.sh`. The Software checks workflow cross-builds core-only, DualEye and Audio Board. Build locally for the same target and record image size, partition fit and static memory. On the board measure heap low water, largest free block, stack margin, queue peaks and I²S errors under concurrent voice/backend work. Test restart readback and cancellation with disposable data. Acoustic tests, power-cut tests and long-duration runs require explicit hardware evidence; report duration and workload, not only “passed”.
 
-To include training tests, [prepare the training environment and set both upstream paths](../training/README.md), then run `PIKOO_CHECK_TRAINING=1 bash tools/check.sh` with that Python interpreter. Check for skips. Downloading corpora or generating paid audio requires a separate workflow.
+To include training tests, [prepare the training environment](../training/README.md), then run `PIKOO_CHECK_TRAINING=1 bash tools/check.sh` with that Python interpreter. Check for skips. Downloading corpora or generating paid audio requires a separate workflow.
 
-[Architecture](architecture.md) · [Release process](release.md) · [Contributing](../CONTRIBUTING.md)
+[Architecture](architecture.md) · [Build verification](release.md) · [Contributing](../CONTRIBUTING.md)

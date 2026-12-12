@@ -14,6 +14,19 @@ def entry(label,offset,size,kind=1):
     return struct.pack('<HBBII16sI',0x50aa,kind,0,offset,size,label.encode(),0)
 
 class DeviceSafetyTests(unittest.TestCase):
+    def test_usb_receipts(self):
+        lines = [tag+'{}' for tag in monitor_control.RECEIPTS]
+        with patch.object(device, 'serial_response', return_value=lines+[
+                'PIKOO_AGENT_SNAPSHOT private', 'PIKOO_PCM private']), patch('builtins.print') as output:
+            device.serial_command('fixture', 'agent state')
+            self.assertEqual([c.args[0] for c in output.call_args_list], lines)
+        self.assertGreater(monitor_control.wait_seconds('agent ask test'), 75)
+        for cmd in ['agent state', 'agent capabilities', 'agent ask hi', 'agent memory {}',
+                    'rgb status', 'button check', 'display review', 'body {}', 'touch check']:
+            self.assertTrue(monitor_control.supported(cmd))
+        for cmd in ['agent ask hi\nmute','agent export','agent ask '+'嗯'*200]:
+            self.assertFalse(monitor_control.supported(cmd))
+
     def test_maintenance_stops_audio_without_ending_the_topic(self):
         state={'topic':'existing-topic','capture':True,'connected':True}
         class Socket:
@@ -43,7 +56,7 @@ class DeviceSafetyTests(unittest.TestCase):
             b=Path(tmp);(b/'partition_table').mkdir()
             (b/'partition_table/partition-table.bin').write_bytes(entry('nvs',0x9000,0x10000)+entry('factory',0x20000,6*1024*1024,0))
             (b/'project_description.json').write_text(json.dumps({'target':'esp32s3','project_name':'pikoo'}))
-            (b/'pikoo-board.json').write_text(json.dumps({'board':'waveshare-dualeye-1.28','flash_bytes':device.FLASH_SIZE,'layout':1}))
+            (b/'pikoo-board.json').write_text(json.dumps({'board':'waveshare-dualeye-1.28','flash_bytes':device.FLASH_SIZE,'layout':1,'extensions':['audio','wake','display']}))
             (b/'partition.bin').write_bytes(bytes(8192))
             (b/'flasher_args.json').write_text(json.dumps({'flash_files':{'0x8000':'partition.bin'}}))
             with self.assertRaisesRegex(ValueError,'private NVS'):device.build_files(b)

@@ -4,7 +4,7 @@
 
 Pikoo runs on an ESP32-S3. It knows which hardware is available, keeps shared memories on the board and checks the result of each action. Connect your choice of compatible services for speech, reasoning and search.
 
-**[Set up a board](docs/getting-started.md)** · [Use Pikoo](docs/usage.md) · [Upgrade an existing device](docs/migration.md) · [All guides](docs/README.md)
+**[Set up a board](docs/getting-started.md)** · [Use Pikoo](docs/usage.md) · [Build and verify](docs/release.md) · [All guides](docs/README.md)
 
 ![Concept for the DualEye enclosure](docs/images/pikoo-enclosure.webp)
 
@@ -51,7 +51,7 @@ Live gets a capability summary when it connects. Each reasoning round uses curre
 
 ## Quick start
 
-1. [Identify the board and install](docs/getting-started.md) using a verified backup and a matching build and installer. The [main CI builds](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain) are bench artifacts. Match the installer to the manifest’s `source_commit`. After installation, run `status` and check for `agent_version` 3.
+1. [Select your board and build from source](docs/getting-started.md) with ESP-IDF 5.5.5. Back up the board before installing. Both voice boards include [Hi Pikoo](models/hi-pikoo/README.md) by default. CI publishes only the model-free Core build.
 2. [Save a temporary memory](docs/usage.md#try-the-local-tools), reboot, read it and remove it by ID. No provider key is needed.
 3. [Configure services](docs/configuration.md). For English speech use `en`, for Chinese use `zh-CN`. The wake phrase stays “Hi, Pikoo”.
 
@@ -59,10 +59,10 @@ Live gets a capability summary when it connects. Each reasoning round uses curre
 
 [Map a board in JSON](docs/hardware-profiles.md) · [Add a driver or service](docs/development.md) · [Implement a plugin](docs/plugin-sdk.md) · [Tool reference](docs/family-tools.md) · [Contribute](CONTRIBUTING.md)
 
-Agent 3.0 identifies the device architecture. The default firmware version is `2.0.0`, the plugin SDK is v1 and family snapshots use v2. [Build and verification records](docs/release.md)
+Agent 3.0 runs on the `3.0.0-dev` [firmware](VERSION) for new installations. The plugin SDK and device configuration use v1. Family snapshots use v2. [Build and verification](docs/release.md)
 
 ## Privacy & licensing
 
 Standby wake audio stays local. Active requests can send speech, relevant memory or search terms to configured services. A photo requires confirmation on the device. [Data flow and security](SECURITY.md)
 
-Original code, docs and artwork use [Apache-2.0](LICENSE). Wake weights and firmware containing them carry [separate non-commercial terms](models/hi-pikoo/LICENSE.md). [Model files](models/hi-pikoo/README.md) · [Third-party notices](THIRD_PARTY.md) · [NOTICE](NOTICE)
+Original source is [Apache-2.0](LICENSE). The [detector weights](models/hi-pikoo/LICENSE.md) are available for non-commercial use. Review the [model card](models/hi-pikoo/MODEL_CARD.md) and [third-party terms](THIRD_PARTY.md) before reuse.

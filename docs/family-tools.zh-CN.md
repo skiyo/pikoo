@@ -28,7 +28,7 @@
 
 以上工具都依赖可用的板载存储。`family_list` 的 `group` 为 `shopping` 或 `todo`。`operation` 可选 `list`、`add`、`remove`、`replace`、`clear`。`entry` 和 `replacement` 分别为 1～512 个 UTF-8 字节。重复添加同一条目只保留一份。删除和替换按 `entry` 精确匹配，替换还要传 `replacement`。清空时需明确确认并传入 `confirmed:true`。替换后出现重复项会报 `replacement_exists`。
 
-`memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。快照提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。`family_memory` 只保留旧版 USB 兼容路径，设备授权策略拒绝模型调用它。
+`memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。快照提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。
 
 ## 设备与会话动作
 
@@ -69,6 +69,6 @@ python tools/body.py --port PORT body_get_state
 python tools/body.py --port PORT --id volume-request-1 body_set_audio '{"mode":"delta_db","value":3}'
 ```
 
-第二行会调节音量。身体控制器在内存缓存最近 64 条回执。重试时复用同一 ID 和参数，参数不同可能触发 `call_id_conflict`。重启清空该缓存。USB 还兼容旧单字段格式 `{"delta_db":3}`。
+第二行会调节音量。身体控制器在内存缓存最近 64 条回执。重试时复用同一 ID 和参数，参数不同可能触发 `call_id_conflict`。重启清空该缓存。 USB 和模型共用 `mode` 与 `value` 两个字段。
 
 [核心工具](../firmware/core/core_tools.inc) · [设备工具](../firmware/platform/esp32/main/agent_tools.inc) · [身体控制器](../firmware/plugins/body/include/pikoo_body.hpp) · [SDK](plugin-sdk.zh-CN.md)

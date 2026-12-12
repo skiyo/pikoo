@@ -1,23 +1,31 @@
-# Hi Pikoo wake model
+# Hi Pikoo · on-device wake detection
 
 **English** | [简体中文](README.zh-CN.md)
 
-This directory contains the local full-phrase “Hi, Pikoo” wake artifacts. Dialogue inference is provided by configured external services; these files do not contain a conversational language model.
+Say **“Hi, Pikoo”** as one phrase. The detector accepts the Piku and Piko pronunciations. It runs locally on Audio Board and DualEye. Core omits it.
 
-| File | Use |
-|---|---|
-| `hi_pikoo.tflite` | Quantized streaming inference model embedded by firmware |
-| `checkpoint.weights.h5` | Training weights; requires the matching Python architecture |
-| `model-config.json` | Checkpoint architecture/configuration metadata |
-| `wake-policy.json` | Frozen frontend/decision policy bound to the model hash |
-| `SHA256SUMS` | Integrity checks for distributed files |
-| `MODEL_CARD.md` | Input/output contract, measurements and limitations |
-| `LICENSE.md`, `ATTRIBUTION.md`, `PERMISSION.md` | Model terms, sources and publication record |
+## Build and check
 
-Clone the repository and run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux in this directory. Git LFS is unnecessary. Use the matching model and policy. If a digest fails, obtain both files from the same commit before building.
+With ESP-IDF 5.5.5 active, run from the repository root. Choose the board that matches your hardware.
 
-[Agent 3.0 board builds](../../docs/hardware-profiles.md) use this model for standard wake-enabled CI images. The [December trial](../hi-pikoo-20261211/MODEL_CARD.md) is opt-in. Confirm the embedded model and policy using `wake_model_sha` and `wake_policy_sha` in [USB diagnostics](../../docs/firmware.md).
+```sh
+(cd models/hi-pikoo && shasum -a 256 -c SHA256SUMS)
+bash tools/build-device.sh --board waveshare-audio-v1.1
+python tools/wake_distribution.py --board waveshare-audio-v1.1 --build firmware/build-audio
+bash tools/build-device.sh --board waveshare-dualeye-1.28
+python tools/wake_distribution.py --board waveshare-dualeye-1.28 --build firmware/build-dualeye
+```
 
-To build firmware, follow [Quick start](../../docs/getting-started.md). To reconstruct or train a network, read [Training](../../training/README.md) and the [model card](MODEL_CARD.md). Checkpoint metadata includes descriptive fields; do not blindly pass every JSON key as a constructor argument.
+Compare `model_sha256` and `policy_sha256` with `wake_model_sha` and `wake_policy_sha` in USB `status`. A missing file, bad threshold or mismatched digest blocks the build. Recover the pair from the same source revision. [Install and test](../../docs/getting-started.md)
 
-The model artifact has its own version, independent of the Pikoo application version. Weights and model-containing firmware retain non-commercial terms; source code uses Apache-2.0. Raw datasets and private recordings are not included. A published checkpoint does not imply that all natural-speaker or endurance acceptance targets have been established.
+## Supply your own detector
+
+Use an authorized, compatible INT8 model and adjacent `wake-policy.json` in a private directory. Supply an absolute model path as the last argument. `PIKOO_WAKE_POLICY` can point to a separate policy. Custom weights require a matching SHA256, frozen target, frontend fingerprint and a passing development evaluation. Check the [validator](../../tools/check_wake_policy.py), [training pipeline](../../training/README.md) and device memory budget before flashing.
+
+```sh
+PIKOO_BUILD_DIR=build-custom bash tools/build-device.sh --board waveshare-audio-v1.1 /absolute/private/detector.tflite
+```
+
+The included weights are for **non-commercial use**. No public training checkpoint or speech corpus is included. CI checks both voice images and keeps the binaries private.
+
+[Model card](MODEL_CARD.md) · [Terms](LICENSE.md) · [Sources](ATTRIBUTION.md) · [Permission](PERMISSION.md) · [Checksums](SHA256SUMS)

@@ -3,7 +3,7 @@ dependencies:
   espressif/esp32-camera:
     version: 2.2.0
     rules:
-      - if: '${PIKOO_DEP_CAMERA_DIAGNOSTIC} == 1'
+      - if: '${PIKOO_DEP_CAMERA} == 1'
   espressif/esp_codec_dev:
     version: 1.5.11
     rules:

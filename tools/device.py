@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from hardware_profiles import DEFAULT_BOARD, board_ids, load_profile
-from monitor_control import registered_socket, command as monitor_command
+from monitor_control import registered_socket, command as monitor_command, diagnostic, wait_seconds
 
 ROOT = Path(__file__).resolve().parents[1]
 FLASH_SIZE = 16 * 1024 * 1024
@@ -51,8 +51,6 @@ def build_marker(build, board):
     extensions = marker.pop('extensions', None)
     if marker != {'board': board, 'flash_bytes': FLASH_SIZE, 'layout': 1} or board not in BOARDS:
         raise ValueError(f'Build marker does not match selected board {board} and layout version 1')
-    if extensions is None and board == DEFAULT_BOARD:
-        extensions = ['audio', 'wake', 'display']
     if (not isinstance(extensions, list) or
         any(not isinstance(value, str) or value not in EXTENSIONS for value in extensions) or
         len(extensions) != len(set(extensions))):
@@ -87,6 +85,9 @@ def build_files(build, board=DEFAULT_BOARD):
             protected=table.get(name)
             if protected and start<protected['offset']+protected['size'] and end>protected['offset']:
                 raise ValueError('Build images would overwrite private NVS')
+    apps = [p for start, p in files if start == table['factory']['offset']]
+    if len(apps) != 1 or not 0 < apps[0].stat().st_size <= table['factory']['size']:
+        raise ValueError('Missing or oversized factory application')
     return files, table
 
 
@@ -126,12 +127,15 @@ def serial_response(port, command, seconds=3):
     try:
         until = time.monotonic()+1
         while time.monotonic() < until:
-            raw.extend(s.read(4096))
+            s.read(4096)
         s.write((command+'\n').encode())
         s.flush()
         until = time.monotonic()+seconds
         while time.monotonic() < until:
             raw.extend(s.read(4096))
+            if command.startswith('agent ask ') and b'PIKOO_AGENT_REPLY ' in raw:
+                if b'\n' in raw[raw.index(b'PIKOO_AGENT_REPLY '):]:
+                    break
     finally:
         s.close()
     # Diagnostic firmware prints no secrets; exclude general framework logs.
@@ -140,9 +144,7 @@ def serial_response(port, command, seconds=3):
 
 def serial_command(port, command, seconds=3):
     for line in serial_response(port, command, seconds):
-        if ('diag:' in line or 'wake:' in line or 'pikoo:' in line or
-            line.startswith(('PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ',
-                             'PIKOO_AGENT_REPLY ', 'PIKOO_TOUCH '))):
+        if diagnostic(line):
             print(line)
 
 
@@ -204,10 +206,11 @@ def main():
             monitor = registered_socket(a.port)
             if monitor:
                 result=monitor_command(monitor,a.command)
-                print('Command queued through the existing USB monitor; serial connection preserved.')
-                print(json.dumps(result.get('status',{}).get('device',{}),indent=2))
+                print('Command queued. Read the receipt in the running monitor.')
+                if a.command == 'status':
+                    print(json.dumps(result.get('status',{}).get('device',{}),indent=2))
             else:
-                serial_command(a.port, a.command, 34 if a.command.startswith('agent ask ') else 3)
+                serial_command(a.port, a.command, wait_seconds(a.command))
         return
     backup = None
     if a.action in ('install', 'restore'):

@@ -20,6 +20,9 @@ Documentation changes should update English and Chinese together. Check commands
 
 A useful PR explains the trigger, resulting behavior, implementation boundary and validation. For UI/eye changes include a safe preview; for performance include workload, units and measurement environment. Do not claim simulator measurements as board evidence. Keep unrelated formatting/dependency upgrades separate.
 
-Preserve dependency locks and notices. Model changes require matching policy, hashes, provenance and publication permission; source licensing does not override model/data terms. See [release](docs/release.md) and [public checks](docs/public-audit.md).
+Preserve dependency locks and notices. Model changes require matching policy, hashes, provenance and publication permission; source licensing does not override model/data terms. See [build rules](docs/release.md) and [public checks](docs/public-audit.md).
 
-In the PR, name the affected board JSON, driver or capability, interaction preset, plugin options and test environment. Include the source commit or image hash. Distinguish silent tests, simulated services, CI ZIPs, offline hardware and real-provider evidence. [Development](docs/development.md)
+In the PR, name the affected board JSON, driver or capability, interaction preset, plugin options and test environment. Include the source commit or image hash. Distinguish silent tests, simulated services, Core CI ZIPs, offline hardware and real-provider evidence. [Development](docs/development.md)
+
+
+For voice boards submit source and test results. Exclude firmware containing weights, personal snapshots and unlicensed audio. Test that invalid family snapshots leave stored data intact.

@@ -4,9 +4,9 @@
 
 ## Agent 3.0 常见疑问
 
-### 为什么固件还显示 2.0.0？
+### 怎样确认构建身份？
 
-固件版本和 Agent 代际独立。查看 `PIKOO_EXTENSIONS` 里的 `agent_version: 3`，并核对源码提交。[版本与迁移](migration.zh-CN.md)
+[VERSION](../VERSION) 指定默认固件版本 `3.0.0-dev`。通过 USB `status` 查看 `PIKOO_EXTENSIONS` 中的 `agent_version: 3`，按[构建指南](release.zh-CN.md)核对板型和源码提交。
 
 ### 说一句话能直接把照片发出去吗？
 
@@ -43,11 +43,11 @@ USB 无需外部服务即可读取本地记忆。语音、模型推理和联网�
 
 ## 安装与服务
 
-### 应该下载哪个文件？
-使用[板型 ZIP 和匹配的安装器](getting-started.zh-CN.md)。核对 `source_commit` 和 `SHA256SUMS`。单独的应用 BIN 缺少安装元数据。[唤醒模型](../models/hi-pikoo/README.zh-CN.md)已在源码树中提供。
+### 如何获取对应板型的固件？
+用 ESP-IDF 5.5.5 [构建所选板型](getting-started.zh-CN.md)。CI 仅提供不含模型的最小板压缩包。
 
 ### 模型在哪？需要 Git LFS 吗？
-位于 `models/hi-pikoo/`，文件为 `hi_pikoo.tflite` 与 `checkpoint.weights.h5`，不需要 Git LFS。checkpoint 用于训练；固件使用 TFLite 及匹配的唤醒策略。
+[权重和策略](../models/hi-pikoo/README.zh-CN.md)直接由 Git 跟踪，无需 LFS。未提供训练检查点。
 
 ### 只有聊天接口的服务商能提供语音吗？
 当前 Live 适配器要求客户端委派、转写事件、PCM 和 Decisions，普通聊天接口不能替代。支持函数调用与工具结果消息的 HTTP 聊天接口可用于推理角色。
@@ -59,7 +59,7 @@ USB 无需外部服务即可读取本地记忆。语音、模型推理和联网�
 不是。校验在本地执行；实际还取决于模型权限、密钥有效性、协议实现与设备网络。401 通常与鉴权有关，429 通常与服务限流或额度有关。
 
 ### 搜索必须配置吗？可以读取任意网址吗？
-填写 Responses 搜索地址即可启用搜索。旧版 Tavily 配置使用同源提取地址后可启用 `read_webpage`。Responses 搜索提供搜索结果与引用，不提供任意网页提取。需要重定向或登录的页面不保证可读。
+填写 Responses 搜索地址即可启用搜索。Tavily 配置使用同源提取地址后可启用 `read_webpage`。Responses 搜索提供搜索结果与引用，不提供任意网页提取。需要重定向或登录的页面不保证可读。
 
 ### 如何从英文切换中文？
 把 `agent.language` 改为 `zh-CN`，执行 `device.py configure`。唤醒词仍为“Hi, Pikoo”。`configure.py --language zh-CN` 只改变设置助手提示语言，设备语言由配置字段控制。

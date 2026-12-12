@@ -85,7 +85,7 @@ void BackendAgent::configure(const AgentConfig &c) {
       tool_schemas(true, c.search_enabled && !c.extract_url.empty());
   for (auto t = definitions->child; t; t = t->next) {
     const auto name = text(t, "name");
-    if (name == "family_list" || name == "family_memory")
+    if (name == "family_list")
       tools_.add(json(t),
                  [this, name](const std::string &id,
                               const std::string &arguments, uint64_t now) {
@@ -128,7 +128,7 @@ void BackendAgent::start(const std::string &id, const std::string &history,
   prepare_turn();
   // A forecast can need local clock lookup, hosted search and final synthesis.
   // Bound it separately without extending device actions or JPEG uploads.
-  if (guarded_ && TurnPolicy(user_).weather())
+  if (TurnPolicy(user_).weather())
     deadline_ = now + 60000;
   if (config_.llm.protocol == "openai_chat_completions") {
     auto messages = Json(cJSON_CreateArray(), cJSON_Delete);
@@ -153,15 +153,14 @@ void BackendAgent::finish(const std::string &message) {
     auto receipts = Json(cJSON_CreateArray(), cJSON_Delete);
     for (const auto &r : body_receipts_)
       cJSON_AddItemToArray(receipts.get(), parse(r).release());
-    if (guarded_)
-      for (auto r = receipts->child; r; r = r->next) {
-        auto data = field(r, "result");
-        if (field(data, "error") || cJSON_IsFalse(field(data, "applied"))) {
-          verified = "Some requested actions failed. Explain the failure and "
-                     "only report verified steps.";
-          break;
-        }
+    for (auto r = receipts->child; r; r = r->next) {
+      auto data = field(r, "result");
+      if (field(data, "error") || cJSON_IsFalse(field(data, "applied"))) {
+        verified = "Some requested actions failed. Explain the failure and "
+                   "only report verified steps.";
+        break;
       }
+    }
     verified += " Authoritative body receipts override conflicting wording "
                 "above. Report applied, saved and errors accurately; do not "
                 "claim remaining actions completed. Do not read JSON aloud. " +
@@ -214,7 +213,7 @@ void BackendAgent::llm(uint64_t now) {
       "Never claim a tool succeeded without its result. Return a concise "
       "answer for the voice agent.";
   auto tools = tools_.schemas();
-  if (guarded_) {
+  {
     TurnPolicy turn(user_);
     for (auto t = tools->child; t;) {
       auto next = t->next;
@@ -478,8 +477,8 @@ void BackendAgent::result(const std::string &value, uint64_t now) {
   const auto &call = calls_.at(call_);
   auto raw = parse(value);
   if (call.name.rfind("body_", 0) == 0 ||
-      (guarded_ && (field(raw.get(), "applied") || field(raw.get(), "error") ||
-                    field(raw.get(), "saved"))))
+      field(raw.get(), "applied") || field(raw.get(), "error") ||
+      field(raw.get(), "saved"))
     record_body_receipt(call.name, value);
   auto item = object();
   if (config_.llm.protocol == "openai_responses") {
@@ -505,7 +504,7 @@ void BackendAgent::advance(uint64_t now) {
     return;
   }
   const auto &call = calls_[call_];
-  if (guarded_) {
+  {
     auto args = parse(call.arguments);
     if (!cJSON_IsObject(args.get()) ||
         !TurnPolicy(user_).eligible(call.name, args.get()) ||

@@ -7,10 +7,10 @@ Every profile runs the same Agent. The board profile selects the peripherals and
 | Board ID | Compiled by default | Default startup | Wiring and evidence |
 |---|---|---|---|
 | `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB |
-| `waveshare-dualeye-1.28` | `wifi`, `button`, `audio`, `volume`, `wake`, `display` | All enabled by default; voice needs provisioning and unmute | Non-touch board with BOOT, two GC9A01 panels, ES7210 and ES8311; historical hardware evidence applies to the named images |
+| `waveshare-dualeye-1.28` | `wifi`, `button`, `audio`, `volume`, `wake`, `display` | All enabled by default; voice needs provisioning and unmute | Non-touch board with BOOT, two GC9A01 panels, ES7210 and ES8311 |
 | `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd`, `camera` | All enabled by default except `sd` | TCA9555 K1/K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC |
 
-The startup column applies to builds without device overrides. Wiring, a mounted card and service credentials affect readiness. Audio Board uses `camera_companion`. DualEye and the minimal Agent use `companion`. See the documented interaction and each image's verification scope. [Lifecycle](conversation-lifecycle.md) · [Verification and publishing](release.md#hardware-and-build-records)
+Audio Board uses `camera_companion`. DualEye and Core use `companion`. Wiring, service configuration and runtime settings determine [availability](capabilities.md). [Session lifecycle](conversation-lifecycle.md)
 
 Compare the build manifest with `status`, then inspect [available actions](capabilities.md) in muted standby. `extensions` membership, the startup switch and a live probe answer different questions. For controls see [Audio Board](audio-board.md), [DualEye](dualeye.md) and [Core USB](usage.md).
 
@@ -21,7 +21,7 @@ Activate ESP-IDF 5.5.5 and run from the repository root.
 ```bash
 bash tools/build-device.sh --board esp32s3-core
 bash tools/build-device.sh --board esp32s3-core --wifi
-bash tools/build-device.sh --board waveshare-dualeye-1.28 "$PWD/models/hi-pikoo/hi_pikoo.tflite"
+bash tools/build-device.sh --board waveshare-dualeye-1.28
 bash tools/build-device.sh --board waveshare-audio-v1.1
 ```
 
@@ -35,7 +35,7 @@ The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106
 
 Add a JSON file under [`firmware/boards/`](../firmware/boards/) and build with `--board <id>`. The profile describes `platform`, `buses`, and `devices`, and selects `interaction` and `display_view`. See the [Audio Board profile](../firmware/boards/waveshare-audio-v1.1.json) for a complete example. Keys under `extensions` select default build inputs. A value of `false` keeps the extension compiled but disabled at startup. The current platform baseline is ESP32-S3 with 16 MiB flash, octal PSRAM and native USB.
 
-- To rewire a supported device, change the JSON. Use `devices.buttons` with unique `camera` and `conversation` IDs. Each accepts `gpio` or `tca9555`. Legacy `devices.button` profiles still work.
+- Audio Board binds `camera` and `conversation` in `devices.buttons`. DualEye uses one `devices.button` with role `primary`. Pick the matching `gpio` or `tca9555` driver.
 - Display configuration covers controller, wiring, panel count, native geometry and default rotation. The current views support a GC9A01 pair and one JD9853 panel. Audio binds ES7210 and ES8311 to their shared buses, and `sdmmc` uses the existing one-bit bus.
 - USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. Audio Board uses the `ov5xxx` driver for OV5640. Build with `--no-camera` to omit it.
 
@@ -79,6 +79,6 @@ First follow the [User guide](usage.md#try-the-local-tools) to write, read back 
 - **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
 - **Audio Board:** compare `uploaded_samples` across two standby status reads and check `microphone_mode: local_wake` and `live_open: false`. Verify cold-start audio, local wake, K2 conversation and K1 preview, voice with the display disabled, and disconnect recovery. Run the panel and touch demos while the screen is active. Use a test card for mount, unmount, recovery and missing-card errors.
 
-Associate results with PCB revision, plugin selection and firmware version plus source commit or binary digest. See [Hardware and build records](release.md#hardware-and-build-records).
+Include PCB revision, plugin selection, firmware version and source or binary digest with each [validation result](release.md).
 
 [Waveshare Audio Board v1.1 schematic](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [SKU 30499 specifications](https://docs.waveshare.net/1.47inch_Touch_LCD/)

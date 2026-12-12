@@ -12,8 +12,7 @@ import json
 import os
 from pathlib import Path
 
-# Official Realtime voice list checked 2026-11-03; hold the two remaining
-# identities rather than generating new clips from consumed ballad/verse.
+# Reserve these speakers only after checking every input manifest.
 RESERVED = ['openai:echo', 'openai:shimmer']
 
 

@@ -167,9 +167,10 @@ void headless_tools() {
   pikoo::BackendAgent backend(
       store, [](pikoo::HttpRequest) {},
       [](const std::string &, const std::string &) {});
+  backend.protect(true);
   backend.configure(parsed);
   auto schemas = pikoo::json(backend.tools().schemas().get());
-  assert(schemas.find("family_memory") != std::string::npos);
+  assert(schemas.find("memory_save") != std::string::npos);
   assert(schemas.find("web_search") != std::string::npos);
   bool attached = false, called = false;
   assert(backend.tools().add(
@@ -500,6 +501,7 @@ void bench(unsigned seconds, bool realtime) {
   config.language = "zh-CN";
   config.llm = {"openai_responses", "https://fixture.test/reason", "fake-key",
                 "fixture-model"};
+  backend.protect(true);
   backend.configure(config);
   long rss_warm = 0;
   for (uint64_t i = 0, frames = uint64_t(seconds) * 1000 / FrameMs; i < frames;
@@ -519,7 +521,7 @@ void bench(unsigned seconds, bool realtime) {
     device.agent.tick(time);
     if (i % 25 == 0) {
       backend.start("soak-" + std::to_string(i),
-                    pikoo::json(device.store.history().get()), time);
+                    R"([{"role":"user","content":[{"type":"input_text","text":"Add fixture item to my shopping list"}]}])", time);
       const auto call =
           std::string(
               R"({"status":"completed","output":[{"type":"function_call","call_id":"soak-)") +

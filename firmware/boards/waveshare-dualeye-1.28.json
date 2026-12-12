@@ -4,6 +4,7 @@
   "build_name": "dualeye",
   "interaction": "companion",
   "display_view": "eyes",
+  "default_wake_model": "hi-pikoo",
   "extensions": {"wifi": true, "button": true, "audio": true, "volume": true, "wake": true, "display": true},
   "buses": {
     "control": {"type": "i2c", "port": 0, "sda": 11, "scl": 10},
