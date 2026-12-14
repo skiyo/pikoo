@@ -208,7 +208,8 @@ def main():
                 result=monitor_command(monitor,a.command)
                 print('Command queued. Read the receipt in the running monitor.')
                 if a.command == 'status':
-                    print(json.dumps(result.get('status',{}).get('device',{}),indent=2))
+                    last = result.get('status', {})
+                    print(json.dumps({key: last[key] for key in ('device', 'extensions') if key in last}, indent=2))
             else:
                 serial_command(a.port, a.command, wait_seconds(a.command))
         return

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Hardware-free replay uses the firmware mailbox and trace, including wraparound.
 #include "../plugins/interaction/session_trace.hpp"
+#include "../platform/esp32/main/task_health.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -9,6 +10,14 @@ using namespace pikoo::diagnostic;
 int main() {
   static_assert(auto_dial(true, 0) && auto_dial(true, 2));
   static_assert(!auto_dial(true, 3) && !auto_dial(false, 0));
+  TaskHealth tasks;
+  tasks.playback.beat(UINT32_MAX - 20u);
+  assert(!tasks.playback.late(20, 50));
+  assert(tasks.playback.late(40, 50));
+  tasks.processing.beat(5000);
+  assert(!strcmp(tasks.voice_stall(5000), "capture_stall"));
+  tasks.capture.beat(5000);
+  assert(!strcmp(tasks.voice_stall(5000), "playback_stall"));
   Trace trace;
   Inbox inbox;
   inbox.post({Source::Keyword, 1, 100});

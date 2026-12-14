@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Hold USB open for observation; opening separate terminals can reset USB JTAG.
 
-Commands on stdin: status, wake, stop, end, mute, unmute, tone,
+Commands on stdin: status, session trace, wake, stop, end, mute, unmute, tone,
 volume low/normal/higher. Raw diagnostics are optional and private.
 """
 import argparse
@@ -53,7 +53,7 @@ if a.private_log:
     log=a.private_log.open('ab',buffering=0);a.private_log.chmod(0o600)
 s=ConsoleSerial(port=None,baudrate=115200,timeout=.05)
 s.dtr=False;s.rts=False;s.port=a.port;s.open()
-print('USB monitor open. Commands: status / wake / stop / end / mute / unmute / tone. Ctrl-C closes it.',flush=True)
+print('USB monitor open. Commands: status / session trace / wake / stop / end / mute / unmute / tone. Ctrl-C closes it.',flush=True)
 pending=b''
 try:
     while running:
@@ -64,6 +64,13 @@ try:
             while b'\n' in pending:
                 line,pending=pending.split(b'\n',1)
                 text=line.decode(errors='replace').strip()
+                if text.startswith('PIKOO_EXTENSIONS '):
+                    try:
+                        status = json.loads(text.split(' ', 1)[1])
+                    except ValueError:
+                        status = None
+                    if isinstance(status, dict):
+                        state['extensions'] = status
                 if 'diag: board=' in text:
                     fields={k:v for k,v in re.findall(r'(\w+)=([^\s]+)',text)}
                     for k,v in list(fields.items()):

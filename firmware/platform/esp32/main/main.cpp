@@ -1,5 +1,6 @@
 #include "pikoo_catalog.hpp"
 #include "session_trace.hpp"
+#include "task_health.hpp"
 #if PIKOO_HAS_VOLUME
 #include "volume_extension.hpp"
 #endif
@@ -88,6 +89,8 @@
 
 namespace {
 // Diagnostics must never hold up a voice session when the USB reader is absent.
+TaskHealth health;
+std::atomic<bool> session_started{false};
 std::mutex usb_output_mutex;
 char *usb_log_buffer = nullptr;
 int usb_log_write(const char *format, va_list args) {
@@ -618,6 +621,10 @@ void enqueue_backend(const std::string &id, const std::string &history,
                      uint64_t at) {
   ESP_LOGI("body_trace", "delegation dispatched context_bytes=%u",
            unsigned(history.size()));
+  if (!backend_handle) {
+    agent.result(id, "Reasoning service unavailable. No action was taken.");
+    return;
+  }
   backend.start(id, history, at);
 }
 void backend_task(void *) {
@@ -864,6 +871,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled));
     ESP_LOGI("pikoo", "low latency socket configured=%d", result == 0);
     history.phase(now(), "websocket");
+    health.live_rx.beat(now());
     net_open = true;
     return;
   }
@@ -898,6 +906,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   }
   if (id != WEBSOCKET_EVENT_DATA || !e)
     return;
+  health.live_rx.beat(now());
   if (e->op_code == 8 && e->data_len >= 2) {
     close_code = (uint8_t(e->data_ptr[0]) << 8) | uint8_t(e->data_ptr[1]);
     return;
@@ -1157,6 +1166,7 @@ void play_round_prompt(uint32_t request) {
   };
   std::deque<Pending> pending;
   while (true) {
+    health.playback.beat(now());
     if (tone_request.exchange(false)) {
       std::vector<int16_t> tone(1280);
       for (int i = 0; i < 1280; i++)
@@ -1314,6 +1324,7 @@ void capture_task(void *) {
   uint32_t sequence = 0;
   unsigned failures = 0;
   while (true) {
+    health.capture.beat(now());
     const auto epoch = stream_epoch.load();
     const bool wake_only = local_wake_capture();
     if (board::capture(pcm.data(), count)) {
@@ -1391,6 +1402,7 @@ void processing_task(void *) {
     was_awake = !listening;
   };
   while (true) {
+    health.processing.beat(now());
 #if PIKOO_CAMERA_COMPANION
     const auto fetch_epoch = stream_epoch.load();
     process_wake(fetch_epoch);
@@ -1907,6 +1919,7 @@ void publish_state() { visual_state = session.state; }
 void graphics_task(void *) {
   pikoo::eyes::Animator animator;
   while (true) {
+    health.display.beat(now());
     auto started = now();
     auto state = visual_state.load();
 #if PIKOO_HAS_CAMERA
@@ -2220,7 +2233,7 @@ void diagnostics() {
       (unsigned long)pikoo::coalesced_frames(),
       (unsigned long)pikoo::frame_write_errors(),
       (unsigned long)transport_stop_max_us.load(),
-      unsigned(uxQueueMessagesWaiting(upload_queue)),
+      unsigned(upload_queue ? uxQueueMessagesWaiting(upload_queue) : 0),
       (unsigned long)session_steps.load(), (unsigned long)tx_holds.load(),
       unsigned(sender_handle ? uxTaskGetStackHighWaterMark(sender_handle) : 0),
       wake_model_identity(), wake_policy_identity());
@@ -2347,8 +2360,17 @@ void load_extensions() {
 void report_extensions() {
   auto status = pikoo::object();
   cJSON_AddNumberToObject(status.get(),"agent_version",3);
+  cJSON_AddNumberToObject(status.get(), "task_failures", health.failures.load());
+  cJSON_AddBoolToObject(status.get(), "session_progress",
+                        session_started && !health.session.late(now(), 5000));
   const auto last = history.latest();
   cJSON_AddNumberToObject(status.get(), "boot_id", boot_id);
+  cJSON_AddNumberToObject(status.get(), "uptime_ms", now());
+  cJSON_AddNumberToObject(status.get(), "uploaded_samples", uploaded_samples);
+  cJSON_AddNumberToObject(status.get(), "live_attempts", reconnect_count);
+  cJSON_AddBoolToObject(status.get(), "wake_test", local_wake_test());
+  cJSON_AddBoolToObject(status.get(), "uploading", uploading);
+  cJSON_AddBoolToObject(status.get(), "muted", muted);
   cJSON_AddNumberToObject(status.get(), "reset_reason", int(esp_reset_reason()));
   cJSON_AddNumberToObject(status.get(), "session_id", last.session);
   cJSON_AddStringToObject(status.get(), "wake_source", name(last.wake.source));
@@ -2536,14 +2558,15 @@ void controls_task(void *) {
   usb_serial_jtag_driver_config_t usb{};
   usb.tx_buffer_size = 2048;
   usb.rx_buffer_size = 256;
-  ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&usb));
+  const bool usb_ok = usb_serial_jtag_driver_install(&usb) == ESP_OK;
+  if (!usb_ok) health.fail(TaskHealth::Usb);
   // Share the installed driver's FIFO ownership with stdout. The default
   // console writes directly to the hardware and busy-waits for large exports.
-  usb_serial_jtag_vfs_use_driver();
+  if (usb_ok) usb_serial_jtag_vfs_use_driver();
   usb_log_buffer = static_cast<char *>(
       heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  configASSERT(usb_log_buffer);
-  esp_log_set_vprintf(usb_log_write);
+  if (usb_ok && usb_log_buffer) esp_log_set_vprintf(usb_log_write);
+  else health.fail(TaskHealth::Usb);
   uint64_t report = 0, last_tone = 0;
   enum class Transfer { None, Credentials, Import, Recover };
   Transfer transfer = Transfer::None;
@@ -2725,7 +2748,7 @@ void controls_task(void *) {
 #endif
     uint8_t c;
     for (unsigned read = 0;
-         read < 256 && usb_serial_jtag_read_bytes(&c, 1, 0) == 1; ++read) {
+         usb_ok && read < 256 && usb_serial_jtag_read_bytes(&c, 1, 0) == 1; ++read) {
       const bool usb_safe = muted && !awake && visual_state == State::Muted;
       if (transfer != Transfer::None) {
         if (c == '\r' && payload.empty())
@@ -2778,9 +2801,14 @@ void controls_task(void *) {
             ESP_LOGW("body", "invalid_usb_request");
         } else if (!strcmp(command, "session trace")) {
           history.dump([](const pikoo::diagnostic::Entry &e) {
-            printf("PIKOO_SESSION {\"boot\":%u,\"session\":%u,\"ms\":%llu,"
+            char line[180];
+            const auto size = snprintf(line, sizeof line, "PIKOO_SESSION {\"boot\":%u,\"session\":%u,\"ms\":%llu,"
                    "\"event\":\"%s\",\"value\":%d}\n", unsigned(boot_id),
                    unsigned(e.session), (unsigned long long)e.at, e.event, e.value);
+            if (size > 0 && size < int(sizeof line)) {
+              std::lock_guard<std::mutex> lock(usb_output_mutex);
+              usb_serial_jtag_write_bytes(line, size, pdMS_TO_TICKS(10));
+            }
           });
         } else if (!strcmp(command, "status")) {
           diagnostics();
@@ -2909,7 +2937,7 @@ void controls_task(void *) {
           board::silence();
           stop_request = true;
         } else if (!strcmp(command, "unmute")) {
-          if (audio_ready && agent_ready) {
+          if (session_started && audio_ready && agent_ready) {
             muted = false;
             sync_capture();
             stop_request = true;
@@ -2975,6 +3003,7 @@ void controls_task(void *) {
   uint64_t next_silence = 0;
 #endif
   while (true) {
+    health.sender.beat(now());
     // Explicit USB-only fault injection. Never enabled by normal interaction.
     if (tx_hold_requested.exchange(false) && tx_enabled) {
       ++tx_holds;
@@ -3098,6 +3127,33 @@ void session_task(void *) {
 #endif
   while (true) {
     ++session_steps;
+    const auto check_at = now();
+    health.session.beat(check_at);
+    if (active && voice_connected && !net_down) {
+      if (const auto reason = health.voice_stall(check_at)) {
+        history.finish(check_at, reason);
+        uploading = false;
+        net_down = true;
+      }
+    }
+#if PIKOO_HAS_DISPLAY
+    if (display_ready && health.display.late(check_at, 2500)) {
+      // Do not try to acquire locks owned by a stuck display task.
+      display_ready = module_seen = touch_ready = false;
+      panel_health = Health::Fault;
+      health.fail(TaskHealth::Display);
+      history.note(check_at, "display_stall");
+    }
+#endif
+#if PIKOO_HAS_CAMERA
+    if (camera_worker && (photo_flow.stage() == PhotoStage::Capture ||
+                          photo_flow.stage() == PhotoStage::Preview) &&
+        !pikoo::camera::progressing(check_at)) {
+      camera_worker = false;
+      health.fail(TaskHealth::Camera);
+      history.note(check_at, "camera_stall");
+    }
+#endif
 #if PIKOO_CAMERA_COMPANION
     if (audio_ready) journal.tick(now());
 #endif
@@ -3233,7 +3289,7 @@ void session_task(void *) {
       net_down = true;
       ESP_LOGW("pikoo", "bounded queue overflow reason=%d send_us=%lu queue=%u",
                overflow_reason.load(), (unsigned long)send_last_us.load(),
-               unsigned(uxQueueMessagesWaiting(upload_queue)));
+               unsigned(upload_queue ? uxQueueMessagesWaiting(upload_queue) : 0));
     }
     if (net_down.exchange(false) && active) {
 #if PIKOO_CAMERA_COMPANION
@@ -3358,7 +3414,7 @@ void session_task(void *) {
           } else
             printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
         } else if (r.name == "body_probe" || r.name == "usb_ask") {
-          if (local_wake_test()) continue;
+          if (local_wake_test() || !backend_handle) continue;
           bool usb = r.name == "usb_ask";
 #if PIKOO_CAMERA_COMPANION
           if (usb && agent_ready && !agent_config.llm.url.empty() && muted &&
@@ -3494,27 +3550,35 @@ void start_audio() {
   if (!afe_data || afe->get_feed_chunksize(afe_data) <= 0 ||
       afe->get_feed_chunksize(afe_data) > 512 || afe->get_feed_channel_num(afe_data) != 2)
     return;
-  audio_ready = true;
   ESP_LOGI("pikoo", "AFE feed=%d fetch=%d channels=%d",
            afe->get_feed_chunksize(afe_data),
            afe->get_fetch_chunksize(afe_data),
            afe->get_feed_channel_num(afe_data));
-  wake_ready = PIKOO_HAS_WAKE && wake_init();
+  // Allocate the core workers before optional models or displays.
+  // All workers wait at a startup barrier until every handle is valid.
+  const auto launch = [](TaskFunction_t run, const char *name, uint32_t stack,
+                         int priority, TaskHandle_t *handle, int core) {
+    return xTaskCreatePinnedToCore([](void *arg) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      reinterpret_cast<TaskFunction_t>(arg)(nullptr);
+    }, name, stack, reinterpret_cast<void *>(run), priority, handle, core) == pdPASS;
+  };
+  if (!launch(capture_task, "capture", 8192, 8, &capture_handle, 0) ||
+      !launch(processing_task, "audio-process", 12288, 6, &process_handle, 1) ||
+      !launch(playback_task, "playback", 8192, 6, &playback_handle, 1) ||
+      !launch(sender_task, "sender", 8192, 5, &sender_handle, 1)) {
+    for (auto h : {capture_handle, process_handle, playback_handle, sender_handle})
+      if (h) vTaskDelete(h);
+    capture_handle = process_handle = playback_handle = sender_handle = nullptr;
+    return;
+  }
+  wake_ready = PIKOO_HAS_WAKE && wake_queue && wake_init();
   if (PIKOO_HAS_WAKE && !wake_ready)
-    ESP_LOGE("pikoo", "wake initialization failed; button fallback available; "
-                      "acceptance blocked");
-  sync_capture();
-  xTaskCreatePinnedToCore(capture_task, "capture", 8192, nullptr, 8,
-                          &capture_handle, 0);
-  xTaskCreatePinnedToCore(processing_task, "audio-process", 12288, nullptr, 6,
-                          &process_handle, 1);
-  // AFE and Wi-Fi consume core 0. Keep 10 ms playback blocks on core 1;
-  // I2S waits yield CPU to the bounded network loop between blocks.
-  xTaskCreatePinnedToCore(playback_task, "playback", 8192, nullptr, 6,
-                          &playback_handle, 1);
-
-  xTaskCreatePinnedToCore(sender_task, "sender", 8192, nullptr, 5,
-                          &sender_handle, 1);
+    history.note(now(), "wake_unavailable");
+  audio_ready = true;
+  if (!sync_capture()) history.note(now(), "microphone_init");
+  for (auto h : {capture_handle, process_handle, playback_handle, sender_handle})
+    xTaskNotifyGive(h);
 }
 #endif
 } // namespace
@@ -3533,18 +3597,19 @@ extern "C" void app_main() {
                          heap_caps_free};
   cJSON_InitHooks(&json_hooks);
   vTaskPrioritySet(nullptr, 5);
-  ESP_ERROR_CHECK(nvs_flash_init());
+  if (nvs_flash_init() != ESP_OK) health.fail(TaskHealth::Storage);
   // FreeRTOS dynamic queue storage uses internal RAM, even when ordinary
   // malloc prefers PSRAM. Reserve internal RAM for Wi-Fi/TLS and DMA instead.
   static StaticQueue_t upload_queue_state;
   auto upload_storage = static_cast<uint8_t *>(heap_caps_malloc(
       upload_slots * sizeof(Upload), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  configASSERT(upload_storage);
-  upload_queue = xQueueCreateStatic(upload_slots, sizeof(Upload),
+  if (upload_storage)
+    upload_queue = xQueueCreateStatic(upload_slots, sizeof(Upload),
                                     upload_storage, &upload_queue_state);
   if (PIKOO_HAS_WAKE)
     wake_queue = xQueueCreate(PIKOO_CAMERA_COMPANION ? 8 : 4, sizeof(LocalWakeAudio));
-  configASSERT(upload_queue && (!PIKOO_HAS_WAKE || wake_queue));
+  if (!upload_queue) health.fail(TaskHealth::UploadQueue);
+  if (PIKOO_HAS_WAKE && !wake_queue) health.fail(TaskHealth::WakeQueue);
   boot_id = esp_random();
   history.note(now(), "boot", int(esp_reset_reason()));
 #if PIKOO_CAMERA_COMPANION
@@ -3554,6 +3619,18 @@ extern "C" void app_main() {
   family_ready = pikoo::init_family_store(family);
   agent_ready = pikoo::load_agent_config(agent_config);
   load_extensions();
+  if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) muted = true;
+#if PIKOO_HAS_VOLUME
+  board::gain_ceiling = agent_config.max_volume_db;
+#endif
+#if PIKOO_HAS_AUDIO
+  if (upload_queue) start_audio();
+  if (!audio_ready) {
+    health.fail(TaskHealth::Audio);
+    muted = true;
+    history.note(now(), "audio_init_failed");
+  }
+#endif
 #if PIKOO_HAS_BUTTON
   button_ready = board::user_button_init() == ESP_OK;
 #if PIKOO_CAMERA_COMPANION
@@ -3588,19 +3665,28 @@ extern "C" void app_main() {
       board::display_rotation(rotation);
       nvs_close(nvs);
     }
-    xTaskCreatePinnedToCore(graphics_task, "display", 8192, nullptr, 2, nullptr,
-                            1);
+    health.display.beat(now());
+    if (xTaskCreatePinnedToCore(graphics_task, "display", 8192, nullptr, 2, nullptr,
+                                1) != pdPASS) {
+      health.fail(TaskHealth::Display);
+      display_ready = touch_ready = module_seen = false;
+      panel_health = Health::Fault;
+      board::display_enable(false);
+    }
   }
 #endif
 #if PIKOO_HAS_TOUCH && !PIKOO_DRIVER_JD9853
   touch_ready = display_ready && board::touch_init() == ESP_OK;
 #endif
 #if PIKOO_HAS_CAMERA
-  if (display_ready && module_seen) camera_worker = pikoo::camera::start();
+  if (display_ready && module_seen) {
+    camera_worker = pikoo::camera::start();
+    if (!camera_worker) health.fail(TaskHealth::Camera);
+  }
 #endif
   esp_log_level_set("transport_ws", ESP_LOG_NONE);
   esp_log_level_set("websocket_client", ESP_LOG_NONE);
-  if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) {
+  if (muted) {
     muted = true;
     session.mute();
     publish_state();
@@ -3614,16 +3700,10 @@ extern "C" void app_main() {
     muted = true;
     session.mute();
   }
-#if PIKOO_HAS_VOLUME
-  board::gain_ceiling=agent_config.max_volume_db;
-#endif
   body.gain_ceiling=agent_config.max_volume_db;
   body.brightness_floor=5;
 #if PIKOO_HAS_WIFI
   apply_wifi();
-#endif
-#if PIKOO_HAS_AUDIO
-  start_audio();
 #endif
   {
     std::lock_guard<std::mutex> lock(body_mutex);
@@ -3631,18 +3711,31 @@ extern "C" void app_main() {
   }
   config_ready = agent_ready;
   if (agent_ready) {
-    xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
-                            &backend_handle, 1);
+    if (xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
+                                &backend_handle, 1) != pdPASS) {
+      backend_handle = nullptr;
+      health.fail(TaskHealth::Backend);
+    }
   } else
     ESP_LOGW("pikoo", "USB service configuration required; local memory "
                       "available if storage is healthy");
-  xTaskCreatePinnedToCore(session_task, "session", 18432, nullptr, 5, nullptr,
-                          1);
+  session_started = xTaskCreatePinnedToCore(session_task, "session", 18432,
+                       nullptr, 5, nullptr, 1) == pdPASS;
+  if (!session_started) {
+    health.fail(TaskHealth::Session);
+    muted = true;
+    gate_off();
+    board::silence();
+    session.mute();
+    publish_state();
+    history.note(now(), "session_init_failed");
+  }
 #if PIKOO_HAS_SD
   if (sd_enabled)
     ++sd_request;
   if (xTaskCreate(update_sd, "sd", 6144, nullptr, 2, &sd_worker) != pdPASS) {
     sd_worker = nullptr;
+    health.fail(TaskHealth::Sd);
     sd_error = ESP_ERR_NO_MEM;
     sd_completed = sd_request.load();
   }
@@ -3651,7 +3744,13 @@ extern "C" void app_main() {
   rgb_ready = board::rgb::init() == ESP_OK;
   if (rgb_ready && xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, nullptr) != pdPASS)
     rgb_ready = false;
+  if (!rgb_ready) health.fail(TaskHealth::Rgb);
 #endif
-  xTaskCreatePinnedToCore(controls_task, "controls", 6144, nullptr, 9, nullptr,
-                          0);
+  if (xTaskCreatePinnedToCore(controls_task, "controls", 8192, nullptr, 9, nullptr,
+                              0) != pdPASS) {
+    // The application task already has 12 KiB. Keep K2 and USB diagnostic
+    // access alive even when a separate controls stack cannot be allocated.
+    health.fail(TaskHealth::Controls);
+    controls_task(nullptr);
+  }
 }

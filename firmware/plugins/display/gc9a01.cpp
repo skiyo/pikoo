@@ -145,6 +145,11 @@ esp_err_t display_init() {
   return ESP_OK;
 }
 void display_frame(const pikoo::eyes::Pose &logical_pose, const char *label) {
+  static int pending_eye = -1;
+  if (pending_eye >= 0) {
+    if (!xSemaphoreTake(complete[pending_eye], 0)) return;
+    pending_eye = -1;
+  }
   const auto pose = mounted_pose(logical_pose);
   auto selected = rotation.load();
   const bool rotation_changed = selected != applied_rotation;
@@ -192,8 +197,10 @@ void display_frame(const pikoo::eyes::Pose &logical_pose, const char *label) {
       if (esp_lcd_panel_draw_bitmap(panels[eye], 0, y, 240, y + rows, strip) !=
           ESP_OK)
         return;
-      if (!xSemaphoreTake(complete[eye], pdMS_TO_TICKS(500)))
+      if (!xSemaphoreTake(complete[eye], pdMS_TO_TICKS(500))) {
+        pending_eye = eye; // do not touch the shared strip until DMA releases it
         return;
+      }
     }
     transferring += esp_timer_get_time() - start;
   }

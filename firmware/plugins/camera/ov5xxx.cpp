@@ -19,6 +19,7 @@ enum class Mode { Off, Preview, Photo };
 Mode mode = Mode::Off; // Only the worker owns the sensor and driver buffers.
 TaskHandle_t worker = nullptr;
 std::atomic<bool> preview_requested{false}, sensor_ok{false};
+std::atomic<uint32_t> heartbeat{0};
 std::atomic<uint32_t> shot{0}, previews{0}, photos{0};
 std::atomic<const char *> last_error{"not_probed"};
 std::mutex frames;
@@ -159,6 +160,7 @@ void run(void *) {
   uint64_t next_preview = 0;
   unsigned failures = 0;
   while (true) {
+    heartbeat = uint32_t(now());
     const auto id = shot.load();
     if (id && id != previous_shot) {
       previous_shot = id;
@@ -211,7 +213,9 @@ void notify() {
 }
 } // namespace
 
+bool progressing(uint64_t at) { return int32_t(uint32_t(at) - heartbeat.load()) < 8000; }
 bool start() {
+  heartbeat = uint32_t(now());
   return xTaskCreatePinnedToCore(run, "camera", 8192, nullptr, 2, &worker, 1) == pdPASS;
 }
 void preview(bool enabled) {

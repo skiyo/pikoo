@@ -21,6 +21,7 @@ struct Capture {
   std::shared_ptr<const Image> image;
 };
 
+bool progressing(uint64_t at);
 bool start();
 void preview(bool enabled);
 std::shared_ptr<const Image> latest(uint64_t now);
