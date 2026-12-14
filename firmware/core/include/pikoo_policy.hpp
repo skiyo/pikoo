@@ -115,14 +115,21 @@ struct TurnPolicy {
       return weather();
     if (n == "web_search" || n == "read_webpage")
       return !weather();
-    if (n == "family_list" && text(args, "operation") == "list")
+    // These tools combine reads and writes. Offer their schema for a
+    // read question, then authorize the actual operation independently.
+    if (n == "family_list" &&
+        ((!args && has({"购物", "清单", "待办", "shopping", "todo", "to-do", "list"})) ||
+         text(args, "operation") == "list"))
       return true;
-    if (n == "camera_control" && a == "status")
+    if (n == "camera_control" &&
+        (a == "status" || (!args && has({"相机", "摄像", "镜头", "camera", "viewfinder"}))))
       return true;
     if (n == "body_perform" && (user == "别说了" || user == "不用了"))
       return !args || a == (user == "别说了" ? "stop_speaking" : "sleep");
     if (negative()) return false;
     if (has({"是什么状态", "什么情况", "了吗", "有没有", "知道吗", "你知道", "告诉我",
+             "里面有什么", "清单里有什么", "清单有什么", "清单有哪些", "清单里有哪些",
+             "我想知道", "是啥意思", "能看到吗", "可以看到吗", "what's in my", "what is in my",
              "怎么回事", "目前", "现在是", "还在", "what is the", "is it ", "is my ",
              "did we ", "what are", "tell me ", "explain ", "can i ", "am i "}))
       return false;
@@ -138,7 +145,7 @@ struct TurnPolicy {
     const bool shopping = has({"购物", "shopping"});
     const bool todo = has({"待办", "todo", "to-do", "to do list"});
     if (n == "family_list") {
-      if (!args) return shopping || todo || has({"清单", "list"});
+      if (!args) return false;
       if (shopping == todo || text(args, "group") != (shopping ? "shopping" : "todo"))
         return false;
       const auto op = text(args, "operation");

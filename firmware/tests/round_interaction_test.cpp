@@ -250,6 +250,15 @@ void simulate_shutter() {
     assert(mic(true) == Microphone::Off);
   }
   policy.connect(0, Prompt::Ringback);
+  assert(policy.live_ready(4000) == Action::PlayConnected);
+  assert(policy.first_speech(4100));
+  assert(!policy.first_speech(4300));
+  assert(policy.tick(4930, connection) == Action::Greet);
+  assert(policy.received() && mic(true) == Microphone::Off);
+  assert(policy.tick(14099, connection) == Action::None);
+  assert(policy.tick(14100, connection) == Action::Offline);
+  policy.connect(0, Prompt::Ringback);
+  assert(!policy.received());
   assert(policy.live_ready(15000) == Action::Offline);
   policy.connect(0, Prompt::Ringback);
   assert(policy.live_ready(14999) == Action::PlayConnected);

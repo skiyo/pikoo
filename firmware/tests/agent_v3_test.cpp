@@ -203,6 +203,16 @@ void language_tests() {
   assert(
       !TurnPolicy("打开摄像头")
            .eligible("camera_control", parse(R"({"action":"capture"})").get()));
+  for (auto question : {"我的购物清单里有什么", "待办清单有哪些", "what is in my shopping list?"}) {
+    const TurnPolicy turn(question);
+    assert(turn.eligible("family_list"));
+    assert(turn.eligible("family_list", parse(R"({"operation":"list"})").get()));
+    assert(!turn.eligible("family_list", parse(R"({"group":"shopping","operation":"add","entry":"rice"})").get()));
+  }
+  const TurnPolicy lens("相机打开了吗");
+  assert(lens.eligible("camera_control"));
+  assert(lens.eligible("camera_control", parse(R"({"action":"status"})").get()));
+  assert(!lens.eligible("camera_control", parse(R"({"action":"open"})").get()));
   assert(!TurnPolicy("Turn up the speaker").eligible("unregistered_action"));
   assert(!TurnPolicy("清空记忆").eligible("memory_clear"));
   assert(TurnPolicy("确认清空记忆").eligible("memory_clear"));

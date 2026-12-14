@@ -189,9 +189,9 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   }
   if (id == WEBSOCKET_EVENT_DISCONNECTED || id == WEBSOCKET_EVENT_CLOSED) {
     voice_connected = false;
-    if (e && e->close_status_code)
-      close_code = e->close_status_code;
-    history.finish(now(), "remote_close", close_code);
+    const int status = e ? e->close_status_code : 0;
+    if (status) close_code = status;
+    history.finish(now(), "remote_close", status);
     net_down = true;
     gate_off();
     board::silence();
@@ -212,7 +212,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
       history.finish(now(), close_code == 4003 ? "authentication" :
                      close_code == 429 ? "rate_limit" :
                      e && (e->error_handle.esp_tls_stack_err || e->error_handle.esp_tls_cert_verify_flags)
-                       ? "tls_error" : "websocket_error", close_code);
+                       ? "tls_error" : "websocket_error");
     net_down = true;
     return;
   }

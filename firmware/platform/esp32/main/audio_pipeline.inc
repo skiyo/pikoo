@@ -51,15 +51,12 @@ void play_local_audio(const std::string &b64) {
     return;
   }
 #if PIKOO_CAMERA_COMPANION
-  if (voiced && narration != Narration::None && !local_audio_at) {
-    if (narration == Narration::Greeting) {
-      round_policy.first_speech(at);
-      history.greeting(at, true);
-      ++live_greetings;
-    }
-    else if (narration == Narration::Farewell)
-      ++live_farewells;
+  if (voiced && (early || narration == Narration::Greeting) && round_policy.first_speech(at)) {
+    history.greeting(at, true);
+    ++live_greetings;
   }
+  if (voiced && narration == Narration::Farewell && !local_audio_at)
+    ++live_farewells;
 #endif
   if (voiced)
     local_audio_at = at;

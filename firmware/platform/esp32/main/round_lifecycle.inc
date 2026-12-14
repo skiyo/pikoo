@@ -99,7 +99,7 @@ void round_offline(uint64_t at) {
                     (prompt_pending() ? "cue_timeout" : "cue_failed") :
                  round_policy.phase() == RoundPhase::Greeting ?
                      (local_audio_at ? "greeting_drain_timeout" : "greeting_timeout")
-                 : "offline", close_code);
+                 : "offline");
   journal.fault(boot_id, int(esp_reset_reason()), history.latest());
   round_policy.offline(at);
   request_prompt(RoundPrompt::None);
@@ -115,16 +115,12 @@ void round_offline(uint64_t at) {
 
 void start_narration(Narration kind, uint64_t at) {
   session.state = State::Speaking;
-  const bool early = kind == Narration::Greeting && local_audio_at;
+  const bool early = kind == Narration::Greeting && round_policy.received();
   local_audio_at = early ? at : 0;
   narration_at = at;
   history.phase(at, kind == Narration::Greeting ? "greeting" :
                 kind == Narration::Farewell ? "farewell" : "photo");
-  if (early) {
-    round_policy.first_speech(at);
-    history.greeting(at, true);
-    ++live_greetings;
-  } else if (kind != Narration::Photo) {
+  if (!early && kind != Narration::Photo) {
     greeting_control = kind == Narration::Greeting;
     if (!agent.announce(kind == Narration::Farewell)) {
       history.finish(at, greeting_control ? "greeting_enqueue_failed" : "farewell_enqueue_failed");

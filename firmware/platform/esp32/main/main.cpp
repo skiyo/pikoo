@@ -445,7 +445,8 @@ pikoo::LiveAgent
                      ESP_LOGW("pikoo", "edge transport failed code=%d", code);
                      history.finish(now(), greeting_control ? "greeting_enqueue_failed" :
                                     code == 4003 ? "authentication" :
-                                    code == 429 ? "rate_limit" : "live_protocol", code);
+                                    code == 429 ? "rate_limit" : "live_protocol");
+                     history.note(now(), "provider_code", code);
                      close_code = code;
                      net_down = true;
                    },

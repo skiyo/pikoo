@@ -60,7 +60,7 @@ void session_task(void *) {
   std::string deferred_usb_ask;
   uint64_t usb_join_until = 0;
   bool usb_link = false;
-  if (journal.automatic && !muted)
+  if (journal.automatic && !muted && audio_ready && audio_enabled)
     round_connect(RoundPrompt::Ringback, now(), {Source::Power, stream_epoch, now()});
   else
     round_standby();

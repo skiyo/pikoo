@@ -10,6 +10,8 @@ void report_extensions() {
   const auto last = history.latest();
   cJSON_AddStringToObject(status.get(), "board_id", pikoo::hardware::Name);
   cJSON_AddNumberToObject(status.get(), "wake_inferences", wake_inference_count());
+  cJSON_AddNumberToObject(status.get(), "wake_hits", wake_detection_count());
+  cJSON_AddNumberToObject(status.get(), "wake_errors", wake_error_count());
   cJSON_AddNumberToObject(status.get(), "boot_id", boot_id);
   cJSON_AddNumberToObject(status.get(), "uptime_ms", now());
   cJSON_AddNumberToObject(status.get(), "uploaded_samples", uploaded_samples);
@@ -69,6 +71,8 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "camera_http_status", photo_http_status);
   cJSON_AddNumberToObject(status.get(), "photo_silence_frames", photo_silence_frames);
   cJSON_AddStringToObject(status.get(), "camera_error", pikoo::camera::error());
+#else
+  cJSON_AddNumberToObject(status.get(), "camera_confirmed_requests", 0);
 #endif
   cJSON_AddStringToObject(status.get(), "interaction_preset", pikoo::hardware::Interaction);
   cJSON_AddStringToObject(status.get(), "display_view", pikoo::hardware::DisplayView);

@@ -98,11 +98,14 @@ public:
     return Action::PlayConnected;
   }
 
-  void first_speech(uint64_t now) {
-    if (phase() == Phase::Greeting && !received_ && now < deadline_) {
-      received_ = true;
-      deadline_ = now + 10000;
-    }
+  bool first_speech(uint64_t now) {
+    if ((phase() != Phase::Greeting && phase() != Phase::Connected) ||
+        received_ || now >= deadline_) return false;
+    received_ = true;
+    first_audio_ = now;
+    // Early PCM must not extend the independent local cue deadline.
+    if (phase() == Phase::Greeting) deadline_ = now + 10000;
+    return true;
   }
   bool received() const { return received_; }
   void listen(uint64_t now) {
@@ -151,7 +154,7 @@ public:
       if (!state.prompt_played)
         return Action::Offline;
       phase_ = Phase::Greeting;
-      deadline_ = now + 10000;
+      deadline_ = (received_ ? first_audio_ : now) + 10000;
       return Action::Greet;
     case Phase::Greeting:
       if (state.network_down || !state.live_ready || now >= deadline_)
@@ -178,6 +181,7 @@ private:
   std::atomic<Phase> phase_{Phase::Boot};
   Inactivity quiet_;
   bool received_ = false;
+  uint64_t first_audio_ = 0;
   uint64_t deadline_ = 0;
   uint64_t ringback_at_ = 0;
 };
