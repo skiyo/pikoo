@@ -63,3 +63,7 @@ Use the repository's GitHub private vulnerability-reporting channel when availab
 ## Local diagnostics
 
 USB can read and change family memory or start network tasks in muted standby. Restrict access to the port and monitor socket. Diagnostic output can include tool arguments, receipts and personal questions. Keep logs, photos and full Flash backups private. On a storage error, stop writing and preserve a backup.
+
+## Optional files and backups
+
+Anyone with the card can read plaintext JPEG and Markdown files. Signatures check integrity. Saving and image analysis need separate actions. Browsing is local. Confirming reading sends that document to Live in chunks. Deleting a file leaves its related notes intact. Full Flash backups can contain service credentials, private keys and legacy transcripts. Keep them outside Git. [Shared activities and local files](docs/storage.md)

@@ -36,8 +36,7 @@ bool named_record(const cJSON *r, const std::string &u, bool exact) {
 std::string profile_for_turn(const std::string &profile,
                              const std::string &user) {
   TurnPolicy turn(user);
-  if (!turn.denied_read() &&
-      !turn.has({"故事", "story", "game", "游戏", "记住"}) &&
+  if (!turn.denied_read() && !turn.task_context() && !turn.has({"记住"}) &&
       !profile.empty()) {
     bool members =
         turn.has({"家庭成员", "我们家有谁", "家里有谁", "我们家都有",
@@ -110,6 +109,10 @@ std::string FamilyStore::memory_for_turn(const std::string &user,
         p.has({"我叫什么", "我叫啥", "我的名字", "我喜欢什么", "我不吃什么",
                "my name", "what do i like", "my favorite", "my favourite"})) {
       bool identity = p.has({"我叫什么", "我叫啥", "我的名字", "my name"});
+      StoreOp q(StoreOp::Identity);
+      q.term = identity ? "name" : "preference";
+      if (!project(std::move(q)))
+        return denied();
       auto out = object();
       auto a = cJSON_AddArrayToObject(out.get(), "entries");
       for (auto r = field(data_.get(), "memory")->child; r; r = r->next) {
@@ -189,6 +192,10 @@ std::string FamilyStore::memory_for_turn(const std::string &user,
       if (!found)
         return denied();
     } else if (name != "memory_forget")
+      return denied();
+    StoreOp q(StoreOp::Named);
+    q.term = target;
+    if (!project(std::move(q)))
       return denied();
     std::string match_id;
     for (auto r = field(data_.get(), "memory")->child; r; r = r->next) {

@@ -32,7 +32,7 @@ python tools/device.py diagnose --port PORT --command status
 | `permission_denied` | 最新发言、目标动作和确认 | 直接说出自己的需求。引用内容不能授权。[授权规则](capabilities.zh-CN.md) |
 | `unknown_tool` 或 `capability_unavailable` | 镜像、插件开关和实时状态 | 对照能力与状态。选择和执行之间工具可能变得不可用。 |
 | `persistence_failed` | `applied`、`saved` 及实际设置 | 再次相对调节前先读状态，重启后复查。 |
-| `memory_full` 或 `storage_full` | 128 条记录或 48 KiB 共享快照 | [先备份](firmware.zh-CN.md)，按 ID 找出目标，仅删除确认的条目。 |
+| `memory_full` 或 `storage_full` | 检查数据库和回滚日志空间 | [先备份](firmware.zh-CN.md)，按 ID 找出目标，仅删除确认的条目。 |
 | `city_required`、`clock_unsynced` 或 `weather_unverified` | 城市、时钟、来源日期 | 指定城市、同步时钟并核实来源。天气任务最多用时 60 秒。 |
 | `not_probed` 或复核时无法发送 | 首帧、复核照片及 `confirmation_ready` | [等待完整复核画面](camera.zh-CN.md)，请求失败后须重新确认。 |
 | 没有 USB 端口 | 数据线、直连、供电、系统权限 | 重新列端口，更换已知可传数据的线，检查供电 |
@@ -60,7 +60,7 @@ python tools/device.py diagnose --port PORT --command status
 
 ## USB 传输被拒绝
 
-传输要求设备处于静音待机且没有上传，工具发送数据前会自动请求该状态。被拒绝或超时时，先查询状态、排除串口占用，再检查固件兼容性。导入文件必须是有效快照，规范化后不超过 48 KiB。导出目标必须是新文件。导入和忘记配置后需要重启。
+传输要求设备处于静音待机且没有上传，工具发送数据前会自动请求该状态。被拒绝或超时时，先查询状态、排除串口占用，再检查固件兼容性。旧 v2 快照最多 48 KiB。新版导出和恢复请使用专门的传输工具。导出目标必须是新文件。导入和忘记配置后需要重启。
 
 ## 唤醒与音频诊断
 
@@ -73,3 +73,5 @@ python tools/device.py diagnose --port PORT --command status
 ## 恢复与反馈
 
 复位后若 USB 名称改变，应重新选择端口。完整 Flash 恢复会覆盖配置和数据，仅用于恢复，不是日常升级方式，见[固件指南](firmware.zh-CN.md)。持续异常时提交准确步骤、板型、构建身份和脱敏诊断。预期行为见 [FAQ](faq.zh-CN.md)，私密漏洞报告见[安全说明](../SECURITY.zh-CN.md)。
+
+[任务记忆和本机文件](storage.zh-CN.md)

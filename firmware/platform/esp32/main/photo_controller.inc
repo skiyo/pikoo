@@ -124,6 +124,31 @@ bool confirm_module() {
 #endif
   return false;
 }
+#if PIKOO_HAS_SD
+uint32_t saving_photo = 0, saved_photo = 0;
+void save_photo(uint32_t revision, uint64_t at) {
+  auto shot = photo_snapshot();
+  if (revision != shot.revision || shot.stage != PhotoStage::Review ||
+      !shot.image || saving_photo == shot.photo || saved_photo == shot.photo ||
+      !photo_screen_ready() || !photo_flow.matches(shot.photo) ||
+      photo_flow.expired(at) ||
+      !pikoo::camera_companion::confirmation_ready(shot.shown, at) ||
+      !pikoo::camera_companion::review_evidence(
+          confirm_module(), board::lcd147::transfer_healthy(),
+          board::lcd147::screen_visible(), shot.rendered, shot.photo) ||
+      keys_block_send || stop_request || voice_exit)
+    return;
+  MediaJob job(MediaJob::Photo);
+  job.generation = current_card();
+  job.image = shot.image;
+  job.token = shot.photo;
+  if (queue_file(std::move(job))) {
+    saving_photo = shot.photo;
+    publish_photo(shot.image, "SAVING");
+  } else
+    publish_photo(shot.image, "NO CARD");
+}
+#endif
 void send_photo(uint32_t revision, uint64_t at) {
   const auto displayed = photo_flow.photo();
   const auto current = photo_snapshot();
@@ -199,6 +224,11 @@ void tick_photo(uint64_t at, bool disconnected) {
     case PhotoAction::Shutter:
       take_photo(at);
       break;
+#if PIKOO_HAS_SD
+    case PhotoAction::Save:
+      save_photo(event.revision, at);
+      break;
+#endif
     case PhotoAction::Send:
       send_photo(event.revision, at);
       break;

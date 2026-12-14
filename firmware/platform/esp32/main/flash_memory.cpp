@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "agent_storage.hpp"
+#include "esp_partition.h"
+#include "esp_sqlite3.h"
+#include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "nvs_flash.h"
+#include <algorithm>
+#include <atomic>
+#include <memory>
+
+namespace pikoo {
+namespace {
+QueueHandle_t jobs = nullptr;
+std::atomic<bool> healthy{false}, dirty{false};
+struct Job {
+  std::atomic<int> owners{2};
+  SemaphoreHandle_t done = xSemaphoreCreateBinary();
+  bool ok = false, boot = false;
+  StoreOp op;
+  explicit Job(StoreOp &&o) : op(std::move(o)) {}
+  ~Job() {
+    if (done)
+      vSemaphoreDelete(done);
+  }
+  void release() {
+    if (--owners == 0)
+      delete this;
+  }
+};
+bool blank(const esp_partition_t *part) {
+  unsigned char b[512];
+  for (size_t start = 0; start < part->size; start += sizeof(b))
+    if (esp_partition_read(part, start, b, sizeof b) != ESP_OK ||
+        !std::all_of(std::begin(b), std::end(b),
+                     [](auto c) { return c == 255; }))
+      return false;
+  return true;
+}
+bool mount(SqlMemory &db) {
+  auto part = esp_partition_find_first(
+      ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, "agent_memory");
+  if (!part || part->address != 0xA70000 || part->size != 0x200000)
+    return false;
+  // Independent marker survives a corrupt FAT volume. Only an erased,
+  // never-commissioned partition or its own interrupted initialization
+  // can enter the creation path. The old two slots remain read-only.
+  nvs_handle_t h;
+  if (nvs_flash_init_partition("agent_secret") != ESP_OK ||
+      nvs_open_from_partition("agent_secret", "memory_layout", NVS_READWRITE,
+                              &h) != ESP_OK)
+    return false;
+  struct Close {
+    nvs_handle_t h;
+    ~Close() { nvs_close(h); }
+  } close{h};
+  uint8_t state = 0;
+  auto err = nvs_get_u8(h, "schema", &state);
+  if (err == ESP_ERR_NVS_NOT_FOUND) {
+    if (!blank(part) || nvs_set_u8(h, "schema", 1) != ESP_OK ||
+        nvs_commit(h) != ESP_OK)
+      return false;
+    state = 1;
+  } else if (err != ESP_OK || (state != 1 && state != 3))
+    return false;
+  std::string source;
+  if (state == 1 && !legacy_for_migration(source))
+    return false;
+  esp_vfs_fat_mount_config_t cfg{};
+  cfg.max_files = 5;
+  cfg.format_if_mount_failed = state == 1;
+  cfg.allocation_unit_size = 4096;
+  static wl_handle_t wl = WL_INVALID_HANDLE;
+  if (esp_vfs_fat_spiflash_mount_rw_wl("/memory", "agent_memory", &cfg, &wl) !=
+          ESP_OK ||
+      esp_sqlite3_init() != ESP_OK ||
+      !db.open("/memory/agent.db", state == 1, source))
+    return false;
+  return state == 3 ||
+         (nvs_set_u8(h, "schema", 3) == ESP_OK && nvs_commit(h) == ESP_OK);
+}
+void worker(void *) {
+  SqlMemory db;
+  for (;;) {
+    Job *job = nullptr;
+    if (xQueueReceive(jobs, &job, portMAX_DELAY) != pdTRUE)
+      continue;
+    if (!job) {
+      if (healthy) {
+        StoreOp q(StoreOp::Compact);
+        db.run(q);
+      }
+      continue;
+    }
+    if (job->boot)
+      job->ok = mount(db);
+    else if (healthy) {
+      job->ok = db.run(job->op);
+      if (job->ok && job->op.mode == StoreOp::Apply)
+        dirty = true;
+      // Require a fresh session and empty RAM after USB replacement.
+      if (job->ok && job->op.mode == StoreOp::Restore)
+        healthy = false;
+    }
+    xSemaphoreGive(job->done);
+    job->release();
+  }
+}
+bool dispatch(StoreOp &op, bool boot) {
+  if (!jobs || (!healthy && !boot))
+    return false;
+  bool maintenance = boot || op.mode == StoreOp::Restore ||
+                     op.mode == StoreOp::Export || op.mode == StoreOp::Check;
+  const bool mutation =
+      boot || op.mode == StoreOp::Apply || op.mode == StoreOp::Restore;
+  auto *job = new (std::nothrow) Job(std::move(op));
+  if (!job)
+    return false;
+  job->boot = boot;
+  if (!job->done || xQueueSend(jobs, &job, 0) != pdTRUE) {
+    delete job;
+    return false;
+  }
+  bool ready =
+      xSemaphoreTake(job->done, pdMS_TO_TICKS(maintenance ? 60000 : 1500)) ==
+      pdTRUE;
+  bool ok = ready && job->ok;
+  if (ready)
+    op = std::move(job->op);
+  else if (mutation)
+    healthy = false; // A timed-out commit is uncertain. Do not reuse stale RAM.
+  job->release();
+  return ok;
+}
+} // namespace
+
+bool run_memory(StoreOp &op) { return dispatch(op, false); }
+bool start_memory(FamilyStore &store) {
+  jobs = xQueueCreate(3, sizeof(Job *));
+  if (!jobs ||
+      xTaskCreate(worker, "sqlite", 14336, nullptr, 3, nullptr) != pdPASS)
+    return false;
+  StoreOp boot(StoreOp::Base);
+  healthy = dispatch(boot, true);
+  return healthy && store.attach(run_memory);
+}
+void compact_when_idle() {
+  if (!healthy || !dirty.exchange(false))
+    return;
+  Job *empty = nullptr;
+  if (xQueueSend(jobs, &empty, 0) != pdTRUE)
+    dirty = true;
+}
+} // namespace pikoo

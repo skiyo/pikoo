@@ -33,7 +33,7 @@ Hold for one second. A short press acts on release. Chat starts with the camera 
 
 | State | Press K1 | Hold K1 | Press K2 |
 |---|---|---|---|
-| Standby or chat | Show camera hint | Open preview | Wake, cancel connection, interrupt playback or refresh the listening timer |
+| Standby or chat | Open library in standby with SD enabled, otherwise show camera hint | Open preview | Wake, cancel connection, interrupt playback or refresh the listening timer |
 | Preview | Capture after the first displayed frame | Close preview | Add voice to standalone preview |
 | Review | Confirm send | Return to preview | Cancel |
 | Analyzing | Cancel | Close camera | Cancel |
@@ -41,9 +41,9 @@ Hold for one second. A short press acts on release. Chat starts with the camera 
 
 The top right of the 1.47-inch landscape display shows the agent name, network and USB data connection. A centered waveform follows the audio level while listening or speaking. The viewfinder and review keep the picture on the left and the controls in the rightmost 92 pixels. Touching the picture does nothing. Answers appear below the status area.
 
-Tap the white shutter on the right to capture or the cross to close. During review, tap the cross to cancel, the arrow to retake or the green check to send. The clock below the check shows seconds remaining. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
+Tap the white shutter on the right to capture or the cross to close. During review, tap the cross to cancel, the arrow to retake, save to keep a local copy, or the green check to send. The clock below the check shows seconds remaining. Wait 600 ms after the photo is fully drawn before a new K1 press. A chord cannot send. Hold K2 to exit anywhere. Preview and review each expire after 30 seconds. Cancel returns to standby for standalone photos or resumes the previous chat. Analysis times out after 25 seconds. A failed send retains the image for fresh confirmation.
 
-Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. It stays in RAM and does not require a microSD card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
+Preview uses a 320 × 240 frame at up to 5 fps in landscape. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. Unsaved photos stay in RAM. Analysis works without a card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
 
 The device probes the camera on first capture or preview. Use USB `status` to inspect `photo_stage`, `camera_error`, and frame/capture/confirmation counters. Use `extension camera off` to disable the built-in camera. `default` restores the configured startup choice. [Lifecycle](conversation-lifecycle.md)
 
@@ -52,3 +52,5 @@ The device probes the camera on first capture or preview. Use USB `status` to in
 `not_probed` means the device can attempt to open the camera. Confirm a visible frame before calling preview successful. The shutter ends the original tool task, so the review image is the capture receipt. A failed send requires another physical confirmation. Cancel stops further processing but cannot recall bytes already transmitted.
 
 [Diagnose the display or camera](troubleshooting.md) · [Photo state machine](../firmware/plugins/interaction/photo_flow.hpp) · [Data flow](../SECURITY.md)
+
+[Shared activities and local files](storage.md)

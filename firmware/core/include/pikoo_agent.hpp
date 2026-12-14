@@ -3,6 +3,7 @@
 
 #include "cJSON.h"
 #include "pikoo_config.hpp"
+#include "pikoo_store.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -22,15 +23,17 @@ const cJSON *field(const cJSON *value, const char *key);
 std::string profile_for_turn(const std::string &profile,
                              const std::string &user);
 struct Episode {
-  std::string id, type, title, summary, progress, status = "unknown";
+  std::string id, goal, title, summary, progress, status = "unknown";
   std::vector<std::string> characters, tags;
   unsigned revision = 0, sessions = 1;
+  long long updated = 0;
 };
 class FamilyStore {
 public:
   using Commit = std::function<bool(const std::string &)>;
   static constexpr size_t Capacity = 48 * 1024;
   explicit FamilyStore(Commit commit);
+  bool attach(MemoryStore);
   bool load(const std::string &snapshot);
   std::string snapshot() const;
   std::string call(const std::string &id, const std::string &name,
@@ -47,8 +50,12 @@ public:
   void focus(const std::string &key) { focus_ = key; }
   bool put_episode(Episode &e);
   bool erase_episode(const std::string &id);
-  std::vector<Episode> episodes(const std::string &type = {}) const;
-  std::string recall(const std::string &user, bool invite = false) const;
+  std::vector<Episode> episodes(const std::string &term = {},
+                                bool unfinished = false, bool offer = false,
+                                const std::string &key = {},
+                                long long day = 0) const;
+  std::string recall(const std::string &user, bool invite = false,
+                     Episode *selected = nullptr) const;
   std::string manage(const std::string &user, const std::string &id,
                      bool confirmed);
   std::string maintenance(const std::string &command);
@@ -78,7 +85,9 @@ public:
 
 private:
   std::string memory(const std::string &, const std::string &, const cJSON *);
-  bool save(Json next);
+  MemoryStore storage_;
+  bool project(StoreOp query, bool episode = false);
+  bool save(Json next, const std::string &clear = {});
   Json data_;
   Commit commit_;
   std::vector<std::pair<std::string, std::string>> working_;
@@ -157,7 +166,9 @@ public:
     store_.set_timezone(config.timezone);
   }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
-             bool photo_controls = false, const std::string &photo_answer = {});
+             bool photo_controls = false, const std::string &photo_answer = {},
+             bool reader = false);
+  bool read_page(const std::string &);
   void result(const std::string &id, const std::string &content);
   std::string task_history() const;
   std::string recent_visual_question(uint64_t now) const;
@@ -211,7 +222,7 @@ private:
   uint64_t input_at_ = 0;
   uint64_t interrupt_context_end_ = 0;
   unsigned rate_ = Rate;
-  bool greeting_ = false, ready_ = false;
+  bool greeting_ = false, ready_ = false, reader_ = false;
   bool awaiting_new_speech_ = false;
 };
 

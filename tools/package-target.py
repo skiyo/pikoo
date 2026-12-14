@@ -30,7 +30,7 @@ def component_licenses(description):
         if not path.is_absolute() or name in ('', '.', '..') or Path(name).name != name:
             raise ValueError('Invalid ESP-IDF component metadata')
         for file in path.rglob('*'):
-            if file.stem.lower() not in ('license', 'copying', 'notice'):
+            if file.stem.lower() not in ('license', 'licenses', 'copying', 'notice'):
                 continue
             relative = file.relative_to(path)
             if {'tests', 'test', 'examples', 'contrib', 'framework'}.intersection(relative.parts):

@@ -54,3 +54,5 @@ The [Hi Pikoo detector](models/hi-pikoo/README.md) uses [non-commercial terms](m
 Original Pikoo code, graphics and documentation use Apache-2.0. This does not relicense third-party source, data, provider models or the published wake weights. Binary release packages include the actual bundled dependency license texts.
 
 The [maintainer record](models/hi-pikoo/PERMISSION.md) applies to the identified weights only. CI distributes only model-free Core firmware. Training audio, household data and checkpoints are excluded.
+
+Flash storage component [chunlinboss/esp_sqlite3 0.3.3](https://components.espressif.com/components/chunlinboss/esp_sqlite3/versions/0.3.3) · MIT · SQLite 3.54.1 (public domain) · shox96 (Apache-2.0). `LICENSES.md` is included in the Core archive.

@@ -18,6 +18,7 @@
 |---|---|---|
 | `backup` | A private full-Flash file on the computer | New backup directory, stable USB |
 | `install` | Checked board images and supplied configuration | Verified backup matching this board, matching build metadata |
+| `migrate-layout` | New partition table and application | Exact Pikoo layout 1 and a new backup. See [Shared activities and local files](storage.md) |
 | `upgrade` | Application only for the same partition layout | Matching running board ID and partition table |
 | `configure` | Complete private configuration, then reboot | Valid private JSON |
 | Family `export` / `import` | Read / replace family snapshot | Muted standby; private file |
@@ -37,7 +38,8 @@ Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use match
 | `factory` | Application, 6 MiB, offset `0x20000` |
 | `model` | Model resources when present, reserved 4 MiB across profiles |
 | `agent_secret` | Replaceable Wi-Fi/service configuration |
-| `agent_data` | Local lists, explicit memory, episode notes and write receipts |
+| `agent_data` | 256 KiB read-only migration source |
+| `agent_memory` | 2 MiB for SQLite facts, progress, lists and receipts |
 
 Use the checked installer rather than manually guessing offsets. Routine configuration does not require full erase, Flash encryption provisioning or eFuse changes.
 
@@ -56,15 +58,9 @@ python tools/device.py diagnose --port PORT --command status
 
 Use `configure` for settings changes. Substitute the matching board and local build directory. An application-only update keeps service configuration, family data and preferences. Use `unmute` to resume voice.
 
-## Export and import data
+## Export and restore
 
-```sh
-python tools/local-agent-usb.py --port PORT export /absolute/private/family.json
-python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
-python tools/local-agent-usb.py --port PORT reboot
-```
-
-Export requires a new output file, excludes service credentials and leaves the device muted. The file still contains private lists, explicit records and episode notes. Import **replaces** the snapshot; it is not a merge. Export the destination's current data before importing when it must be retained. The import limit is 48 KiB after normalization. Reboot applies imported state; then read back the expected entries.
+Export to a new private file. The device remains muted. Restoration replaces the current database. Back up first and follow [Shared activities and local files](storage.md).
 
 ## Remove credentials or recover a board
 

@@ -11,6 +11,11 @@ constexpr char mount_path[] = "/sdcard";
 sdmmc_card_t *card = nullptr;
 } // namespace
 
+bool sd_present() { return card && sdmmc_get_status(card) == ESP_OK; }
+uint64_t sd_free_bytes() {
+  uint64_t total = 0, free = 0;
+  return esp_vfs_fat_info(mount_path, &total, &free) == ESP_OK ? free : 0;
+}
 esp_err_t sd_unmount() {
   if (!card)
     return ESP_OK;

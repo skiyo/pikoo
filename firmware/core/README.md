@@ -20,7 +20,7 @@ Speech and reasoning run through configured providers. The device owns the sessi
 | Module | Responsibility | Check before use |
 |---|---|---|
 | [Device](device/plugin.hpp) · [Skill](device/SKILL.md) | `device_capabilities` lists actions and dependencies. `device_status` reads current state. | Use [USB](../../docs/firmware.md) to compare capabilities and state. |
-| [Memory](memory/tools.inc) · [Skill](memory/SKILL.md) | Six `memory_*` functions plus `family_list`. [Structured records and lists](../../docs/context-memory.md) share one snapshot. | Storage must be writable for changes. Clearing requires explicit confirmation. |
+| [Memory](memory/tools.inc) · [Skill](memory/SKILL.md) | Six `memory_*` functions plus `family_list`. [Structured records and lists](../../docs/context-memory.md) use onboard SQLite. | Storage must be writable for changes. Clearing requires explicit confirmation. |
 | [Clock](clock/tools.inc) · [Skill](clock/SKILL.md) | `clock_now` gives local date, weekday and time. | Check synchronization and time zone. |
 | [Search](search/tools.inc) · [Skill](search/SKILL.md) | `web_search`, `weather_forecast` and optional `read_webpage`. | Check Wi-Fi, service credentials, city and date for weather, and a compatible extraction endpoint for pages. |
 

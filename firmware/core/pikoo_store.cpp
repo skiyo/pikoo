@@ -1,0 +1,573 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "pikoo_agent.hpp"
+#include <algorithm>
+#include <cstring>
+#include <ctime>
+#include <sqlite3.h>
+
+namespace pikoo {
+namespace {
+using S = std::string;
+using Op = StoreOp;
+
+bool exec(sqlite3 *db, const char *sql) {
+  return sqlite3_exec(db, sql, nullptr, nullptr, nullptr) == SQLITE_OK;
+}
+struct Stmt {
+  sqlite3_stmt *p = nullptr;
+  Stmt(sqlite3 *db, const S &sql, std::initializer_list<S> args = {}) {
+    if (sqlite3_prepare_v2(db, sql.c_str(), -1, &p, nullptr) != SQLITE_OK)
+      return;
+    int i = 0;
+    for (auto &a : args)
+      if (sqlite3_bind_text(p, ++i, a.c_str(), int(a.size()),
+                            SQLITE_TRANSIENT) != SQLITE_OK) {
+        sqlite3_finalize(p);
+        p = nullptr;
+        break;
+      }
+  }
+  ~Stmt() { sqlite3_finalize(p); }
+  Stmt(const Stmt &) = delete;
+  int step() { return p ? sqlite3_step(p) : SQLITE_ERROR; }
+  S col(int i = 0) {
+    const auto *v = sqlite3_column_text(p, i);
+    return v ? S(reinterpret_cast<const char *>(v), sqlite3_column_bytes(p, i))
+             : S{};
+  }
+};
+S scalar(sqlite3 *db, const S &sql) {
+  Stmt s(db, sql);
+  return s.step() == SQLITE_ROW ? s.col() : "";
+}
+int number(sqlite3 *db, const S &sql) {
+  Stmt s(db, sql);
+  return s.step() == SQLITE_ROW ? sqlite3_column_int(s.p, 0) : -1;
+}
+bool change(sqlite3 *db, const S &sql, std::initializer_list<S> args) {
+  Stmt s(db, sql, args);
+  return s.step() == SQLITE_DONE;
+}
+struct Transaction {
+  sqlite3 *db;
+  bool active;
+  explicit Transaction(sqlite3 *d)
+      : db(d), active(exec(d, "BEGIN IMMEDIATE")) {}
+  ~Transaction() {
+    if (active)
+      exec(db, "ROLLBACK");
+  }
+  bool commit() {
+    if (!active || !exec(db, "COMMIT"))
+      return false;
+    active = false;
+    return true;
+  }
+};
+constexpr char schema[] = R"SQL(
+CREATE TABLE metadata(id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, header TEXT NOT NULL);
+CREATE TABLE memories(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, payload TEXT NOT NULL);
+CREATE TABLE episodes(seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, goal TEXT NOT NULL, state TEXT NOT NULL, payload TEXT NOT NULL);
+CREATE INDEX by_progress ON episodes(state,seq);
+CREATE INDEX by_goal ON episodes(goal,seq);
+CREATE INDEX by_type ON memories(kind,seq);
+CREATE TABLE topics(id TEXT PRIMARY KEY, sessions INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE tags(tag TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE record_tags(id TEXT, tag TEXT, PRIMARY KEY(id,tag)) WITHOUT ROWID;
+CREATE INDEX by_topic ON record_tags(tag,id);
+CREATE TABLE items(list TEXT, position INTEGER, entry TEXT NOT NULL, PRIMARY KEY(list,position)) WITHOUT ROWID;
+CREATE TABLE operations(position INTEGER PRIMARY KEY, receipt TEXT NOT NULL);
+PRAGMA user_version=3;
+)SQL";
+void rank_func(sqlite3_context *ctx, int, sqlite3_value **a) {
+  auto x = sqlite3_value_text(a[0]), y = sqlite3_value_text(a[1]);
+  if (!x || !y) {
+    sqlite3_result_error(ctx, "invalid record", -1);
+    return;
+  }
+  sqlite3_result_int(ctx, rank_record(reinterpret_cast<const char *>(x),
+                                      reinterpret_cast<const char *>(y),
+                                      sqlite3_value_int(a[2])));
+}
+bool read_rows(Stmt &s, Op &q) {
+  int rc;
+  while ((rc = s.step()) == SQLITE_ROW) {
+    auto v = s.col();
+    if (v.empty())
+      return false;
+    q.rows.push_back(std::move(v));
+  }
+  return rc == SQLITE_DONE;
+}
+bool base(sqlite3 *db, S &out) {
+  auto o =
+      parse(scalar(db, "SELECT header FROM metadata WHERE version=3 AND id=1"));
+  if (!o)
+    return false;
+  for (auto k : {"shopping", "todo", "calls"}) {
+    cJSON_DeleteItemFromObjectCaseSensitive(o.get(), k);
+    auto a = cJSON_AddArrayToObject(o.get(), k);
+    const bool calls = !strcmp(k, "calls");
+    Stmt rows(db, calls ? "SELECT receipt FROM operations ORDER BY position"
+                        : "SELECT entry FROM items WHERE list='" + S(k) +
+                              "' ORDER BY position");
+    int rc;
+    while ((rc = rows.step()) == SQLITE_ROW) {
+      auto v = rows.col();
+      auto item =
+          calls ? parse(v) : Json(cJSON_CreateString(v.c_str()), cJSON_Delete);
+      if (!item || !cJSON_AddItemToArray(a, item.get()))
+        return false;
+      item.release();
+    }
+    if (rc != SQLITE_DONE)
+      return false;
+  }
+  out = json(o.get());
+  return !out.empty();
+}
+bool set_base(sqlite3 *db, const S &raw, const S &previous) {
+  auto o = parse(raw);
+  auto old = parse(previous);
+  if (!o || !cJSON_IsNumber(field(o.get(), "sequence")))
+    return false;
+  for (auto k : {"shopping", "todo", "calls"}) {
+    auto a = field(o.get(), k);
+    if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) > 32)
+      return false;
+    if (!old || !cJSON_Compare(a, field(old.get(), k), true)) {
+      bool calls = !strcmp(k, "calls");
+      if (!(calls ? exec(db, "DELETE FROM operations")
+                  : change(db, "DELETE FROM items WHERE list=?", {k})))
+        return false;
+      int i = 0;
+      for (auto r = a->child; r; r = r->next) {
+        auto offset = std::to_string(i++);
+        if (calls) {
+          if (!change(db, "INSERT INTO operations VALUES(?,?)",
+                      {offset, json(r)}))
+            return false;
+        } else if (!cJSON_IsString(r) ||
+                   !change(db, "INSERT INTO items VALUES(?,?,?)",
+                           {k, offset, r->valuestring}))
+          return false;
+      }
+    }
+    cJSON_DeleteItemFromObjectCaseSensitive(o.get(), k);
+  }
+  return change(db, "INSERT OR REPLACE INTO metadata VALUES(1,3,?)",
+                {json(o.get())});
+}
+bool remove_record(sqlite3 *db, const S &id) {
+  return change(db,
+                id.rfind("ep_", 0) == 0 ? "DELETE FROM episodes WHERE id=?"
+                                        : "DELETE FROM memories WHERE id=?",
+                {id}) &&
+         change(db, "DELETE FROM topics WHERE id=?", {id}) &&
+         change(db, "DELETE FROM record_tags WHERE id=?", {id});
+}
+bool put(sqlite3 *db, const S &row, int seq, bool replacing) {
+  if (!validate_store_row(row, seq))
+    return false;
+  auto r = parse(row);
+  auto id = text(r.get(), "id"), kind = text(r.get(), "type");
+  auto n = std::to_string(field(r.get(), "seq")->valueint);
+  if (replacing && !remove_record(db, id))
+    return false;
+  if (id.rfind("ep_", 0) == 0) {
+    if (!change(db, "INSERT INTO episodes VALUES(?,?,?,?,?)",
+                {n, id, text(r.get(), "goal"), text(r.get(), "status"), row}))
+      return false;
+    if (!change(db, "INSERT INTO topics VALUES(?,?)",
+                {id, std::to_string(field(r.get(), "sessions")->valueint)}))
+      return false;
+  } else if (!change(db, "INSERT INTO memories VALUES(?,?,?,?)",
+                     {n, id, kind, row}))
+    return false;
+  for (auto k : {"tags", "characters"}) {
+    auto values = field(r.get(), k);
+    for (auto t = values ? values->child : nullptr; t; t = t->next)
+      if (!change(db, "INSERT OR IGNORE INTO tags VALUES(?)",
+                  {t->valuestring}) ||
+          !change(db, "INSERT OR IGNORE INTO record_tags VALUES(?,?)",
+                  {id, t->valuestring}))
+        return false;
+  }
+  if (!replacing) {
+    // Migration/restore validates every imported payload before committing.
+    Stmt verify(db,
+                id.rfind("ep_", 0) == 0
+                    ? "SELECT payload FROM episodes WHERE id=?"
+                    : "SELECT payload FROM memories WHERE id=?",
+                {id});
+    if (verify.step() != SQLITE_ROW || verify.col() != row)
+      return false;
+  }
+  return true;
+}
+bool clean_tags(sqlite3 *db) {
+  return exec(db, "DELETE FROM tags WHERE NOT EXISTS(SELECT 1 FROM record_tags "
+                  "WHERE tag=tags.tag)");
+}
+int used(sqlite3 *db) {
+  auto pages = number(db, "PRAGMA page_count"),
+       free = number(db, "PRAGMA freelist_count");
+  if (free < 0 || pages < free)
+    return -1;
+  return (pages - free) * 4096;
+}
+bool header_ok(const S &raw) {
+  FamilyStore legacy([](const S &) { return false; });
+  if (!legacy.load(raw))
+    return false;
+  auto o = parse(raw);
+  for (auto k : {"memory", "episodes", "history"})
+    if (cJSON_GetArraySize(field(o.get(), k)))
+      return false;
+  for (auto v = o->child; v; v = v->next) {
+    if (!v->string || field(o.get(), v->string) != v)
+      return false;
+    bool ok = false;
+    for (auto k : {"version", "sequence", "memory_auto", "shopping", "todo",
+                   "memory", "calls", "history"})
+      ok |= !strcmp(v->string, k);
+    if (!ok)
+      return false;
+  }
+  for (auto r = field(o.get(), "calls")->child; r; r = r->next)
+    for (auto k = r->child; k; k = k->next)
+      if (!k->string || !cJSON_IsString(k) ||
+          (strcmp(k->string, "id") && strcmp(k->string, "memory_id")))
+        return false;
+  return true;
+}
+} // namespace
+
+SqlMemory::~SqlMemory() {
+  if (db_)
+    sqlite3_close(db_);
+}
+bool SqlMemory::open(const char *path, bool initialize, const S &legacy) {
+  if (db_ || sqlite3_open_v2(path, &db_,
+                             SQLITE_OPEN_READWRITE |
+                                 (initialize ? SQLITE_OPEN_CREATE : 0),
+                             nullptr) != SQLITE_OK)
+    return false;
+  if (!exec(db_, "PRAGMA page_size=4096;PRAGMA synchronous=FULL;"
+                 "PRAGMA cache_size=-32;PRAGMA temp_store=MEMORY;PRAGMA "
+                 "secure_delete=ON;") ||
+      scalar(db_, "PRAGMA journal_mode=PERSIST") != "persist" ||
+      number(db_, "PRAGMA synchronous") != 2 ||
+      number(db_, "PRAGMA page_size") != 4096 ||
+      number(db_, "PRAGMA max_page_count=384") != 384 ||
+      sqlite3_create_function(db_, "pikoo_rank", 3,
+                              SQLITE_UTF8 | SQLITE_DETERMINISTIC, nullptr,
+                              rank_func, nullptr, nullptr) != SQLITE_OK)
+    return false;
+  if (initialize && number(db_, "PRAGMA user_version") == 0) {
+    if (!load_backup(legacy, true))
+      return false;
+  }
+  Op check(Op::Check);
+  return number(db_, "PRAGMA user_version") == 3 && run(check);
+}
+
+bool SqlMemory::load_backup(const S &raw, bool initial) {
+  // The portable v3 backup is newline-delimited, one bounded JSON object
+  // per record. Never materialize a 2 MiB cJSON tree.
+  constexpr char prefix[] = "PIKOO3\n";
+  bool stream = raw.rfind(prefix, 0) == 0;
+  if (raw.size() > Op::TransferLimit || (!initial && raw.empty()))
+    return false;
+  auto start = stream ? raw.find('\n', sizeof(prefix) - 1) : S::npos;
+  S header;
+  Json legacy(nullptr, cJSON_Delete);
+  if (stream) {
+    if (start == S::npos || raw.back() != '\n')
+      return false;
+    header = raw.substr(sizeof(prefix) - 1, start - (sizeof(prefix) - 1));
+  } else {
+    FamilyStore v2([](const S &) { return false; });
+    if (!raw.empty() && !v2.load(raw))
+      return false;
+    legacy = parse(v2.snapshot());
+    if (!legacy)
+      return false;
+    auto clean = parse(v2.snapshot());
+    cJSON_DeleteItemFromObjectCaseSensitive(clean.get(), "episodes");
+    cJSON_DeleteItemFromObjectCaseSensitive(clean.get(), "memory");
+    cJSON_AddArrayToObject(clean.get(), "memory");
+    header = json(clean.get());
+  }
+  if (!header_ok(header))
+    return false;
+  auto root = parse(header);
+  int seq = field(root.get(), "sequence")->valueint;
+  Transaction tx(db_);
+  if (!tx.active ||
+      !(initial
+            ? exec(db_, schema)
+            : exec(db_,
+                   "DELETE FROM memories;DELETE FROM episodes;DELETE FROM tags;"
+                   "DELETE FROM record_tags;DELETE FROM topics;")) ||
+      !set_base(db_, header, {}))
+    return false;
+  int count = 0;
+  if (stream) {
+    while (++start < raw.size()) {
+      auto end = raw.find('\n', start);
+      if (end == S::npos || end - start > 8192 ||
+          !put(db_, raw.substr(start, end - start), seq, false))
+        return false;
+      start = end;
+      ++count;
+    }
+  } else {
+    for (auto k : {"memory", "episodes"}) {
+      auto a = field(legacy.get(), k);
+      for (auto v = a ? a->child : nullptr; v; v = v->next) {
+        if (!put(db_, json(v), seq, false))
+          return false;
+        ++count;
+      }
+    }
+  }
+  S verified;
+  return number(db_, "SELECT (SELECT count(*) FROM memories)+(SELECT count(*) "
+                     "FROM episodes)") == count &&
+         base(db_, verified) && header_ok(verified) &&
+         cJSON_Compare(root.get(), parse(verified).get(), true) &&
+         scalar(db_, "PRAGMA quick_check") == "ok" && tx.commit();
+}
+
+bool SqlMemory::write(const Op &q) {
+  auto root = parse(q.base);
+  auto seq = field(root.get(), "sequence");
+  S prior;
+  if (!cJSON_IsNumber(seq) || !base(db_, prior) || !header_ok(q.base))
+    return false;
+  auto before = parse(prior), expected = parse(q.previous);
+  if (!expected || !cJSON_Compare(before.get(), expected.get(), true))
+    return false;
+  Transaction tx(db_);
+  if (!tx.active)
+    return false;
+  if (q.clear == "all") {
+    if (!exec(db_, "DELETE FROM episodes;DELETE FROM memories;DELETE FROM "
+                   "record_tags;DELETE FROM topics;"))
+      return false;
+  } else if (!q.clear.empty()) {
+    if (q.clear.rfind("match/", 0) != 0 || q.clear.size() <= 6)
+      return false;
+    auto goal = q.clear.substr(6);
+    if (!change(db_,
+                "DELETE FROM memories WHERE kind='experience' AND "
+                "json_extract(payload,'$.key') IN "
+                "(SELECT id FROM episodes WHERE lower(goal)=?1 OR "
+                "lower(json_extract(payload,'$.title'))=?1)",
+                {goal}) ||
+        !change(db_,
+                "DELETE FROM episodes WHERE lower(goal)=?1 OR "
+                "lower(json_extract(payload,'$.title'))=?1",
+                {goal}) ||
+        !exec(db_,
+              "DELETE FROM topics WHERE id NOT IN (SELECT id FROM episodes);"
+              "DELETE FROM record_tags WHERE id NOT IN (SELECT id FROM "
+              "episodes UNION ALL SELECT id FROM memories);"))
+      return false;
+  }
+  for (auto &id : q.erase)
+    if (!remove_record(db_, id))
+      return false;
+  for (auto &row : q.rows) {
+    auto r = parse(row);
+    if (text(r.get(), "source") == "automatic" &&
+        cJSON_IsNumber(field(r.get(), "revision")) &&
+        field(r.get(), "revision")->valueint == 1) {
+      const auto bytes = used(db_);
+      if (bytes < 0 || bytes >= Op::Budget * 9 / 10)
+        return false;
+    }
+    if (!put(db_, row, seq->valueint, true))
+      return false;
+  }
+  return set_base(db_, q.base, q.previous) &&
+         ((q.rows.empty() && q.erase.empty() && q.clear.empty()) ||
+          clean_tags(db_)) &&
+         tx.commit();
+}
+
+bool SqlMemory::read(Op &q) {
+  q.rows.clear();
+  auto order = " ORDER BY seq DESC LIMIT " +
+               std::to_string(std::clamp(q.limit, 1, 64)) + " OFFSET " +
+               std::to_string(std::max(q.offset, 0));
+  switch (q.mode) {
+  case Op::Entry: {
+    if (q.key.empty())
+      return true;
+    Stmt s(db_, R"SQL(SELECT payload FROM memories WHERE id=?1 OR
+      (kind='experience' AND json_extract(payload,'$.key')=?1)
+      UNION ALL SELECT payload FROM episodes WHERE id=?1 OR id IN
+        (SELECT json_extract(payload,'$.key') FROM memories WHERE kind='experience' AND id=?1))SQL",
+           {q.key});
+    return read_rows(s, q);
+  }
+  case Op::Duplicate: {
+    auto a = parse(q.base);
+    Stmt s(db_, R"SQL(SELECT payload FROM memories WHERE kind=?
+      AND lower(json_extract(payload,'$.value'))=?
+      AND json_extract(payload,'$.key')=? AND json_extract(payload,'$.subject')=? LIMIT 1)SQL",
+           {q.type.empty() ? "fact" : q.type, q.term, text(a.get(), "key"),
+            text(a.get(), "subject")});
+    return read_rows(s, q);
+  }
+  case Op::Facts:
+  case Op::Search:
+  case Op::Identity:
+  case Op::Named: {
+    auto mode = std::to_string(q.mode);
+    S score = q.mode == Op::Facts ? "1" : "pikoo_rank(payload,?1," + mode + ")";
+    S filter = " FROM memories WHERE (?2='' OR kind=?2) AND " + score + ">0";
+    if (q.mode == Op::Search || q.mode == Op::Facts) {
+      Stmt total(db_, "SELECT count(*)" + filter, {q.term, q.type});
+      if (total.step() != SQLITE_ROW)
+        return false;
+      q.total = sqlite3_column_int(total.p, 0);
+    }
+    if (q.mode == Op::Search)
+      order.replace(10, 0, score + " DESC,");
+    Stmt s(db_, "SELECT payload" + filter + order, {q.term, q.type});
+    return read_rows(s, q);
+  }
+  case Op::Episodes: {
+    S sql = "SELECT payload FROM episodes WHERE 1";
+    if (q.unfinished)
+      sql += " AND state!='completed'";
+    if (q.offer)
+      sql += " AND state='unfinished'";
+    if (q.day)
+      sql += " AND json_extract(payload,'$.updated_at') BETWEEN " +
+             std::to_string(q.day) + " AND " + std::to_string(q.day + 86399);
+    S key = q.key;
+    if (key.rfind("title:", 0) == 0) {
+      key.erase(0, 6);
+      sql += " AND json_extract(payload,'$.title')=?1";
+    } else if (key.rfind("goal:", 0) == 0) {
+      key.erase(0, 5);
+      sql += " AND lower(goal)=?1";
+    } else if (key.rfind("named:", 0) == 0) {
+      key.erase(0, 6);
+      sql += " AND (lower(json_extract(payload,'$.title'))=?1 OR EXISTS(SELECT "
+             "1 FROM json_each(payload,'$.characters') WHERE lower(value)=?1 "
+             "OR lower(value)||'子'=?1))";
+    } else
+      sql += " AND (?1='' OR id=?1)";
+    if (!q.term.empty()) {
+      order.replace(10, 0,
+                    "pikoo_rank(payload,?2," + std::to_string(Op::Episodes) +
+                        ") DESC,");
+      Stmt s(db_, sql + order, {key, q.term});
+      return read_rows(s, q);
+    }
+    Stmt s(db_, sql + order, {key});
+    return read_rows(s, q);
+  }
+  default:
+    return false;
+  }
+}
+
+bool SqlMemory::maintain() {
+  int size = used(db_);
+  if (size < 0)
+    return false;
+  if (size < Op::Budget * 8 / 10)
+    return true;
+  Transaction tx(db_);
+  if (!tx.active)
+    return false;
+  // Never touch pinned, open or ambiguous episodes. Keep recent conclusions.
+  auto cutoff = std::time(nullptr) - 30 * 86400;
+  S candidates = " FROM episodes e WHERE state='completed' AND NOT EXISTS "
+                 "(SELECT 1 FROM memories WHERE kind='experience' AND "
+                 "json_extract(payload,'$.key')=e.id) "
+                 "AND ((json_extract(payload,'$.progress')='' AND "
+                 "json_extract(payload,'$.summary')='') OR "
+                 "(json_extract(payload,'$.updated_at') "
+                 "BETWEEN 1700000000 AND " +
+                 std::to_string(cutoff) + "))";
+  if (size < Op::Budget * 9 / 10) {
+    if (!exec(db_, ("UPDATE episodes SET "
+                    "payload=json_set(payload,'$.summary',substr(json_extract("
+                    "payload,'$.summary'),1,64)) "
+                    "WHERE id IN (SELECT id" +
+                    candidates +
+                    " AND length(json_extract(payload,'$.summary'))>64 ORDER "
+                    "BY seq LIMIT 8)")
+                       .c_str()))
+      return false;
+  } else {
+    Op cold(Op::Compact);
+    Stmt ids(db_,
+             "SELECT id" + candidates +
+                 " ORDER BY ((json_extract(payload,'$.progress')='' AND "
+                 "json_extract(payload,'$.summary')='')) DESC,seq LIMIT 12");
+    if (!read_rows(ids, cold))
+      return false;
+    for (auto &id : cold.rows)
+      if (!remove_record(db_, id))
+        return false;
+    if (!clean_tags(db_))
+      return false;
+  }
+  return tx.commit();
+}
+
+bool SqlMemory::run(Op &q) {
+  if (!db_)
+    return false;
+  switch (q.mode) {
+  case Op::Base:
+    return base(db_, q.base);
+  case Op::Apply:
+    return write(q);
+  case Op::Compact:
+    return maintain();
+  case Op::Restore:
+    return load_backup(q.base, false);
+  case Op::Export: {
+    S header;
+    if (!base(db_, header) || !header_ok(header))
+      return false;
+    q.base = "PIKOO3\n" + header + "\n";
+    Stmt rows(
+        db_,
+        "SELECT payload FROM memories UNION ALL SELECT payload FROM episodes");
+    int rc;
+    while ((rc = rows.step()) == SQLITE_ROW) {
+      auto row = rows.col();
+      if (row.empty() || q.base.size() + row.size() + 1 > Op::TransferLimit)
+        return false;
+      q.base += row + "\n";
+    }
+    return rc == SQLITE_DONE;
+  }
+  case Op::Statistics:
+  case Op::Check: {
+    q.bytes = used(db_);
+    q.facts = number(db_, "SELECT count(*) FROM memories");
+    q.episodes = number(db_, "SELECT count(*) FROM episodes");
+    if (q.bytes < 0 || q.facts < 0 || q.episodes < 0)
+      return false;
+    if (q.mode == Op::Statistics)
+      return true;
+    S header;
+    return scalar(db_, "PRAGMA quick_check") == "ok" && base(db_, header) &&
+           header_ok(header);
+  }
+  default:
+    return read(q);
+  }
+}
+} // namespace pikoo

@@ -2,7 +2,7 @@ option(PIKOO_WAKE_BENCHMARK "Synthetic-only wake timing image; no microphone, sp
 get_filename_component(firmware_dir "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 set(plugins_dir "${firmware_dir}/plugins")
 set(profile_headers "${CMAKE_BINARY_DIR}/hardware")
-set(PIKOO_MAIN_SRCS "main.cpp" "agent_tunnel.cpp" "agent_storage.cpp" "agent_http.cpp" "websocket_tx.cpp")
+set(PIKOO_MAIN_SRCS "main.cpp" "flash_memory.cpp" "${firmware_dir}/core/pikoo_store.cpp" "agent_tunnel.cpp" "agent_storage.cpp" "agent_http.cpp" "websocket_tx.cpp")
 if(PIKOO_CAMERA)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/camera/ov5xxx.cpp")
 endif()
@@ -27,7 +27,7 @@ if(PIKOO_TOUCH)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/touch/axs5106l.cpp")
 endif()
 if(PIKOO_SD)
-  list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/sd/sdmmc.cpp")
+  list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/sd/sdmmc.cpp" "${firmware_dir}/core/pikoo_files.cpp")
 endif()
 if(PIKOO_RGB)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/rgb/ws2812.cpp")
@@ -77,7 +77,7 @@ idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
     "${plugins_dir}/body/include" "${plugins_dir}/button/include" "${plugins_dir}/display"
     "${plugins_dir}/rgb" "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"
     "${plugins_dir}/wake" "${plugins_dir}/wake/include" "${plugins_dir}/wifi"
-  REQUIRES core features eyes nvs_flash esp_timer json mbedtls esp_driver_usb_serial_jtag app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${extension_dependencies})
+  REQUIRES fatfs wear_levelling core features eyes nvs_flash esp_timer json mbedtls esp_driver_usb_serial_jtag app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${extension_dependencies})
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
   PIKOO_HAS_CAMERA=$<BOOL:${PIKOO_CAMERA}>
   PIKOO_CAMERA_COMPANION=$<BOOL:${PIKOO_CAMERA_COMPANION}>
@@ -97,7 +97,7 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
   PIKOO_HAS_RGB=$<BOOL:${PIKOO_RGB}>
   PIKOO_HAS_WAKE=$<BOOL:${PIKOO_WAKE}>)
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
-if(PIKOO_CAMERA)
+if(PIKOO_CAMERA OR (PIKOO_SD AND PIKOO_DRIVER_JD9853))
   target_add_binary_data(${COMPONENT_LIB}
     "${plugins_dir}/display/fonts/pikoo_photo_font.bin" BINARY)
 endif()

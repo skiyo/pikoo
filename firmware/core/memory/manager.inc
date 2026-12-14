@@ -137,8 +137,8 @@ void MemoryManager::addressed(const std::string &user) {
   if (store_.can_learn() && !declines(t) && !invitation(t) &&
       safe_topic(user) && t.save_text().empty() &&
       !t.has({"记住", "记忆", "删除", "忘记", "忘掉", "清空", "讲完了", "回顾",
-              "讲了什么", "讲过什么", "哪些故事", "forget ", "delete ",
-              "remember ", "what did"}))
+              "讲了什么", "讲过什么", "哪些", "forget ", "delete ", "remember ",
+              "what did"}))
     question_ = user;
 }
 void MemoryManager::queued(uint32_t epoch, size_t samples, bool voiced,
@@ -239,89 +239,104 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   for (const auto &private_name : private_names_)
     if (mentioned(q.user, private_name) || mentioned(answer.user, private_name))
       return;
-  auto kind = episode_type(q);
-  if (kind.empty() &&
-      answer.has({"下次我们", "我答应", "next time we", "i promise"}))
-    kind = "promise";
-  if (kind.empty() && answer.has({"我们决定", "我们的想法", "一起想的",
-                                  "we decided", "our idea"}))
-    kind = "idea";
-  if (kind.empty() && q.has({"聊聊", "谈谈", "tell me about", "let's discuss"}))
-    kind = "topic";
-  if (q.has({"上次", "之前", "昨天", "last time", "yesterday"}) &&
-      !resume_request(q) && !q.has({"再讲", "再听", "again"}))
+  // Decide whether there is evidence worth keeping. The user can invent
+  // an entirely new activity without registering a type, tool or trigger.
+  if (q.weather() ||
+      q.has({"哪些",     "到哪",   "以前写过", "读一遍", "上回的结论",
+             "进度",     "怎么写", "如何写",   "别存",   "不要存",
+             "不想",     "不要再", "取消",     "撤销",   "关闭",
+             "不需要",   "别做",   "不要做",   "不用了", "先别",
+             "还没决定", "do not", "don't",    "cancel"}) ||
+      answer.has({"任务失败", "未能完成", "无法完成", "取消了", "请先选择",
+                  "未能保存", "不知道上次", "还没有记录", "请告诉我",
+                  "要不要继续", "don't remember", "no verified", "要不要接着",
+                  "你想听", "which one"}))
     return;
-  if (kind.empty() && resume_request(q)) {
-    int best = -1;
-    for (const auto &previous : store_.episodes()) {
-      if (previous.status == "completed")
-        continue;
-      int score = topic_score(previous, q.user);
-      if (score > best) {
-        kind = previous.type;
-        best = score;
-      }
-    }
-  }
-  if (kind.empty() ||
-      answer.has({"不知道上次", "还没有记录", "请告诉我", "想听哪个",
-                  "要不要继续", "which story", "don't remember", "no verified",
-                  "要不要接着", "你想听", "which one"}))
+  const bool resume = resume_request(q) && !fresh_task(q);
+  if (!resume && q.has({"上次", "之前", "昨天", "last time", "yesterday",
+                        "重新读", "再讲一遍", "再听", "again"}))
     return;
   auto events = clauses(spoken);
   if (events.empty())
     return;
+  const bool named = !quoted_title(spoken).empty();
+  const bool has_step =
+      answer.has({"下一",       "下次",     "我们决定",  "我们的想法",
+                  "一起想的",   "我答应",   "已经",      "还没",
+                  "尚未",       "接下来",   "决定了",    "约好了",
+                  "待确认",     "第一步",   "最后一步",  "完成了",
+                  "结束了",     "讲完了",   "next step", "next time",
+                  "we decided", "our idea", "i promise", "to be continued",
+                  "the end"});
+  const bool shared = q.has({"一起", "我们来", "咱们", "教我", "陪我", "帮我做",
+                             "let's ", "together", "teach me "});
+  const bool conversation =
+      q.has({"聊聊", "谈谈", "tell me about ", "let's discuss "});
+  const bool label_only = conversation && !has_step && !named;
+  if (!resume && part_id_.empty() && !named && !has_step && !conversation &&
+      !(shared && events.size() >= 2) &&
+      !(spoken.size() >= 300 && events.size() >= 3))
+    return;
+  if (!resume && !shared && !named &&
+      q.has({"什么是", "是什么意思", "为什么", "谁写的", "怎么回事",
+             "有什么区别", "什么叫", "what is ", "what are ", "why ",
+             "who wrote "}))
+    return;
+
+  Episode e;
+  if (!part_id_.empty()) {
+    for (auto &item : store_.episodes({}, false, false, part_id_))
+      if (item.id == part_id_)
+        e = item;
+  } else if (resume) {
+    // Use exactly the same selected record that grounded the reply.
+    store_.recall(question_, false, &e);
+  }
+  if ((!part_id_.empty() || resume) &&
+      (e.id.empty() || e.status == "completed"))
+    return;
   auto title = local_title(spoken, events);
-  if (kind == "topic") {
-    auto topics = clauses(question_);
-    if (topics.empty())
+  // A short phrase can disambiguate otherwise identical titles. Never copy
+  // a whole utterance, private facts, or a long request into a goal.
+  std::string goal = q.user;
+  for (std::string prefix :
+       {"请",         "我们",    "咱们",     "帮我",    "给我",
+        "陪我",       "一起",    "来",       "讲一个",  "讲个",
+        "玩个",       "做个",    "做",       "制定",    "开始一个",
+        "聊聊",       "谈谈",    "let's ",   "please ", "tell me about ",
+        "tell me a ", "make a ", "write a ", "new ",    "新"})
+    if (!goal.rfind(prefix, 0))
+      goal.erase(0, prefix.size());
+  if (goal == q.user || goal.empty() || goal.size() > 72 ||
+      TurnPolicy(goal).has({"我",   "你",   "他",   "她",  "朋友", "同学",
+                            "喜欢", "今年", "叫做", "岁",  "my ",  "your ",
+                            "our ", "his ", "her ", "me ", "us ",  "i ",
+                            "we ",  "？",   "?",    "。",  "，",   "、",
+                            "；",   "\n"}))
+    goal.clear();
+  if (label_only) {
+    if (goal.empty() || goal.size() > 48)
       return;
-    title = topics.back();
-    for (std::string prefix : {"聊聊", "谈谈", "tell me about "})
-      if (!title.rfind(prefix, 0))
-        title.erase(0, prefix.size());
-    if (TurnPolicy(title).has({"我", "你", "他", "她", "朋友", "同学", "my ",
-                               "your ", "our ", "his ", "her ", "me ", "us ",
-                               "i ", "we "}) ||
-        title.empty() || title.size() > 48)
-      return;
+    title = goal;
   }
   if (title.empty() || title == spoken)
     return;
-  Episode e;
-  auto entries = store_.episodes(kind);
-  if (!part_id_.empty()) {
-    for (const auto &item : entries)
-      if (item.id == part_id_)
-        e = item;
-    if (e.id.empty() || e.status == "completed")
-      return;
-  } else if (resume_request(q) && !fresh_story(q)) {
-    int best = -1;
-    for (auto &item : entries) {
-      if (item.status == "completed")
+  if (e.id.empty() && !fresh_task(q)) {
+    for (auto &item : store_.episodes({}, false, false, "title:" + title)) {
+      if (item.title != title ||
+          (item.goal != goal && !(item.id == last_id_ && goal.empty())))
         continue;
-      auto score = topic_score(item, q.user);
-      if (score > best) {
-        best = score;
-        e = item;
-      }
+      if (!e.id.empty())
+        return;
+      e = item;
     }
-  } else if (!fresh_story(q)) {
-    for (auto &item : entries)
-      if (item.title == title &&
-          (kind != "story" || !quoted_title(spoken).empty() ||
-           item.id == last_id_)) {
-        e = item;
-        break;
-      }
   }
-  e.type = kind;
-  if (e.id.empty())
+  if (e.id.empty()) {
     e.title = title;
-  else if (!seen_.count(e.id))
+    e.goal = goal;
+  } else if (!seen_.count(e.id))
     ++e.sessions;
-  if (kind != "topic") {
+  if (!label_only) {
     if (e.summary.empty() && events.size() > 1) {
       // A leading book title / greeting is not a plot point.
       for (const auto &event : events) {
@@ -346,29 +361,24 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
     if (e.summary == e.progress)
       e.summary.clear();
   }
-  if (e.type == "story" && e.characters.empty()) {
-    for (std::string animal :
-         {"小兔", "小猫", "小狗", "小熊", "小狐狸", "小松鼠", "小鹿"}) {
-      if (spoken.find(animal) != spoken.npos)
-        e.characters.push_back(animal);
-      if (e.characters.size() == 4)
-        break;
-    }
-  }
   if (e.tags.empty())
     e.tags.push_back(clip_utf8(e.title, 48));
-  if (kind == "topic" || kind == "idea" ||
-      (kind == "lesson" &&
-       !answer.has({"下次", "下一节", "next time", "next lesson"})))
+  const bool finished = answer.has(
+      {"已经完成", "完成了", "结束了", "做完了", "讲完了", "已解决", "最终结论",
+       "全剧终", "大结局", "we finished", "completed", "the end", "game over"});
+  const bool pending =
+      answer.has({"尚未", "还没", "没完成", "下一", "下次", "接下来", "待确认",
+                  "next ", "to be continued"});
+  if (!partial && (label_only || (finished && !pending)))
     e.status = "completed";
-  else if (!partial &&
-           answer.has({"故事讲完了", "故事结束了", "故事到这里就结束", "大结局",
-                       "游戏结束", "任务完成", "the end", "game over",
-                       "end of the story"}))
-    e.status = "completed";
+  else if (e.progress.empty() && e.summary.empty())
+    e.status = "unknown";
   else
-    e.status =
-        (e.progress.empty() && e.summary.empty()) ? "unknown" : "unfinished";
+    e.status = "unfinished";
+  // Keep the last confirmed outcome separate so it is never lost when
+  // tightening the synopsis. Do not record a final answer twice.
+  if (e.status == "completed")
+    e.summary = clip_utf8(e.summary, 120);
   if (!store_.put_episode(e))
     return;
   turn_revision_ = store_.revision();
@@ -376,7 +386,7 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   store_.focus(e.id);
   seen_.insert(e.id);
   abandon();
-  if (requests_ < 2 && kind != "topic") {
+  if (requests_ < 2 && !label_only) {
     draft_ = e;
     generation_ = store_.revision();
     evidence_ = clip_utf8(spoken, 4096);
@@ -440,6 +450,18 @@ void MemoryManager::complete(uint64_t token, const std::string &answer) {
         if (!extract(v->valuestring, 48)) {
           ok = false;
           break;
+        }
+        // Preserve a verified short name alongside the
+        // full name. Restrict stripping to repeated Chinese nicknames.
+        const std::string name = v->valuestring;
+        if (std::string(k) == "characters" && name.size() >= 12 &&
+            name.rfind("小", 0) == 0 &&
+            (uint8_t(name[name.size() - 6]) & 0xf0) == 0xe0 &&
+            name.substr(name.size() - 6, 3) == name.substr(name.size() - 3)) {
+          auto short_name = name.substr(0, name.size() - 6);
+          if (dest.size() < 5 &&
+              std::find(dest.begin(), dest.end(), short_name) == dest.end())
+            dest.push_back(short_name);
         }
         if (dest.size() < 6 &&
             std::find(dest.begin(), dest.end(), v->valuestring) == dest.end())

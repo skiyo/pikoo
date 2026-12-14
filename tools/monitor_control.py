@@ -32,13 +32,13 @@ def registered_socket(port):
 
 commands={'status','session trace','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270'}
 commands.update({'eyes freeze','eyes resume'})
-commands.update({'memory status','memory list','memory episodes','memory auto on','memory auto off'})
+commands.update({'files status','files enable','files off','files list','memory check','memory tasks','memory status','memory list','memory episodes','memory auto on','memory auto off'})
 commands.update(f'volume {db}' for db in range(-50,1))
 
 commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
                  'touch check', 'button check', 'button check off', 'rgb status',
                  'rotate 0', 'rotate 180'})
-RECEIPTS = ('PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
+RECEIPTS = ('PIKOO_FILES ', 'PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
             'PIKOO_BODY_RESULT ', 'PIKOO_DEVICE ', 'PIKOO_TOUCH ',
             'PIKOO_SCREEN_TOUCH ', 'PIKOO_BUTTON ', 'PIKOO_RGB ')
 
@@ -47,7 +47,7 @@ def supported(value):
     return (0 < len(value.encode()) <= 511 and not any(c in value for c in '\r\n\0')
             and (value in commands or value.startswith(
                 ('agent ask ', 'agent memory ', 'body ', 'extension ', 'rgb test ',
-                 'memory search ', 'memory forget ', 'memory list '))))
+                 'files list ', 'memory tasks ', 'memory episodes ', 'memory search ', 'memory forget ', 'memory list '))))
 
 
 def diagnostic(line):
@@ -58,7 +58,9 @@ def wait_seconds(value):
     # Up to 15 s to join Wi-Fi, 60 s for weather and a short serial margin.
     if value.startswith('agent ask '):
         return 80
-    if value == 'memory episodes' or value.startswith('memory search '):
+    if value == 'memory check':
+        return 65
+    if value.startswith(('files list', 'memory episodes', 'memory tasks', 'memory search ')):
         return 12  # A full 48 KiB snapshot takes over four seconds at 115200 baud.
     return 16 if value == 'button check' else 3
 

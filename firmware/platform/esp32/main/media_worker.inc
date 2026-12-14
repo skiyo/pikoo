@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+// The SD worker is the sole card owner. Every pending request is bound to
+// one mount generation, including writes queued before an extension change.
+std::atomic<bool> sd_enabled{false}, sd_ready{false};
+#if PIKOO_HAS_SD
+TaskHandle_t sd_worker = nullptr;
+std::atomic<uint64_t> sd_bytes{0}, sd_free{0};
+std::atomic<esp_err_t> sd_error{ESP_OK};
+std::atomic<uint32_t> sd_request{0}, sd_completed{0};
+std::atomic<const char *> last_file_error{"none"};
+std::atomic<bool> files_allowed{false}, files_ready{false};
+std::atomic<unsigned> file_generation{1};
+std::atomic<uint64_t> writing_token{0};
+struct MediaJob {
+  enum Kind { Work, Photo, Album, Works, Open, Delete, Read, Usb } kind;
+  explicit MediaJob(Kind k) : kind(k) {}
+  uint64_t token = 0;
+  unsigned generation = 0, offset = 0, count = 0;
+  pikoo::FileEntry file;
+  pikoo::FileKind category = pikoo::FileKind::None;
+  std::string content;
+  std::vector<pikoo::FileEntry> entries;
+  bool ok = false, photos = false;
+#if PIKOO_HAS_CAMERA
+  std::shared_ptr<const pikoo::camera::Image> image;
+#endif
+};
+std::mutex media_lock;
+std::deque<MediaJob> media_jobs, media_results;
+std::atomic<bool> media_pending{false};
+unsigned current_card() {
+  return sd_enabled && sd_ready && files_ready &&
+                 sd_request == sd_completed.load()
+             ? file_generation.load()
+             : 0;
+}
+bool queue_file(MediaJob job) {
+  if (!sd_worker || !job.generation || current_card() != job.generation)
+    return false;
+  std::lock_guard<std::mutex> guard(media_lock);
+  if (media_jobs.size() + media_results.size() >= 4)
+    return false;
+  media_jobs.push_back(std::move(job));
+  xTaskNotifyGive(sd_worker);
+  return true;
+}
+bool save_work(pikoo::WorkProduct work, unsigned card, uint64_t token) {
+  MediaJob job(MediaJob::Work);
+  job.token = token;
+  job.generation = card;
+  job.file.kind = work.kind;
+  job.file.title = std::move(work.title);
+  job.content = std::move(work.body);
+  writing_token = token;
+  return !muted && !stop_request && !voice_exit && !local_wake_test() &&
+         queue_file(std::move(job));
+}
+bool media_key(pikoo::FileService::Key &key) {
+  nvs_handle_t h;
+  if (nvs_flash_init_partition("agent_secret") != ESP_OK ||
+      nvs_open_from_partition("agent_secret", "file_key", NVS_READWRITE, &h) !=
+          ESP_OK)
+    return false;
+  size_t n = key.size();
+  auto rc = nvs_get_blob(h, "hmac", key.data(), &n);
+  if (rc == ESP_ERR_NVS_NOT_FOUND) {
+    esp_fill_random(key.data(), key.size());
+    rc = nvs_set_blob(h, "hmac", key.data(), key.size());
+    if (rc == ESP_OK)
+      rc = nvs_commit(h);
+  }
+  nvs_close(h);
+  return rc == ESP_OK && n == key.size();
+}
+void read_file_consent() {
+  nvs_handle_t h;
+  uint8_t value = 0;
+  if (nvs_open("extensions", NVS_READONLY, &h) == ESP_OK) {
+    if (nvs_get_u8(h, "files", &value) == ESP_OK)
+      files_allowed = value == 1;
+    nvs_close(h);
+  }
+}
+bool set_file_consent(bool allow) {
+  nvs_handle_t h;
+  if (nvs_open("extensions", NVS_READWRITE, &h) != ESP_OK)
+    return false;
+  bool ok = nvs_set_u8(h, "files", allow) == ESP_OK && nvs_commit(h) == ESP_OK;
+  nvs_close(h);
+  if (ok) {
+    files_allowed = allow;
+    files_ready = false;
+    ++sd_request;
+    if (sd_worker)
+      xTaskNotifyGive(sd_worker);
+  }
+  return ok;
+}
+void update_sd(void *) {
+  std::unique_ptr<pikoo::FileService> files;
+  uint32_t last = UINT32_MAX;
+  uint64_t owner = 0;
+  auto available = [&] {
+    return sd_enabled && files_allowed && last == sd_request.load() &&
+           (!owner || (owner == writing_token && !stop_request && !voice_exit &&
+                       !muted)) &&
+           board::sd_present();
+  };
+  while (true) {
+    auto request = sd_request.load();
+    if (request != last) {
+      files_ready = false;
+      sd_ready = false;
+      files.reset();
+      ++file_generation;
+      last = request;
+      uint64_t bytes = 0;
+      auto err = board::sd_unmount();
+      if (err == ESP_OK && sd_enabled)
+        err = board::sd_mount(bytes);
+      sd_error = err;
+      sd_bytes = bytes;
+      sd_ready = sd_enabled && err == ESP_OK;
+      if (sd_ready && files_allowed) {
+        pikoo::FileService::Key key{};
+        if (media_key(key)) {
+          files = std::make_unique<pikoo::FileService>("/sdcard/PIKOO", key,
+                                                       available);
+          files_ready = files->begin();
+          last_file_error = files->error();
+        }
+        mbedtls_platform_zeroize(key.data(), key.size());
+      }
+      sd_free = sd_ready ? board::sd_free_bytes() : 0;
+      sd_completed = last;
+    }
+    if (sd_ready && !board::sd_present()) {
+      sd_ready = false;
+      files_ready = false;
+      files.reset();
+      ++file_generation;
+      board::sd_unmount();
+      sd_error = ESP_ERR_NOT_FOUND;
+      sd_free = 0;
+      sd_bytes = 0;
+    }
+    std::optional<MediaJob> task;
+    {
+      std::lock_guard<std::mutex> lock(media_lock);
+      if (!media_jobs.empty()) {
+        task.emplace(std::move(media_jobs.front()));
+        media_jobs.pop_front();
+      }
+    }
+    if (!task) {
+      ulTaskNotifyTake(pdTRUE, sd_ready ? pdMS_TO_TICKS(2000) : portMAX_DELAY);
+      continue;
+    }
+    auto &job = *task;
+    if (files && job.generation == current_card()) {
+      owner = job.kind == MediaJob::Work ? job.token : 0;
+      switch (job.kind) {
+      case MediaJob::Work:
+        if (available())
+          job.ok = files->save(job.file, job.content);
+        break;
+      case MediaJob::Photo:
+#if PIKOO_HAS_CAMERA
+        if (job.image && job.image->jpeg) {
+          job.file.kind = pikoo::FileKind::Photo;
+          job.file.title = "照片";
+          job.file.width = job.image->jpeg_width;
+          job.file.height = job.image->jpeg_height;
+          job.ok = files->save(
+              job.file,
+              std::string(reinterpret_cast<const char *>(job.image->jpeg.get()),
+                          job.image->bytes));
+        }
+#endif
+        break;
+      case MediaJob::Works:
+      case MediaJob::Album:
+      case MediaJob::Usb:
+        job.ok = files->list(job.kind == MediaJob::Album || job.photos,
+                             job.offset, job.entries, job.count, job.category);
+        break;
+      case MediaJob::Delete:
+        job.ok = files->erase(job.file);
+        break;
+      case MediaJob::Read:
+      case MediaJob::Open:
+        job.ok = files->read(job.file, job.content);
+        if (job.ok && job.file.kind == pikoo::FileKind::Photo) {
+#if PIKOO_HAS_CAMERA
+          job.image = pikoo::camera::album_image(job.content, job.file.width,
+                                                 job.file.height);
+          job.ok = bool(job.image);
+#else
+          job.ok = false;
+#endif
+        }
+        break;
+      }
+      owner = 0;
+      if (job.kind != MediaJob::Open && job.kind != MediaJob::Read)
+        job.content.clear();
+      job.ok =
+          job.ok && job.generation == current_card() && board::sd_present();
+      sd_free = board::sd_free_bytes();
+      last_file_error =
+          job.ok ? "none" : (sd_free == 0 ? "full_or_removed" : files->error());
+    } else {
+      last_file_error = "unavailable";
+    }
+    std::lock_guard<std::mutex> lock(media_lock);
+    media_results.push_back(std::move(job));
+    media_pending = true;
+  }
+}
+#endif

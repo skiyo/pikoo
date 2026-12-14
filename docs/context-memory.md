@@ -2,7 +2,11 @@
 
 **English** | [简体中文](context-memory.zh-CN.md) · [Documentation](README.md)
 
-## Continue a shared story
+## Pick up a shared activity
+
+A child might name an invention and later ask how far they got. Pikoo looks for a matching goal, title, verified step or associated term. Ask for a clue if several records fit. Each activity has its own ID and revisions without a fixed taxonomy. See [Shared activities and local files](storage.md) for an example of two activities that share one goal.
+
+### Example · Continue a shared story
 
 Suppose the rabbit found a key at Moon Bridge and has yet to open the cave. Once playback is verified, Pikoo can keep a title, characters, key event, last played progress and completion state. “Continue the story” prioritizes unfinished stories. “What happened next to the key?” uses plot details. “Tell a new story” supplies a recent index to avoid repetition. “Tell that one again” permits a retelling. Ask which title if ambiguous. Wording can change because only short notes survive reboot.
 
@@ -14,12 +18,12 @@ Suppose the rabbit found a key at Moon Bridge and has yet to open the cave. Once
 |---|---|---|
 | [Developer settings](configuration.md) | Private settings, up to 2048 bytes each for role and household profile | USB only. Relevant profile facts take precedence over shared notes |
 | Working context | 24 RAM fragments of up to 512 UTF-8 bytes each | Up to five minutes of idle standby. End, mute or reboot clears it |
-| Explicit memory | Up to 128 records of up to 512 bytes each | “Remember I don't eat spicy food.” Everyone shares the records. Voice does not authenticate a speaker |
-| Automatic episodes | Up to 32 | Stories, games, lessons, promises, ideas and repeated topics. A first topic stores a short label and count. Retrieval requires two sessions |
+| Explicit memory | Up to 512 bytes per value | “Remember I don't eat spicy food.” Everyone shares the records. Voice does not authenticate a speaker |
+| Automatic episodes | Shared SQLite budget | Recall by goal, title and progress. Bare topic labels require two sessions. |
 | Shopping and todo | 32 entries each | Changes leave episodes intact |
 | Write receipts | Last 32 tool call IDs | Replaying a write can return `already_applied` |
 
-Explicit records, episodes, lists and receipts share a **48 KiB** snapshot. Compact and reclaim older completed episodes before unfinished ones. “Remember this story” pins a verified episode using an explicit record. Full storage can reject a write. Automatic eviction preserves explicit memories and pinned episodes. Deleting a pinned episode or its explicit pin removes both in one write.
+Facts, notes, lists and receipts share a 1.5 MiB database budget. “Remember this task” pins a verified note. Compaction protects explicit records, pins and unfinished activities. Removing either a pin or its linked note removes both.
 
 ### From playback to recall
 
@@ -33,19 +37,20 @@ Explicit records, episodes, lists and receipts share a **48 KiB** snapshot. Comp
 
 Enter [muted standby](firmware.md) first. These local USB commands work offline. Share only redacted status. Lists, search results and exports contain private data.
 
-Try `python tools/device.py diagnose --port PORT --command "memory status"`. The monitor blocks raw `memory export` to avoid printing a complete private backup. Use the file export tool below.
+`python tools/device.py diagnose --port PORT --command "memory status"`
 
 | Command | Result |
 |---|---|
 | `memory status` | Bytes, counts, auto setting, busy state and request/error counters since boot |
 | `memory list` or `memory list 5` | Five explicit records starting at the supplied offset |
+| `memory tasks 0` | Recent goals, titles, state and progress |
 | `memory episodes` | Episode details and revisions |
 | `memory search Moon` | Search records and episodes |
 | `memory forget ep_7` or `memory forget mem_3` | Immediately delete the verified ID. Check and back up first |
 | `memory auto off` or `memory auto on` | Persist the automatic notes and extra requests setting. Keep existing records |
-| `memory export` | Private snapshot. Use the tool below to save a file |
+| `memory check` | Read-only database check |
 
-Try “Which stories do you remember?”, “This story is finished” or “Forget the Moon Bridge story”. To correct or delete an explicit fact, name the original value or ID. Say “Clear all story memories”, then “Confirm clear all story memories” in a separate turn on the same connection within 30 seconds. Clearing all memory includes episodes and requires confirmation of that exact target. Settings and lists are independent.
+For a scoped clear, specify a literal goal or title and repeat the same target in an independent confirmation within 30 seconds. Only exact matches and their pins are removed. Inspect the affected IDs before clearing. Names must be unambiguous for individual actions.
 
 [Memory policy](../firmware/core/memory/SKILL.md) · [Extractor](../firmware/core/memory/manager.inc) · [Data flow](../SECURITY.md)
 
@@ -95,17 +100,4 @@ Check speaker output, heap margin, disconnects and provider request counts on bo
 
 ## Storage and recovery
 
-The v2 envelope adds optional `episodes` and `memory_auto`. Keep the original full backup before upgrading. Older `history` is ignored on load and never used for learning. New snapshots and exports have empty history. Old backups and inactive slots may retain prior bytes. Before rollback, save the full export and then a copy containing explicit records, lists and receipts for older firmware. Old firmware writes can lose episodes.
-
-```sh
-python tools/local-agent-usb.py --port PORT export /absolute/private/family.json
-python tools/local-agent-usb.py --port PORT export /absolute/private/family-v2.json --legacy
-```
-
-`agent_data` holds two family snapshot slots in Flash. `agent_secret` holds private configuration, including network and service credentials. Ordinary `nvs` holds preferences and USB overrides. The optional microSD card stores none of these. A reviewed photo stays in RAM.
-
-A new store starts empty. Existing valid **v2** snapshots remain readable. New writes include a generation, byte count and checksum. If the first write lost its selector, only a valid lone A slot consistent with the first write can be recovered. A conflicting selector or corrupt committed data disables persistent tools without rolling back. With valid configuration, `memory_mode=session_only` allows voice chat and clears temporary context on disconnect.
-
-[Back up the full Flash](firmware.md) first. Use `export` while the store is healthy. Only for an unavailable store, an administrator can run `python tools/local-agent-usb.py --port PORT recover /absolute/private/family.json`. This writes the selected v2 snapshot and switches the active slot. Check for previously deleted records before choosing the file. After a success receipt, reboot and verify `memory_mode=persistent`. Keep the backup if recovery fails. Avoid erasing the partition.
-
-[Import](firmware.md) replaces the destination snapshot. Exported data excludes credentials and still contains private content. [Records](../firmware/core/memory.inc) · [Flash storage](../firmware/platform/esp32/main/agent_storage.cpp)
+Layout 2 uses `agent_memory`. The two legacy `agent_data` slots are read only for migration. Legacy transcripts are ignored. Chat can continue with persistent tools disabled when the store is unavailable. For migration, backup, compatibility and rollback, see [Shared activities and local files](storage.md).

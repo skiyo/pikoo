@@ -2,6 +2,7 @@
 """Provision or transfer Pikoo's single-device state over USB serial."""
 import argparse
 import base64
+import hashlib
 import getpass
 import json
 import os
@@ -29,7 +30,11 @@ def wait_for(port, prefix, seconds=15):
             continue
         line = bytes(pending)
         pending.clear()
-        if prefix in line:
+        if isinstance(prefix, tuple):
+            for marker in prefix:
+                if line.startswith(marker):
+                    return marker, line[len(marker):].strip()
+        elif prefix in line:
             return line.split(prefix, 1)[1].strip()
         if b"agent usb result=rejected" in line:
             raise SystemExit("Device rejected the operation. Check firmware, muted state and NVS.")
@@ -43,8 +48,8 @@ def export_bytes(data, legacy=False):
         raise SystemExit("Incomplete or invalid family snapshot") from None
     if not isinstance(snapshot, dict) or snapshot.get("version") != 2:
         raise SystemExit("Expected a v2 family snapshot")
-    if legacy:
-        for key in ('episodes', 'memory_auto'):
+    if legacy or snapshot.get("history"):
+        for key in (('episodes', 'memory_auto') if legacy else ()):
             snapshot.pop(key, None)
         snapshot['history'] = []
         return json.dumps(snapshot, ensure_ascii=False, separators=(',', ':')).encode()
@@ -57,10 +62,85 @@ def provision(config, agent_file=None):
     return json.dumps(value,ensure_ascii=False,separators=(",",":")).encode()
 
 
+MAX_DATABASE = 2 * 1024 * 1024
+TRANSFER = b"PIKOO_TRANSFER "
+
+
+def transfer(port, command):
+    port.write(command + b"\n")
+    result = wait_for(port, TRANSFER, 75)
+    if result == b"error":
+        raise SystemExit("USB memory transfer failed. Database not confirmed.")
+    return result
+
+
+def decode_backup(data, legacy=False):
+    head, sep, body = data.partition(b"\n")
+    if not sep or not head.startswith(b"PIKOO3-SHA256 ") or not body.startswith(b"PIKOO3\n"):
+        raise SystemExit("Invalid memory backup")
+    if len(body)>MAX_DATABASE or hashlib.sha256(body).hexdigest().encode()!=head[len(b"PIKOO3-SHA256 "):]:
+        raise SystemExit("Memory backup checksum or size mismatch")
+    if not body.endswith(b"\n") or len(body.split(b"\n", 2)) < 3:
+        raise SystemExit("Incomplete memory backup")
+    if not legacy:
+        return body
+    lines=body.splitlines()
+    obj=json.loads(lines[1])
+    for item in lines[2:]:
+        row=json.loads(item)
+        obj.setdefault('episodes' if row['id'].startswith('ep_') else 'memory',[]).append(row)
+    old=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
+    if (len(old)>MAX_SNAPSHOT or len(obj['memory'])>128 or len(obj.get('episodes',[]))>32
+            or any(e.get('type') not in ('story','game','lesson','promise','idea','topic') for e in obj.get('episodes',[]))):
+        raise SystemExit("A lossless v2 export is impossible. Use the native backup.")
+    return old
+
+
+def download(port, legacy):
+    # agent export exists on both firmware generations. A v2 device returns
+    # a single snapshot and a v3 device only sends an envelope at first.
+    port.write(b"agent export\n")
+    prefix, payload = wait_for(port, (SNAPSHOT, TRANSFER), 75)
+    if prefix == SNAPSHOT:
+        return export_bytes(payload, legacy) + b"\n"
+    meta = payload.split()
+    if len(meta)!=3 or meta[0]!=b"begin" or not 0<int(meta[1])<=MAX_DATABASE:
+        raise SystemExit("Invalid database transfer header")
+    data=bytearray()
+    try:
+        while len(data)<int(meta[1]):
+            index=str(len(data)).encode()
+            offset,chunk=transfer(port,b"memory part "+index).split()
+            part=base64.b64decode(chunk,validate=True)
+            if offset!=index or not part or len(part)>192:
+                raise SystemExit("Bad USB memory chunk")
+            data.extend(part)
+    finally:
+        transfer(port,b"memory close")
+    if len(data) != int(meta[1]):
+        raise SystemExit("Wrong database transfer length")
+    result=b"PIKOO3-SHA256 "+meta[2]+b"\n"+data
+    raw=decode_backup(result,legacy)
+    return raw if legacy else result
+
+
+def upload(port, raw):
+    header=f"memory restore {len(raw)} {hashlib.sha256(raw).hexdigest()}".encode()
+    if transfer(port,header)!=b"ready":
+        raise SystemExit("Memory restore refused")
+    for pos in range(0,len(raw),128):
+        part=raw[pos:pos+128]
+        ack=transfer(port,f"memory data {pos} ".encode()+base64.b64encode(part))
+        if ack!=str(pos+len(part)).encode():
+            raise SystemExit("Memory restore interrupted")
+    if transfer(port,b"memory commit")!=b"restored_reboot":
+        raise SystemExit("Restore not confirmed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", required=True, help="USB serial device")
-    parser.add_argument("operation", choices=("provision", "import", "recover", "export", "forget", "reboot"))
+    parser.add_argument("operation", choices=("provision", "import", "recover", "restore", "export", "forget", "reboot"))
     parser.add_argument("file", type=Path, nargs="?")
     parser.add_argument("--config",type=Path,help="Private versioned configuration for provision")
     parser.add_argument("--agent-file",type=Path,help="Private AGENT.md for provision")
@@ -70,12 +150,15 @@ def main():
         parser.error("--legacy requires export")
     if args.agent_file and args.operation != "provision":
         parser.error("--agent-file requires provision")
-    if (args.operation in ("import", "recover", "export")) != (args.file is not None):
+    if (args.operation in ("import", "recover", "restore", "export")) != (args.file is not None):
         parser.error("provide a private snapshot for import, recover or export")
     if args.operation == "export" and args.file.exists():
         parser.error("choose a new output file")
     if args.operation == "provision":
         payload = provision(args.config, args.agent_file)
+    elif args.operation=="restore":
+        with args.file.open("rb") as source:
+            payload=decode_backup(source.read(MAX_DATABASE+256))
     elif args.operation in ("import", "recover"):
         with args.file.open("rb") as source:
             data = source.read(2 * MAX_SNAPSHOT + 1)
@@ -110,6 +193,21 @@ def main():
                 break
             if time.monotonic() >= deadline:
                 raise SystemExit("Device did not reach muted standby before USB transfer.")
+        if args.operation=="restore":
+            upload(device,payload)
+            print("Backup verified and committed. Device restarting.")
+            return
+        if args.operation == "export":
+            data = download(device, args.legacy)
+            fd = os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd,"wb") as output:
+                output.write(data)
+                output.flush()
+                os.fsync(fd)
+            if args.file.read_bytes() != data:
+                raise SystemExit("Could not verify private export")
+            print("Private memory backup saved. The device is muted.")
+            return
         device.write(f"agent {args.operation}\n".encode())
         if payload is not None:
             wait_for(device, b"agent usb ready")
@@ -117,13 +215,7 @@ def main():
                 device.write(payload[index:index + 128])
                 time.sleep(.02)
             device.write(b"\n")
-        if args.operation == "export":
-            data = export_bytes(wait_for(device, SNAPSHOT), args.legacy)
-            fd = os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            with os.fdopen(fd, "wb") as output:
-                output.write(data + b"\n")
-            print("Snapshot saved. The device is muted.")
-        elif args.operation == "reboot":
+        if args.operation in ("reboot", "import", "recover"):
             wait_for(device, b"agent usb result=ok_reboot")
             print("Device reboot requested.")
         else:

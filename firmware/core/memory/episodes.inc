@@ -49,12 +49,21 @@ bool safe_topic(const std::string &s) {
 }
 bool valid_episode(const cJSON *r) {
   if (!cJSON_IsObject(r) || text(r, "source") != "automatic" ||
-      !one_of(text(r, "type"),
-              {"story", "game", "lesson", "promise", "idea", "topic"}) ||
+      (field(r, "goal") &&
+       (!cJSON_IsString(field(r, "goal")) || text(r, "goal").size() > 96 ||
+        !safe_topic(text(r, "goal")))) ||
+      (field(r, "type") &&
+       (!cJSON_IsString(field(r, "type")) || text(r, "type").size() > 32 ||
+        !safe_topic(text(r, "type")))) ||
       !one_of(text(r, "status"), {"unfinished", "completed", "unknown"}) ||
       text(r, "title").empty() || text(r, "title").size() > 96 ||
       !cJSON_IsString(field(r, "summary")) || text(r, "summary").size() > 384 ||
       !cJSON_IsString(field(r, "progress")) || text(r, "progress").size() > 192)
+    return false;
+  if (auto stamp = field(r, "updated_at");
+      stamp &&
+      (!cJSON_IsNumber(stamp) ||
+       !(stamp->valuedouble >= 0 && stamp->valuedouble <= 4102444800.0)))
     return false;
   for (auto k : {"characters", "tags"}) {
     auto a = field(r, k);
@@ -98,10 +107,21 @@ bool valid_episodes(const cJSON *o) {
   }
   return true;
 }
+// A v2 snapshot may carry a historical label. Treat it like any other
+// search term. New activities neither require nor produce this field.
+void legacy_keyword(const cJSON *r, Episode &e) {
+  auto term = text(r, "type");
+  if (!field(r, "goal") && !term.empty() && term.size() <= 32 &&
+      e.tags.size() < 6 &&
+      std::find(e.tags.begin(), e.tags.end(), term) == e.tags.end())
+    e.tags.push_back(term);
+}
 Episode read_episode(const cJSON *r) {
   Episode e;
+  if (auto stamp = field(r, "updated_at"); cJSON_IsNumber(stamp))
+    e.updated = static_cast<long long>(stamp->valuedouble);
   e.id = text(r, "id");
-  e.type = text(r, "type");
+  e.goal = text(r, "goal");
   e.title = text(r, "title");
   e.summary = text(r, "summary");
   e.progress = text(r, "progress");
@@ -112,12 +132,13 @@ Episode read_episode(const cJSON *r) {
     e.characters.emplace_back(v->valuestring);
   for (auto v = field(r, "tags")->child; v; v = v->next)
     e.tags.emplace_back(v->valuestring);
+  legacy_keyword(r, e);
   return e;
 }
 Json write_episode(const Episode &e, int seq) {
   auto r = object();
   set_text(r.get(), "id", e.id);
-  set_text(r.get(), "type", e.type);
+  set_text(r.get(), "goal", e.goal);
   set_text(r.get(), "source", "automatic");
   set_text(r.get(), "title", e.title);
   set_text(r.get(), "summary", e.summary);
@@ -190,16 +211,44 @@ bool fit_snapshot(cJSON *o, const std::string &keep) {
 bool FamilyStore::automatic() const {
   return !cJSON_IsFalse(field(data_.get(), "memory_auto"));
 }
-std::vector<Episode> FamilyStore::episodes(const std::string &type) const {
+std::vector<Episode> FamilyStore::episodes(const std::string &term,
+                                           bool unfinished, bool offer,
+                                           const std::string &key,
+                                           long long day) const {
   std::vector<Episode> out;
+  if (storage_) {
+    StoreOp q(StoreOp::Episodes);
+    q.term = term;
+    q.key = key;
+    q.limit = 32;
+    q.day = day;
+    q.unfinished = unfinished;
+    q.offer = offer;
+    if (storage_(q))
+      for (auto &row : q.rows) {
+        auto item = parse(row);
+        if (valid_episode(item.get()))
+          out.push_back(read_episode(item.get()));
+      }
+    return out;
+  }
   auto a = field(data_.get(), "episodes");
   for (auto r = a ? a->child : nullptr; r; r = r->next)
-    if (type.empty() || text(r, "type") == type)
+    if ((!unfinished || text(r, "status") != "completed") &&
+        (!offer || text(r, "status") == "unfinished") &&
+        (key.empty() || text(r, "id") == key ||
+         key == "title:" + text(r, "title") ||
+         key == "goal:" + lower_ascii(text(r, "goal")) ||
+         !key.rfind("named:", 0)))
       out.push_back(read_episode(r));
   std::reverse(out.begin(), out.end());
   return out;
 }
 bool FamilyStore::put_episode(Episode &e) {
+  StoreOp q(StoreOp::Entry);
+  q.key = e.id;
+  if (!project(std::move(q), !e.id.empty()))
+    return false;
   auto next = copy(data_.get());
   auto seq = get(next.get(), "sequence");
   if (!seq || seq->valueint >= 2147483646)
@@ -220,7 +269,7 @@ bool FamilyStore::put_episode(Episode &e) {
     auto r = a->child;
     while (r && text(r, "id") != e.id)
       r = r->next;
-    if (!r || text(r, "type") != e.type ||
+    if (!r || text(r, "goal") != e.goal ||
         unsigned(field(r, "revision")->valueint) != e.revision)
       return false;
     cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
@@ -229,13 +278,18 @@ bool FamilyStore::put_episode(Episode &e) {
   cJSON_SetNumberValue(seq, n);
   auto item = write_episode(result, n);
   if (!valid_episode(item.get()) || !cJSON_AddItemToArray(a, item.release()) ||
-      !fit_snapshot(next.get(), result.id) || !save(std::move(next)))
+      (!storage_ && !fit_snapshot(next.get(), result.id)) ||
+      !save(std::move(next)))
     return false;
   e = std::move(result);
   ++revision_;
   return true;
 }
 bool FamilyStore::erase_episode(const std::string &id) {
+  StoreOp q(StoreOp::Entry);
+  q.key = id;
+  if (!project(std::move(q), true))
+    return false;
   auto next = copy(data_.get());
   auto a = get(next.get(), "episodes");
   if (!a)

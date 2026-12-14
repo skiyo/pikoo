@@ -68,7 +68,7 @@ int main() {
       View view{angle, state, name("EXTRA LONG NAME"), {}, true, true, false};
       std::snprintf(view.countdown.data(), view.countdown.size(), "30");
       std::snprintf(view.title.data(), view.title.size(), "VISION UNAVAILABLE");
-      int send = 0, shutter = 0, cancel = 0, retake = 0;
+      int save = 0, send = 0, shutter = 0, cancel = 0, retake = 0;
       for (int u = 0; u < 172; ++u) {
         for (int v = 0; v < 320; ++v) {
           const auto p = *map_touch(angle, u, v);
@@ -76,6 +76,7 @@ int main() {
           if (area.contains(p))
             assert(action == Action::None);
           send += action == Action::Send;
+          save += action == Action::Save;
           retake += action == Action::Retake;
           cancel += action == Action::Cancel;
           shutter += action == Action::Shutter;
@@ -87,6 +88,11 @@ int main() {
           }
         }
       }
+      assert(save == (state == Screen::Review
+                          ? button(size, state, Action::Save).width *
+                                button(size, state, Action::Save).height
+                          : 0));
+      assert((save > 0) == (state == Screen::Review));
       assert(send == (state == Screen::Review ? button(size, state, Action::Send).width *
              button(size, state, Action::Send).height : 0));
       assert((retake > 0) == (state == Screen::Review));

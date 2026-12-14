@@ -34,3 +34,5 @@ Pikoo is a real-time AI agent for children on ESP32-S3 hardware. A parent or bui
 - [Build and distribution](release.md) · [Public checks](public-audit.md) · [Contributing](../CONTRIBUTING.md) · [Source license](../LICENSE) · [Weights](../models/hi-pikoo/LICENSE.md) · [Third-party terms](../THIRD_PARTY.md)
 
 Run commands from the repository root unless noted. Replace `PORT` with the device's USB port and keep private files outside Git. The documentation language switch does not change the device language.
+
+- [Shared activities and local files](storage.md)

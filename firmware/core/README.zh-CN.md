@@ -20,7 +20,7 @@
 | 模块 | 职责 | 使用前核对 |
 |---|---|---|
 | [设备](device/plugin.hpp) · [Skill](device/SKILL.md) | `device_capabilities` 列出动作与依赖，`device_status` 读取实时状态。 | 通过 [USB](../../docs/firmware.zh-CN.md) 对比能力与当前状态。 |
-| [记忆](memory/tools.inc) · [Skill](memory/SKILL.md) | 六个 `memory_*` 工具和 `family_list`。[结构化记录与清单](../../docs/context-memory.zh-CN.md)共用一份快照。 | 修改需要存储可写。清空需要明确确认。 |
+| [记忆](memory/tools.inc) · [Skill](memory/SKILL.md) | 六个 `memory_*` 工具和 `family_list`。[结构化记录与清单](../../docs/context-memory.zh-CN.md)保存在板载 SQLite。 | 修改需要存储可写。清空需要明确确认。 |
 | [时钟](clock/tools.inc) · [Skill](clock/SKILL.md) | `clock_now` 给出本地日期、星期和时间。 | 检查校时和时区。 |
 | [检索](search/tools.inc) · [Skill](search/SKILL.md) | `web_search`、`weather_forecast` 及可选的 `read_webpage`。 | 检查 Wi-Fi 和服务凭证。天气要确认城市、日期，读取网页还需要兼容的提取端点。 |
 

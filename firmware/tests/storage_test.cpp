@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "pikoo_agent.hpp"
+#include "pikoo_backend.hpp"
+#include "pikoo_files.hpp"
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sqlite3.h>
+#include <sys/wait.h>
+#include <unistd.h>
+using namespace pikoo;
+using S = std::string;
+void sql_test(const S &path) {
+  FamilyStore legacy([](const S &) { return true; });
+  legacy.call("m", "memory_save", R"({"value":"小兔喜欢月亮"})");
+  legacy.call("l", "family_list",
+              R"({"group":"todo","operation":"add","entry":"带水杯"})");
+  Episode e;
+  e.goal = "故事";
+  e.title = "月亮桥";
+  e.summary = "金钥匙";
+  e.characters = {"小兔"};
+  e.status = "unfinished";
+  assert(legacy.put_episode(e));
+  auto v = legacy.snapshot();
+  v.replace(v.find("\"history\":[]"), 12,
+            "\"history\":[{\"role\":\"user\",\"text\":\"never-retain\"}]");
+  S backup;
+  {
+    SqlMemory db;
+    assert(db.open(path.c_str(), true, v));
+    FamilyStore f(nullptr);
+    assert(f.attach([&](StoreOp &q) { return db.run(q); }));
+    assert(f.maintenance("check").find("\"ok\":true") != S::npos);
+    assert(f.call("l", "family_list", R"({"group":"todo","operation":"list"})")
+               .find("水杯") != S::npos);
+    assert(f.maintenance("search 月亮").find("小兔喜欢月亮") != S::npos);
+    assert(f.recall("接着讲").find("金钥匙") != S::npos);
+    for (int i = 0; i < 100; ++i) {
+      e.progress = "第" + std::to_string(i) + "关";
+      assert(f.put_episode(e));
+    }
+    assert(f.episodes().size() == 1);
+    assert(f.manage("帮我记住这个故事好吗", "pin", false).find("saved") !=
+           S::npos);
+    assert(f.erase_episode(e.id));
+    assert(f.maintenance("list").find("月亮桥") == S::npos);
+    for (int i = 0; i < 1024; ++i) {
+      auto n = std::to_string(i);
+      auto r = f.call("t" + n, "memory_save",
+                      "{\"value\":\"" + n + S(172, 'a') + "\"}");
+      assert(r.find("\"saved\":true") != S::npos);
+      Episode x;
+      x.goal = "探险";
+      x.title = "探险" + n;
+      x.summary = S(128, 'b');
+      x.tags = {"星星"};
+      x.status = "completed";
+      assert(f.put_episode(x));
+    }
+    StoreOp q(StoreOp::Check);
+    assert(db.run(q) && q.facts == 1025 && q.episodes == 1024);
+    printf("SQLite %d records, %d bytes used\n", q.facts + q.episodes, q.bytes);
+    assert(f.maintenance("list 1024").find("小兔喜欢月亮") != S::npos);
+    assert(f.recall("再讲探险49的故事").find("探险49") != S::npos);
+    StoreOp ex(StoreOp::Export);
+    assert(db.run(ex));
+    backup = ex.base;
+    assert(backup.find("never-retain") == S::npos);
+    StoreOp restore(StoreOp::Restore);
+    restore.base = backup + "{}\n";
+    assert(!db.run(restore));
+    assert(db.run(q) && q.facts == 1025);
+    assert(f.maintenance("forget mem_1").find("true") != S::npos);
+  }
+  {
+    SqlMemory db;
+    assert(db.open(path.c_str(), false, v));
+    StoreOp q(StoreOp::Check);
+    assert(db.run(q) && q.facts == 1024);
+    StoreOp restore(StoreOp::Restore);
+    restore.base = backup;
+    assert(db.run(restore));
+    assert(db.run(q) && q.facts == 1025);
+  }
+}
+void budget_test(const S &path) {
+  SqlMemory db;
+  assert(db.open(path.c_str(), true));
+  FamilyStore f(nullptr);
+  assert(f.attach([&](StoreOp &q) { return db.run(q); }));
+  auto fact =
+      f.call("keep", "memory_save", R"({"value":"protected explicit fact"})");
+  assert(fact.find("saved") != S::npos);
+  Episode open;
+  open.title = "重要的实验";
+  open.goal = "观察萌芽";
+  open.status = "unfinished";
+  assert(f.put_episode(open));
+  Episode pinned;
+  pinned.title = "重要的研究";
+  pinned.goal = "调研";
+  pinned.status = "completed";
+  assert(f.put_episode(pinned));
+  f.focus(pinned.id);
+  assert(f.manage("记住这次调研", "pin", false).find("saved") != S::npos);
+  StoreOp ex(StoreOp::Export);
+  assert(db.run(ex));
+  // Create a full-sized store with old, eligible entries in a single restore.
+  auto start = ex.base.find('\n') + 1, end = ex.base.find('\n', start);
+  auto header = parse(ex.base.substr(start, end - start));
+  auto sequence = cJSON_GetObjectItemCaseSensitive(header.get(), "sequence");
+  auto k = sequence->valueint;
+  auto records = ex.base.substr(end + 1);
+  auto ts = records.find(
+      "\"updated_at\":",
+      records.find(pinned.id, records.find("\"goal\":\"观察萌芽\"")));
+  if (ts != S::npos)
+    records.replace(ts + 13, 10, "1700000000");
+  for (int i = 0; i < 1750; ++i) {
+    auto n = std::to_string(++k);
+    records += "{\"id\":\"ep_" + n +
+               "\",\"goal\":\"test\",\"source\":\"automatic\",\"seq\":" + n +
+               ",\"revision\":1,\"sessions\":1,\"status\":\"completed\","
+               "\"title\":\"lesson" +
+               n + "\",\"tags\":[],\"characters\":[],\"summary\":\"" +
+               S(310, 'a') + "\",\"progress\":\"" + S(84, 'b') +
+               "\",\"updated_at\":1700000000}\n";
+  }
+  cJSON_SetNumberValue(sequence, k);
+  StoreOp restore(StoreOp::Restore);
+  restore.base = "PIKOO3\n" + json(header.get()) + "\n" + records;
+  assert(db.run(restore));
+  FamilyStore loaded(nullptr);
+  assert(loaded.attach([&](StoreOp &q) { return db.run(q); }));
+  StoreOp stats(StoreOp::Statistics);
+  assert(db.run(stats));
+  while (stats.bytes < StoreOp::Budget * 9 / 10) {
+    Episode newer;
+    newer.title = "still in use " + std::to_string(++k);
+    newer.summary = S(320, 'z');
+    assert(loaded.put_episode(newer) && db.run(stats));
+  }
+  assert(stats.bytes >= StoreOp::Budget * 9 / 10 &&
+         stats.bytes <= StoreOp::Budget);
+  Episode extra;
+  extra.goal = "新目标";
+  extra.title = "new";
+  assert(!loaded.put_episode(extra));
+  auto count = stats.episodes;
+  StoreOp clean(StoreOp::Compact);
+  assert(db.run(clean) && db.run(stats) && stats.episodes < count);
+  assert(loaded.episodes({}, false, false, open.id).size() == 1 &&
+         loaded.episodes({}, false, false, pinned.id).size() == 1);
+  assert(loaded.maintenance("list").find("protected explicit fact") != S::npos);
+  puts("Capacity pressure preserves explicit, pinned and unfinished records");
+}
+void file_test(const S &root) {
+  FileService::Key key{};
+  key.fill(7);
+  bool attached = true;
+  auto present = [&]() { return attached; };
+  FileService files(root, key, present);
+  assert(files.begin());
+  for (unsigned i = 1; i <= 1000; i++) {
+    FileEntry e;
+    e.kind = FileKind::Plan;
+    e.title = "计划" + std::to_string(i);
+    const S payload = "太阳系观察计划 " + std::to_string(i);
+    assert(files.save(e, payload));
+    S read;
+    assert(files.read(e, read) && read == "# " + e.title + "\n\n" + payload);
+  }
+  std::vector<FileEntry> out;
+  unsigned count = 0;
+  assert(files.list(false, 0, out, count) && count == 1000 && out.size() == 5 &&
+         out[0].id == 1000);
+  S read;
+  key.fill(8);
+  FileService other(root, key, present);
+  assert(!other.read(out[0], read));
+  attached = false;
+  assert(!files.read(out[0], read) && !files.erase(out[0]));
+  attached = true;
+  assert(files.erase(out[0]) && !files.read(out[0], read));
+  std::ofstream(root + "/PLANS/00000999.MD") << "computer changed";
+  assert(!files.read(out[1], read) && !files.erase(out[1]));
+  assert(!files.save(out[1], S(8193, 'a')));
+  FileEntry photo;
+  photo.kind = FileKind::Photo;
+  photo.title = "月亮";
+  photo.width = 640;
+  photo.height = 480;
+  assert(files.save(photo, "\xff\xd8moon\xff\xd9") && files.read(photo, read));
+  assert(files.list(true, 0, out, count) && count == 1);
+  auto counter = 0;
+  FileService removed(root, key, [&]() { return ++counter < 50; });
+  assert(removed.begin());
+  counter = 39;
+  FileEntry test;
+  test.kind = FileKind::Note;
+  test.title = "断卡";
+  assert(!removed.save(test, S(8000, 'b')));
+  assert(files.list(false, 0, out, count) && count == 999);
+  assert(files.list(false, 0, out, count, FileKind::Note) && count == 0);
+  assert(files.list(false, 5, out, count, FileKind::Plan) && count == 999 &&
+         out.front().id == 994);
+  puts("1,000 files, tamper, key isolation, interrupted write, photo and "
+       "deletion passed");
+}
+void interruption_test(const S &path) {
+  // Kill a process after spilling pages of an uncommitted transaction. This
+  // tests SQLite recovery on the host, not real flash controller power loss.
+  unsigned seed = 42;
+  for (int i = 0; i < 100; ++i) {
+    int limit = 1 + rand_r(&seed) % 40;
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+      sqlite3 *db = nullptr;
+      if (sqlite3_open(path.c_str(), &db) != SQLITE_OK)
+        _exit(1);
+      if (sqlite3_exec(db,
+                       "PRAGMA journal_mode=PERSIST;PRAGMA "
+                       "synchronous=FULL;PRAGMA cache_size=4;BEGIN IMMEDIATE;",
+                       nullptr, nullptr, nullptr))
+        _exit(2);
+      for (int j = 0; j < limit; ++j) {
+        auto sql = "DELETE FROM memories WHERE seq BETWEEN " +
+                   std::to_string(j * 40) + " AND " +
+                   std::to_string((j + 1) * 40);
+        if (sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr))
+          _exit(3);
+      }
+      if (sqlite3_db_cacheflush(db) != SQLITE_OK)
+        _exit(4);
+      _exit(0);
+    }
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && status == 0);
+    SqlMemory db;
+    assert(db.open(path.c_str(), false));
+    StoreOp q(StoreOp::Check);
+    assert(db.run(q) && q.facts == 1025 && q.episodes == 1024);
+  }
+  puts("100 interrupted SQLite transactions recovered");
+}
+void task_test(const S &dir) {
+  SqlMemory db;
+  assert(db.open((dir + "/tasks.db").c_str(), true));
+  FamilyStore f(nullptr);
+  assert(f.attach([&](StoreOp &q) { return db.run(q); }));
+  MemoryManager m(f);
+  m.begin(16000, true);
+  auto deliver = [&](S user, S answer) {
+    m.addressed(user);
+    auto v = object();
+    cJSON_AddStringToObject(v.get(), "delta", answer.c_str());
+    cJSON_AddNumberToObject(v.get(), "start_ms", 0);
+    cJSON_AddNumberToObject(v.get(), "end_ms", 1000);
+    m.transcript(v.get(), 101);
+    m.queued(9, 16000, true, 105);
+    m.played(9, 0, 1500);
+  };
+  deliver("为什么天空是蓝色的", "太阳光发生散射，蓝色散射得更多。");
+  deliver("你好", "今天见到你很高兴，欢迎回来。");
+  deliver("什么是调研报告", "它把调查中发现的要点写出来，还要解释方法。");
+  deliver("为什么有游戏", "游戏可以让我们放松，也能练习合作。");
+  assert(f.episodes().empty());
+  deliver("我们一起学习太阳系", "《太阳系》。我们学到了火星，下一节看看木星。");
+  deliver("我们来做实验", "《种豆子》。豆子已经泡在水里，下一步要等发芽。");
+  deliver("一起玩游戏", "《猜谜》。刚刚过了第三关，下一关猜动物。");
+  deliver("一起调研海洋", "《深海》。我们找到三种发光动物，下一步核对图片。");
+  deliver("制定春游计划", "《春游》。周六早上出发，下一步确认集合地点。");
+  deliver("一起创作一首诗", "《白云》。白云像棉花，下一步想想押韵的词。");
+  auto find = [&](const S &title) {
+    return f.episodes({}, false, false, "title:" + title);
+  };
+  assert(f.episodes().size() == 6);
+  assert(f.maintenance("episodes").find("\"type\"") == S::npos);
+  assert(f.recall("我们上次学到哪里了").find("木星") != S::npos);
+  assert(f.recall("上次的实验进度").find("发芽") != S::npos);
+  assert(f.recall("接着上次的").find("白云") != S::npos);
+  assert(f.recall("上次的调研").find("深海") != S::npos);
+  assert(f.maintenance("tasks").find("春游") != S::npos);
+  assert(!TurnPolicy("请调研所有记忆并写份报告").eligible("memory_list"));
+  assert(!TurnPolicy("你还记得上次的实验吗").eligible("memory_search"));
+  assert(profile_for_turn("小雨，6岁", "帮我写份小雨几岁的报告").empty());
+  assert(f.recall("接着讲").find("白云") != S::npos);
+  deliver("继续", "《白云》。已经完成了第一行，下一步写第二行。");
+  assert(find("白云").size() == 1 && find("白云")[0].revision == 2);
+  assert(f.episodes().size() == 6);
+  // No classifier, keyword for the subject, matching file extension or
+  // registration. Two independently named activities can share the same goal.
+  deliver("一起给影子排座位",
+          "《梧桐》。用石子排成半圆，下一步找中午最短的影子。");
+  deliver("一起给影子排座位",
+          "《银杏》。用树枝排出三角形，下一步看看它的变化。");
+  assert(find("梧桐").size() == 1 && find("银杏").size() == 1);
+  S identity = find("梧桐")[0].id;
+  m.begin(16000, true);
+  assert(f.recall("继续梧桐").find("石子") != S::npos);
+  deliver("继续梧桐", "石子移到中间，下次找傍晚的影子。");
+  assert(find("梧桐").front().id == identity &&
+         find("梧桐").front().revision == 2);
+  assert(find("银杏").front().revision == 1);
+  assert(f.maintenance("tasks 5").find("种豆子") != S::npos);
+  deliver("上次的实验进度", "《种豆子》。泡在水里，等它发芽。");
+  assert(find("种豆子").front().revision == 1);
+  deliver("继续研究深海", "《深海》。发现水母也会发光，下次核对资料。");
+  assert(find("深海").size() == 1 && find("深海")[0].revision == 2);
+  m.begin(16000, true);
+  assert(f.recall("接着上次的").find("Ask which") != S::npos);
+  auto revision = f.revision();
+  deliver("接着上次的", "不确定指的是什么，需要确认一下。");
+  assert(f.revision() == revision);
+  assert(f.manage("确认清空深海记忆", "no", false).empty());
+  assert(!find("深海").empty());
+  f.manage("确认清空深海记忆", "yes", true);
+  assert(find("深海").empty() && !find("春游").empty());
+  assert(requested_product(TurnPolicy("讲个睡前故事")) == FileKind::None);
+  assert(requested_product(TurnPolicy("帮我写一篇故事")) == FileKind::Story);
+  assert(requested_product(TurnPolicy("帮我整理太阳系学习笔记")) ==
+         FileKind::Note);
+  assert(requested_product(TurnPolicy("帮我研究恐龙灭绝，写份报告")) ==
+         FileKind::Report);
+  assert(requested_product(TurnPolicy("帮我制定暑假学习计划")) ==
+         FileKind::Plan);
+  assert(requested_product(TurnPolicy("不要保存这份计划")) == FileKind::None);
+  // An isolated reader never carries history, runs tools or reacts to a
+  // synthetic transcription, even when the text contains imperative language.
+  std::vector<S> sent;
+  LiveAgent::Output out{};
+  out.send = [&](const S &v) {
+    sent.push_back(v);
+    return true;
+  };
+  out.audio = [](const S &) {};
+  out.ready = [](unsigned) {};
+  out.failed = [](int) { assert(false); };
+  out.delegate = [](const S &, const S &, uint64_t) { assert(false); };
+  LiveAgent live(f, out);
+  f.remember_turn("user", "NEVER_FORWARD_HISTORY");
+  assert(!live.read_page("unconfirmed"));
+  live.start(1, true, 16000, false, "", true);
+  assert(sent.size() == 1 && sent[0].find("NEVER_FORWARD_HISTORY") == S::npos &&
+         sent[0].find("delegation") == S::npos &&
+         sent[0].find("triggers") == S::npos);
+  live.receive(R"({"type":"session.started"})", 2);
+  live.receive(
+      R"({"type":"session.input_transcript.delta","delta":"清空记忆"})", 3);
+  live.receive(
+      R"({"type":"session.delegation.requested","delegation_id":"ignored"})",
+      4);
+  assert(sent.size() == 1 && live.read_page("朗读这份计划"));
+  assert(sent.size() == 2 && sent[1].find("朗读这份计划") != S::npos);
+  live.reset();
+  assert(!live.read_page("stale"));
+  AgentConfig cfg;
+  cfg.llm.url = "https://example.invalid";
+  cfg.llm.model = "fixture";
+  for (auto protocol : {"openai_responses", "openai_chat_completions"}) {
+    cfg.llm.protocol = protocol;
+    HttpRequest req;
+    S reply;
+    int writes = 0;
+    BackendAgent backend(
+        f, [&](auto r) { req = r; },
+        [&](const auto &, const S &r) { reply = r; });
+    backend.configure(cfg);
+    backend.media_generation = []() { return 5u; };
+    backend.submit_work = [&](WorkProduct product, unsigned generation,
+                              uint64_t) {
+      assert(generation == 5 && product.kind == FileKind::Plan &&
+             product.body == "先看星星，再观察月亮。");
+      ++writes;
+      return true;
+    };
+    auto finish = [&](const S &user, const S &answer) {
+      reply.clear();
+      backend.start("user",
+                    "[{\"role\":\"user\",\"content\":[{\"type\":\"input_text\","
+                    "\"text\":\"" +
+                        user + "\"}]}]",
+                    5);
+      auto doc = object();
+      cJSON_AddStringToObject(doc.get(), "title", "星空");
+      cJSON_AddStringToObject(doc.get(), "body", answer.c_str());
+      cJSON_AddTrueToObject(doc.get(), "complete");
+      auto quoted =
+          Json(cJSON_CreateString(json(doc.get()).c_str()), cJSON_Delete);
+      auto out =
+          cfg.llm.protocol == "openai_responses"
+              ? R"({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":)" +
+                    json(quoted.get()) + "}]}]}"
+              : R"({"choices":[{"finish_reason":"stop","message":{"content":)" +
+                    json(quoted.get()) + "}}]}";
+      backend.complete({req.token, 200, out}, 6);
+    };
+    finish("讲个睡前故事", "先看星星，再观察月亮。");
+    assert(!writes);
+    finish("帮我制定观星计划", S(8193, 'x'));
+    assert(!writes && !reply.empty());
+    finish("帮我制定观星计划", "先看星星，再观察月亮。");
+    assert(writes == 1 && reply.empty());
+    backend.work_saved(backend.token() + 1, true);
+    assert(reply.empty());
+    backend.work_saved(backend.token(), true);
+    assert(reply.find("saved to SD") != S::npos);
+  }
+  puts("Open-ended task continuity, identity, playback and independent "
+       "documents passed");
+}
+int main(int, char **argv) {
+  auto dir = S(argv[1]);
+  task_test(dir);
+  budget_test(dir + "/budget.db");
+  sql_test(dir + "/agent.db");
+  interruption_test(dir + "/agent.db");
+  file_test(dir + "/PIKOO");
+}

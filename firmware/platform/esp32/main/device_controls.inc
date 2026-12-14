@@ -170,6 +170,11 @@ void setting_extension(const char *command) {
       ESP_LOGW("pikoo", "extension setting could not be saved");
       return;
     }
+#if PIKOO_HAS_SD
+    if (on && !strcmp(e.id, "sd") && !files_allowed)
+      ESP_LOGI("pikoo", "Card files are readable by anyone with the card. "
+                        "Confirm in Files or with files enable.");
+#endif
     e.enabled = on;
     if (e.on_change)
       e.on_change(on);
@@ -221,6 +226,12 @@ void controls_task(void *) {
   enum class Transfer { None, Credentials, Import, Recover };
   Transfer transfer = Transfer::None;
   std::string payload;
+  pikoo::MemoryTransfer database;
+#if PIKOO_LIBRARY
+  uint32_t shelf_held = 0;
+  bool shelf_down = true;
+  uint64_t shelf_retry = 0;
+#endif
   uint64_t transfer_deadline = 0;
   bool too_long = false, command_overflow = false;
 #if PIKOO_HAS_CAMERA
@@ -234,6 +245,7 @@ void controls_task(void *) {
 #endif
 #endif
   while (true) {
+    database.expire(muted && !awake, now());
 #if PIKOO_HAS_BUTTON
 #if PIKOO_CAMERA_COMPANION
     if (pikoo::hardware::ShutterButton || conversation_key_ready) {
@@ -258,6 +270,10 @@ void controls_task(void *) {
         watching_keys = watching;
       } else {
         const auto ev = keys.update(camera_down, voice_down, at);
+#if PIKOO_LIBRARY
+        if (ev.camera_down)
+          shelf_held = shelf_open ? shelf_shown.load() : 0;
+#endif
         keys_block_send = voice_down || camera_down || ev.chord || watching;
         if (watching) {
           if (!have_button_level || ev.camera_down || ev.camera_up || ev.voice_down ||
@@ -287,6 +303,19 @@ void controls_task(void *) {
           if (ev.camera != pikoo::Button::None) {
             const bool hold = ev.camera == pikoo::Button::Hold;
             last_key_action = hold ? "camera.hold" : "camera.press";
+#if PIKOO_LIBRARY
+            if (shelf_open) {
+              if (!hold && shelf_held)
+                shelf_post(shelf_held, 'k');
+              else if (hold)
+                shelf_post(shelf_held, 'x');
+            } else if (!hold && sd_enabled && touch_ready && touch_enabled &&
+                       display_ready && display_enabled && module_seen &&
+                       round_policy.phase() == RoundPhase::Standby) {
+              shelf_request = true;
+            } else
+#endif
+            {
 #if PIKOO_HAS_CAMERA
             const auto action = pikoo::camera_companion::camera_action(held_stage, hold, held_ready);
             if (action != PhotoAction::Send || !keys_block_send)
@@ -294,6 +323,7 @@ void controls_task(void *) {
 #else
             photo_press = true;
 #endif
+            }
           }
         }
       }
@@ -365,6 +395,10 @@ void controls_task(void *) {
                    pikoo::camera_companion::confirmation_ready(displayed.shown, now())) {
             if (action == board::lcd147::Action::Retake)
               local_photo_action(PhotoAction::Retake, displayed.revision);
+#if PIKOO_HAS_SD
+            else if (action == board::lcd147::Action::Save && current_card())
+              local_photo_action(PhotoAction::Save, displayed.revision);
+#endif
             else if (action == board::lcd147::Action::Send)
               local_photo_action(PhotoAction::Send, displayed.revision);
           }
@@ -373,6 +407,23 @@ void controls_task(void *) {
       camera_touch_down = sample != board::TouchSample::Released;
     } else
       camera_touch_down = true;
+#endif
+#if PIKOO_LIBRARY
+    if (shelf_open && display_enabled && touch_enabled && touch_ready &&
+        now() >= shelf_retry && board::lcd147::screen_visible()) {
+      uint16_t x = 0, y = 0;
+      auto sample = board::touch_read(x, y);
+      if (sample == board::TouchSample::Error)
+        shelf_retry = now() + 250;
+      if (!shelf_down && sample == board::TouchSample::Down) {
+        auto angle = board::lcd147::rotation();
+        auto point = board::lcd147::map_touch(angle, x, y);
+        if (point)
+          shelf_touch(angle, *point);
+      }
+      shelf_down = sample != board::TouchSample::Released;
+    } else
+      shelf_down = true;
 #endif
     if (watch_touch && display_enabled && touch_enabled && touch_ready) {
       uint16_t x, y;
@@ -408,19 +459,22 @@ void controls_task(void *) {
           if (usb_safe && !too_long && now() <= transfer_deadline) {
             if (transfer == Transfer::Credentials)
               ok = pikoo::provision_agent(payload);
-            else if (transfer == Transfer::Recover)
-              ok = !family_ready && pikoo::recover_family_snapshot(payload);
-            else {
-              pikoo::FamilyStore imported(pikoo::write_family_snapshot);
-              ok = pikoo::init_family_store(imported) &&
-                   pikoo::import_family_snapshot(imported, payload);
+            else if (family_ready) {
+              pikoo::StoreOp restore(pikoo::StoreOp::Restore);
+              restore.base = payload;
+              ok = pikoo::run_memory(restore);
             }
           }
           mbedtls_platform_zeroize(payload.data(), payload.size());
           payload.clear();
+          const bool restored = ok && transfer != Transfer::Credentials;
           transfer = Transfer::None;
           ESP_LOGI("pikoo", "agent usb result=%s",
                    ok ? "ok_reboot" : "rejected");
+          if (restored) {
+            vTaskDelay(pdMS_TO_TICKS(250));
+            esp_restart();
+          }
         } else if (c != '\r') {
           const auto limit = transfer == Transfer::Credentials
                                  ? pikoo::AgentConfig::Limit
@@ -500,7 +554,45 @@ void controls_task(void *) {
           queue_body("usb_caps","{}");
         } else if (usb_safe && !strcmp(command,"agent state")) {
           queue_body("usb_state","{}");
-        } else if (usb_safe && !strncmp(command,"memory ",7) && strcmp(command,"memory export")) {
+#if PIKOO_HAS_SD
+        } else if (!strcmp(command, "files status")) {
+          printf("PIKOO_FILES "
+                 "{\"mounted\":%d,\"ready\":%d,\"allowed\":%d,\"bytes\":%llu,"
+                 "\"free\":%llu,\"error\":%d,\"operation\":\"%s\"}\n",
+                 int(sd_ready), int(files_ready), int(files_allowed),
+                 (unsigned long long)sd_bytes.load(),
+                 (unsigned long long)sd_free.load(), int(sd_error),
+                 last_file_error.load());
+        } else if (usb_safe && (!strcmp(command, "files enable") ||
+                                !strcmp(command, "files off"))) {
+          bool ok = set_file_consent(!strcmp(command, "files enable"));
+          printf("PIKOO_FILES {\"ok\":%d,\"notice\":\"Card files are readable "
+                 "by anyone holding the card\"}\n",
+                 int(ok));
+        } else if (usb_safe && (!strcmp(command, "files list") ||
+                                !strncmp(command, "files list ", 11))) {
+          MediaJob job(MediaJob::Usb);
+          job.generation = current_card();
+          auto opt = std::string(command[10] ? command + 11 : "");
+          if (opt == "photos" || !opt.rfind("photos ", 0)) {
+            job.photos = true;
+            opt = opt.size() > 6 ? opt.substr(7) : "";
+          }
+          job.offset = strtoul(opt.c_str(), nullptr, 10);
+          if (opt.size() > 8 ||
+              opt.find_first_not_of("0123456789") != opt.npos ||
+              !queue_file(std::move(job)))
+            printf("PIKOO_FILES {\"error\":\"unavailable\"}\n");
+#endif
+        } else if (usb_safe && database.accepts(command)) {
+          auto result = database.request(command, now());
+          printf("PIKOO_TRANSFER %s\n", result.c_str());
+          if (result == "restored_reboot") {
+            vTaskDelay(pdMS_TO_TICKS(250));
+            esp_restart();
+          }
+        } else if (usb_safe && !strncmp(command, "memory ", 7) &&
+                   strcmp(command, "memory export")) {
           queue_body("memory_admin", command+7);
         } else if (usb_safe && !strncmp(command, "agent memory ", 13)) {
           queue_body("usb_memory", command + 13);
@@ -518,9 +610,10 @@ void controls_task(void *) {
                    !strcmp(command, "touch check")) {
           watch_touch = true;
           ESP_LOGI("display", "touch check armed");
-        } else if (usb_safe && (!strcmp(command, "agent provision") ||
-                                !strcmp(command, "agent import") ||
-                                (!family_ready && !strcmp(command, "agent recover")))) {
+        } else if (usb_safe &&
+                   (!strcmp(command, "agent provision") ||
+                    !strcmp(command, "agent import") ||
+                    (family_ready && !strcmp(command, "agent recover")))) {
           transfer = !strcmp(command, "agent provision") ? Transfer::Credentials
                      : !strcmp(command, "agent recover") ? Transfer::Recover
                                                         : Transfer::Import;
@@ -531,13 +624,6 @@ void controls_task(void *) {
           ESP_LOGI("pikoo", "agent usb result=ok_reboot");
           vTaskDelay(pdMS_TO_TICKS(200));
           esp_restart();
-        } else if (usb_safe && (!strcmp(command, "agent export") || !strcmp(command,"memory export"))) {
-          pikoo::FamilyStore exported(pikoo::write_family_snapshot);
-          if (pikoo::init_family_store(exported)) {
-            auto snapshot = exported.snapshot();
-            printf("PIKOO_AGENT_SNAPSHOT %s\n", snapshot.c_str());
-          } else
-            ESP_LOGI("pikoo", "agent usb result=rejected");
         } else if (usb_safe && !strcmp(command, "agent forget")) {
           const bool ok = pikoo::forget_agent_credentials();
           ESP_LOGI("pikoo", "agent usb result=%s",
@@ -554,9 +640,10 @@ void controls_task(void *) {
         else if (!strcmp(command, "wake test on") && wake_enabled && muted &&
                  !awake && !uploading && visual_state == State::Muted
 #if PIKOO_CAMERA_COMPANION
-                 && !round_network && round_policy.phase() == RoundPhase::Standby
+                 && !round_network &&
+                 round_policy.phase() == RoundPhase::Standby
 #endif
-                 ) {
+        ) {
           wake_test_until_ms = now() + 300000;
           ++stream_epoch;
           wakes.reset();
@@ -565,8 +652,7 @@ void controls_task(void *) {
           wakes.reset();
           quiet_until = now() + 500;
           wake_test_until_ms = 0;
-        }
-        else if (!strcmp(command, "tx hold") && uploading)
+        } else if (!strcmp(command, "tx hold") && uploading)
           tx_hold_requested = true;
         else if (!strcmp(command, "wake trace") && wake_enabled &&
                  visual_state == State::Idle && !muted)

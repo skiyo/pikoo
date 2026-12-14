@@ -5,7 +5,16 @@
 
 namespace pikoo::camera_companion {
 enum class PhotoStage { Idle, Preview, Capture, Review, Sending, Answer };
-enum class PhotoAction { None, Hint, Open, Shutter, Retake, Send, Cancel };
+enum class PhotoAction {
+  None,
+  Hint,
+  Open,
+  Shutter,
+  Retake,
+  Send,
+  Cancel,
+  Save
+};
 
 // A display write on a one-way SPI bus alone is insufficient. The
 // 30499 module has a companion I2C controller on the same assembly.

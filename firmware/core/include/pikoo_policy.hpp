@@ -71,8 +71,26 @@ struct TurnPolicy {
     if (phrase == "清空记忆" || phrase == "清空所有记忆" ||
         phrase == "clear all memories" || phrase == "clear memory")
       return "memory";
-    if (phrase == "清空故事记忆" || phrase == "清空所有故事记忆" ||
-        phrase == "把所有故事记忆清空" || phrase == "clear all story memories") return "stories";
+    // A literal title or goal. No inferred categories or model-supplied
+    // selectors can authorize a group operation.
+    if (!negative()) {
+      for (auto pattern :
+           {std::pair<const char *, const char *>{"清空所有", "记忆"},
+            {"把所有", "记忆清空"},
+            {"清空", "记忆"},
+            {"clear all ", " memories"}}) {
+        std::string start = pattern.first, end = pattern.second;
+        if (phrase.rfind(start, 0) ||
+            phrase.size() <= start.size() + end.size() ||
+            phrase.compare(phrase.size() - end.size(), end.size(), end))
+          continue;
+        auto name = phrase.substr(start.size(),
+                                  phrase.size() - start.size() - end.size());
+        if (name.size() >= 2 && name.size() <= 96 &&
+            name.find_first_of("/\\*?%_") == name.npos)
+          return "match/" + name;
+      }
+    }
     if (phrase == "清空购物清单" || phrase == "clear my shopping list" ||
         phrase == "clear the shopping list") return "shopping";
     if (phrase == "清空待办" || phrase == "清空待办清单" ||
@@ -142,6 +160,15 @@ struct TurnPolicy {
           "search memories","更正","改成","改为","更新","忘掉","忘记","删掉",
           "删除","update ","forget ","correct ","delete "});
   }
+  bool task_context() const {
+    // Data isolation only. Asking for work never grants household access.
+    return has({"帮我写",  "写一",      "写份",     "讲个",      "讲一",
+                "制作",    "调研",      "整理一",   "进度",      "接着",
+                "继续",    "上次的",    "给我编",   "创作",      "写个",
+                "做个",    "写篇",      "一起做",   "故事",      "游戏",
+                "story",   "stories",   "game",     "tell me a", "write ",
+                "create ", "generate ", "continue "});
+  }
   bool weather() const {
     if (has({"我叫","名字","故事","记住","story","name is","remember "})) return false;
     return has({"天气", "晴天", "下雨", "有雨", "降雨", "雨天", "降水", "下雪", "气温", "多少度",
@@ -163,8 +190,10 @@ struct TurnPolicy {
     // to carry out the action or expose unrelated records.
     if (n == "memory_save") return !save_text().empty();
     if (!save_text().empty()) return false;
-    if (n == "memory_list") return list_memory() && !has({"故事","游戏","story","stories","game"});
-    if (n == "memory_search") return memory_read() && !has({"故事","story","stories","游戏","game"});
+    if (n == "memory_list")
+      return list_memory() && !task_context();
+    if (n == "memory_search")
+      return memory_read() && !task_context();
     if (n == "weather_forecast")
       return weather();
     if (n == "web_search" || n == "read_webpage")

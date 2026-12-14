@@ -13,7 +13,7 @@
 #include "lcd147.hpp"
 #include "nvs.h"
 #include "lcd147_render.hpp"
-#if PIKOO_HAS_CAMERA
+#if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
 #include "photo_text.hpp"
 #endif
 #include <algorithm>
@@ -209,6 +209,9 @@ bool draw(const Scene &scene) {
             scene.usb_host, sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
   view.fade = scene.fade;
+  view.save_ready = scene.save_ready;
+  std::copy_n(scene.buttons.begin(), std::min<size_t>(scene.buttons.size(), 5),
+              view.buttons.begin());
   if (scene.remaining)
     std::snprintf(view.countdown.data(), view.countdown.size(), "%u", scene.remaining % 100);
   static VoiceWave wave;
@@ -222,9 +225,15 @@ bool draw(const Scene &scene) {
     if (esp_lcd_panel_io_tx_param(io, 0x36, &size.madctl, 1) != ESP_OK)
       return false;
   }
-  const auto image = fit(viewport(size), scene.frame);
-#if PIKOO_HAS_CAMERA
-  const PhotoText answer(scene.answer, size.width, size.height, 50);
+  const auto image = fit(scene.screen == Screen::Library
+                             ? Rect{1, 1, size.width - 2, size.height - 49}
+                             : viewport(size),
+                         scene.frame);
+#if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
+  const bool library = scene.screen == Screen::Library;
+  const PhotoText answer(scene.answer, size.width,
+                         library ? size.height - 46 : size.height,
+                         library ? 8 : 50);
 #endif
   int64_t rendering = 0;
   const int first = wave_only ? size.height / 2 - WaveRadius : 0;
@@ -237,8 +246,8 @@ bool draw(const Scene &scene) {
         strip[j * size.width + x] =
             __builtin_bswap16(artwork({x, y + j}, size, view,
                                         scene.frame, image, sample));
-#if PIKOO_HAS_CAMERA
-    if (scene.screen == Screen::Answer)
+#if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
+    if (scene.screen == Screen::Answer || library)
       answer.draw(strip, size.width, y, count, __builtin_bswap16(White));
 #endif
     rendering += esp_timer_get_time() - slice;

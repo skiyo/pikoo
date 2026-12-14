@@ -71,4 +71,8 @@ foreach(feature WIFI BUTTON AUDIO VOLUME WAKE DISPLAY TOUCH RGB SD CAMERA)
 endforeach()
 string(REGEX REPLACE ",$" "" features "${features}")
 file(WRITE "${CMAKE_BINARY_DIR}/pikoo-board.json"
-  "{\"board\":\"${PIKOO_BOARD}\",\"flash_bytes\":16777216,\"layout\":1,\"extensions\":[${features}]}\n")
+  "{\"board\":\"${PIKOO_BOARD}\",\"flash_bytes\":16777216,\"layout\":2,\"extensions\":[${features}]}\n")
+# Upstream VFS copies into zero-initialized, fixed-size path buffers. GCC 14
+# diagnoses strncpy even for these terminated copies. Keep the warning local.
+idf_component_get_property(sqlite_target chunlinboss__esp_sqlite3 COMPONENT_LIB)
+target_compile_options(${sqlite_target} PRIVATE -Wno-error=stringop-truncation)

@@ -21,7 +21,7 @@ Pikoo 是运行在 ESP32-S3 上、为儿童设计的实时硬件 AI Agent。家�
 
 - [Agent Core](../firmware/core/README.zh-CN.md) → [整体架构](architecture.zh-CN.md) → [跟踪一次任务](agent-execution.zh-CN.md)
 - [硬件插件与 Skill](../firmware/plugins/README.zh-CN.md) → [能力与授权](capabilities.zh-CN.md) → [全部 20 个工具](family-tools.zh-CN.md)
-- [共享记忆与上下文](context-memory.zh-CN.md) · [Hi Pikoo 唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [评估与限制](../models/hi-pikoo/MODEL_CARD.zh-CN.md)
+- [任务记忆和本机文件](storage.zh-CN.md) · [共享记忆与上下文](context-memory.zh-CN.md) · [Hi Pikoo 唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [评估与限制](../models/hi-pikoo/MODEL_CARD.zh-CN.md)
 
 ## 搭建与实验
 

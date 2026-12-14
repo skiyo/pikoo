@@ -124,6 +124,35 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
   if (!cJSON_IsObject(args))
     return error("invalid_call");
   const auto op = name.substr(7);
+  if (storage_) {
+    StoreOp q(op == "list"     ? StoreOp::Facts
+              : op == "search" ? StoreOp::Search
+              : op == "save"   ? StoreOp::Duplicate
+                               : StoreOp::Entry);
+    q.term = lower_ascii(text(args, op == "search" ? "query" : "value"));
+    q.type = text(args, "type");
+    q.key = text(args, "id");
+    if (op == "save")
+      q.base = json(args);
+    if (op == "list" || op == "search") {
+      if (op == "search" && (q.term.empty() || q.term.size() > MaxText))
+        return error("invalid_query");
+      if (auto n = field(args, "offset"); op == "list" && cJSON_IsNumber(n))
+        q.offset = std::max(0, n->valueint);
+      if (!storage_(q))
+        return error("storage_failed");
+      auto result = object();
+      auto entries = cJSON_AddArrayToObject(result.get(), "entries");
+      for (const auto &row : q.rows)
+        cJSON_AddItemToArray(entries, parse(row).release());
+      cJSON_AddNumberToObject(result.get(), "total", q.total);
+      return json(result.get());
+    }
+    if (op == "clear")
+      q.key.clear();
+    if (!project(std::move(q)))
+      return error("storage_failed");
+  }
   auto a = get(data_.get(), "memory");
   auto out = object();
   if (op == "list" || op == "search") {
@@ -221,7 +250,7 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
             set_text(out.get(), "id", text(r, "id"));
             return json(out.get());
           }
-        if (cJSON_GetArraySize(records) >= int(MaxMemories))
+        if (!storage_ && cJSON_GetArraySize(records) >= int(MaxMemories))
           return error("memory_full");
         found = record(n, value).release();
         cJSON_AddItemToArray(records, found);
@@ -249,9 +278,9 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
   cJSON_AddItemToArray(calls, receipt);
   if (cJSON_GetArraySize(calls) > int(MaxCalls))
     cJSON_DeleteItemFromArray(calls, 0);
-  if (!fit_snapshot(next.get(),{}))
+  if (!storage_ && !fit_snapshot(next.get(), {}))
     return error("storage_full");
-  if (!save(std::move(next)))
+  if (!save(std::move(next), op == "clear" ? "all" : ""))
     return error("storage_failed");
   cJSON_AddBoolToObject(out.get(), "ok", true);
   ++revision_;

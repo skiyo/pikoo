@@ -35,6 +35,8 @@ Use `rgb status` over USB to read the current effect, actual capture and preview
 
 ## Optional microSD
 
-The `sd` plugin is compiled in but starts disabled. [Mount and unmount](hardware-profiles.md#microsd-on-audio-board) with `extension sd on` and `extension sd off`. Wait for both `sd_busy` and `sd_mounted` to be false before removal. An unmounted card may still be inserted. Memory stays in Flash and photos in RAM.
+The `sd` plugin is compiled in but starts disabled. [Mount and unmount](hardware-profiles.md#microsd-on-audio-board) with `extension sd on` and `extension sd off`. Wait for both `sd_busy` and `sd_mounted` to be false before removal. An unmounted card may still be inserted. Memory stays in Flash. Photo saving is optional.
 
 [Camera controls](camera.md) · [Troubleshooting](troubleshooting.md) · [Everyday tasks](usage.md)
+
+[Shared activities and local files](storage.md)

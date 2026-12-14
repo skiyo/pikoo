@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -24,7 +26,8 @@ class DeviceSafetyTests(unittest.TestCase):
         for cmd in ['session trace', 'agent state', 'agent capabilities', 'agent ask hi', 'agent memory {}',
                     'rgb status', 'button check', 'display review', 'body {}', 'touch check']:
             self.assertTrue(monitor_control.supported(cmd))
-        for cmd in ['memory status', 'memory list', 'memory list 5', 'memory episodes',
+        for cmd in ['files status', 'files list photos 5', 'memory tasks', 'memory tasks 5',
+                    'memory check', 'memory episodes 5', 'memory status', 'memory list', 'memory list 5', 'memory episodes',
                     'memory search 月亮桥', 'memory forget ep_3', 'memory auto on', 'memory auto off']:
             self.assertTrue(monitor_control.supported(cmd))
         self.assertGreater(monitor_control.wait_seconds('memory episodes'), 5)
@@ -51,6 +54,90 @@ class DeviceSafetyTests(unittest.TestCase):
         self.assertEqual(legacy, dict(version=2,sequence=1,history=[],memory=[],shopping=[],todo=[],calls=[]))
         with self.assertRaises(SystemExit):
             usb.export_bytes(raw[:-3])
+
+        # The original v2 protocol returns a single line. V3 uses the same
+        # first command, with a short checksum header and individually acked parts.
+        snapshot = json.loads(data)
+        snapshot['history'] = [{'text':'never export this'}]
+        port.read_until.side_effect = [usb.SNAPSHOT + json.dumps(snapshot).encode()+b'\n']
+        self.assertEqual(json.loads(usb.download(port, False))['history'], [])
+        snapshot.update(episodes=[], history=[])
+        def backup(rows):
+            body = b'PIKOO3\n'+json.dumps(snapshot).encode()+b'\n'
+            for item in rows:
+                body += json.dumps(item).encode()+b'\n'
+            return b'PIKOO3-SHA256 '+hashlib.sha256(body).hexdigest().encode()+b'\n'+body
+        native = backup([dict(id='ep_1',type='lesson',title='星星'*100)])
+        payload = usb.decode_backup(native)
+        digest = native.partition(b'\n')[0].split()[1]
+        replies = [b'begin %d '%len(payload)+digest]
+        replies += [b'%d '%i + base64.b64encode(payload[i:i+192]) for i in range(0,len(payload),192)]
+        replies.append(b'closed')
+        port.read_until.side_effect = [usb.TRANSFER+v+b'\n' for v in replies]
+        self.assertEqual(usb.download(port,False),native)
+        self.assertEqual(json.loads(usb.decode_backup(native,True))['episodes'][0]['type'],'lesson')
+        for invalid in (native[:-1], native+b'x', native.replace(b'PIKOO3\n',b'PIKOO4\n')):
+            with self.assertRaises(SystemExit):
+                usb.decode_backup(invalid)
+        for rows in ([dict(id='ep_1',goal='open-ended')], [dict(id=f'mem_{i}') for i in range(129)]):
+            with self.assertRaises(SystemExit):
+                usb.decode_backup(backup(rows),True)
+        with patch.object(usb, 'transfer', side_effect=[b'ready',b'3']) as send:
+            with self.assertRaises(SystemExit):
+                usb.upload(port,payload)
+            self.assertNotIn(b'memory commit', [call.args[1] for call in send.call_args_list])
+
+    def test_migration_layout_and_private_backup(self):
+        rows = [
+            ('nvs',1,2,0x9000,0x10000),('phy_init',1,1,0x19000,0x1000),
+            ('factory',0,0,0x20000,0x600000),('model',1,130,0x620000,0x400000),
+            ('agent_secret',1,2,0xA20000,0x10000),('agent_data',1,2,0xA30000,0x40000),
+            ('agent_memory',1,129,0xA70000,0x200000)]
+        def table(items):
+            raw = b''.join(struct.pack('<HBBII16sI',0x50AA,k,t,a,z,n.encode(),0)
+                           for n,k,t,a,z in items)
+            return raw+b'\xeb\xeb'+b'\xff'*14+hashlib.md5(raw,usedforsecurity=False).digest()
+        target, previous = table(rows), table(rows[:-1])
+        layout, old = device.partitions(target), device.partitions(previous)
+        flash = bytearray(b'\xff'*device.FLASH_SIZE)
+        flash[0x8000:0x8000+len(previous)] = previous
+        device.validate_layout(layout,old,flash)
+        with self.assertRaises(ValueError):
+            device.partitions(target[:-1]+bytes([target[-1]^1]))
+        with self.assertRaises(ValueError):
+            device.validate_layout(layout,dict(old,alien=old['model']),flash)
+        with self.assertRaises(ValueError):
+            device.validate_layout(old)
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            tab, app = root/'table.bin',root/'app.bin'
+            tab.write_bytes(target)
+            app.write_bytes(b'fixture')
+            writes=[]
+            def operation(port,*args):
+                if 'flash_id' in args:
+                    return 'Detected flash size: 16MB'
+                if 'read_flash' in args:
+                    args[-2].write_bytes(flash)
+                if 'write_flash' in args:
+                    writes.append(args[args.index('write_flash')+1:])
+            def export(args,check):
+                Path(args[-1]).write_text('{"version":2,"history":[]}')
+            def attempt(n):
+                with patch.object(device,'esptool',side_effect=operation), patch.object(device.subprocess,'run',side_effect=export):
+                    device.migrate('fixture',root/str(n),layout,[(0,app),(0x8000,tab),(0x20000,app)],'esp32s3-core')
+            flash[0xC6FFFF]=0
+            with self.assertRaises(ValueError):
+                attempt(1)
+            self.assertFalse(writes)
+            flash[0xC6FFFF]=255
+            attempt(2)
+            self.assertEqual(writes,[('0x8000',tab,'0x20000',app)])
+            full = device.checked_backup(root/'2')
+            self.assertEqual(full.read_bytes(),flash)
+            full.write_bytes(b'bad')
+            with self.assertRaises(ValueError):
+                device.checked_backup(root/'2')
 
     def test_maintenance_stops_audio_without_ending_the_topic(self):
         state={'topic':'existing-topic','capture':True,'connected':True}

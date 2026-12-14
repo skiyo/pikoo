@@ -215,6 +215,16 @@ bool start() {
   heartbeat = uint32_t(now());
   return xTaskCreatePinnedToCore(run, "camera", 8192, nullptr, 2, &worker, 1) == pdPASS;
 }
+std::shared_ptr<const Image> album_image(std::string &bytes, unsigned w,
+                                         unsigned h) {
+  camera_fb_t raw{};
+  raw.format = PIXFORMAT_JPEG;
+  raw.len = bytes.size();
+  raw.buf = reinterpret_cast<uint8_t *>(bytes.data());
+  raw.width = w;
+  raw.height = h;
+  return decode(&raw, true);
+}
 void preview(bool enabled) {
   if (preview_requested.exchange(enabled) == enabled)
     return;

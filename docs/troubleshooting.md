@@ -32,7 +32,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | `permission_denied` | Latest wording, requested action and confirmation | Restate your own intent. Quoted material cannot grant permission. [Policy](capabilities.md) |
 | `unknown_tool` or `capability_unavailable` | Build, plugin switches and live state | Compare capability and state. A tool may disappear between selection and execution. |
 | `persistence_failed` | `applied`, `saved` and actual setting | Read state before another relative change. Recheck after reboot. |
-| `memory_full` / `storage_full` | 128 records / 48 KiB shared snapshot | [Back up](firmware.md), find the target by ID and remove only confirmed records. |
+| `memory_full` / `storage_full` | Check page and journal space | [Back up](firmware.md), find the target by ID and remove only confirmed records. |
 | `city_required` / `clock_unsynced` / `weather_unverified` | City, clock, dated sources | Specify a city, sync time and check the sources. Allow up to 60 seconds for a forecast. |
 | `not_probed` or review cannot send | First frame, displayed photo, `confirmation_ready` | [Wait for review](camera.md) and confirm again after any failed request. |
 | No USB port | Data cable, direct connection, power, OS device permissions | Re-list ports; try a known data cable; inspect board power |
@@ -56,7 +56,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | USB powers the board but no icon appears | `display_usb_host`, cable data support and panel brightness | Test a data cable directly. The onboard light indicates charging |
 | Card does not mount | `sd`, `sd_error` and `sd_busy` | Enable `sd` and check again after the mount attempt |
 | Installation says backup mismatch | Backup does not match present device contents | Stop; retain old backup and create a new verified backup if intentional |
-| Upgrade says partition mismatch | Image/layout not appropriate for this device | Use the documented backed-up installation flow |
+| Upgrade says partition mismatch | Image/layout not appropriate for this device | Check the documented migrate-layout flow |
 
 ## USB transfer rejected
 
@@ -73,3 +73,5 @@ For intermittent gaps, record whether queue underruns, frame-send errors, reconn
 ## Recovery and escalation
 
 If a reset changes the USB device name, select the new port. Full-Flash restore overwrites configuration and data and belongs to recovery, not routine updating; see [firmware](firmware.md). If problems persist, submit exact reproduction steps and redacted diagnostics with the board and build identity. [FAQ](faq.md) explains expected behavior; [security](../SECURITY.md) covers private reporting.
+
+[Shared activities and local files](storage.md)

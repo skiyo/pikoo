@@ -17,3 +17,5 @@
 [Hi Pikoo 权重](models/hi-pikoo/README.zh-CN.md)单独适用[非商业条款](models/hi-pikoo/LICENSE.md)。[来源清单](models/hi-pikoo/ATTRIBUTION.md)列出 OpenAI API 合成数据、Kokoro、Piper、FLEURS、LibriSpeech 和 MUSAN。分发权重副本时须随附模型卡、许可、来源和授权记录。
 
 [授权记录](models/hi-pikoo/PERMISSION.md)仅覆盖指定哈希的权重。语音固件仅做编译验证，CI 仅分发不含模型的 Core 固件。训练语音、家庭录音和检查点不在公开仓库内。
+
+Flash 存储组件 [chunlinboss/esp_sqlite3 0.3.3](https://components.espressif.com/components/chunlinboss/esp_sqlite3/versions/0.3.3) · MIT · SQLite 3.54.1 (public domain) · shox96 (Apache-2.0). `LICENSES.md` 随 Core 归档分发。

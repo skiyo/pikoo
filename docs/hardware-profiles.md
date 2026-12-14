@@ -71,7 +71,7 @@ touch check
 
 The Audio Board build includes the `sd` extension by default, initially switched off. Insert a FAT-formatted card, run `extension sd on` and query `status` after the background mount. `PIKOO_EXTENSIONS` reports `sd: ready` and `sd_capacity_bytes` for a mounted card. If mounting fails, check `sd_error`. Run `extension sd on` again after reseating or changing the card to retry. Use `extension sd off` and wait for `sd_busy: false` and `sd_mounted: false` before removing the card.
 
-The extension mounts at `/sdcard`. This revision checks the card and filesystem without creating or reading user files. It never formats a card on mount failure. Agent memory and credentials stay in on-board Flash. The SD driver has no Agent file tool.
+The plugin mounts at `/sdcard`. Saving requires separate consent. Mount failures never trigger formatting. See [Shared activities and local files](storage.md).
 
 ## Bench acceptance
 

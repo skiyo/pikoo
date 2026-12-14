@@ -35,6 +35,8 @@
 
 ## 可选 microSD
 
-`sd` 默认编入但启动关闭。用 `extension sd on` 和 `extension sd off` [挂载与卸载](hardware-profiles.zh-CN.md#audio-board-存储卡)。等 `sd_busy` 和 `sd_mounted` 都为 false 后再拔卡。未挂载并不能判断卡槽为空。记忆保存在 Flash，照片留在内存。
+`sd` 默认编入但启动关闭。用 `extension sd on` 和 `extension sd off` [挂载与卸载](hardware-profiles.zh-CN.md#audio-board-存储卡)。等 `sd_busy` 和 `sd_mounted` 都为 false 后再拔卡。未挂载并不能判断卡槽为空。记忆保存在 Flash，照片可以单独保存到卡。
 
 [相机操作](camera.zh-CN.md) · [故障排查](troubleshooting.zh-CN.md) · [日常任务](usage.zh-CN.md)
+
+[任务记忆和本机文件](storage.zh-CN.md)

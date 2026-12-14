@@ -46,6 +46,9 @@ void set_round_network(bool enabled) {
 }
 
 void round_standby() {
+#if PIKOO_LIBRARY
+  close_library();
+#endif
   history.finish(now(), muted ? "muted" : "standby");
   camera_hint_until = 0;
   camera_button_feedback_until = 0;

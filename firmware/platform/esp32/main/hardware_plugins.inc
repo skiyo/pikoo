@@ -1,27 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Device bindings and runtime plugin configuration.
 
-std::atomic<bool> sd_enabled{false}, sd_ready{false};
-#if PIKOO_HAS_SD
-TaskHandle_t sd_worker = nullptr;
-std::atomic<uint64_t> sd_bytes{0};
-std::atomic<esp_err_t> sd_error{ESP_OK};
-std::atomic<uint32_t> sd_request{0}, sd_completed{0};
-
-void update_sd(void *) {
-  while (true) {
-    const auto request = sd_request.load();
-    uint64_t capacity = 0;
-    const bool enabled = sd_enabled;
-    auto result = enabled ? board::sd_mount(capacity) : board::sd_unmount();
-    sd_bytes = capacity;
-    sd_error = result;
-    sd_ready = enabled && result == ESP_OK;
-    sd_completed = request;
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-  }
-}
-#endif
 const pikoo::Plugin extensions[] = {
     {"wifi", bool(PIKOO_HAS_WIFI), wifi_enabled,
      [] {

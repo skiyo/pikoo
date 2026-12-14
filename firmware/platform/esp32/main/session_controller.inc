@@ -70,6 +70,13 @@ void session_task(void *) {
     const auto check_at = now();
     health.session.beat(check_at);
     family.expire(check_at);
+#if PIKOO_HAS_SD
+    if (!backend.busy() || backend.token() != writing_token)
+      writing_token = 0;
+    media_tick();
+#endif
+    if (family_ready && !active && !awake)
+      pikoo::compact_when_idle();
     if (active && voice_connected && !net_down) {
       if (const auto reason = health.voice_stall(check_at)) {
         history.finish(check_at, reason);
@@ -156,7 +163,13 @@ void session_task(void *) {
       }
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
-      if (wake.source == Source::K2)
+#if PIKOO_LIBRARY
+      if (shelf_open) {
+        close_library();
+        round_standby();
+      } else
+#endif
+          if (wake.source == Source::K2)
         conversation_press(now(), wake);
       else if (round_policy.phase() == RoundPhase::Standby &&
                (wake.source != Source::Keyword || local_wake_capture()))
@@ -175,6 +188,9 @@ void session_task(void *) {
         rgb_failure();
       }
     }
+#endif
+#if PIKOO_LIBRARY
+    library_tick(now());
 #endif
     if (cancel_request.exchange(false) && round_policy.phase() == RoundPhase::Chat)
       agent.interrupt(now());
@@ -223,10 +239,18 @@ void session_task(void *) {
 #else
       constexpr bool photo_controls = false;
 #endif
-      agent.start(now(), interaction.greeting_pending(), agent_config.audio_rate,
-                  photo_controls
+      agent.start(now(), interaction.greeting_pending(),
+                  agent_config.audio_rate, photo_controls
 #if PIKOO_HAS_CAMERA
-                  , photo_snapshot().answer
+                  ,
+                  photo_snapshot().answer
+#else
+                  ,
+                  {}
+#endif
+#if PIKOO_LIBRARY
+                  ,
+                  reader_pending()
 #endif
       );
     }

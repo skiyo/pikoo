@@ -38,7 +38,7 @@
 | [`camera`](firmware/plugins/camera/) | 本地取景、拍照，等待用户复核后决定是否发送。 |
 | [`touch`](firmware/plugins/touch/) | 处理屏幕触控，包括对照片发送的确认。 |
 | [`rgb`](firmware/plugins/rgb/) | 调节待机灯效。麦克风和相机工作时，状态指示优先。 |
-| [`sd`](firmware/plugins/sd/) | 挂载 microSD 卡并报告容量。Agent 无法浏览卡内文件。 |
+| [`sd`](firmware/plugins/sd/) | [任务记忆和本机文件](docs/storage.zh-CN.md)。授权后可保存照片和完整作品，拔卡仍可使用板载记忆。 |
 | [`wifi`](firmware/plugins/wifi/) | 连接配置好的在线服务并报告网络状态。 |
 | [`body`](firmware/plugins/body/) | 读取设备设置，把表情和会话动作交给对应的执行器。 |
 

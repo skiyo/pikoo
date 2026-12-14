@@ -21,8 +21,11 @@ struct View {
   unsigned fade = 6;
   std::array<char, 6> countdown{};
 
+  bool save_ready = false;
+  std::array<char, 6> buttons{};
   bool same_layout(const View &other) const {
-    return rotation == other.rotation && screen == other.screen &&
+    return buttons == other.buttons && save_ready == other.save_ready &&
+           rotation == other.rotation && screen == other.screen &&
            agent == other.agent && title == other.title && wifi == other.wifi &&
            usb_host == other.usb_host && sample == other.sample &&
            countdown == other.countdown && fade == other.fade;
@@ -142,8 +145,16 @@ inline uint16_t key_pixel(Point p, Rect box, Action action, const View &view) {
       return White;
     return Rail;
   }
+  if (action == Action::Save) {
+    if (r > 19 * 19)
+      return Rail;
+    bool icon = (std::abs(x) <= 1 && y >= -9 && y <= 4) ||
+                (std::abs(y + std::abs(x) - 4) <= 1 && std::abs(x) <= 6) ||
+                (y >= 8 && y <= 9 && std::abs(x) <= 8);
+    return icon ? (view.save_ready && view.fade == 6 ? White : Muted) : Key;
+  }
   if (action == Action::Send) {
-    const int edge = std::max(0, std::abs(x) - (box.width/2 - 25));
+    const int edge = std::max(0, std::abs(x) - std::max(0, box.width / 2 - 22));
     if (edge*edge + y*y > 22*22)
       return Rail;
     const int dx = x;
@@ -272,6 +283,60 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
 
 inline uint16_t artwork(Point p, Panel size, const View &view, Frame frame,
                         Rect image, bool sample) {
+  if (view.screen == Screen::Library) {
+    int n = int(std::strlen(view.buttons.data()));
+    if (n && p.y >= size.height - 46) {
+      int i = p.x * n / size.width;
+      int x = p.x - (2 * i + 1) * size.width / (2 * n),
+          y = p.y - size.height + 23;
+      int u = std::abs(x), v = std::abs(y);
+      bool ink = false;
+      char c = view.buttons[i];
+      switch (c) {
+      case '1':
+      case '2':
+      case '3':
+      case '4': {
+        ink = text_at({x, y}, std::string_view(&c, 1), -7, -10, 3);
+        break;
+      }
+      case 'x':
+        ink = u <= 8 && std::abs(u - v) <= 1;
+        break;
+      case '<':
+      case '>':
+        ink = v <= 9 && std::abs((c == '<' ? x : -x) - v + 5) <= 1;
+        break;
+      case 'r':
+        ink = x >= -6 && 2 * v <= 12 - x;
+        break;
+      case 'd':
+        ink = (v <= 8 && u >= 6 && u <= 7) || (u <= 6 && y == 8) ||
+              (u <= 9 && y == -10) || (u <= 3 && y == -12);
+        break;
+      case 'a':
+        ink = (u == 10 && v <= 8) || (v == 8 && u <= 10) ||
+              (u <= 9 && y == std::abs(x + 2) - 5) ||
+              ((x - 5) * (x - 5) + (y + 4) * (y + 4) <= 4);
+        break;
+      case 'w':
+        ink = (u == 8 && v <= 10) || (v == 10 && u <= 8) ||
+              (u <= 5 && v <= 6 && v % 4 == 0);
+        break;
+      case 'y':
+        ink = (x >= -8 && x <= -2 && std::abs(y - x - 7) <= 1) ||
+              (x >= -2 && x <= 8 && std::abs(y + x - 3) <= 1);
+        break;
+      }
+      return ink ? (c == 'd' ? 0xfac9 : White)
+                 : (u < 17 && v < 17 ? Key : Rail);
+    }
+    if (!frame || !image.contains(p))
+      return Background;
+    return frame.pixels[size_t((p.y - image.y) * frame.height / image.height) *
+                            frame.stride +
+                        (p.x - image.x) * frame.width / image.width];
+  }
   if (view.screen == Screen::Status || view.screen == Screen::Answer) {
     if (p.y < 48 && (size.width <= size.height || p.x >= content(size).width))
       return header(p, size, view);

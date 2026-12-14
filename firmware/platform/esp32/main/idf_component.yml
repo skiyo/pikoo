@@ -21,3 +21,4 @@ dependencies:
     version: 1.4.1
     rules:
       - if: '${PIKOO_DEP_WAKE} == 1'
+  chunlinboss/esp_sqlite3: "0.3.3"

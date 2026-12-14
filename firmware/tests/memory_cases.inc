@@ -46,7 +46,7 @@ void experience_tests() {
   tell(question, "小兔的密码是123456，还要保密。");
   tell("聊聊我的朋友", "这是一个有趣的话题，我们来聊聊。");
   assert(store.episodes().empty());
-  assert(store.recall("讲个新故事").find("new story") != disk.npos);
+  assert(store.recall("讲个新故事").find("something new") != disk.npos);
   assert(!TurnPolicy("记住明天打开相机")
               .eligible("camera_control", parse(R"({"action":"open"})").get()));
   assert(!TurnPolicy("讲个关于所有记忆的故事").eligible("memory_list"));
@@ -168,7 +168,7 @@ void experience_tests() {
   mem.complete(ticket, "");
   tell("一起学数学", "今天我们学习加法，二加三等于五。");
   assert(!mem.take(evidence, ticket));
-  assert(!store.episodes("lesson").empty());
+  assert(store.episodes().front().title.find("加法") != disk.npos);
   auto before = disk;
   fault = true;
   assert(!store.erase_episode(store.episodes()[0].id) && disk == before);
@@ -181,17 +181,19 @@ void experience_tests() {
   auto list = parse(unpin.maintenance("list"));
   auto pin = text(cJSON_GetArrayItem(field(list.get(), "entries"), 0), "id");
   assert(unpin.maintenance("forget " + pin).find("saved") != disk.npos);
-  assert(unpin.episodes("story").empty() && !unpin.episodes("game").empty());
+  assert(unpin.episodes({}, false, false, "title:月亮桥").empty() &&
+         !unpin.episodes({}, false, false, "title:小船").empty());
   mem.begin(16000, true);
   tell("聊聊行星", "行星围绕恒星运动，它们有不同的轨道。");
   tell("聊聊行星", "行星有不同的颜色，它们都很有趣。");
-  assert(store.episodes("topic").front().sessions == 1);
+  assert(store.episodes({}, false, false, "title:行星").front().sessions == 1);
   mem.begin(16000, true);
   tell("聊聊行星", "行星也有卫星，卫星会绕着它们转。");
-  assert(store.episodes("topic").front().sessions == 2);
+  assert(store.episodes({}, false, false, "title:行星").front().sessions == 2);
   tell("我们有什么约定", "下次我们来猜谜，一起找谜底。");
   tell("一起想个主意", "我们的想法是做纸船，拿到水盆里试试。");
-  assert(!store.episodes("promise").empty() && !store.episodes("idea").empty());
+  assert(store.episodes()[1].title.find("下次") != disk.npos &&
+         store.episodes().front().title.find("想法") != disk.npos);
   assert(mem.take(evidence, ticket));
   mem.addressed("以后不要记住我们的这段聊天");
   assert(!mem.active(ticket));
@@ -212,7 +214,7 @@ void experience_tests() {
     assert(store.recall("再讲一遍" + title + "的故事").find(title) !=
            disk.npos);
   }
-  assert(!store.episodes("story").empty());
+  assert(!store.episodes({}, false, false, "title:月亮桥").empty());
   for (int i = 0; i < 40; i++)
     tell("讲个新故事",
          "《测试" + std::to_string(i) + "》。小兔回家，故事结束了。");
@@ -228,7 +230,8 @@ void experience_tests() {
          original == store.snapshot());
   assert(store.manage("确认清空所有故事记忆", "v", true).find("cleared") !=
          disk.npos);
-  assert(store.episodes("story").empty() && !store.episodes("game").empty());
+  assert(store.episodes({}, false, false, "title:月亮桥").empty() &&
+         !store.episodes({}, false, false, "title:小船").empty());
   assert(store.maintenance("list").find("月亮桥") == disk.npos);
   std::cout << "PASS: playback-gated memory, two-provider summaries, recall, "
                "privacy, stale results, capacity and recovery\n";

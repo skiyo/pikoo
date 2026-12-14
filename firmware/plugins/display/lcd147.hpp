@@ -7,7 +7,7 @@
 #include <string_view>
 
 namespace board::lcd147 {
-enum class Screen { Status, Preview, Review, Sending, Answer };
+enum class Screen { Status, Preview, Review, Sending, Answer, Library };
 
 // The producer owns this native-endian RGB565 buffer until draw() returns.
 struct Frame {
@@ -29,6 +29,8 @@ struct Scene {
   std::string_view answer{};
   unsigned remaining = 0, fade = 6;
   float level = 0;
+  bool save_ready = false;
+  std::string_view buttons{};
 };
 
 struct Panel {
@@ -77,7 +79,7 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
   }
 }
 
-enum class Action { None, Shutter, Retake, Send, Cancel };
+enum class Action { None, Shutter, Retake, Send, Cancel, Save };
 
 // Drawing and hit testing share these rectangles in logical panel coordinates.
 constexpr Rect button(Panel size, Screen screen, Action action) {
@@ -87,11 +89,13 @@ constexpr Rect button(Panel size, Screen screen, Action action) {
   const bool preview = screen == Screen::Preview;
   if (action == Action::Cancel && (preview || review || screen == Screen::Sending))
     return wide ? Rect{left + (review ? 1 : 24), 49, 44, 44}
-                : Rect{4, 243, 44, 48};
+                : Rect{2, 243, 40, 48};
   if (review && action == Action::Retake)
-    return wide ? Rect{left + 47, 49, 44, 44} : Rect{50, 243, 44, 48};
+    return wide ? Rect{left + 47, 49, 44, 44} : Rect{45, 243, 40, 48};
+  if (review && action == Action::Save)
+    return wide ? Rect{left + 1, 96, 44, 48} : Rect{88, 243, 40, 48};
   if (review && action == Action::Send)
-    return wide ? Rect{left + 6, 96, 80, 48} : Rect{96, 243, 72, 48};
+    return wide ? Rect{left + 47, 96, 44, 48} : Rect{130, 243, 40, 48};
   if (preview && action == Action::Shutter)
     return wide ? Rect{left + 14, 98, 64, 64} : Rect{94, 238, 64, 64};
   return {};
@@ -100,7 +104,8 @@ constexpr Rect button(Panel size, Screen screen, Action action) {
 constexpr Action touch_action(Panel size, Screen screen, Point point) {
   if (content(size).contains(point))
     return Action::None;
-  for (auto action : {Action::Cancel, Action::Retake, Action::Send, Action::Shutter})
+  for (auto action : {Action::Cancel, Action::Retake, Action::Send,
+                      Action::Save, Action::Shutter})
     if (button(size, screen, action).contains(point))
       return action;
   return Action::None;

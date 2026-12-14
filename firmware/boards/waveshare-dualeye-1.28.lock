@@ -1,4 +1,25 @@
 dependencies:
+  chunlinboss/esp_sqlite3:
+    component_hash: 46e78a378ec9e05602fe77edab21e8799bbc7720157f13f3eac54dcb20e926f2
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.5'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32
+    - esp32s2
+    - esp32s3
+    - esp32c2
+    - esp32c3
+    - esp32c5
+    - esp32c6
+    - esp32c61
+    - esp32h2
+    - esp32p4
+    version: 0.3.3
   espressif/cjson:
     component_hash: e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469
     dependencies:
@@ -175,12 +196,13 @@ dependencies:
       type: idf
     version: 5.5.5
 direct_dependencies:
+- chunlinboss/esp_sqlite3
 - espressif/esp-sr
 - espressif/esp-tflite-micro
 - espressif/esp_codec_dev
 - espressif/esp_lcd_gc9a01
 - espressif/esp_websocket_client
 - idf
-manifest_hash: 8168cc16f250a06589e98679cc8ed3b5fb0a68f40d5f215d78f9eeca92f06f3e
+manifest_hash: b625a7fb538f176bc87c49ed34d0ec068d152e14867c6201d145fa6abf322d15
 target: esp32s3
 version: 2.0.0

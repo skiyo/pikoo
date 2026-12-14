@@ -18,6 +18,7 @@
 |---|---|---|
 | `backup` | 电脑上的私有完整 Flash 备份 | 新目录、稳定 USB |
 | `install` | 已检查的板级镜像与配置 | 与设备一致的已验证备份、匹配的构建元数据 |
+| `migrate-layout` | 新分区表与应用 | 旧 Pikoo 布局和新建的完整备份，详见[任务记忆和本机文件](storage.zh-CN.md) |
 | `upgrade` | 同分区布局的应用镜像 | 设备报告板型及分区表匹配 |
 | `configure` | 完整私有配置，然后重启 | 有效私有 JSON |
 | 家庭数据 `export` / `import` | 读取 / 替换快照 | 静音待机、私有文件 |
@@ -37,7 +38,8 @@
 | `factory` | 应用，6 MiB，偏移 `0x20000` |
 | `model` | 模型资源按需写入，各板型预留 4 MiB |
 | `agent_secret` | 可更新的 Wi-Fi 与服务配置 |
-| `agent_data` | 清单、显式记忆、经历摘要和写入回执 |
+| `agent_data` | 256 KiB，只读迁移来源 |
+| `agent_memory` | 2 MiB，SQLite 记忆、经历、清单及回执 |
 
 使用安装器而不是手工猜测偏移。日常配置不需要整片擦除、配置 Flash 加密或烧写 eFuse。
 
@@ -56,15 +58,9 @@ python tools/device.py diagnose --port PORT --command status
 
 按需执行 `configure`，请将 `--board` 和 `--build` 换成所选板型和对应的本地构建目录。同板型应用更新保留服务配置、家庭数据和设备偏好。需要恢复语音时发送 `unmute`。
 
-## 导出与导入数据
+## 导出与恢复数据
 
-```sh
-python tools/local-agent-usb.py --port PORT export /absolute/private/family.json
-python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
-python tools/local-agent-usb.py --port PORT reboot
-```
-
-导出要求新文件名，排除服务凭证，但仍包含私有清单、显式记忆和经历摘要。设备保持静音。导入是**替换快照**，不是合并。需要保留目标设备数据时，先单独导出。规范化后导入上限为 48 KiB。导入后重启，再读回预期条目确认。
+导出要求私有的新文件名，完成后设备保持静音。恢复会替换当前数据库，操作前另行备份。具体步骤见[任务记忆和本机文件](storage.zh-CN.md)。
 
 ## 删除凭证与恢复设备
 

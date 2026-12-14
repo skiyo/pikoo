@@ -6,4 +6,6 @@
 namespace board {
 esp_err_t sd_mount(uint64_t &capacity_bytes);
 esp_err_t sd_unmount();
+bool sd_present();
+uint64_t sd_free_bytes();
 } // namespace board

@@ -148,6 +148,25 @@ bool forget_agent_credentials() {
   return nvs_commit(h.value) == ESP_OK;
 }
 
+#ifdef ESP_PLATFORM
+bool legacy_for_migration(std::string &out) {
+  std::lock_guard<std::mutex> lock(storage_lock);
+  if (nvs_flash_init_partition(DataPartition) != ESP_OK)
+    return false;
+  Handle h;
+  auto err =
+      nvs_open_from_partition(DataPartition, Namespace, ReadOnly, &h.value);
+  if (err == ESP_ERR_NVS_NOT_FOUND) {
+    out.clear();
+    return true;
+  }
+  Current c;
+  if (err != ESP_OK || !read_current(h, c))
+    return false;
+  out = std::move(c.data);
+  return true;
+}
+#endif
 bool init_family_store(FamilyStore &store) {
   std::lock_guard<std::mutex> lock(storage_lock);
   Handle h;

@@ -8,6 +8,10 @@ namespace pikoo {
 bool load_agent_config(AgentConfig &out);
 bool provision_agent(const std::string &payload);
 bool forget_agent_credentials();
+bool start_memory(FamilyStore &store);
+bool run_memory(StoreOp &);
+void compact_when_idle();
+bool legacy_for_migration(std::string &);
 bool init_family_store(FamilyStore &store);
 bool write_family_snapshot(const std::string &snapshot);
 bool recover_family_snapshot(const std::string &snapshot);

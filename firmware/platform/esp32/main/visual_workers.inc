@@ -14,9 +14,14 @@ void graphics_task(void *) {
                           started >= display_pause_until.load());
 #endif
 #if PIKOO_CAMERA_COMPANION
-    const bool standby = screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
+    const bool standby =
+        screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
                          started >= camera_button_feedback_until.load() &&
-                         started >= camera_hint_until.load());
+                         started >= camera_hint_until.load()
+#if PIKOO_LIBRARY
+                         && !shelf_open
+#endif
+                        );
 #if PIKOO_DRIVER_JD9853
     if (display_ready) {
       board::lcd147::suspend(standby);
@@ -103,6 +108,27 @@ void graphics_task(void *) {
       board::lcd147::Scene scene{agent_config.name, label, network_ready(),
                                 usb_serial_jtag_is_connected()};
       scene.level = input.level;
+#if PIKOO_LIBRARY
+      if (shelf_open) {
+        auto page = shelf_copy();
+        scene.screen = board::lcd147::Screen::Library;
+        scene.answer = page.text;
+        scene.buttons = page.buttons;
+        scene.frame_id = uint64_t(page.revision) << 32;
+#if PIKOO_HAS_CAMERA
+        if (page.image)
+          scene.frame = {page.image->pixels.get(), page.image->width,
+                         page.image->height, page.image->width};
+#endif
+        bool shown = board::lcd147::draw(scene);
+        if (!shown && !board::lcd147::transfer_healthy())
+          display_fault();
+        shelf_rendered(page.revision,
+                       shown && board::lcd147::screen_visible() && module_seen);
+        vTaskDelay(pdMS_TO_TICKS(50));
+        continue;
+      }
+#endif
 #if PIKOO_HAS_CAMERA
       const auto photo = photo_snapshot();
       auto image = photo.image;
@@ -111,6 +137,11 @@ void graphics_task(void *) {
                            ? board::lcd147::Screen::Sending : board::lcd147::Screen::Review;
         scene.status = photo.message;
         if (photo.stage == PhotoStage::Review) {
+#if PIKOO_HAS_SD
+          scene.save_ready = current_card() &&
+                             strcmp(photo.message, "SAVING") &&
+                             strcmp(photo.message, "SAVED");
+#endif
           scene.remaining = photo.deadline > started ? (photo.deadline - started + 999) / 1000 : 0;
           scene.fade = photo.shown && started > photo.shown
                          ? std::min<uint64_t>(6, (started - photo.shown) / 100) : 0;

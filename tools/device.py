@@ -27,6 +27,8 @@ def partitions(raw):
     result = {}
     for pos in range(0, min(len(raw), 0xC00), 32):
         magic, kind, subtype, offset, size, label, flags = struct.unpack_from('<HBBII16sI', raw, pos)
+        if magic == 0xEBEB and hashlib.md5(raw[:pos], usedforsecurity=False).digest() != raw[pos+16:pos+32]:
+            raise ValueError("Partition table checksum mismatch")
         if magic in (0xFFFF, 0xEBEB):
             break
         if magic != 0x50AA:
@@ -49,8 +51,8 @@ def build_marker(build, board):
     if not isinstance(marker, dict):
         raise ValueError('Invalid Pikoo board marker')
     extensions = marker.pop('extensions', None)
-    if marker != {'board': board, 'flash_bytes': FLASH_SIZE, 'layout': 1} or board not in BOARDS:
-        raise ValueError(f'Build marker does not match selected board {board} and layout version 1')
+    if marker.get('layout') not in (1,2) or marker != {'board': board, 'flash_bytes': FLASH_SIZE, 'layout': marker.get('layout')} or board not in BOARDS:
+        raise ValueError(f'Build marker does not match selected board {board} and supported layout')
     if (not isinstance(extensions, list) or
         any(not isinstance(value, str) or value not in EXTENSIONS for value in extensions) or
         len(extensions) != len(set(extensions))):
@@ -64,7 +66,7 @@ def build_files(build, board=DEFAULT_BOARD):
     description = json.loads((build/'project_description.json').read_text())
     if description.get('target') != 'esp32s3' or description.get('project_name') != 'pikoo':
         raise ValueError('Expected Pikoo ESP32-S3 build')
-    build_marker(build, board)
+    marker = build_marker(build, board)
     args = json.loads((build/'flasher_args.json').read_text())
     files = []
     for address, name in args['flash_files'].items():
@@ -78,10 +80,12 @@ def build_files(build, board=DEFAULT_BOARD):
     for key, (offset, size) in expected.items():
         if key not in table or (table[key]['offset'], table[key]['size']) != (offset, size):
             raise ValueError('Unexpected Pikoo partition layout')
+    if marker['layout']==2:
+        validate_layout(table)
     nvs = table['nvs']
     for start, p in files:
         end = start+((p.stat().st_size+4095)//4096)*4096
-        for name in ('nvs','agent_secret','agent_data'):
+        for name in ('nvs','agent_secret','agent_data','agent_memory'):
             protected=table.get(name)
             if protected and start<protected['offset']+protected['size'] and end>protected['offset']:
                 raise ValueError('Build images would overwrite private NVS')
@@ -89,6 +93,61 @@ def build_files(build, board=DEFAULT_BOARD):
     if len(apps) != 1 or not 0 < apps[0].stat().st_size <= table['factory']['size']:
         raise ValueError('Missing or oversized factory application')
     return files, table
+
+
+def validate_layout(table, previous=None, image=None):
+    expected = {
+        "nvs": (1, 2, 0x9000, 0x10000),
+        "phy_init": (1, 1, 0x19000, 0x1000),
+        "factory": (0, 0, 0x20000, 0x600000),
+        "model": (1, 130, 0x620000, 0x400000),
+        "agent_secret": (1, 2, 0xA20000, 0x10000),
+        "agent_data": (1, 2, 0xA30000, 0x40000),
+        "agent_memory": (1, 129, 0xA70000, 0x200000),
+    }
+    required = {n: dict(kind=k, subtype=t, offset=a, size=z, flags=0)
+                for n, (k,t,a,z) in expected.items()}
+    if table != required:
+        raise ValueError("Expected the exact append-only Pikoo layout 2")
+    if previous is not None:
+        required.pop("agent_memory")
+        if previous != required:
+            raise ValueError("Source must have the unmodified Pikoo layout 1")
+        if image is None or len(image)!=FLASH_SIZE or image[0xA70000:0xC70000] != b"\xff"*0x200000:
+            raise ValueError("New memory range is not blank. No write attempted.")
+
+
+def migrate(port, folder, table, files, board):
+    # Only a table and an app can be written here. Never run full install.
+    images = [(a,f) for a,f in files if a in (0x8000,0x20000)]
+    if sorted(a for a,_ in images)!=[0x8000,0x20000]:
+        raise ValueError("Missing partition table or app")
+    tab = dict(images)[0x8000].read_bytes()
+    if len(tab)>4096 or partitions(tab)!=table:
+        raise ValueError("Partition payload differs from validated layout")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    subprocess.run([sys.executable, str(ROOT/'tools/local-agent-usb.py'),
+                    '--port',port,'export',str(folder/'family-v2.json')],check=True)
+    family = json.loads((folder/'family-v2.json').read_bytes())
+    if family.get("version") != 2 or family.get("history"):
+        raise ValueError("Expected a v2 family backup without dialogue")
+    info = esptool(port,'--after','no_reset','flash_id')
+    if not re.search(r"Detected flash size:\s*16\s*MB\b", info, re.I):
+        raise ValueError("Migration requires a verified 16 MiB ESP32-S3 device")
+    raw=folder/'factory-full.bin'
+    esptool(port,'--before','no_reset','--after','no_reset','read_flash' ,'0',hex(FLASH_SIZE),raw,'--no-progress')
+    data=raw.read_bytes()
+    esptool(port,'--before','no_reset','--after','no_reset','verify_flash','0',raw)
+    manifest={'board':board,'bytes':len(data),
+              'family_sha256':hashlib.sha256((folder/'family-v2.json').read_bytes()).hexdigest(),
+              'full_backup_sha256':hashlib.sha256(data).hexdigest()}
+    (folder/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    checked_backup(folder)
+    validate_layout(table,partitions(data[0x8000:0x9000]),data)
+    args=[v for a,f in sorted(images) for v in (hex(a),f)]
+    esptool(port,'--before','no_reset','--after','no_reset','write_flash',*args)
+    esptool(port,'--before','no_reset','verify_flash',*args)
+    print("Layout and app verified. Check memory check and record counts on first boot.")
 
 
 def checked_backup(folder):
@@ -177,7 +236,7 @@ def release_monitor(port):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action', choices=['backup','install', 'upgrade', 'configure', 'restore', 'diagnose'])
+    p.add_argument('action', choices=['backup','migrate-layout','install', 'upgrade', 'configure', 'restore', 'diagnose'])
     p.add_argument('--port', required=True)
     p.add_argument('--board', choices=BOARDS, default=DEFAULT_BOARD)
     p.add_argument('--build', type=Path)
@@ -245,17 +304,24 @@ def main():
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'reboot'],check=True)
         return
     files,table=build_files(a.build, a.board)
+    if a.action=='migrate-layout':
+        validate_layout(table)
+        if not a.backup or a.backup.exists() or a.config:
+            p.error('Migration requires a new private --backup directory and no configuration changes')
     if a.dry_run:
         print('Build, image ranges, partition layout and private inputs validated; no device accessed.')
         return
     release_monitor(a.port)
-    if a.action == 'upgrade':
+    if a.action in ('upgrade','migrate-layout'):
         boards = {
             match.group(1) for line in serial_response(a.port, 'status')
             if (match := re.search(r'diag: board=(\S+)', line))
         }
         if boards != {a.board}:
             raise ValueError('Running board did not match the requested target. Use the backed-up install flow.')
+    if a.action=='migrate-layout':
+        migrate(a.port, a.backup, table, files, a.board)
+        return
     # Both operations inspect the device layout first. Installation also proves
     # the current device matches its backup, before overwriting any sectors.
     with tempfile.TemporaryDirectory(prefix='pikoo-usb-') as tmp:
@@ -264,12 +330,14 @@ def main():
         actual = partitions(current.read_bytes())
         if a.action in ('upgrade', 'configure'):
             if actual != table:
-                raise ValueError('Device partition layout differs. Use the backed-up first-install flow.')
+                raise ValueError('Device partition layout differs. Check migrate-layout for an existing Pikoo.')
             application = [(offset, f) for offset, f in files if offset == table['factory']['offset']]
             if len(application) != 1 or application[0][1].stat().st_size > table['factory']['size']:
                 raise ValueError('Invalid application image')
             write(a.port, application)
         else:
+            if 'agent_data' in actual and actual != table:
+                raise ValueError('Existing Pikoo data requires migrate-layout or a matching application')
             esptool(a.port, '--before', 'no_reset', '--after', 'no_reset', 'verify_flash', '0x0', backup)
             write(a.port,files)
     if a.config:

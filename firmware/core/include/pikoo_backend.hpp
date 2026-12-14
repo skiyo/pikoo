@@ -1,6 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "pikoo_agent.hpp"
+#include "pikoo_product.hpp"
 namespace pikoo {
 struct HttpRequest {
   uint64_t token = 0, deadline = 0;
@@ -53,6 +54,11 @@ public:
     skills_ = std::move(skills);
   }
   void configure(const AgentConfig &config);
+  // Only the successful final answer can produce a document. Driver chooses
+  // path, key and sequence; service text is never a file-system operation.
+  std::function<unsigned()> media_generation;
+  std::function<bool(WorkProduct, unsigned, uint64_t)> submit_work;
+  void work_saved(uint64_t token, bool ok);
   bool register_memory_tools();
   bool register_clock_tool(ToolRegistry::Available ready);
   bool register_search_tools(ToolRegistry::Available ready);
@@ -93,6 +99,10 @@ private:
   void finish(const std::string &message);
   void prepare_turn();
   bool storage_ready_ = true;
+  FileKind product_ = FileKind::None;
+  unsigned media_ = 0;
+  std::string waiting_work_;
+  bool work_error_ = false;
   std::string pending_clear_, pending_id_, clear_grant_;
   uint64_t confirm_until_ = 0;
   std::function<std::string()> skills_;

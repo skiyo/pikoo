@@ -100,7 +100,7 @@ The default configuration uses ordinary NVS without secure boot or Flash encrypt
 Automatic activity notes are enabled by default. Played stories, games and shared learning can produce short notes and up to two extra reasoning requests per Live session. Use `memory auto off` in muted USB standby to disable this. Save personal facts explicitly. Records are shared. Pikoo cannot authenticate speakers.
 
 ### How much can it save?
-Shopping and todo each allow 32 entries. Memory supports up to 128 entries, up to 512 UTF-8 bytes each. Up to 32 automatic episodes share the 48 KiB snapshot with lists, explicit records and receipts. Up to 24 recent fragments stay in RAM. UTF-8 byte length is not character count.
+Shopping and todo lists each support 32 entries. Explicit facts have a 512-byte value limit. Fact and activity counts depend on space. Recent transcripts stay in RAM. See [Shared activities and local files](storage.md).
 
 ### Why was a repeated action not applied twice—or why did it repeat?
 Persisted call IDs prevent duplicate execution within the retained receipt window. Two separately generated requests can have different IDs even if their text is similar. Read back data before retrying after uncertain network outcomes.

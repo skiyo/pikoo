@@ -7,10 +7,13 @@
 #endif
 #include "agent_http.hpp"
 #if PIKOO_HAS_SD
+#include "esp_random.h"
+#include "pikoo_files.hpp"
 #include "sdmmc.hpp"
 #endif
 #include "agent_storage.hpp"
 #include "agent_tunnel.hpp"
+#include "memory_transfer.hpp"
 #if PIKOO_HAS_RGB
 #include "ws2812.hpp"
 #endif
@@ -88,6 +91,9 @@
 #include <string>
 #include <vector>
 
+#define PIKOO_LIBRARY                                                          \
+  (PIKOO_HAS_SD && PIKOO_DRIVER_JD9853 && PIKOO_HAS_TOUCH &&                   \
+   PIKOO_CAMERA_COMPANION)
 namespace {
 // Diagnostics must never hold up a voice session when the USB reader is absent.
 TaskHealth health;
@@ -122,7 +128,7 @@ pikoo::AgentConfig agent_config;
 // With unreadable storage, memory tools are hidden. Permit only an
 // ephemeral conversation in RAM, even after the user stages a USB recovery.
 pikoo::FamilyStore family([](const std::string &value) {
-  return !family_ready || pikoo::write_family_snapshot(value);
+  return !family_ready;
 });
 std::atomic<bool> continuous_audio{false};
 std::atomic<bool> voice_connected{false};
@@ -166,7 +172,13 @@ std::atomic<const char *> last_key_action{"none"};
 std::atomic<uint64_t> camera_hint_until{0};
 // Live needs a clock even before opening the microphone. Only generated
 // zero frames are permitted during greetings, farewells and photo answers.
-enum class Narration { None, Greeting, Farewell, Photo };
+enum class Narration { None, Greeting, Farewell, Photo, Reading };
+#if PIKOO_LIBRARY
+std::atomic<bool> shelf_open{false};
+bool reader_pending();
+bool start_reader();
+void close_library();
+#endif
 std::atomic<Narration> narration{Narration::None};
 std::atomic<uint32_t> live_greetings{0}, live_farewells{0};
 uint64_t narration_at = 0;
@@ -276,6 +288,10 @@ std::atomic<uint64_t> quiet_until{0};
 std::atomic<bool> local_tone_active{false};
 
 bool local_wake_capture() {
+#if PIKOO_LIBRARY
+  if (shelf_open)
+    return false;
+#endif
   if (local_tone_active || diagnostic_tone || uint64_t(esp_timer_get_time() / 1000) < quiet_until)
     return false;
   if (!audio_enabled || muted || !wake_ready || !wake_enabled)
@@ -290,6 +306,10 @@ bool local_wake_capture() {
 bool sync_capture() {
   std::lock_guard<std::mutex> lock(capture_policy_mutex);
   if (audio_ready) {
+#if PIKOO_LIBRARY
+    if (shelf_open)
+      return board::capture_enabled(false);
+#endif
 #if PIKOO_CAMERA_COMPANION
     const auto mode = pikoo::camera_companion::microphone(
         round_policy.phase(), muted || !audio_enabled, wake_ready && wake_enabled,
@@ -428,6 +448,10 @@ pikoo::LiveAgent
                        request_prompt(RoundPrompt::Connected);
                        break;
                      case RoundAction::Listen:
+#if PIKOO_LIBRARY
+                       if (start_reader())
+                         break;
+#endif
 #if PIKOO_HAS_CAMERA
                        if (speak_photo_on_ready())
                          break;
@@ -625,10 +649,14 @@ void post_wake(Wake wake) {
   if (!muted && !local_wake_test() && wake.epoch == stream_epoch)
     wakes.post(wake);
 }
+// clang-format off
 #include "live_transport.inc"
 #include "audio_pipeline.inc"
 #include "round_lifecycle.inc"
+#include "media_worker.inc"
 #include "photo_controller.inc"
+#include "library.inc"
+// clang-format on
 void publish_state() { visual_state = session.state; }
 #include "visual_workers.inc"
 #include "diagnostics.inc"
@@ -672,7 +700,7 @@ extern "C" void app_main() {
   journal.start(esp_reset_reason() == ESP_RST_POWERON);
   if (!journal.automatic) history.note(now(), "boot_standby");
 #endif
-  family_ready = pikoo::init_family_store(family);
+  family_ready = pikoo::start_memory(family);
   agent.memory_enabled = family_ready;
   agent.drain_progress = [](uint64_t at) { observe_playback(at, true); };
   agent_ready = pikoo::load_agent_config(agent_config);
@@ -777,6 +805,19 @@ extern "C" void app_main() {
   } else
     ESP_LOGW("pikoo", "USB service configuration required; local memory "
                       "available if storage is healthy");
+#if PIKOO_HAS_SD
+  read_file_consent();
+  backend.media_generation = current_card;
+  backend.submit_work = save_work;
+  if (sd_enabled)
+    ++sd_request;
+  if (xTaskCreate(update_sd, "sd", 12288, nullptr, 2, &sd_worker) != pdPASS) {
+    sd_worker = nullptr;
+    health.fail(TaskHealth::Sd);
+    sd_error = ESP_ERR_NO_MEM;
+    sd_completed = sd_request.load();
+  }
+#endif
   session_started = xTaskCreatePinnedToCore(session_task, "session", 18432,
                        nullptr, 5, nullptr, 1) == pdPASS;
   if (!session_started) {
@@ -788,16 +829,6 @@ extern "C" void app_main() {
     publish_state();
     history.note(now(), "session_init_failed");
   }
-#if PIKOO_HAS_SD
-  if (sd_enabled)
-    ++sd_request;
-  if (xTaskCreate(update_sd, "sd", 6144, nullptr, 2, &sd_worker) != pdPASS) {
-    sd_worker = nullptr;
-    health.fail(TaskHealth::Sd);
-    sd_error = ESP_ERR_NO_MEM;
-    sd_completed = sd_request.load();
-  }
-#endif
 #if PIKOO_HAS_RGB
   rgb_ready = board::rgb::init() == ESP_OK;
   if (rgb_ready && xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, nullptr) != pdPASS)

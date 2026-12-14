@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace pikoo::camera {
 constexpr size_t MaxJpegBytes = 256 * 1024;
@@ -38,6 +39,7 @@ struct Capture {
   std::shared_ptr<const Image> image;
 };
 
+std::shared_ptr<const Image> album_image(std::string &, unsigned, unsigned);
 bool progressing(uint64_t at);
 bool start();
 void preview(bool enabled);

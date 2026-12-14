@@ -49,3 +49,12 @@ factory-full.bin
 *.bak
 dist/
 !models/hi-pikoo/hi_pikoo.tflite
+
+# Private Pikoo memory exports and local SQLite fixtures
+*.pikoo3
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+family-v2.json
+family.json

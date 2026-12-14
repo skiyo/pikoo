@@ -38,7 +38,7 @@ A **plugin** connects a device capability to the agent. Its **Skill** is a short
 | [`camera`](firmware/plugins/camera/) | Open a local viewfinder, capture a still and wait for review before sharing. |
 | [`touch`](firmware/plugins/touch/) | Handle local screen input, including photo confirmation. |
 | [`rgb`](firmware/plugins/rgb/) | Adjust idle lighting while active microphone and camera indicators take priority. |
-| [`sd`](firmware/plugins/sd/) | Mount a microSD card and report capacity. File browsing is unavailable. |
+| [`sd`](firmware/plugins/sd/) | [Shared activities and local files](docs/storage.md). Opt in to keep reviewed photos and documents. Memory works without the card. |
 | [`wifi`](firmware/plugins/wifi/) | Connect to configured services and report network state. |
 | [`body`](firmware/plugins/body/) | Read current settings and route supported gestures and session actions. |
 
