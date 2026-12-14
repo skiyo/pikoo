@@ -514,7 +514,16 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
       }
       seen_delegations_.insert(id);
       delegation_order_.push_back(id);
-      if (!local_body_id_.empty() && body_routed_serial_ == addressed_serial_) {
+      // A late scalar qualifier can follow the local action's quiet boundary.
+      // Join its provider event to the outstanding receipt. A fresh request
+      // (especially a memory command) must never inherit that receipt.
+      const bool qualifier =
+          local_body_result_.empty() && body_routed_serial_ + 1 == addressed_serial_ &&
+          one_of(lower_ascii(trim_note(last_utterance_)),
+                 {"a little", "a bit", "slightly", "a little bit", "一点",
+                  "一点点", "一些", "稍微一点"});
+      if (!local_body_id_.empty() &&
+          (body_routed_serial_ == addressed_serial_ || qualifier)) {
         dispatched_serial_ = addressed_serial_;
         local_body_provider_ = id;
         output_.diagnostic("edge.body.provider_joined");
