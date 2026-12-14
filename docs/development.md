@@ -109,7 +109,9 @@ To include training tests, [prepare the training environment](../training/README
 
 ## Storage acceptance on a spare board
 
-**Hold migrations on devices with family data.** A development host experiment using an ESP-IDF 5.5.5 simulated partition, FatFS, safe 512-byte sectors and 4096-byte clusters found one mismatched readback page in each of six layouts with unaligned reads. Splitting reads at 4 KiB boundaries or aligning the data region removed the mismatch in that experiment. Splitting writes alone did not. This observation needs independent reproduction on ESP32-S3. The ordinary [host suite](../tools/test-storage.sh) exercises desktop SQLite and cannot close this issue.
+**Hold general migration until the spare-board checks below pass.** With ESP-IDF 5.5.5, FatFS and 512-byte safe-mode sectors, six simulated layouts each had one mismatched page on unaligned reads. On an ESP32-S3 Audio Board v1.1, 3 of 27 cross-page reads during database startup differed from page-bounded reads. All three began at logical sector 165. The database passed its integrity check with page-bounded reads.
+
+The [Flash adapter](../firmware/platform/esp32/main/flash_memory.cpp) now splits reads and writes at each 4 KiB wear-levelling page boundary, including the first mount and journal recovery. [Host tests](../tools/test-storage.sh) cover a discontinuous page mapping, boundary lengths and I/O errors. Physical power-loss and long-run tests are still required.
 
 1. Record board, build revision, partition map, filesystem settings and alignment. With synthetic bytes compare sequential and unaligned reads spanning one or more pages against the source. Repeat after remount and reboot. Preserve offsets and checksums on any mismatch.
 2. Exercise real transactions, search, update, forget, backup and restore. Compare IDs, revisions, counts and payloads with an independent commit log. Interrupt 100 writes at randomized points on expendable hardware. Require the last acknowledged changes to survive and transactions to remain atomic. Stop on any discrepancy.

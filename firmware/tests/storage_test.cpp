@@ -3,6 +3,8 @@
 #include "pikoo_backend.hpp"
 #include "pikoo_files.hpp"
 #include "pikoo_policy.hpp"
+#include "platform/esp32/main/wl_pages.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -434,7 +436,55 @@ void task_test(const S &dir) {
   puts("Open-ended task continuity, identity, playback and independent "
        "documents passed");
 }
+// Reproduce the 512-byte FatFS sector offset observed on the Audio Board.
+// Move one physical page out of line as WL does when it rotates the spare.
+static void flash_page_test() {
+  constexpr size_t sector = 512, start = 165 * sector;
+  constexpr size_t gap = 21 * FlashPage;
+  auto physical = [](size_t at) { return at + (at >= gap ? FlashPage : 0); };
+  std::vector<unsigned char> flash(26 * FlashPage, 0xff);
+  std::vector<unsigned char> input(3 * FlashPage, 0x55), output(input.size());
+  for (size_t i = 0; i < input.size(); ++i)
+    input[i] = i % 251;
+  assert(!transfer_wl_pages(start, input.size(), [&](size_t at, size_t off,
+                                                     size_t count) {
+    assert(at / FlashPage == (at + count - 1) / FlashPage);
+    std::copy_n(input.data() + off, count, flash.data() + physical(at));
+    return 0;
+  }));
+  for (size_t i = gap; i < gap + FlashPage; ++i)
+    assert(flash[i] == 0xff);
+  assert(!std::equal(input.begin(), input.end(), flash.begin() + start));
+  assert(!transfer_wl_pages(start, output.size(), [&](size_t at, size_t off,
+                                                      size_t count) {
+    std::copy_n(flash.data() + physical(at), count, output.data() + off);
+    return 0;
+  }));
+  assert(input == output);
+  for (size_t begin = 0; begin < FlashPage; begin += sector)
+    for (size_t size : {size_t(0), size_t(1), sector, FlashPage - begin,
+                        FlashPage, FlashPage + 1, 5 * FlashPage}) {
+      size_t done = 0;
+      assert(!transfer_wl_pages(begin, size, [&](size_t at, size_t off,
+                                                 size_t count) {
+        assert(at == begin + done && off == done && count > 0);
+        assert(count <= FlashPage - at % FlashPage);
+        done += count;
+        return 0;
+      }));
+      assert(done == size);
+    }
+  int calls = 0;
+  assert(transfer_wl_pages(start, input.size(), [&](size_t, size_t, size_t) {
+           return ++calls == 2 ? -7 : 0;
+         }) == -7);
+  assert(calls == 2);
+  puts("Wear levelling discontiguous pages, boundaries and I/O errors passed");
+}
+
+
 int main(int, char **argv) {
+  flash_page_test();
   auto dir = S(argv[1]);
   task_test(dir);
   budget_test(dir + "/budget.db");

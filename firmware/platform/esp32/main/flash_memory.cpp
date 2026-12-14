@@ -7,9 +7,41 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "nvs_flash.h"
+#include "wear_levelling.h"
+#include "wl_pages.hpp"
 #include <algorithm>
 #include <atomic>
 #include <memory>
+
+// The memory volume is the only WL device. Wrap the FatFS calls before
+// the first mount, including journal recovery. Leave erase and sync intact.
+extern "C" esp_err_t __real_wl_read(wl_handle_t, size_t, void *, size_t);
+extern "C" esp_err_t __real_wl_write(wl_handle_t, size_t, const void *, size_t);
+
+template <typename Buffer, typename Transfer>
+static esp_err_t flash_transfer(wl_handle_t handle, size_t address, Buffer data,
+                                size_t length, Transfer transfer) {
+  if (!data)
+    return ESP_ERR_INVALID_ARG;
+  const auto capacity = wl_size(handle);
+  if (!capacity || address > capacity || length > capacity - address)
+    return ESP_ERR_INVALID_SIZE;
+  return pikoo::transfer_wl_pages(
+      address, length, [&](size_t at, size_t offset, size_t count) {
+        return transfer(handle, at, data + offset, count);
+      });
+}
+
+extern "C" esp_err_t __wrap_wl_read(wl_handle_t handle, size_t address,
+                                    void *data, size_t length) {
+  return flash_transfer(handle, address, static_cast<unsigned char *>(data),
+                        length, __real_wl_read);
+}
+extern "C" esp_err_t __wrap_wl_write(wl_handle_t handle, size_t address,
+                                     const void *data, size_t length) {
+  return flash_transfer(handle, address, static_cast<const unsigned char *>(data),
+                        length, __real_wl_write);
+}
 
 namespace pikoo {
 namespace {
@@ -42,7 +74,10 @@ bool blank(const esp_partition_t *part) {
 const esp_partition_t *memory_partition() {
   auto part = esp_partition_find_first(
       ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, "agent_memory");
-  return part && part->address == 0xA70000 && part->size == 0x200000 ? part : nullptr;
+  return part && part->address == 0xA70000 && part->size == 0x200000 &&
+                 part->erase_size == FlashPage
+             ? part
+             : nullptr;
 }
 bool mount(SqlMemory &db) {
   auto part = memory_partition();
