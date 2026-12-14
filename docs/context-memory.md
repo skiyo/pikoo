@@ -77,6 +77,22 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 - Search uses text, tags, short adjacent Chinese character sequences and English words. Use specific terms, then check the subject and ID. Browse in pages of five by increasing `offset`. Corrections, deletions and clears discard recent RAM context to prevent stale answers.
 - For relevant personal questions the Agent can include matching records in the LLM request. Weather can use a saved `profile` with `key` set to `default_city`. Ask before saving a default. [Privacy](../SECURITY.md)
 
+## Board acceptance checklist
+
+Check dialing and missing peripherals separately on the stability branch before testing this branch. Use a test board, fictional data and a private backup. Record the firmware commit, board, `boot_id`, `session_id` and redacted counters. USB memory commands require mute, which clears working context. Finish spoken follow-ups before using USB to inspect an idle session.
+
+| Exercise | Pass condition |
+|---|---|
+| Tell a two-part story. Test idle standby, K2 End and reboot separately | No story during greetings. Continuation uses saved progress. Finishing advances the same record's revision |
+| Interrupt before a key event in part two and ask how far the story got | No unheard ending. Compare actual speaker output with `memory episodes` |
+| Rotate ten stories, search by character, request a new one and then a replay | Novel plots when asked, retelling on request and clarification for ambiguous matches |
+| Ask what to play, decline and ask again | At most one invitation per session. Wait for consent |
+| Delete a shopping item, forget a story, decline a clear, then separately confirm a clear | Other records survive. Deleted content stays gone after late results and reboot |
+| Disconnect the provider and exercise `memory auto off` and `memory auto on` | Foreground chat continues or exits normally. No automatic writes while disabled. No learning-related standby calls or Wi-Fi starts |
+| Ask about a name, save an explicit conflicting fact and export | Developer profile unchanged. Export omits settings and ordinary transcripts. Empty `history` |
+
+Check speaker output, heap margin, disconnects and provider request counts on both voice boards. Test USB and storage on minimal Core. [Service fixtures](../tools/test-agent-services.py) and [playback and storage tests](../firmware/tests/memory_cases.inc) do not measure real speakers, speech recognition or live providers.
+
 ## Storage and recovery
 
 The v2 envelope adds optional `episodes` and `memory_auto`. Keep the original full backup before upgrading. Older `history` is ignored on load and never used for learning. New snapshots and exports have empty history. Old backups and inactive slots may retain prior bytes. Before rollback, save the full export and then a copy containing explicit records, lists and receipts for older firmware. Old firmware writes can lose episodes.
