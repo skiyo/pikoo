@@ -104,6 +104,9 @@ public:
   bool active(uint64_t token) const;
   void complete(uint64_t token, const std::string &answer);
   void abandon();
+  void cancel(uint64_t token) {
+    if (token && token == ticket_) abandon();
+  }
 
 private:
   void reset_turn();

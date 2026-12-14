@@ -17,13 +17,38 @@ SNAPSHOT = b"PIKOO_AGENT_SNAPSHOT "
 
 def wait_for(port, prefix, seconds=15):
     deadline = time.monotonic() + seconds
+    # read_until may return a partial line at each serial timeout. A healthy
+    # device can need several timeouts to transfer the largest v2 snapshot.
+    limit = MAX_SNAPSHOT + len(SNAPSHOT) + 64
+    pending = bytearray()
     while time.monotonic() < deadline:
-        line = port.read_until(size=MAX_SNAPSHOT + len(SNAPSHOT) + 64)
+        pending.extend(port.read_until(size=limit-len(pending)))
+        if not pending.endswith(b"\n"):
+            if len(pending) >= limit:
+                raise SystemExit("USB reply exceeds snapshot limit")
+            continue
+        line = bytes(pending)
+        pending.clear()
         if prefix in line:
             return line.split(prefix, 1)[1].strip()
         if b"agent usb result=rejected" in line:
             raise SystemExit("Device rejected the operation. Check firmware, muted state and NVS.")
     raise SystemExit("Timed out waiting for the device. Close other USB monitors and retry.")
+
+
+def export_bytes(data, legacy=False):
+    try:
+        snapshot = json.loads(data)
+    except (ValueError, UnicodeError):
+        raise SystemExit("Incomplete or invalid family snapshot") from None
+    if not isinstance(snapshot, dict) or snapshot.get("version") != 2:
+        raise SystemExit("Expected a v2 family snapshot")
+    if legacy:
+        for key in ('episodes', 'memory_auto'):
+            snapshot.pop(key, None)
+        snapshot['history'] = []
+        return json.dumps(snapshot, ensure_ascii=False, separators=(',', ':')).encode()
+    return data
 
 
 def provision(config, agent_file=None):
@@ -93,13 +118,7 @@ def main():
                 time.sleep(.02)
             device.write(b"\n")
         if args.operation == "export":
-            data = wait_for(device, SNAPSHOT)
-            snapshot = json.loads(data)
-            if args.legacy:
-                for key in ('episodes','memory_auto'):
-                    snapshot.pop(key, None)
-                snapshot['history'] = []
-                data=json.dumps(snapshot,ensure_ascii=False,separators=(',',':')).encode()
+            data = export_bytes(wait_for(device, SNAPSHOT), args.legacy)
             fd = os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, "wb") as output:
                 output.write(data + b"\n")

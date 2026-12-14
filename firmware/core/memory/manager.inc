@@ -78,13 +78,23 @@ void MemoryManager::begin(unsigned rate, bool enabled,
   last_id_.clear();
   seen_.clear();
   private_names_.clear();
-  // Exclude names from private list entries ("- Xiao Yu, 6" / "- 小雨，6 岁").
-  for (auto line : clauses(profile)) {
-    if (line.size() < 3 || (line[0] != '-' && line[0] != '*'))
-      continue;
-    line = trim_note(line.substr(1));
+  // Apply the same name boundary to Markdown lists and plain JSON lines.
+  for (size_t i = 0; i < profile.size();) {
+    auto end = profile.find('\n', i);
+    auto line = trim_note(profile.substr(i, end - i));
+    if (!line.empty() && (line[0] == '-' || line[0] == '*'))
+      line.erase(0, 1);
+    for (auto sep : {"，", ",", "：", ":", "（", "("}) {
+      auto split = line.find(sep);
+      if (split != line.npos)
+        line.resize(split);
+    }
+    line = trim_note(line);
     if (!line.empty() && line.size() <= 96)
       private_names_.push_back(lower_ascii(line));
+    if (end == profile.npos)
+      break;
+    i = end + 1;
   }
 }
 void MemoryManager::reset_turn() {
@@ -395,8 +405,7 @@ bool MemoryManager::take(std::string &value, uint64_t &token) {
 }
 void MemoryManager::complete(uint64_t token, const std::string &answer) {
   if (!active(token)) {
-    if (token == ticket_)
-      abandon();
+    cancel(token);
     return;
   }
   auto a = answer.size() <= 2048 ? parse(answer) : parse("");

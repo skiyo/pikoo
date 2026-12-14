@@ -159,9 +159,12 @@ struct TurnPolicy {
         n == "body_get_state" ||
         n == "clock_now")
       return true;
-    if (n == "memory_list") return list_memory();
-    if (n == "memory_search") return memory_read() && !has({"故事","story","stories","游戏","game"});
+    // A stored sentence can describe an action. It grants no permission
+    // to carry out the action or expose unrelated records.
     if (n == "memory_save") return !save_text().empty();
+    if (!save_text().empty()) return false;
+    if (n == "memory_list") return list_memory() && !has({"故事","游戏","story","stories","game"});
+    if (n == "memory_search") return memory_read() && !has({"故事","story","stories","游戏","game"});
     if (n == "weather_forecast")
       return weather();
     if (n == "web_search" || n == "read_webpage")

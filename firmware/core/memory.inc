@@ -191,6 +191,17 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
       return error("entry_not_found");
     if (remove) {
       target = text(found, "id");
+      // A pin and its automatic episode form one user-visible memory.
+      // Commit both deletions in one snapshot so recall cannot resurrect it.
+      auto episodes = get(next.get(), "episodes");
+      if (text(found, "type") == "experience" && episodes) {
+        auto key = text(found, "key");
+        for (auto r = episodes->child; r; r = r->next) {
+          if (text(r, "id") != key) continue;
+          cJSON_Delete(cJSON_DetachItemViaPointer(episodes,r));
+          break;
+        }
+      }
       cJSON_Delete(cJSON_DetachItemViaPointer(records, found));
     } else {
       if (value.empty() || value.size() > MaxText)

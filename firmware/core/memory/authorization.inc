@@ -201,6 +201,8 @@ std::string FamilyStore::memory_for_turn(const std::string &user,
     if (match_id.empty() || match_id != text(a.get(), "id"))
       return denied();
   }
+  if (text(a.get(), "key").rfind("ep_", 0) == 0)
+    return denied();
   for (auto k : {"key", "subject"}) {
     auto v = text(a.get(), k);
     if (v.empty() || mentioned(u, v))

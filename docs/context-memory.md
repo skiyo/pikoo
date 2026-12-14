@@ -19,7 +19,7 @@ Suppose the rabbit found a key at Moon Bridge and has yet to open the cave. Once
 | Shopping and todo | 32 entries each | Changes leave episodes intact |
 | Write receipts | Last 32 tool call IDs | Replaying a write can return `already_applied` |
 
-Explicit records, episodes, lists and receipts share a **48 KiB** snapshot. Compact and reclaim older completed episodes before unfinished ones. “Remember this story” pins a verified episode using an explicit record. Full storage can reject a write. Automatic eviction preserves explicit memories and pinned episodes. Deleting an episode also removes its pin.
+Explicit records, episodes, lists and receipts share a **48 KiB** snapshot. Compact and reclaim older completed episodes before unfinished ones. “Remember this story” pins a verified episode using an explicit record. Full storage can reject a write. Automatic eviction preserves explicit memories and pinned episodes. Deleting a pinned episode or its explicit pin removes both in one write.
 
 ### From playback to recall
 
@@ -32,6 +32,8 @@ Explicit records, episodes, lists and receipts share a **48 KiB** snapshot. Comp
 ### Inspect and delete
 
 Enter [muted standby](firmware.md) first. These local USB commands work offline. Share only redacted status. Lists, search results and exports contain private data.
+
+Try `python tools/device.py diagnose --port PORT --command "memory status"`. The monitor blocks raw `memory export` to avoid printing a complete private backup. Use the file export tool below.
 
 | Command | Result |
 |---|---|

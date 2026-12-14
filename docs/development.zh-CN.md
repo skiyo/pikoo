@@ -65,7 +65,7 @@ python tools/generate-body-voice.py --cases testdata/body_voice_cases.json --out
 python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.json --audio-dir /tmp/pikoo-voice-fixtures --out /absolute/private/voice-results.json
 ```
 
-需要 Tingting、Samantha 系统语音、已解除静音的系统输出和清晰收音。判定检查实际结果、写入次数与回执；否定/引用用例还要求识别判定证据及会话未被误关闭。正常批次保持会话；`--snapshot-every N` 单独用于静音/导出/恢复的重连压力测试，默认关闭。导出历史可能包含环境转写，必须留在私有目录。
+需要 Tingting、Samantha 系统语音、已解除静音的系统输出和清晰收音。判定检查实际结果、写入次数与回执；否定/引用用例还要求识别判定证据及会话未被误关闭。正常批次保持会话；`--snapshot-every N` 单独用于静音/导出/恢复的重连压力测试，默认关闭。经历和测试数据必须留在私有目录，检查新版导出中的 `history` 为空。
 
 组合用例使用 `testdata/body_voice_compound_cases.json`。可按改动创建仅包含相关条目的私有用例文件，先生成对应语音再执行。`tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` 可用真实付费推理服务验证工具选择和共享 C++ 执行器，不操作设备；结果不能替代真实麦克风、声学或长稳验收。证据范围与实际记录见[验证与发布](release.zh-CN.md)。
 

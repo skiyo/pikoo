@@ -12,8 +12,7 @@ void cancel_summary() {
   std::lock_guard<std::mutex> lock(backend_mutex);
   summary_pending.reset();
   summary_completed.reset();
-  if (agent.memory.active(old))
-    agent.memory.abandon();
+  agent.memory.cancel(old);
 }
 void memory_tick(uint64_t at) {
   auto token = summary_token.load();

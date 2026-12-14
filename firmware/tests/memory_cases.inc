@@ -46,6 +46,10 @@ void experience_tests() {
   tell(question, "小兔的密码是123456，还要保密。");
   tell("聊聊我的朋友", "这是一个有趣的话题，我们来聊聊。");
   assert(store.episodes().empty());
+  assert(store.recall("讲个新故事").find("new story") != disk.npos);
+  assert(!TurnPolicy("记住明天打开相机")
+              .eligible("camera_control", parse(R"({"action":"open"})").get()));
+  assert(!TurnPolicy("讲个关于所有记忆的故事").eligible("memory_list"));
   tell(question, tale);
   assert(store.episodes().size() == 1 &&
          store.episodes()[0].status == "unfinished");
@@ -142,6 +146,9 @@ void experience_tests() {
   assert(!store.put_episode(first));
   assert(mem.take(evidence, ticket));
   assert(store.erase_episode(first.id));
+  assert(!mem.active(ticket));
+  mem.cancel(ticket);
+  assert(!store.summary_busy);
   mem.complete(ticket, summary);
   assert(store.episodes().empty() && disk.find("金钥匙") == disk.npos);
   mem.begin(16000, true);
@@ -169,6 +176,12 @@ void experience_tests() {
   assert(store.manage("帮我记住这个故事好吗", "pin", false).find("saved") !=
          disk.npos);
   assert(store.maintenance("list").find("月亮桥") != disk.npos);
+  FamilyStore unpin([](const auto &) { return true; });
+  assert(unpin.load(disk));
+  auto list = parse(unpin.maintenance("list"));
+  auto pin = text(cJSON_GetArrayItem(field(list.get(), "entries"), 0), "id");
+  assert(unpin.maintenance("forget " + pin).find("saved") != disk.npos);
+  assert(unpin.episodes("story").empty() && !unpin.episodes("game").empty());
   mem.begin(16000, true);
   tell("聊聊行星", "行星围绕恒星运动，它们有不同的轨道。");
   tell("聊聊行星", "行星有不同的颜色，它们都很有趣。");

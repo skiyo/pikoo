@@ -24,8 +24,33 @@ class DeviceSafetyTests(unittest.TestCase):
         for cmd in ['session trace', 'agent state', 'agent capabilities', 'agent ask hi', 'agent memory {}',
                     'rgb status', 'button check', 'display review', 'body {}', 'touch check']:
             self.assertTrue(monitor_control.supported(cmd))
-        for cmd in ['agent ask hi\nmute','agent export','agent ask '+'嗯'*200]:
+        for cmd in ['memory status', 'memory list', 'memory list 5', 'memory episodes',
+                    'memory search 月亮桥', 'memory forget ep_3', 'memory auto on', 'memory auto off']:
+            self.assertTrue(monitor_control.supported(cmd))
+        self.assertGreater(monitor_control.wait_seconds('memory episodes'), 5)
+        for cmd in ['agent ask hi\nmute','agent export','memory export','memory list\nend','agent ask '+'嗯'*200]:
             self.assertFalse(monitor_control.supported(cmd))
+
+    def test_family_export_handles_partial_reads_and_legacy_rollback(self):
+        import sys
+        from unittest.mock import Mock
+        spec = importlib.util.spec_from_file_location('local_usb',Path(__file__).with_name('local-agent-usb.py'))
+        usb = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {'serial': Mock(), 'usb_serial': Mock()}):
+            spec.loader.exec_module(usb)
+        data = json.dumps(dict(version=2,sequence=1,history=[],memory=[],episodes=[dict(title='月亮桥')],
+                               shopping=[],todo=[],calls=[],memory_auto=True),
+                          ensure_ascii=False).encode()
+        line = usb.SNAPSHOT + data + b'\r\n'
+        port = Mock()
+        offset = line.index('月'.encode()) + 1
+        port.read_until.side_effect = [b'boot\n', line[:7], b'', line[7:offset], line[offset:]]
+        raw = usb.wait_for(port, usb.SNAPSHOT)
+        self.assertEqual(usb.export_bytes(raw),data)
+        legacy = json.loads(usb.export_bytes(raw, True))
+        self.assertEqual(legacy, dict(version=2,sequence=1,history=[],memory=[],shopping=[],todo=[],calls=[]))
+        with self.assertRaises(SystemExit):
+            usb.export_bytes(raw[:-3])
 
     def test_maintenance_stops_audio_without_ending_the_topic(self):
         state={'topic':'existing-topic','capture':True,'connected':True}

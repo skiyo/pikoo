@@ -152,6 +152,8 @@ std::string FamilyStore::recall(const std::string &user, bool offer) const {
     if (offer || cJSON_GetArraySize(data.get()) >= (list ? 32 : fresh ? 10 : 2))
       break;
   }
+  if (!data->child && fresh)
+    return "Tell a new story. Do not invent a shared history.";
   if (!data->child)
     return requested ? "No verified matching episode. Ask for a clue. Do not "
                        "invent a past experience."
@@ -253,7 +255,9 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
         a.get(), "value",
         clip_utf8(match->title + " " + match->progress + " " + match->summary,
                   512));
-    return call(id, "memory_save", json(a.get()));
+    // A local delegation number may be reused after a reboot.
+    return call("pin-" + match->id + "-" + id.substr(0, 96), "memory_save",
+                json(a.get()));
   }
   if (done)
     match->status = "completed";
