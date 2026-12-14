@@ -18,25 +18,30 @@ stateDiagram-v2
     Connecting --> Offline : Connection failure
     Cue --> Offline : Audio failure
     Greeting --> Offline : Failure or timeout
-    Offline --> Standby : Radio off
-    Greeting --> Chat : Greeting drained
+    Offline --> Cooldown : Mic closed and failure feedback
+    Cooldown --> Standby : Suppress local cue echo
+    Greeting --> Drain : First voiced audio
+    Drain --> Chat : Playback drained
+    Drain --> Offline : Playback error or timeout
     Chat --> Chat : Interrupt current reply
     Chat --> Photo : Shutter closes microphone
     Photo --> Connecting : Resume voice
     Chat --> Farewell : Inactivity
-    Farewell --> Standby : Playback drained or timeout
+    Farewell --> Cooldown : Playback drained or timeout
     Chat --> Standby : Hold K2 or disconnect
     Chat --> Muted : Mute
     Muted --> Standby : USB unmute
 ```
 
-Audio Board `camera_companion` has three entry points:
+Audio Board `camera_companion` has these common entry points.
 
 | Entry | Sequence |
 |---|---|
 | Cold power-on on battery | Ring while connecting. Play the connection cue when Live is ready. Open the microphone only after the Live greeting drains |
 | Press K2 or say “Hi, Pikoo” in standby | Ringback, connection cue and Live greeting with the camera closed |
 | Hold K1 in standby | Start local preview with the microphone off. Press K2 to add voice |
+
+The cue means Live has started. The 15-second connection deadline ends there. Later stages have independent timers. On greeting failure the mic stays closed until a fresh wake and successful greeting. Exit guards wake detection for 500 ms and suppresses local cues. A separately confirmed [library reading](files.md) starts a `file_read` connection with the mic closed.
 
 Preview can coexist with chat. Capture suspends voice and starts the [photo review flow](camera.md). Only a new physical confirmation can send a JPEG. After analysis, a fresh Live connection can play the answer and resume listening. Hold K2 to exit to standby.
 

@@ -23,6 +23,29 @@ Use this board for a [reading activity](agent.md) or a voice session. K2 manages
 
 After 30 seconds of inactivity, once speech and pending work finish, Live can say goodbye. Standby turns off the screen, ring and Wi-Fi. Local wake stays enabled unless muted or disabled. [Session timing](conversation-lifecycle.md)
 
+## Buttons change with the screen
+
+| State | K1 | K2 | Touch |
+|---|---|---|---|
+| Standby | Short opens files when SD and touch are enabled. Hold for preview. | Short starts a call when unmuted. | Check the displayed page first. |
+| Calling or chatting | Hold for preview when available. | Cancel connection, interrupt or renew listening. Hold to end. | No photo consent here. |
+| Viewfinder | Short captures a visible frame. Hold closes. | Short can add voice. | Shutter or ×. |
+| Photo review | New short press sends to vision. Hold to retake. | Short cancels. | Save locally, retake, cancel or separately send. |
+| File browser | Short confirms the displayed permission, deletion or reading prompt. Hold acts as ×. | Exit with K2 when unmuted. | Select, page, open or cancel. |
+| Reading aloud | Hold for ×. | Stop reading. | × stops further playback. |
+
+Wait for the review page to finish drawing and another 600 ms before a fresh gesture. Read the title before confirming a file operation. See [photo states](camera.md) and [library controls](files.md).
+
+## If a module is missing
+
+| Condition | Expected fallback to test |
+|---|---|
+| No display, with or without camera | Keep voice, K2 and ring where available. Block photo saving and upload. No on-screen library. |
+| No camera | Probe on demand. Keep voice and available display functions. |
+| Touch read failure | Discard unreliable gestures. K1 confirmation requires a verified module and complete current frame. |
+| SD absent or off | Keep SQLite, voice and confirmed vision. No file saving. |
+| Wake detector unavailable | Use K2. Test mic and speaker failures separately. |
+
 ## Screen, touch and status ring
 
 The centered waveform follows listening or playback level. The USB icon means a data host was detected. Check the charging LED for battery charging. For orientation and touch diagnostics see [Display checks](hardware-profiles.md#audio-board-147-inch-display).

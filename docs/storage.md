@@ -14,27 +14,39 @@ The device checks playback before updating progress. It can request up to two sh
 
 ## Audio Board files
 
-1. Insert a FAT card. Use `extension sd on` and wait for the mount. Press K1 in standby for the library. Read the disclosure and press K1 to enable saving. Administrators can also use `files enable` or `files off` in muted standby. **Anyone holding the card can read the files.**
-2. Hold K1 for preview, then press K1 for capture. Review the full frame, wait 600 ms and use a new gesture on the save icon to keep the JPEG. K1 or the green check separately confirms analysis. Either operation works independently. A missing card disables saving. An unreliable display blocks both.
-3. Explicit requests for finished text, including a poem or letter, can save a titled UTF-8 Markdown document. Only after validation does the file service select a directory. Any other manuscript goes in WORKS. The reasoning service must return a complete document with at most 8192 bytes of body text. Incomplete work, raw tool results and chat are excluded. The device requires a successful save receipt. No file is redirected to Flash.
-4. Open photos by newest number, browse all documents together or filter by folder. Use arrows, then the check to open. Paging is local. Select play or delete and confirm that file with K1. Reading rechecks the file and sends only its text in chunks to an isolated Live session without microphone input, task tools or family context. K2 stops further reading. Sent bytes cannot be recalled.
-5. Use `extension sd off` and wait for both `sd_busy` and `sd_mounted` to become false before removal. Mount again after insertion. The firmware never formats a card. Without a card-detect line, status polling and mount generations cannot guarantee detection of every rapid swap.
-
-Under `PIKOO/`, eight-digit filenames use `PHOTOS/*.JPG` or Markdown in `STORIES`, `NOTES`, `REPORTS`, `PLANS` and `WORKS`. The device verifies HMAC-SHA256 metadata in `META/*.SIG` and checks content before opening. Temporary writes are synced, closed, reread and renamed. Signatures publish last. Interrupted writes may leave temporary or unsigned files on the card. Forgetting an activity and deleting a file are independent operations.
+See [Photos and writing](files.md) for mounting, consent, capture, review, library controls and safe removal. The SD worker owns the card and verifies signatures. Memory and files have different lifetimes. A lost card leaves the SQLite database usable, and forgetting a note leaves the document on the card.
 
 ## USB and Flash
 
-In muted standby, use `python tools/device.py diagnose --port PORT --command "memory status"`. Keep all titles, searches and record contents private.
+```mermaid
+flowchart LR
+    A["Agent Core"] --> R["SRAM · runtime and DMA"]
+    A --> P["PSRAM · working data and buffers"]
+    A --> Q["Storage queue"] --> D["Flash · agent_memory · SQLite"]
+    A --> C["Flash · agent_secret · configuration"]
+    O["Flash · agent_data"] -.->|First import| D
+    A --> W["Independent file queue"] --> F["SD · JPEG and Markdown"]
+```
 
-| Commands | Purpose |
-|---|---|
-| `memory status`, `memory check` | Used page bytes, budget, counts, summary status and read-only SQLite quick check |
-| `memory list 0`, `memory episodes 5`, `memory tasks 5` | Explicit records, detailed notes or a short index, five at a time by offset |
-| `memory search Moon`, `memory forget ep_7` | Find related data or immediately remove a verified ID |
-| `memory auto on`, `memory auto off` | Persistent automatic memory preference |
-| `files status`, `files list 0`, `files list photos 0` | Card capacity, readiness, consent, last result and library index |
+SRAM serves real-time tasks and DMA. Large buffers and JSON allocations can use the 8 MiB octal PSRAM. Both lose contents at reset. The [partition table](../firmware/partitions.csv) leaves the following ranges on 16 MiB boards. End addresses are exclusive.
 
-The 2 MiB `agent_memory` partition spans [0xA70000, 0xC70000). Its 384 × 4096 byte database budget reserves room for FatFS, safe wear levelling and rollback journals. SQLite uses one connection, a dedicated queue, PERSIST, FULL and a 32 KiB cache. Journal space may limit large replacements. At 80% usage, idle work shortens older completed notes. At 90%, pause new automatic entries and reclaim temporary labels and older completed entries in batches. Explicit, pinned and unfinished records are protected.
+| Region | Start | End | Capacity | Use |
+|---|---|---|---|---|
+| System | `0x000000` | `0x020000` | 128 KiB | Boot, table, system NVS, PHY and gaps |
+| `factory` | `0x020000` | `0x620000` | 6 MiB | Application |
+| `model` | `0x620000` | `0xA20000` | 4 MiB | Reserved model space |
+| `agent_secret` | `0xA20000` | `0xA30000` | 64 KiB | Private configuration |
+| `agent_data` | `0xA30000` | `0xA70000` | 256 KiB | Legacy import source |
+| `agent_memory` | `0xA70000` | `0xC70000` | 2 MiB | SQLite on FatFS |
+| Free | `0xC70000` | `0x1000000` | 3.5625 MiB | Unallocated |
+
+### What a successful save means
+
+The [storage worker](../firmware/platform/esp32/main/flash_memory.cpp) serializes requests on one connection. [Schema v3](../firmware/core/pikoo_store.cpp) separates `memories` and `episodes`, links `topics`, `tags` and `record_tags`, and keeps `items`, `operations` and `metadata`. A transaction commits the changed data and receipt together. An error must reach the caller. A spoken promise alone does not demonstrate a successful write.
+
+`page_size=4096` × `max_page_count=384` gives 1.5 MiB. `cache_size=-32` targets 32 KiB. `journal_mode=PERSIST` reuses the rollback journal, `synchronous=FULL` requests durable synchronization. FatFS uses safe wear levelling. Leave space for filesystem overhead and the journal. A large restore can fail before the page budget is full.
+
+At 80% idle maintenance shortens up to eight eligible summaries at a time. At 90% it can remove up to twelve eligible completed notes, favoring empty progress or entries older than 30 days. Automatic additions are restricted under pressure. Explicit records, pinned notes and unfinished activities remain protected. Use `memory status` for bytes and counts and `memory check` for a read-only quick check. The result depends on content size.
 
 ## Migration and recovery
 
@@ -45,6 +57,22 @@ python tools/device.py migrate-layout --port PORT --board waveshare-audio-v1.1 -
 ```
 
 For an approved migration after acceptance, remove `--dry-run`. The tool checks the running board, exports the v2 household data, verifies 16 MiB capacity, makes and verifies a private full image, checks the exact old layout and erased new range, and writes and verifies only the application and partition table. Back up outside Git. A failed partition-table write requires full recovery. SQLite initialization can retry an interrupted import. First boot verifies imported rows, counts, lists and receipts within a transaction. Legacy history is ignored. After successful migration, the old slots stay read-only. A damaged store falls back to session-only chat without replaying stale records. Verify `memory check` and compare counts.
+
+```mermaid
+flowchart TD
+    A["Local preflight"] --> G{"Spare board passed acceptance?"}
+    G -->|No| H["Stop before writes"]
+    G -->|Yes| B["Verify old layout, export, backup and erased range"]
+    B -->|Mismatch| H
+    B -->|OK| C["Write and verify app and table"]
+    C --> D["First boot · import without history"]
+    D -->|Interrupted| D
+    D --> E["Verify rows · commit · mark complete"]
+    E --> F["SQLite only"]
+    F -->|Cannot open| S["Session only · preserve data"]
+```
+
+**Backups contain private data.** Use new files outside Git. The native format starts with `PIKOO3-SHA256` and a `PIKOO3` payload. The checksum detects damage. Anyone with access can read the contents. Exporting enters muted maintenance and clears temporary context.
 
 ```sh
 python tools/local-agent-usb.py --port PORT export /absolute/private/family.pikoo3

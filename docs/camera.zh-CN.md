@@ -25,6 +25,8 @@ stateDiagram-v2
     Preview --> Capture : 有效帧和快门
     Capture --> Review : JPEG 上屏
     Review --> Preview : 重拍
+    Review --> Saving : 新手势确认本地保存
+    Saving --> Review : 核对结果后仍可单独识图
     Review --> Sending : 重新按 K1 或触屏确认
     Sending --> Review : 请求失败或超时
     Sending --> Answer : 识图成功
@@ -59,4 +61,4 @@ stateDiagram-v2
 
 [排查屏幕与相机](troubleshooting.zh-CN.md) · [照片状态机](../firmware/plugins/interaction/photo_flow.hpp) · [数据去向](../SECURITY.zh-CN.md)
 
-[任务记忆和本机文件](storage.zh-CN.md)
+[相册与作品库](files.zh-CN.md)

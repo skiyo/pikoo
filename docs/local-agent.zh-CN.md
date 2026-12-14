@@ -2,6 +2,8 @@
 
 [English](local-agent.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**不接语音也能验证存储。** 最小板运行同一套 Agent 和 SQLite。先在静音维护状态查询 `memory status` 和 `memory check`。数据库正常时 JSON 包含 `backend=sqlite` 和 `ok=true`。写入测试记录并重启后核对条数，无需存储卡或模型密钥。存储不可用时参考[恢复指南](storage.zh-CN.md)。
+
 [`esp32s3-core` 板型](../firmware/boards/esp32s3-core.json)与两块语音板共用 [Agent Core](../firmware/core/README.zh-CN.md)。只用一根 USB 数据线就能测试设备状态和记忆持久化。默认构建不启用外设，不带唤醒模型和网络连接。
 
 ## 不接在线服务，读取设备能力

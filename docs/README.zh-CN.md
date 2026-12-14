@@ -14,7 +14,7 @@
 |---|---|---|
 | 对话或插话 | [圆板](audio-board.zh-CN.md) · [双眼板](dualeye.zh-CN.md) · [会话生命周期](conversation-lifecycle.zh-CN.md) | 区分收听、播放、待机和静音。 |
 | 接着上次做 | [日常操作](usage.zh-CN.md) · [上下文与记忆](context-memory.zh-CN.md) | 找到进度，试着更正或遗忘。 |
-| 保存照片或完整作品 | [相机](camera.zh-CN.md) · [相册与作品库](storage.zh-CN.md) | 分清本机保存和单独确认的联网操作。 |
+| 保存照片或完整作品 | [相机](camera.zh-CN.md) · [相册与作品库](files.zh-CN.md) | 分清本机保存和单独确认的联网操作。 |
 | 管理隐私 | [数据去向](../SECURITY.zh-CN.md) · [配置](configuration.zh-CN.md) · [常见问题](faq.zh-CN.md) | 了解服务商、授权和删除范围。 |
 
 ## 理解硬件 Agent

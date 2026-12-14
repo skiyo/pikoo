@@ -71,7 +71,7 @@ touch check
 
 新圆板默认编入 `sd`，设备上初始关闭。插入 FAT 格式的卡，发送 `extension sd on`，等后台挂载后查询 `status`。成功时 `PIKOO_EXTENSIONS` 显示 `sd: ready` 和 `sd_capacity_bytes`。失败时查看 `sd_error`，重新插卡后再次发送 `extension sd on` 可以重试。拔卡前发送 `extension sd off`，等 `sd_busy: false` 和 `sd_mounted: false` 后再拔卡。
 
-挂载点为 `/sdcard`。首次启用文件保存需要单独同意。挂载失败不会格式化。详见[任务记忆和本机文件](storage.zh-CN.md)。
+挂载点为 `/sdcard`。首次启用文件保存需要单独同意。挂载失败不会格式化。详见[挂载、授权和安全卸载](files.zh-CN.md)。
 
 ## 台架验收
 

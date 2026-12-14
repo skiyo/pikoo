@@ -20,7 +20,7 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 |---|---|---|
 | “Why does the Moon change shape? Can you show me with a ball?” | [Follow up](docs/conversation-lifecycle.md) or interrupt. | Wait for the greeting on Audio Board. If it fails, check the connection. |
 | “Any sky events coming up?” | Ask for the observing location, date and [sources](docs/usage.md). | LLM + Search. Check the source if results disagree. |
-| “Write a poem about the Moon.” | Look for the title in [My Works](docs/storage.md). | LLM, Audio Board and authorized card. An incomplete work has no successful save receipt. |
+| “Write a poem about the Moon.” | Look for the title in [My Works](docs/files.md). | LLM, Audio Board and authorized card. An incomplete work has no successful save receipt. |
 | “Where did we leave off with our plane?” | Resume from a [confirmed step](docs/context-memory.md). | Needs a saved note. Give a title if several projects fit. |
 | “What could we do today?” | Pikoo may suggest continuing once and wait for a reply. | Only with a suitable note. Decline to stop suggestions this session. |
 | “Tell me a story I haven't heard.” | Recent summaries help avoid familiar plots. | Limited by what was recorded. A summary cannot reproduce every word. |
@@ -61,7 +61,7 @@ Ask Pikoo to remember a fact, or return to an experiment without dictating a not
 
 ## Files & creations
 
-A poem can have a short memory and a complete Markdown file. The [Audio Board library](docs/storage.md) keeps selected JPEG photos and finished writing on optional microSD. Browsing works locally. Reading a work aloud sends its text to Live after physical confirmation. Forgetting a memory leaves the file intact.
+A poem can have a short memory and a complete Markdown file. The [Audio Board library](docs/files.md) keeps selected JPEG photos and finished writing on optional microSD. Browsing works locally. Reading a work aloud sends its text to Live after physical confirmation. Forgetting a memory leaves the file intact.
 
 ## Experimental boards
 

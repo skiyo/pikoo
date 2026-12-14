@@ -14,7 +14,7 @@
 |---|---|---|
 | Talk or interrupt | [Audio Board](audio-board.md) · [DualEye](dualeye.md) · [Session lifecycle](conversation-lifecycle.md) | Recognize listening, playback, standby and mute. |
 | Continue a project | [Everyday controls](usage.md) · [Context and memory](context-memory.md) | Find a saved step, correct it or ask to forget it. |
-| Keep a photo or a complete work | [Camera](camera.md) · [Album and library](storage.md) | Choose local save or a separate online action. |
+| Keep a photo or a complete work | [Camera](camera.md) · [Album and library](files.md) | Choose local save or a separate online action. |
 | Control what is shared | [Data flow](../SECURITY.md) · [Settings](configuration.md) · [FAQ](faq.md) | Check the provider, consent and deletion scope. |
 
 ## Understand the hardware agent

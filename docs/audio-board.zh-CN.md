@@ -2,7 +2,7 @@
 
 [English](audio-board.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-[一起读生词](agent.zh-CN.md)或进行语音对话可以用这块板。K2 管对话，K1 管相机。[`camera_companion` 板型](../firmware/boards/waveshare-audio-v1.1.json)搭配 OV5640 和 SKU 30499 的 1.47 寸背部触屏。[`camera`](../firmware/plugins/camera/SKILL.md)、[`display`](../firmware/plugins/display/SKILL.md) 和 [`touch`](../firmware/plugins/touch/SKILL.md) 共同支持本机复核。无需插卡。
+[一起读生词](agent.zh-CN.md)或进行语音对话可以用这块板。K2 管对话，K1 随画面控制相机和文件。[`camera_companion` 板型](../firmware/boards/waveshare-audio-v1.1.json)搭配 OV5640 和 SKU 30499 的 1.47 寸背部触屏。[`camera`](../firmware/plugins/camera/SKILL.md)、[`display`](../firmware/plugins/display/SKILL.md) 和 [`touch`](../firmware/plugins/touch/SKILL.md) 共同支持本机复核。无需插卡。
 
 [核对接线](hardware.zh-CN.md) → [安装匹配的固件](getting-started.zh-CN.md) → [试拍但不发送](camera.zh-CN.md)
 
@@ -22,6 +22,29 @@
 | 长按 K1 再短按 | 打开本地取景，看到首帧后拍照。[复核照片](camera.zh-CN.md)再决定是否发送。 |
 
 连续 30 秒无有效交流且语音和任务都已结束时，Live 可播报道别。待机关闭屏幕、灯环和 Wi-Fi，未静音且启用唤醒时仍在本地检测唤醒词。[会话时序](conversation-lifecycle.zh-CN.md)
+
+## 按当前画面操作
+
+| 状态 | K1 | K2 | 触屏 |
+|---|---|---|---|
+| 待机 | SD 与触屏就绪时短按进入文件页，长按取景。 | 未静音时短按唤醒。 | 先看当前画面。 |
+| 拨号或通话 | 相机可用时长按取景。 | 取消连接、打断或延长收听，长按结束。 | 此时不能确认照片。 |
+| 取景 | 首帧显示后短按拍照，长按退出。 | 短按可接入语音。 | 快门或 ×。 |
+| 照片复核 | 重新短按发送识图，长按重拍。 | 短按取消。 | 本机保存、重拍、取消或单独发送。 |
+| 文件浏览 | 短按确认当前授权、删除或朗读提示，长按相当于 ×。 | 未静音时按 K2 退出。 | 选择、翻页、打开或取消。 |
+| 朗读 | 长按相当于 ×。 | 停止朗读。 | 点 × 停止后续播放。 |
+
+照片复核页完整绘制后再等 600 毫秒，用新手势确认。文件操作前先核对标题。详见[相机状态](camera.zh-CN.md)和[文件操作](files.zh-CN.md)。
+
+## 缺少硬件时
+
+| 条件 | 需要实测的降级行为 |
+|---|---|
+| 无屏幕，不论有无相机 | 保留可用的语音、K2 和灯环。禁止保存和上传照片，无法浏览屏幕文件页。 |
+| 无相机 | 按需探测，保留语音和可用显示功能。 |
+| 触控读取异常 | 丢弃不可靠手势。K1 确认仍要求模块可核验且当前帧已完整显示。 |
+| 缺卡或插件关闭 | 保留 SQLite、语音和确认后的识图，无法写文件。 |
+| 唤醒检测不可用 | 改用 K2。麦克风和扬声器故障另行验证。 |
 
 ## 屏幕、触控与灯环
 

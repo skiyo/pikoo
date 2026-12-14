@@ -2,6 +2,8 @@
 
 **English** | [简体中文](hardware.zh-CN.md) · [Documentation](README.md)
 
+**Disconnect USB and battery power before changing modules.** Start with the speaker and USB. On Audio Board add the screen, camera and card one at a time. After each change check [actual readiness](audio-board.md) separately from the [compiled profile](hardware-profiles.md). A successful display transfer alone cannot prove a picture is visible.
+
 Match the board revision to a [profile](hardware-profiles.md) before connecting peripherals. Start with one physical check per board. Use [USB state](capabilities.md) to separate an omitted plugin from a disabled device.
 
 | Experiment | Parts to check | First observable result |

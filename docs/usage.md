@@ -2,6 +2,8 @@
 
 **English** | [简体中文](usage.zh-CN.md) · [Documentation](README.md)
 
+Start with a short spoken question on a configured voice board, or use USB below. Online turns can send audio, selected context and search terms to your providers and may be billed. The [memory guide](context-memory.md) explains what can survive a reboot. To keep the exact text of something you create, see [My Works](files.md).
+
 | Activity | First request | How to check it |
 |---|---|---|
 | Read a word | “Read this word.” | On Audio Board, review the picture together. Press K2 to discard or make a fresh physical confirmation to send. |

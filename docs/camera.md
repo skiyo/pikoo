@@ -19,6 +19,8 @@ stateDiagram-v2
     Preview --> Capture : Visible frame and shutter
     Capture --> Review : JPEG displayed
     Review --> Preview : Retake
+    Review --> Saving : New local save gesture
+    Saving --> Review : Check result before optional analysis
     Review --> Sending : Fresh K1 press or touch confirmation
     Sending --> Review : Failure or timeout
     Sending --> Answer : Vision result
@@ -53,4 +55,4 @@ The device probes the camera on first capture or preview. Use USB `status` to in
 
 [Diagnose the display or camera](troubleshooting.md) · [Photo state machine](../firmware/plugins/interaction/photo_flow.hpp) · [Data flow](../SECURITY.md)
 
-[Shared activities and local files](storage.md)
+[Album and library](files.md)

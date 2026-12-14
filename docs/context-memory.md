@@ -4,13 +4,20 @@
 
 ## Pick up a shared activity
 
-A child might name an invention and later ask how far they got. Pikoo looks for a matching goal, title, verified step or associated term. Ask for a clue if several records fit. Each activity has its own ID and revisions without a fixed taxonomy. See [Shared activities and local files](storage.md) for an example of two activities that share one goal.
+The child names two planes **Swift** and **Glider**. Both have the goal “fly straight”. Yesterday you adjusted Swift's left wing. Today “continue Swift” can bring back that step. “Continue” favors the current activity. After a restart, if two notes fit, supply a title or a detail before changing either. A common goal alone cannot safely identify a record.
+
+An activity keeps a stable ID, free-text goal, title, verified highlights, progress, state, keywords and revision. Each confirmed change can advance the same record. A child can invent a new activity without defining a task type.
+
+| Moment | Useful continuity | Boundary |
+|---|---|---|
+| Compare shadows at noon | Which pebbles marked the shortest shadow and what to measure next | A single factual question can leave no note. |
+| Discuss a design | The agreed change to the wings | A rejected suggestion is not a new decision. |
+| Write a flight log together | A short outline or next step | Keep the exact text as a separate [work](files.md). |
+| “Remember I don't eat spicy food.” | A requested fact, including the negative | “Don't remember this” cancels pending learning. Identify existing records separately. |
 
 ### Example · Continue a shared story
 
-Suppose the rabbit found a key at Moon Bridge and has yet to open the cave. Once playback is verified, Pikoo can keep a title, characters, key event, last played progress and completion state. “Continue the story” prioritizes unfinished stories. “What happened next to the key?” uses plot details. “Tell a new story” supplies a recent index to avoid repetition. “Tell that one again” permits a retelling. Ask which title if ambiguous. Wording can change because only short notes survive reboot.
-
-“What should we do?” can prompt an invitation to finish a story or game. Offer once per connection at most and wait for consent. “No story today” suppresses further suggestions. Memory never wakes the device, dials or adds stories to greetings.
+The last confirmed event is a rabbit finding a key. If playback stops before the cave opens, the opening cannot be assumed. Ask about the key to continue, request a different plot or ask for a retelling. A summary preserves clues, so wording may change. If the child asks what to do, Pikoo can suggest resuming once per connection, wait for consent and stop after a refusal. Background learning never wakes the device or starts a call.
 
 ### What stays on the device
 
@@ -58,16 +65,20 @@ For a scoped clear, specify a literal goal or title and repeat the same target i
 
 ```mermaid
 flowchart TD
-    Q["Latest request"] --> W{"Explicit change?"}
-    W -->|Yes| V["Check fields, ID, confirmation and size"]
-    V --> B["Write other slot and read back"]
-    B -->|Verified| F["Switch current slot and return receipt"]
-    B -->|Failed| O["Keep prior snapshot"]
-    W -->|Recall| S["Rank matching records"]
-    S --> T["Up to five results for reference"]
-    T --> I["Use ID for a requested correction or deletion"]
-    I --> V
+    U["Latest request"] --> Q{"Read, write or forget?"}
+    Q -->|Read| S["Select relevant, permitted records"] --> R["Recall or clarify"]
+    Q -->|Write| A["Check content, target and authorization"]
+    Q -->|Forget| F["Verify ID or confirm exact scope"] --> B["Invalidate stale jobs"]
+    B --> T["SQLite transaction"]
+    A --> T
+    P["Confirmed playback"] --> L["Filter and capture progress"] --> V{"Still current?"}
+    L -.-> E["Optional background summary"] --> V
+    V -->|Yes| T
+    V -->|No| X["Discard"]
+    T --> C["Return commit result or report failure"]
 ```
+
+**Before changing real data**, back it up privately. A read-only question grants no write permission. Name the exact fact or title when correcting or deleting. A mismatched ID, unrelated text or a negative request should stop the action. For bulk clearing, only the next independent delegation on the same connection can confirm the identical target within 30 seconds. The developer profile takes precedence and voice cannot edit it.
 
 In [muted USB standby](firmware.md) use the following examples on test data. The first command writes a preference. Use the returned ID for later changes. [Full cleanup exercise](usage.md#try-the-local-tools)
 
@@ -84,19 +95,17 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 
 ## Board acceptance checklist
 
-Check dialing and missing peripherals separately on the stability branch before testing this branch. Use a test board, fictional data and a private backup. Record the firmware commit, board, `boot_id`, `session_id` and redacted counters. USB memory commands require mute, which clears working context. Finish spoken follow-ups before using USB to inspect an idle session.
+Use the integrated development branch and fictional data on a test device. Record firmware commit, board and redacted counters. Check continuity **before** entering USB maintenance, since mute clears working context.
 
 | Exercise | Pass condition |
 |---|---|
-| Tell a two-part story. Test idle standby, K2 End and reboot separately | No story during greetings. Continuation uses saved progress. Finishing advances the same record's revision |
-| Interrupt before a key event in part two and ask how far the story got | No unheard ending. Compare actual speaker output with `memory episodes` |
-| Rotate ten stories, search by character, request a new one and then a replay | Novel plots when asked, retelling on request and clarification for ambiguous matches |
-| Ask what to play, decline and ask again | At most one invitation per session. Wait for consent |
-| Delete a shopping item, forget a story, decline a clear, then separately confirm a clear | Other records survive. Deleted content stays gone after late results and reboot |
-| Disconnect the provider and exercise `memory auto off` and `memory auto on` | Foreground chat continues or exits normally. No automatic writes while disabled. No learning-related standby calls or Wi-Fi starts |
-| Ask about a name, save an explicit conflicting fact and export | Developer profile unchanged. Export omits settings and ordinary transcripts. Empty `history` |
+| Resume Swift after standby, explicit End and reboot | Committed progress survives. Glider stays unchanged. No new call from learning. |
+| Interrupt before a key step | No unheard step in `memory episodes`. Compare with actual sound. |
+| Alternate ten activities including stories. Decline an invitation. | Relevant titles and revisions. Ask on ambiguity. No repeat invitation. |
+| Change a list, erase one note, disconnect during extraction | Other records survive. A late result cannot restore the deletion. |
+| Opt out, try a conflicting fact and export | No new automatic records. Private settings unchanged. No transcript in the family backup. |
 
-Check speaker output, heap margin, disconnects and provider request counts on both voice boards. Test USB and storage on minimal Core. [Service fixtures](../tools/test-agent-services.py) and [playback and storage tests](../firmware/tests/memory_cases.inc) do not measure real speakers, speech recognition or live providers.
+Check voice on both voice boards and local USB operations on all three. See [acceptance](stability.md) and [host tests](../firmware/tests/memory_cases.inc).
 
 ## Storage and recovery
 

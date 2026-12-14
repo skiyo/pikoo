@@ -2,6 +2,8 @@
 
 [English](hardware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**更换模块前请断开 USB 和电池供电。** 先检查扬声器和 USB，再在圆板上逐个加入屏幕、相机和卡。每次更改后对照[编译配置](hardware-profiles.zh-CN.md)核对[实际就绪状态](audio-board.zh-CN.md)。显示传输成功不能单独证明画面可见。
+
 先按 PCB 修订版选[板型配置](hardware-profiles.zh-CN.md)，再接外设。每块板先做一个能看到结果的检查。用 [USB 状态](capabilities.zh-CN.md)区分插件未编入和设备被停用。
 
 | 实验 | 核对部件 | 第一个可观察结果 |

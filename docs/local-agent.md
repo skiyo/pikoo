@@ -2,6 +2,8 @@
 
 **English** | [简体中文](local-agent.zh-CN.md) · [Documentation](README.md)
 
+**A storage test without voice.** The shared runtime and SQLite work on this profile. Start in muted maintenance and run `memory status` and `memory check`. A healthy store reports `backend=sqlite` and `ok=true` in its JSON. Verify counts after an intentional test write and restart. No SD card or model key is needed. Use [recovery guidance](storage.md) if storage is unavailable.
+
 The [`esp32s3-core` profile](../firmware/boards/esp32s3-core.json) runs the same [Agent Core](../firmware/core/README.md) as the two voice boards. Start here to test device state and persistent memory with a USB cable. The default build has no enabled peripherals, wake model or network connection.
 
 ## Read capabilities without a provider

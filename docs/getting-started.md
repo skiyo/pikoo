@@ -2,6 +2,8 @@
 
 **English** | [简体中文](getting-started.zh-CN.md) · [Documentation](README.md)
 
+> **For new test devices only.** Installation writes a bootloader, partition table and application. Existing Pikoo owners should first [identify the layout and back up](storage.md). A normal application upgrade cannot create the memory partition. Never experiment on your only copy of family data.
+
 An adult can start with an offline experiment, then choose whether to connect a voice or image service. No board yet? Run the [speaker and viewfinder examples](../examples/README.md) with simulated responses. For a physical device, start below with a new installation.
 
 ## 1. Select the target

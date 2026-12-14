@@ -12,7 +12,7 @@ The same [Agent Core](../firmware/core/README.md) runs the three experimental bo
 |---|---|---|
 | What may the model see? | [Session and policy](capabilities.md) | Current request, selected context, enabled tools and relevant Skills. Private settings come from [USB configuration](configuration.md). |
 | What was actually heard? | [Playback and memory](context-memory.md) | Completed playback in the matching generation. Interrupted or uncertain text can be omitted. |
-| What can be reopened? | [File service](storage.md) | Complete authored text, local opt-in and a successful card write receipt. |
+| What can be reopened? | [File service](files.md) | Complete authored text, local opt-in and a successful card write receipt. |
 
 ## From wiring to a callable capability
 

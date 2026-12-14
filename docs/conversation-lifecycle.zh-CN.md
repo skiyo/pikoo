@@ -27,25 +27,30 @@ stateDiagram-v2
     Connecting --> Offline : 连接失败
     Cue --> Offline : 播放失败
     Greeting --> Offline : 失败或超时
-    Offline --> Standby : 关闭网络
-    Greeting --> Chat : 问候播放完毕
+    Offline --> Cooldown : 停麦并提示失败
+    Cooldown --> Standby : 本地提示音结束后保护
+    Greeting --> Drain : 收到首个有效音频
+    Drain --> Chat : 问候播完排空
+    Drain --> Offline : 播放失败或超时
     Chat --> Chat : 插话打断当前回复
     Chat --> Photo : 拍摄并停麦
     Photo --> Connecting : 恢复语音
     Chat --> Farewell : 超时无交流
-    Farewell --> Standby : 播完或超时
+    Farewell --> Cooldown : 播完或超时
     Chat --> Standby : 长按 K2 或断线
     Chat --> Muted : 静音
     Muted --> Standby : USB unmute
 ```
 
-圆板 `camera_companion` 有三条入口：
+圆板 `camera_companion` 的常用入口如下。
 
 | 入口 | 顺序 |
 |---|---|
 | 电池供电冷开机 | 连接时回铃，Live 就绪后播接通音，等 Live 问候播完再开麦 |
 | 待机时短按 K2 或喊「Hi, Pikoo」 | 共用回铃、接通音和 Live 问候流程，摄像头保持关闭 |
 | 待机时长按 K1 | 打开本地取景，保持停麦。短按 K2 可在取景时加入对话 |
+
+接通音仅表示 Live 已启动。建连有 15 秒期限，后续阶段分别计时。问候失败时保持停麦，退出后等待下一次明确唤醒。退出时唤醒检测有 500 毫秒保护期，并避开本地提示音。单独确认的[作品朗读](files.zh-CN.md)使用 `file_read` 连接，麦克风保持关闭。
 
 取景可与聊天并行。拍照会暂停语音并进入[照片复核流程](camera.zh-CN.md)。只有新的实体确认可以发送 JPEG。识图后会重新连接 Live，播报答案后恢复收听。长按 K2 退出到待机。
 

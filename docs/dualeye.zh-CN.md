@@ -2,6 +2,8 @@
 
 [English](dualeye.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+双眼板与圆板共享[板载记忆机制](context-memory.zh-CN.md)、清单和服务接口。用 BOOT 和眼睛动画验证对话。默认板型没有相机、背部触屏或 SD 作品库。可以保留简短进度，完整作品需要支持文件的板型。
+
 想让 Pikoo 做表情，可以选非触摸版双眼板。请它“眨一下左眼”，让孩子面对屏幕，观察自己左侧的眼睛。[`eyes` Skill](../firmware/plugins/eyes/SKILL.md) 描述表情，[身体插件](../firmware/plugins/body/plugin.hpp)提供动作，[显示插件](../firmware/plugins/display/)驱动屏幕。[打印外壳](../hardware/enclosure/README.zh-CN.md)可以选装。拍照实验请用[圆板](audio-board.zh-CN.md)。
 
 两块 240 × 240 圆屏共用 `firmware/plugins/eyes` 的 C++ 绘制器，ESP 与桌面使用同一姿态和像素绘制代码。设备生命周期与输出电平驱动表情；纯预览姿态不改变 Agent 状态。

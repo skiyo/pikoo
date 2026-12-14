@@ -4,6 +4,12 @@
 
 Choose a short activity with a result you can see or hear. An adult sets up the board and decides which services can receive audio, text and images. Start with [privacy controls](../SECURITY.md) and [installation](getting-started.md).
 
+## Fly it twice
+
+1. Give two planes different names. Ask how bending one wing might change a flight. Try one change and tell Pikoo what happened. Ask it to summarize what you tried. Let the reply finish.
+2. Ask “What did we change on Swift?” after a break. A useful note might mention the left wing and a shorter flight. [Automatic memory](context-memory.md) is selective. If an important detail is missing, ask to save it explicitly.
+3. Ask for a written flight log. On a configured Audio Board check the [library](files.md) for the complete text. On either voice board ask about your conclusion. These two results have independent checks.
+
 ## Read a word together
 
 On [Audio Board](audio-board.md), fit the OV5640 and the rear touch display. Configure Live and an image-capable Responses model. Use a card with one word, such as “orbit”.
