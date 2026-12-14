@@ -21,7 +21,7 @@ Use this board for a [reading activity](agent.md) or a voice session. K2 manages
 | Hold K2 | Exit to standby, including during camera use |
 | Hold K1, then press K1 | Open local preview, then capture after the first frame. [Review the image](camera.md) before sending. |
 
-After 30 seconds of inactivity, once speech and pending work finish, Live can say goodbye. Standby turns off the screen, ring and Wi-Fi. Local wake stays enabled unless muted or disabled. [Session timing](conversation-lifecycle.md)
+After 45 seconds of inactivity, once speech and pending work finish, Live can say goodbye. Standby turns off the screen, ring and Wi-Fi. Local wake stays enabled unless muted or disabled. [Session timing](conversation-lifecycle.md)
 
 ## Buttons change with the screen
 

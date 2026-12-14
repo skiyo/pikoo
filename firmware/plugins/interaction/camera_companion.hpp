@@ -38,8 +38,7 @@ constexpr Microphone microphone(Phase phase, bool muted, bool wake_ready,
 
 class Inactivity {
 public:
-  static constexpr uint64_t ConnectMs = 15000;
-  static constexpr uint64_t QuietMs = 30000;
+  static constexpr uint64_t QuietMs = 45000;
 
   void start(uint64_t now) { last_activity_ = now; }
 
@@ -70,7 +69,14 @@ struct ConnectionState {
 
 class Policy {
 public:
+  static constexpr uint64_t ConnectMs = 20000;
   Phase phase() const { return phase_.load(); }
+  uint64_t connect_deadline() const {
+    return phase() == Phase::Connecting ? deadline_ : 0;
+  }
+  const char *connect_failure() const {
+    return upgraded_ ? "live_start_timeout" : "connect_timeout";
+  }
 
   void pause_for_photo() { phase_ = Phase::Photo; }
 
@@ -83,20 +89,18 @@ public:
     received_ = false;
     upgraded_ = false;
     phase_ = Phase::Connecting;
-    deadline_ = now + Inactivity::ConnectMs;
+    deadline_ = now + ConnectMs;
     ringback_at_ = prompt == Prompt::Ringback ? now + RingbackPeriodMs : 0;
   }
 
-  // A late but on-time HTTP upgrade needs room for session.started.
-  // Keep the original 15 s transport limit. One upgrade can take total
-  // setup to at most 20 s. Use callback time even if the task ran late.
-  void websocket_ready(uint64_t at) {
+  // Wi-Fi, time sync, both TLS layers, WebSocket and session.started
+  // share a single deadline. An upgrade never renews the budget.
+  bool websocket_ready(uint64_t at) {
     if (phase() != Phase::Connecting || upgraded_ || at >= deadline_ ||
-        at < deadline_ - Inactivity::ConnectMs)
-      return;
+        at < deadline_ - ConnectMs)
+      return false;
     upgraded_ = true;
-    if (deadline_ - at < 5000)
-      deadline_ = at + 5000;
+    return true;
   }
 
   Action live_ready(uint64_t now) {

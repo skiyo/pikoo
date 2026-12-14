@@ -42,7 +42,8 @@ Pair the boot and session IDs. The ring resets on reboot. NVS holds an unstable-
 
 | Signal | Stage |
 |---|---|
-| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | Allow 15 seconds for Wi-Fi, time sync and the WebSocket upgrade. An on-time upgrade leaves at least 5 seconds for Live to start. Setup has a hard limit of 20 seconds. |
+| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | The board allows 20 seconds from dial to Live readiness. Check Wi-Fi, time sync, proxy, TLS and WebSocket progress. |
+| `live_start_timeout`, `start_send_failed` | WebSocket opened. Check `start_sent` (local send completed), `first_live_message` (first complete text frame sequence) and `live_started` (valid startup acknowledgement). Only the last confirms Live readiness. |
 | `dns_error`, `tcp_error`, `socket_error`, `proxy_error`, `tls_timeout` | Inspect the numeric event before the failure. The trace distinguishes name lookup, TCP, socket wait, proxy negotiation and TLS handshake. A proxy HTTP 200 only confirms that the tunnel opened. |
 | `authentication`, `rate_limit`, `tls_error`, `websocket_error`, `remote_close`, `live_protocol` | Check credentials, throttling, TLS, transport, remote termination or service events respectively. Zero for `ws_close_code` means no close code was observed. |
 | `cue_failed`, `cue_timeout`, `speaker_prepare`, `speaker_write` | The cue has 3 seconds of its own. Compare `audio_tx_errors`. A partial cue can be audible before a failure. |
@@ -51,7 +52,7 @@ Pair the boot and session IDs. The ring resets on reboot. NVS holds an unstable-
 | `microphone_start`, `microphone_read`, `queue_overflow`, `*_stall` | Check input errors, queue number and task progress. Verify recovery with a new deliberate wake. |
 | `standby`, `muted`, `K2_exit`, `K2_cancel` | Normal return, mute, long press or cancellation. Pressing K2 before any greeting audio cancels connection. |
 
-On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. After 30 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
+On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. After 45 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
 
 ## Optional hardware
 

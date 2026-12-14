@@ -138,9 +138,10 @@ std::deque<std::string> incoming, outgoing;
 struct ControlMessage {
   uint32_t connection;
   std::string json;
-  bool greeting = false;
+  bool greeting = false, start = false;
 };
 std::deque<ControlMessage> control_queue;
+bool start_control = false; // session task only
 bool greeting_control = false; // session task only
 std::atomic<bool> tx_enabled{false};
 // Published by the WebSocket callback, consumed once by the session task.
@@ -434,6 +435,7 @@ pikoo::LiveAgent
                          return;
                        }
                      }
+                     history.note(now(), "live_started");
                      live_stream.ready("local", connection_epoch.load());
                      continuous_audio = true;
                      session.voice_ready(now());
@@ -442,7 +444,7 @@ pikoo::LiveAgent
 #if PIKOO_CAMERA_COMPANION
                      switch (round_policy.live_ready(now())) {
                      case RoundAction::Offline:
-                       history.finish(now(), "connect_timeout");
+                       history.finish(now(), round_policy.connect_failure());
                        net_down = true;
                        break;
                      case RoundAction::PlayConnected:

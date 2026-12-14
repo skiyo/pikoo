@@ -19,6 +19,7 @@
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <utility>
@@ -30,7 +31,7 @@ constexpr int MaxWaitMs = 15000;
 
 int remaining(int64_t deadline) {
   return int(std::clamp<int64_t>((deadline - esp_timer_get_time() + 999) / 1000,
-                                 0, MaxWaitMs));
+                                 0, std::numeric_limits<int>::max()));
 }
 
 struct Layer {
@@ -71,6 +72,14 @@ struct Tunnel {
   std::atomic<int> fd{Invalid};
   std::atomic<int> status{0};
   std::atomic<bool> aborted{false};
+  // Only the Audio Board Live connection sets this before starting the
+  // WebSocket client. Stop overriding the normal timeouts on HTTP upgrade.
+  std::atomic<int64_t> setup_us{0};
+  int64_t deadline_us(int timeout, int minimum = 0) const {
+    const auto setup = setup_us.load();
+    return setup ? setup : esp_timer_get_time() +
+                               int64_t(std::clamp(timeout, minimum, MaxWaitMs)) * 1000;
+  }
   std::mutex io;
   std::mutex socket_mutex;
   Layer proxy, upstream;
@@ -220,8 +229,7 @@ struct Tunnel {
   }
   bool connect(const char *destination, uint16_t destination_port,
                int timeout) {
-    const int64_t deadline = esp_timer_get_time() +
-                             int64_t(std::clamp(timeout, 1, MaxWaitMs)) * 1000;
+    const int64_t deadline = deadline_us(timeout, 1);
     const auto started = esp_timer_get_time();
     {
       std::lock_guard<std::mutex> lock(socket_mutex);
@@ -350,8 +358,7 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
         auto &s = context(handle);
         bool eof = false;
         const auto result = s.perform(
-            esp_timer_get_time() +
-                int64_t(std::clamp(timeout, 0, MaxWaitMs)) * 1000,
+            s.deadline_us(timeout),
             [&] {
               const auto count = mbedtls_ssl_read(
                   &s.upstream.ssl, reinterpret_cast<unsigned char *>(out),
@@ -364,8 +371,7 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
       [](esp_transport_handle_t handle, const char *data, int size,
          int timeout) {
         auto &s = context(handle);
-        return s.perform(esp_timer_get_time() +
-                             int64_t(std::clamp(timeout, 0, MaxWaitMs)) * 1000,
+        return s.perform(s.deadline_us(timeout),
                          [&] {
                            return mbedtls_ssl_write(
                                &s.upstream.ssl,
@@ -396,6 +402,11 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
       t, [](esp_transport_handle_t handle) { return handle; });
   esp_transport_set_default_port(t, 443);
   return t;
+}
+
+void set_setup_deadline(esp_transport_handle_t t, uint64_t deadline_ms) {
+  if (t)
+    context(t).setup_us = int64_t(deadline_ms) * 1000;
 }
 
 ConnectionFault tunnel_fault(esp_transport_handle_t t) {

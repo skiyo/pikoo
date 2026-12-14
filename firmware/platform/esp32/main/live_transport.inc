@@ -35,12 +35,13 @@ bool enqueue_control(std::string s) {
     fail_queue(9);
     return false;
   }
-  control_queue.push_back({connection_epoch.load(), std::move(s), greeting_control});
+  control_queue.push_back({connection_epoch.load(), std::move(s), greeting_control, start_control});
   return true; // Accepted by the bounded TX queue, not a delivery receipt.
 }
 bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
-               bool synthetic_silence = false, bool greeting = false) {
+               bool synthetic_silence = false, bool greeting = false,
+               bool start = false) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
   if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
@@ -61,6 +62,8 @@ bool send_wire(const std::string &s, uint32_t connection,
     send_last_us = elapsed;
     send_max_us = std::max(send_max_us.load(), elapsed);
     if (sent == int(s.size())) {
+      if (start && connection == connection_epoch)
+        history.note(now(), "start_sent");
       if (greeting && connection == connection_epoch) history.greeting(now(), false);
       if (samples) {
         ++upload_count;
@@ -70,7 +73,8 @@ bool send_wire(const std::string &s, uint32_t connection,
     }
   }
   if (tx_enabled && connection == connection_epoch) {
-    history.finish(now(), greeting ? "greeting_send_failed" : "websocket_send");
+    history.finish(now(), start ? "start_send_failed" :
+                 greeting ? "greeting_send_failed" : "websocket_send");
     net_down = true;
   }
   return false;
@@ -180,7 +184,11 @@ void end_socket() {
 void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   auto e = static_cast<esp_websocket_event_data_t *>(data);
   if (!tx_enabled) return;
+  // The client serializes events, and end_socket joins it before reuse.
+  static bool first_message = false;
   if (id == WEBSOCKET_EVENT_CONNECTED) {
+    pikoo::set_setup_deadline(tls_transport, 0);
+    first_message = true;
     int fd = esp_transport_get_socket(tls_transport), enabled = 1;
     int result =
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled));
@@ -241,6 +249,10 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   }
   fragment.append(e->data_ptr, e->data_len);
   if (e->fin && e->payload_offset + e->data_len == e->payload_len) {
+    if (first_message) {
+      first_message = false;
+      history.note(now(), "first_live_message");
+    }
     std::lock_guard<std::mutex> lock(in_mutex);
     if (incoming.size() < 32)
       incoming.push_back(std::move(fragment));
@@ -288,6 +300,9 @@ void begin(bool replace_socket = true) {
     net_down = true;
     return;
   }
+#if PIKOO_CAMERA_COMPANION
+  pikoo::set_setup_deadline(tls_transport, round_policy.connect_deadline());
+#endif
   esp_transport_set_default_port(tls_transport, 443);
   websocket_transport = esp_transport_ws_init(tls_transport);
   if (!websocket_transport) {

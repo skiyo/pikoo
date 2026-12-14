@@ -37,7 +37,8 @@
         message = std::move(control_queue.front());
         control_queue.pop_front();
       }
-      send_wire(message.json, message.connection, UINT32_MAX, 0, false, message.greeting);
+      send_wire(message.json, message.connection, UINT32_MAX, 0, false,
+                message.greeting, message.start);
     }
 #if PIKOO_CAMERA_COMPANION
     if (narration != Narration::None && !uploading && now() >= next_silence) {

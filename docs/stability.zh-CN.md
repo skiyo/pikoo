@@ -42,7 +42,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 
 | 信号 | 检查点 |
 |---|---|
-| `wifi_unavailable`、`wifi_lost`、`clock_timeout`、`connect_timeout` | Wi-Fi、校时及 WebSocket 握手合计限时 15 秒。按时握手后至少留 5 秒等待 Live 启动，整个建连阶段最多 20 秒。 |
+| `wifi_unavailable`、`wifi_lost`、`clock_timeout`、`connect_timeout` | 从拨号到 Live 确认启动共用 20 秒。核对 Wi-Fi、校时、代理、TLS 和 WebSocket 进度。 |
+| `live_start_timeout`、`start_send_failed` | WebSocket 已连通。检查 `start_sent`（本地发送成功）、`first_live_message`（首个完整文本回包）和 `live_started`（有效启动确认）。前两项均不能单独证明 Live 已就绪。 |
 | `dns_error`、`tcp_error`、`socket_error`、`proxy_error`、`tls_timeout` | 查看失败前的数值事件，区分域名解析、TCP、套接字等待、代理协商和 TLS 握手。代理返回 HTTP 200 仅说明隧道已建立。 |
 | `authentication`、`rate_limit`、`tls_error`、`websocket_error`、`remote_close`、`live_protocol` | 分别排查认证、限流、TLS、传输、远端关闭和服务事件。`ws_close_code=0` 表示未取得关闭码。 |
 | `cue_failed`、`cue_timeout`、`speaker_prepare`、`speaker_write` | 接通音有独立的 3 秒期限。核对 `audio_tx_errors`。已经听到部分声音仍可能在末尾失败。 |
@@ -51,7 +52,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `microphone_start`、`microphone_read`、`queue_overflow`、`*_stall` | 查看采音错误、队列编号和对应任务。修复后通过下一次主动唤醒验证可恢复性。 |
 | `standby`、`muted`、`K2_exit`、`K2_cancel` | 区分正常返回、静音、长按退出和连接中取消。问候尚无语音时短按 K2 会取消。 |
 
-问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。成功后无有效交流 30 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
+问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。成功后无有效交流 45 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
 
 ## 可选硬件
 

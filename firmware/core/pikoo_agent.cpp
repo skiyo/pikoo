@@ -704,8 +704,7 @@ bool LiveAgent::announce(bool farewell) {
   auto message = event("session.commentary.append");
   cJSON_AddNullToObject(message.get(), "delegation_id");
   const std::string instruction =
-      farewell ? "The conversation has been quiet for 30 seconds. Say one "
-                 "short friendly "
+      farewell ? "The conversation has been quiet. Say one short friendly "
                  "goodbye now before standby. Do not ask a question. Speak in "
                : "The user just woke you. Briefly greet in ";
   set_text(message.get(), "content",

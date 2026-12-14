@@ -202,25 +202,26 @@ void simulate_shutter() {
   assert(mic(true) == Microphone::Live);
   microphone_frame();
   assert(uploaded_frames == 1);
-  assert(!policy.idle_due(39499, 0, false, false, false));
-  assert(policy.idle_due(39500, 0, false, false, false));
-  policy.retire(39500);
+  assert(!policy.idle_due(54499, 0, false, false, false));
+  assert(policy.idle_due(54500, 0, false, false, false));
+  policy.retire(54500);
   assert(mic(true) == Microphone::Off);
   connection.speech_drained = false;
-  assert(policy.tick(39800, connection) == Action::None);
+  assert(policy.tick(54800, connection) == Action::None);
   connection.speech_drained = true;
-  assert(policy.tick(40800, connection) == Action::Standby);
+  assert(policy.tick(55800, connection) == Action::Standby);
   policy.standby();
   assert(mic(false) == Microphone::LocalWake);
 
   // An offline wait or interrupted greeting never grants live capture.
-  policy.connect(41000, Prompt::Ringback);
+  policy.connect(0, Prompt::Ringback);
   connection = {false, false, false, false, true, true, false};
-  assert(policy.tick(55999, connection) == Action::Ringback);
-  assert(policy.tick(56000, connection) == Action::Offline);
-  policy.offline(56000);
+  assert(policy.tick(19999, connection) == Action::Ringback);
+  assert(policy.tick(20000, connection) == Action::Offline);
+  assert(std::string_view(policy.connect_failure()) == "connect_timeout");
+  policy.offline(20000);
   assert(mic(false) == Microphone::Off);
-  assert(policy.tick(57800, connection) == Action::Standby);
+  assert(policy.tick(21800, connection) == Action::Standby);
   policy.standby();
   policy.connect(58000, Prompt::None);
   connection = {true, false, false, false, false, true, true};
@@ -246,33 +247,44 @@ void simulate_shutter() {
   policy.retire(83000);
   assert(policy.tick(83001, connection) == Action::Standby);
 
-  // Reproduce the unplugged Audio Board trace. At 14.967 s the socket
-  // upgraded, with only 33 ms left for the Live response.
-  policy.connect(0, Prompt::Ringback);
+  // With the screen attached, cold boot dialled at 948 ms and HTTP
+  // upgraded at 9680 ms. The previous policy dropped it at 15949 ms.
   connection = {true, false, false, false, true, true, true};
-  policy.websocket_ready(14967);
-  assert(policy.tick(15060, connection) == Action::None);
+  policy.connect(948, Prompt::Ringback);
+  assert(policy.connect_deadline() == 20948);
+  assert(!policy.websocket_ready(947));
+  assert(policy.websocket_ready(9680));
+  assert(!policy.websocket_ready(15949));
+  assert(policy.tick(15949, connection) == Action::None);
+  assert(policy.tick(20947, connection) == Action::None);
   assert(mic(false) == Microphone::Off);
-  assert(policy.live_ready(16544) == Action::PlayConnected);
+  assert(policy.live_ready(20947) == Action::PlayConnected);
+  assert(!policy.connect_deadline());
+  assert(!policy.websocket_ready(20947));
   assert(mic(true) == Microphone::Off);
-  policy.connect(0, Prompt::Ringback);
-  policy.websocket_ready(14967);
-  policy.websocket_ready(18000); // duplicate cannot restart the timer
-  assert(policy.tick(19966, connection) == Action::None);
-  assert(policy.tick(19967, connection) == Action::Offline);
-  policy.connect(0, Prompt::Ringback);
-  policy.websocket_ready(100);
-  policy.websocket_ready(14000);
-  assert(policy.tick(15000, connection) == Action::Offline);
-  policy.connect(0, Prompt::Ringback);
-  policy.websocket_ready(15000);
-  assert(policy.live_ready(15001) == Action::Offline);
-  policy.connect(100000, Prompt::Ringback);
-  policy.websocket_ready(14967); // previous session
-  policy.websocket_ready(114999);
-  assert(policy.live_ready(119998) == Action::PlayConnected);
 
-  for (uint64_t ready : {4000, 10000, 14000, 14100, 14500, 14990}) {
+  policy.connect(948, Prompt::Ringback);
+  assert(policy.websocket_ready(9680));
+  assert(policy.tick(20948, connection) == Action::Offline);
+  assert(std::string_view(policy.connect_failure()) == "live_start_timeout");
+  assert(policy.live_ready(20948) == Action::Offline);
+
+  // The old headless trace remains valid. No early, late, stale or
+  // duplicate socket callback can extend the one setup deadline.
+  for (uint64_t opened : {100, 8732, 14967, 15000, 18000, 19999}) {
+    policy.connect(100000, Prompt::Ringback);
+    assert(!policy.websocket_ready(14967));
+    assert(policy.websocket_ready(100000 + opened));
+    assert(!policy.websocket_ready(119999));
+    assert(policy.connect_deadline() == 120000);
+    assert(policy.tick(119999, connection) == Action::None);
+    assert(policy.tick(120000, connection) == Action::Offline);
+    assert(mic(false) == Microphone::Off);
+  }
+  policy.connect(0, Prompt::Ringback);
+  assert(!policy.websocket_ready(20000));
+  assert(policy.live_ready(20001) == Action::Offline);
+  for (uint64_t ready : {4000, 10000, 14000, 14100, 14500, 14990, 15001, 19999}) {
     policy.connect(0, Prompt::Ringback);
     connection = {true, false, false, true, true, true, true};
     assert(policy.live_ready(ready) == Action::PlayConnected);
@@ -300,11 +312,11 @@ void simulate_shutter() {
   assert(policy.tick(14100, connection) == Action::Offline);
   policy.connect(0, Prompt::Ringback);
   assert(!policy.received());
-  assert(policy.live_ready(15000) == Action::Offline);
+  assert(policy.live_ready(20000) == Action::Offline);
   policy.connect(0, Prompt::Ringback);
-  assert(policy.live_ready(14999) == Action::PlayConnected);
+  assert(policy.live_ready(19999) == Action::PlayConnected);
   connection.prompt_pending = true;
-  assert(policy.tick(17999, connection) == Action::Offline);
+  assert(policy.tick(22999, connection) == Action::Offline);
   camera.probe = [] { return PluginState::Ready; };
   assert(std::string_view(camera_state(camera, true, false)) == "ready");
   enabled = false;
@@ -328,10 +340,16 @@ int main() {
 
   Inactivity quiet;
   quiet.start(100);
-  assert(!quiet.due(30099, 0, false, false, false));
-  assert(quiet.due(30100, 0, false, false, false));
-  assert(!quiet.due(30100, 0, false, false, true));
-  assert(quiet.due(33100, 0, false, false, true));
+  assert(!quiet.due(45099, 0, false, false, false));
+  assert(quiet.due(45100, 0, false, false, false));
+  assert(!quiet.due(45100, 0, false, false, true));
+  assert(quiet.due(48100, 0, false, false, true));
+
+  Inactivity addressed;
+  addressed.start(100);
+  assert(!addressed.due(45100, 45000, false, false, false));
+  assert(!addressed.due(89999, 45000, false, false, false));
+  assert(addressed.due(90000, 45000, false, false, false));
 
   Inactivity ongoing;
   ongoing.start(100);
@@ -340,6 +358,6 @@ int main() {
   assert(!ongoing.due(83000, 82000, false, false, false));
   assert(!ongoing.due(118000, 82000, true, false, false));
   assert(!ongoing.due(152000, 82000, false, true, false));
-  assert(!ongoing.due(181999, 82000, false, false, false));
-  assert(ongoing.due(182000, 82000, false, false, false));
+  assert(!ongoing.due(196999, 82000, false, false, false));
+  assert(ongoing.due(197000, 82000, false, false, false));
 }

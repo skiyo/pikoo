@@ -6,6 +6,8 @@
 namespace pikoo {
 // Verified TLS to the requested endpoint, optionally inside HTTPS CONNECT.
 esp_transport_handle_t service_transport(const NetworkConfig &network);
+// Absolute monotonic time in ms, or zero for the ordinary per-I/O limits.
+void set_setup_deadline(esp_transport_handle_t transport, uint64_t deadline_ms);
 ConnectionFault tunnel_fault(esp_transport_handle_t transport);
 int tunnel_status(esp_transport_handle_t transport);
 void abort_tunnel(esp_transport_handle_t transport);

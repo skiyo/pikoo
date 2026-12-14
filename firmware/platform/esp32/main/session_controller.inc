@@ -196,8 +196,7 @@ void session_task(void *) {
       agent.interrupt(now());
     const auto at = now();
     const auto opened = net_open_at.exchange(0);
-    if (opened && active)
-      round_policy.websocket_ready(opened);
+    const bool start_live = opened && active && round_policy.websocket_ready(opened);
     switch (round_policy.tick(at, {prompt_pending(), prompt_played == prompt_request,
                                    net_down || overflow, voice_connected, active,
                                    round_network && wifi_enabled && agent_ready && audio_ready,
@@ -235,14 +234,15 @@ void session_task(void *) {
     }
     if (cancel_request.exchange(false) && active)
       begin();
-    const auto opened = net_open_at.exchange(0);
+    const bool start_live = net_open_at.exchange(0) != 0;
 #endif
-    if (opened && active && !net_down && !overflow) {
+    if (start_live && active && !net_down && !overflow) {
 #if PIKOO_HAS_CAMERA
       const bool photo_controls = photo_screen_ready();
 #else
       constexpr bool photo_controls = false;
 #endif
+      start_control = true;
       agent.start(now(), interaction.greeting_pending(),
                   agent_config.audio_rate, photo_controls
 #if PIKOO_HAS_CAMERA
@@ -257,6 +257,7 @@ void session_task(void *) {
                   reader_pending()
 #endif
       );
+      start_control = false;
     }
     if (overflow.exchange(false) && active) {
       net_down = true;
@@ -400,7 +401,7 @@ void session_task(void *) {
               (!network_ready() || time(nullptr) < 1700000000)) {
             if (deferred_usb_ask.empty()) {
               deferred_usb_ask = r.args;
-              usb_join_until = now() + pikoo::camera_companion::Inactivity::ConnectMs;
+              usb_join_until = now() + 15000; // USB tool requests have their own Wi-Fi budget.
               usb_link = true;
               set_round_network(true);
             } else {

@@ -97,7 +97,7 @@ void round_offline(uint64_t at) {
                  !agent_ready ? "config_unavailable" :
                  !network_ready() ? "wifi_unavailable" :
                  time(nullptr) < 1700000000 ? "clock_timeout" :
-                 !voice_connected ? "connect_timeout" :
+                 !voice_connected ? round_policy.connect_failure() :
                  round_policy.phase() == RoundPhase::Connected ?
                     (prompt_pending() ? "cue_timeout" : "cue_failed") :
                  round_policy.phase() == RoundPhase::Greeting ?
