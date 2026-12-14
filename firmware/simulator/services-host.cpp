@@ -86,8 +86,10 @@ int main() {
       plugins.tick(now);
       backend.tick(now);
       live.tick(now);
-    } else if (op == "live_start")
+    } else if (op == "live_start") {
+      backend.end_session();
       live.start(now, false);
+    }
     else if (op == "receive")
       live.receive(pikoo::json(pikoo::field(q.get(), "message")), now);
     else if (op == "snapshot_load")

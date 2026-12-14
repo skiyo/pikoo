@@ -149,6 +149,12 @@ class Services(unittest.TestCase):
                     if name in ('memory_update', 'memory_forget'):
                         args['id'] = mid
                     key = name + str(lang)
+                    if name == 'memory_clear':
+                        first = 'clear all memories' if lang == 1 else '清空记忆'
+                        ask = self.core.call('start', id=key+'-ask', now=90,
+                                             history=[dict(role='user', content=first)])
+                        self.assertFalse(ask['requests'])
+                        self.assertIn('confirm', str(ask['replies']))
                     history = [dict(role='user', content=user)]
                     r = self.core.call('start', id=key, history=history, now=100)['requests'][0]
                     self.assertIn(name, [t['name'] for t in json.loads(r['body'])['tools']])
@@ -216,6 +222,55 @@ class Services(unittest.TestCase):
             self.core.call('receive',message=dict(type='session.input_transcript.delta',event_id='stop-test',delta=phrase),now=110)
             out=self.core.call('receive',message=dict(type='decision.event',source_event_id='stop-test',source_event_type='session.input_transcript.delta',event=dict(type='decision.completed',decision=dict(answers=[dict(name='interaction',choice='interrupt')]))),now=111)
             self.assertEqual(any(json.loads(x)['type']=='session.instructions.append' for x in out['send']),interrupt,phrase)
+    def test_wrong_action_never_grants_bulk_permission(self):
+        self.core.call('configure', config=config())
+        def start(key, utterance, now=100):
+            return self.core.call('start', id=key, now=now, history=[
+                dict(role='user', content=utterance)])
+        def wrong(key, words, name, args, now=100):
+            req = start(key, words, now)['requests'][0]
+            out = self.complete(req, response('openai_responses', [
+                tool('openai_responses', name, args, call=key)]), now=now+1)
+            item = json.loads(out['requests'][0]['body'])['input'][-1]
+            return json.loads(item['output']), json.loads(out['snapshot'])
+        save, seeded = wrong('seed', '记住我喜欢猫', 'memory_save', dict(value='cats'))
+        self.assertIn('id', save)
+        clear = dict(confirmed=True)
+        for i, words in enumerate(('我不确认清空记忆', '我不 确认清空记忆', '确认清空记忆',
+                                   '如果我说确认清空记忆', '她说确认清空记忆', '先别清空记忆',
+                                   'I do not confirm clearing memories')):
+            receipt, state = wrong('deny'+str(i), words, 'memory_clear', clear)
+            self.assertIn('error', receipt)
+            self.assertEqual(seeded['memory'], state['memory'])
+        add = dict(group='shopping', operation='add', entry='猫粮')
+        wrong('add', '请把猫粮加入购物清单', 'family_list', add)
+        for i, words in enumerate(('我的购物清单里有什么', '把猫粮加入购物清单', '别删掉购物清单里的猫粮',
+                                   '我想知道购物清单有没有猫粮', 'what is in my shopping list')):
+            receipt, state = wrong('list'+str(i), words, 'family_list', dict(add, operation='remove'))
+            self.assertIn('error', receipt)
+            self.assertEqual(['猫粮'], state['shopping'])
+        for i, words in enumerate(('先别打开相机', '我不打算待机', '小熊说打开相机', '假设你待机')):
+            camera = '相机' in words
+            receipt, _ = wrong('body'+str(i), words, 'camera_control' if camera else 'body_perform',
+                               dict(action='open' if camera else 'sleep'))
+            self.assertIn('error', receipt)
+        start('arm', '清空记忆')
+        self.core.call('live_start', now=110)
+        receipt, _ = wrong('other', '确认清空记忆', 'memory_clear', clear, 150)
+        self.assertIn('error', receipt)
+        start('arm2', '清空记忆')
+        receipt, _ = wrong('late', '确认清空记忆', 'memory_clear', clear, 30100)
+        self.assertIn('error', receipt)
+        start('arm3', '清空购物清单')
+        receipt, _ = wrong('mismatch', '确认清空记忆', 'memory_clear', clear, 120)
+        self.assertIn('error', receipt)
+        start('arm4', '清空购物清单')
+        receipt, state = wrong('clear', '确认清空购物清单', 'family_list',
+                               dict(group='shopping', operation='clear', confirmed=True), 180)
+        self.assertTrue(receipt['ok'])
+        self.assertEqual([], state['shopping'])
+        self.assertEqual(seeded['memory'], state['memory'])
+
     def test_independent_providers_and_tool_loop(self):
         for protocol in ['openai_responses','openai_chat_completions']:
             for search in ['tavily','openai_responses']:
@@ -271,10 +326,14 @@ class Services(unittest.TestCase):
         r=self.start();out=self.complete(r,dict(status='incomplete',output=[tool('openai_responses','memory_save',dict(value='不保存'))]));self.assertFalse(json.loads(out['snapshot'])['memory'])
         r=self.start();out=self.core.call('complete',token=r['token'],status=200,body='x'*65537,now=101);self.assertTrue(out['replies']);self.assertFalse(out['requests'])
     def test_duplicate_call_and_restart_persistence(self):
-        r=self.start();call=tool('openai_responses','family_list',dict(group='todo',operation='add',entry='测试待办'))
+        self.core.call('configure', config=config())
+        def todo():
+            return self.core.call('start', id='todo', now=100,
+                                  history=[dict(role='user', content='把测试待办加入待办清单')])['requests'][0]
+        r=todo();call=tool('openai_responses','family_list',dict(group='todo',operation='add',entry='测试待办'))
         out=self.complete(r,response('openai_responses',[call,call]));snapshot=out['snapshot'];self.assertEqual(json.loads(snapshot)['todo'],['测试待办'])
         self.assertTrue(self.core.call('snapshot_load',snapshot=snapshot)['loaded']);self.assertFalse(self.core.call('snapshot_load',snapshot=snapshot+'garbage')['loaded'])
-        r=self.start();out=self.complete(r,response('openai_responses',[call]));self.assertIn('already_applied',out['requests'][0]['body'])
+        r=todo();out=self.complete(r,response('openai_responses',[call]));self.assertIn('already_applied',out['requests'][0]['body'])
     def test_live_client_delegation_uses_classified_context(self):
         self.core.call('configure',config=config());out=self.core.call('live_start',now=100)
         session=json.loads(out['send'][0])['session'];self.assertEqual(session['delegation']['type'],'client');self.assertEqual(session['model'],'fixture-live');self.assertNotIn('fixture-reason',str(session))

@@ -49,8 +49,43 @@ struct TurnPolicy {
         return true;
     return false;
   }
+  // Deliberately small grammar for irreversible bulk actions. An
+  // affirmative phrase alone never grants an execution ticket.
+  std::string clear_target(bool confirmation) const {
+    std::string phrase = user;
+    for (auto mark : {"。", "，", ",", ".", "!", "！"})
+      for (auto i = phrase.find(mark); i != phrase.npos; i = phrase.find(mark))
+        phrase.erase(i, std::string(mark).size());
+    for (auto prefix : {"pikoo ", "pikoo", "请", "please "})
+      if (!phrase.rfind(prefix, 0)) phrase.erase(0, std::string(prefix).size());
+    if (confirmation) {
+      bool found = false;
+      for (auto prefix : {"我确认", "确认", "i confirm ", "confirm "}) {
+        if (phrase.rfind(prefix, 0)) continue;
+        phrase.erase(0, std::string(prefix).size());
+        found = true;
+        break;
+      }
+      if (!found) return {};
+    }
+    if (phrase == "清空记忆" || phrase == "清空所有记忆" ||
+        phrase == "clear all memories" || phrase == "clear memory")
+      return "memory";
+    if (phrase == "清空购物清单" || phrase == "clear my shopping list" ||
+        phrase == "clear the shopping list") return "shopping";
+    if (phrase == "清空待办" || phrase == "清空待办清单" ||
+        phrase == "clear my todo list" || phrase == "clear the todo list") return "todo";
+    return {};
+  }
   bool negative() const {
     return user.empty() ||
+           has({"不确认", "没确认", "不打算", "不希望", "不需要", "不想", "不可以",
+                "不让", "不用", "别", "没有说", "并非", "先等等", "要是", "假设",
+                "能否", "是不是", "为什么", "有没有", "刚才说", "说的是", "说打开", "说待机", "说清空", "照着念",
+                "怎么", "如果", "取消", "不 清", "不 确", "别 打", "not ", "no ",
+                "n’t ", "n't ", "wouldn't", "dont ", "cancel ", "pretend ",
+                "hypothetically", "if i ", "if we ", "do i ", "did i ", "would it ",
+                "did you ", "why ", "whether ", "‘", "“", "「", "『", "”"}) ||
            has({"你能看到",     "你看得到",    "已经打开",     "打开了吗",
                 "是否打开",     "开着吗",      "关着吗",       "如何",
                 "怎么打开",     "怎么关闭",    "会不会拍",     "别调",
@@ -93,14 +128,43 @@ struct TurnPolicy {
       return true;
     if (n == "camera_control" && a == "status")
       return true;
-    if (negative())
+    if (n == "body_perform" && (user == "别说了" || user == "不用了"))
+      return !args || a == (user == "别说了" ? "stop_speaking" : "sleep");
+    if (negative()) return false;
+    const bool household = n == "family_list" || n.rfind("memory_", 0) == 0;
+    if (household && has({"有什么", "有哪些", "看看", "查一下", "查询", "多少",
+                          "能不能", "是否", "吗", "么", "？", "?", "what ", "what's",
+                          "show ", "tell me", "read ", "which ", "how many", "can i "}))
       return false;
     if (n == "memory_clear" ||
         (n == "family_list" && text(args, "operation") == "clear"))
-      return has({"确认", "confirm"}) &&
-             has({"清空", "全部删除", "clear", "delete all"}) &&
-             (n == "memory_clear" ? has({"记忆", "memory", "memories"})
-                                  : has({"清单", "待办", "list", "todo"}));
+      return clear_target(true) == (n == "memory_clear" ? "memory" : text(args, "group")) &&
+             !clear_target(true).empty();
+    const bool shopping = has({"购物", "shopping"});
+    const bool todo = has({"待办", "todo", "to-do", "to do list"});
+    if (n == "family_list") {
+      if (!args) return shopping || todo || has({"清单", "list"});
+      if (shopping == todo || text(args, "group") != (shopping ? "shopping" : "todo"))
+        return false;
+      const auto op = text(args, "operation");
+      const bool add = has({"加到", "加入", "添加", "加上", "放进", "记到", "列入",
+                            "add ", "put ", "append "});
+      const bool remove = has({"删除", "移除", "去掉", "删掉", "划掉", "remove ", "delete "});
+      const bool replace = has({"改为", "改成", "换成", "替换", "replace ", "change "});
+      if (int(add) + remove + replace != 1 || has({"清空", "全部", "所有", "clear ", " all "}))
+        return false;
+      if (op == "add") return add;
+      auto mentioned = [&](const char *key) {
+        std::string entry = text(args, key);
+        for (auto &c : entry)
+          if (c >= 'A' && c <= 'Z') c += 32;
+        return !entry.empty() && user.find(entry) != user.npos;
+      };
+      return mentioned("entry") && ((op == "remove" && remove) ||
+             (op == "replace" && replace && mentioned("replacement")));
+    }
+    if (household && (shopping || todo || has({"清单", "list ", "清空", "clear ", "全部删除", "delete all"})))
+      return false;
     if (n == "memory_update")
       return has({"改一下", "更新", "更正", "改为", "改成", "纠正", "update",
                   "correct", "change my", "replace"});
@@ -111,10 +175,8 @@ struct TurnPolicy {
              !has({"你记住了", "记住了吗", "do you remember",
                    "did you remember", "can you recall"});
     if (n == "memory_forget")
-      return has(
-          {"忘掉", "忘记", "删除", "删掉", "forget", "delete", "remove"});
-    if (n == "family_list")
-      return has({"清单", "购物", "待办", "todo", "to-do", "shopping", "list"});
+      return has({"记忆", "记录", "偏好", "memory", "preference", "record"}) &&
+             has({"忘掉", "忘记", "删除", "删掉", "forget ", "delete ", "remove "});
     if (n == "camera_control") {
       bool capture =
           has({"拍照", "拍一", "拍下", "拍张", "照一张", "帮我看", "看看这",

@@ -97,7 +97,7 @@ static std::string tool_definition(const std::string &name, const char *desc,
 #include "search/tools.inc"
 
 void BackendAgent::configure(const AgentConfig &c) {
-  cancel();
+  end_session();
   config_ = c;
   tools_ = ToolRegistry{};
   protect(false);
@@ -108,6 +108,7 @@ void BackendAgent::cancel() {
   weather_date_.clear();
   weather_city_.clear();
   user_.clear();
+  clear_grant_.clear();
   calls_.clear();
   body_receipts_.clear();
   input_.reset();
@@ -131,6 +132,23 @@ void BackendAgent::start(const std::string &id, const std::string &history,
     return;
   }
   prepare_turn();
+  TurnPolicy turn(user_);
+  const auto target = turn.clear_target(false);
+  const auto confirmation = turn.clear_target(true);
+  // Only the next independent delegation, on this connection and for
+  // this exact group, may consume the one-shot device confirmation.
+  if (storage_ready_ && !confirmation.empty() && confirmation == pending_clear_ &&
+      now < confirm_until_ && id != pending_id_)
+    clear_grant_ = confirmation;
+  pending_clear_.clear();
+  if (storage_ready_ && !target.empty()) {
+    pending_clear_ = target;
+    pending_id_ = id;
+    confirm_until_ = now + 30000;
+    finish("No changes yet. Ask the user to explicitly confirm clearing " +
+           target + " in a separate turn within 30 seconds, naming the same target.");
+    return;
+  }
   // A forecast can need local clock lookup, hosted search and final synthesis.
   // Bound it separately without extending device actions or JPEG uploads.
   if (TurnPolicy(user_).weather())
@@ -512,8 +530,16 @@ void BackendAgent::advance(uint64_t now) {
     auto args = parse(call.arguments);
     if (!cJSON_IsObject(args.get()) ||
         !TurnPolicy(user_).eligible(call.name, args.get()) ||
-        (call.name == "family_list" && !storage_ready_))
+        ((call.name == "family_list" || call.name.rfind("memory_", 0) == 0) &&
+         !storage_ready_))
       return result(tool_error("permission_denied"), now);
+    if (call.name == "memory_clear" ||
+        (call.name == "family_list" && text(args.get(), "operation") == "clear")) {
+      const auto target = call.name == "memory_clear" ? "memory" : text(args.get(), "group");
+      if (clear_grant_.empty() || clear_grant_ != target || now >= confirm_until_)
+        return result(tool_error("confirmation_required"), now);
+      clear_grant_.clear();
+    }
   }
   if (!tools_.execute(call.name, call.id, call.arguments, now))
     result(tool_error(call.name == "web_search" || call.name == "read_webpage" ||

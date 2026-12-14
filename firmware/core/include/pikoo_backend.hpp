@@ -57,6 +57,12 @@ public:
   void complete(const HttpResult &result, uint64_t now);
   void tick(uint64_t now);
   void cancel();
+  void end_session() {
+    cancel();
+    pending_clear_.clear();
+    pending_id_.clear();
+    confirm_until_ = 0;
+  }
   void network_unavailable();
   bool busy() const { return !id_.empty(); }
   uint64_t token() const { return token_; }
@@ -84,6 +90,8 @@ private:
   void finish(const std::string &message);
   void prepare_turn();
   bool storage_ready_ = true;
+  std::string pending_clear_, pending_id_, clear_grant_;
+  uint64_t confirm_until_ = 0;
   std::function<std::string()> skills_;
   std::string user_, weather_date_, weather_city_, city_context_, default_city_;
   FamilyStore &store_;

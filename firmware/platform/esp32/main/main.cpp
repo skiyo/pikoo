@@ -786,6 +786,7 @@ void end_socket() {
     local_audio_at = 0;
     local_interrupt_gate = local_interrupt_ack = false;
     local_interrupt_quiet = 0;
+    backend.end_session();
     agent.flush_context();
     agent.reset();
   }
