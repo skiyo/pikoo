@@ -210,7 +210,8 @@ bool draw(const Scene &scene) {
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
   view.fade = scene.fade;
   view.save_ready = scene.save_ready;
-  std::copy_n(scene.buttons.begin(), std::min<size_t>(scene.buttons.size(), 5),
+  std::copy_n(scene.buttons.begin(),
+              std::min(scene.buttons.size(), view.buttons.size() - 1),
               view.buttons.begin());
   if (scene.remaining)
     std::snprintf(view.countdown.data(), view.countdown.size(), "%u", scene.remaining % 100);

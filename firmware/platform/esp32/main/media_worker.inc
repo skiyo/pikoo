@@ -44,11 +44,12 @@ bool queue_file(MediaJob job) {
   xTaskNotifyGive(sd_worker);
   return true;
 }
-bool save_work(pikoo::WorkProduct work, unsigned card, uint64_t token) {
+bool save_work(pikoo::WorkProduct work, const std::string &request,
+               unsigned card, uint64_t token) {
   MediaJob job(MediaJob::Work);
   job.token = token;
   job.generation = card;
-  job.file.kind = work.kind;
+  job.file.kind = pikoo::FileService::folder(request);
   job.file.title = std::move(work.title);
   job.content = std::move(work.body);
   writing_token = token;

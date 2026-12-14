@@ -215,7 +215,8 @@ void library_result(MediaJob &job) {
     library.total = job.count;
     library.selected = job.entries.front();
     auto &e = library.selected;
-    const char *category[] = {"", "照片", "故事", "笔记", "报告", "计划"};
+    const char *category[] = {"",     "照片", "故事", "笔记",
+                              "报告", "计划", "作品"};
     auto label = std::string(category[unsigned(e.kind)]) + "  " +
                  std::to_string(library.index + 1) + "/" +
                  std::to_string(library.total);
@@ -337,10 +338,12 @@ void library_tick(uint64_t at) {
     if (library.photos)
       request_item(MediaJob::Album);
     else
-      show_page(Page::Category, "我的作品\n1 故事    2 笔记\n3 报告    4 计划",
-                "1234x");
-  } else if (library.page == Page::Category && c >= '1' && c <= '4') {
-    library.category = pikoo::FileKind(int(pikoo::FileKind::Story) + c - '1');
+      show_page(Page::Category, "1 全部     2 故事\n3 笔记     4 报告\n5 计划",
+                "12345x");
+  } else if (library.page == Page::Category && c >= '1' && c <= '5') {
+    library.category =
+        c == '1' ? pikoo::FileKind::None
+                 : pikoo::FileKind(int(pikoo::FileKind::Story) + c - '2');
     request_item(MediaJob::Works);
   } else if (library.page == Page::Index) {
     if (c == 'y')

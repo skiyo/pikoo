@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <ctime>
 #include <initializer_list>
+#include <string_view>
 namespace pikoo {
 inline bool timezone_minutes(const std::string &z, int &minutes) {
   if (z == "Asia/Shanghai" || z == "UTC") {
@@ -160,9 +161,56 @@ struct TurnPolicy {
           "search memories","更正","改成","改为","更新","忘掉","忘记","删掉",
           "删除","update ","forget ","correct ","delete "});
   }
+  // Decide whether a finished written deliverable was explicitly requested.
+  // Its subject and eventual destination are irrelevant to this permission.
+  bool wants_document() const {
+    if (negative() || denied_read() || !save_text().empty() ||
+        has({"写了", "写过",   "谁写",   "写的",     "写什么",   "写作业",
+             "写字", "看看",   "我正在", "读一下",   "读一遍",   "阅读",
+             "朗读", "记住",   "记忆",   "待办",     "购物清单", "写入",
+             "写到", "有什么", "什么是", "哪个",     "哪些",     "有谁",
+             "吗",   "?",      "？",     "清空",     "删除",     "聊天",
+             "密码", "密钥",   "验证码", "对话原文", "转写"}) ||
+        has({"what is ", "what are ", "which ", "who ", "what did", "did we",
+             "have we", "we wrote", "off the record", "read back", "remember ",
+             "memories", "shopping list", "todo list", "password", "api key",
+             "transcript", "chat history"}))
+      return false;
+    std::string_view request = user;
+    for (auto prefix :
+         {"pikoo，", "pikoo, ", "pikoo ", "请", "麻烦你", "帮我", "给我",
+          "我们一起", "一起", "please ", "could you ", "can you "})
+      if (!request.rfind(prefix, 0))
+        request.remove_prefix(std::string_view(prefix).size());
+    for (auto verb :
+         {"写", "创作", "起草", "撰写", "拟一份", "制定", "整理成", "整理一份",
+          "编写", "编一首", "write ", "compose ", "draft "})
+      if (!request.rfind(verb, 0) &&
+          request.size() > std::string_view(verb).size())
+        return true;
+    // A compound request can contain an explicit written output after
+    // the initial instruction. Do not treat discussion as an order.
+    if (!request.rfind("调研", 0) || !request.rfind("研究", 0) ||
+        !request.rfind("research ", 0))
+      return has(
+          {"写份", "写一", "写成", "整理成", "出一份", "write a ", "draft a "});
+    bool creation = false;
+    for (auto verb : {"整理", "制作", "做一份", "做个", "做份", "生成",
+                      "create ", "prepare ", "make ", "produce "})
+      if (!request.rfind(verb, 0))
+        creation = true;
+    if (!creation)
+      return false;
+    return has({"写份",     "写一",     "写成",     "整理成",
+                "文档",     "笔记",     "报告",     "方案",
+                "故事",     "计划",     "学习资料", "今天学到的",
+                "markdown", "document", "write a ", "notes",
+                "report",   "plan",     "story",    "study guide"});
+  }
   bool task_context() const {
     // Data isolation only. Asking for work never grants household access.
-    return has({"帮我写",  "写一",      "写份",     "讲个",      "讲一",
+    return wants_document() ||
+           has({"帮我写",  "写一",      "写份",     "讲个",      "讲一",
                 "制作",    "调研",      "整理一",   "进度",      "接着",
                 "继续",    "上次的",    "给我编",   "创作",      "写个",
                 "做个",    "写篇",      "一起做",   "故事",      "游戏",

@@ -57,7 +57,8 @@ public:
   // Only the successful final answer can produce a document. Driver chooses
   // path, key and sequence; service text is never a file-system operation.
   std::function<unsigned()> media_generation;
-  std::function<bool(WorkProduct, unsigned, uint64_t)> submit_work;
+  std::function<bool(WorkProduct, const std::string &, unsigned, uint64_t)>
+      submit_work;
   void work_saved(uint64_t token, bool ok);
   bool register_memory_tools();
   bool register_clock_tool(ToolRegistry::Available ready);
@@ -99,7 +100,7 @@ private:
   void finish(const std::string &message);
   void prepare_turn();
   bool storage_ready_ = true;
-  FileKind product_ = FileKind::None;
+  bool document_requested_ = false;
   unsigned media_ = 0;
   std::string waiting_work_;
   bool work_error_ = false;

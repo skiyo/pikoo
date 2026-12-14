@@ -19,9 +19,12 @@
 namespace pikoo {
 namespace {
 using S = std::string;
-const char *dirs[] = {"META", "PHOTOS", "STORIES", "NOTES", "REPORTS", "PLANS"};
+const char *dirs[] = {"META",    "PHOTOS", "STORIES", "NOTES",
+                      "REPORTS", "PLANS",  "WORKS"};
 constexpr size_t max_photo = 256 * 1024;
-bool valid(FileKind k) { return k >= FileKind::Photo && k <= FileKind::Plan; }
+bool valid(FileKind k) {
+  return k >= FileKind::Photo && k <= FileKind::Document;
+}
 S file(unsigned n, FileKind k) {
   char name[36];
   snprintf(name, sizeof name, "/%s/%08u.%s", dirs[unsigned(k)], n,
@@ -81,6 +84,25 @@ bool same(const S &a, const S &b) {
   return !diff;
 }
 } // namespace
+// This is called only after final content is validated. Keep the request
+// out of the SD queue, metadata and file. Folder choice grants no permissions.
+FileKind FileService::folder(const S &request) {
+  auto names = [&](std::initializer_list<const char *> terms) {
+    for (auto term : terms)
+      if (request.find(term) != S::npos)
+        return true;
+    return false;
+  };
+  if (names({"笔记", "学习资料", "notes", "study guide"}))
+    return FileKind::Note;
+  if (names({"报告", "调研结果", "report"}))
+    return FileKind::Report;
+  if (names({"计划", "方案", "日程表", "plan", "schedule"}))
+    return FileKind::Plan;
+  if (names({"故事", "童话", "小说", "story", "tale"}))
+    return FileKind::Story;
+  return FileKind::Document;
+}
 FileService::FileService(S root, const Key &key, Present current)
     : root_(std::move(root)), key_(key), present_(std::move(current)) {}
 FileService::~FileService() {

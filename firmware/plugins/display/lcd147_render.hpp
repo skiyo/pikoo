@@ -22,7 +22,7 @@ struct View {
   std::array<char, 6> countdown{};
 
   bool save_ready = false;
-  std::array<char, 6> buttons{};
+  std::array<char, 7> buttons{};
   bool same_layout(const View &other) const {
     return buttons == other.buttons && save_ready == other.save_ready &&
            rotation == other.rotation && screen == other.screen &&
@@ -296,7 +296,8 @@ inline uint16_t artwork(Point p, Panel size, const View &view, Frame frame,
       case '1':
       case '2':
       case '3':
-      case '4': {
+      case '4':
+      case '5': {
         ink = text_at({x, y}, std::string_view(&c, 1), -7, -10, 3);
         break;
       }

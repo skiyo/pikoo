@@ -7,6 +7,8 @@
 #include <vector>
 
 namespace pikoo {
+// On-card folders only. Numeric values are persisted in signed metadata.
+enum class FileKind { None, Photo, Story, Note, Report, Plan, Document };
 struct FileEntry {
   unsigned id = 0;
   FileKind kind = FileKind::None;
@@ -20,6 +22,7 @@ public:
   using Present = std::function<bool()>;
   FileService(std::string root, const Key &key, Present current);
   ~FileService();
+  static FileKind folder(const std::string &request);
   bool begin();
   bool save(FileEntry &entry, const std::string &bytes);
   bool read(const FileEntry &entry, std::string &data);

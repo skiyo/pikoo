@@ -9,6 +9,7 @@
 #if PIKOO_HAS_SD
 #include "esp_random.h"
 #include "pikoo_files.hpp"
+#include "pikoo_policy.hpp"
 #include "sdmmc.hpp"
 #endif
 #include "agent_storage.hpp"

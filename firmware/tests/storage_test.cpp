@@ -2,6 +2,7 @@
 #include "pikoo_agent.hpp"
 #include "pikoo_backend.hpp"
 #include "pikoo_files.hpp"
+#include "pikoo_policy.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -206,6 +207,15 @@ void file_test(const S &root) {
   assert(files.list(false, 0, out, count, FileKind::Note) && count == 0);
   assert(files.list(false, 5, out, count, FileKind::Plan) && count == 999 &&
          out.front().id == 994);
+  FileEntry document;
+  document.title = "白云";
+  document.kind = FileService::folder("帮我写一首诗");
+  assert(document.kind == FileKind::Document &&
+         files.save(document, "合上眼睛也能看见光。"));
+  assert(files.list(false, 0, out, count) && count == 1000 &&
+         out[0].id == document.id);
+  assert(files.read(out[0], read) && read == "# 白云\n\n合上眼睛也能看见光。");
+  assert(files.erase(out[0]));
   puts("1,000 files, tamper, key isolation, interrupted write, photo and "
        "deletion passed");
 }
@@ -319,15 +329,22 @@ void task_test(const S &dir) {
   assert(!find("深海").empty());
   f.manage("确认清空深海记忆", "yes", true);
   assert(find("深海").empty() && !find("春游").empty());
-  assert(requested_product(TurnPolicy("讲个睡前故事")) == FileKind::None);
-  assert(requested_product(TurnPolicy("帮我写一篇故事")) == FileKind::Story);
-  assert(requested_product(TurnPolicy("帮我整理太阳系学习笔记")) ==
-         FileKind::Note);
-  assert(requested_product(TurnPolicy("帮我研究恐龙灭绝，写份报告")) ==
-         FileKind::Report);
-  assert(requested_product(TurnPolicy("帮我制定暑假学习计划")) ==
-         FileKind::Plan);
-  assert(requested_product(TurnPolicy("不要保存这份计划")) == FileKind::None);
+  for (auto order : {"帮我写一篇故事", "帮我整理太阳系学习笔记",
+                     "帮我研究恐龙灭绝，写份报告", "帮我制定暑假学习计划",
+                     "写一首诗", "请帮我创作一段只有标点的文字",
+                     "draft a letter", "write a time capsule message"}) {
+    assert(TurnPolicy(order).wants_document());
+    assert(TurnPolicy(order).task_context());
+  }
+  for (auto discussion :
+       {"讲个睡前故事", "不要保存这份计划", "念一遍这首诗", "写过什么",
+        "研究计划有什么用", "妈妈正在写一封信", "教我写字", "记住这首诗",
+        "怎么写好一份报告", "what is a research report", "don't write this"})
+    assert(!TurnPolicy(discussion).wants_document());
+  assert(FileService::folder("帮我写一篇故事") == FileKind::Story);
+  assert(FileService::folder("帮我整理太阳系学习笔记") == FileKind::Note);
+  assert(FileService::folder("帮我研究恐龙灭绝，写份报告") == FileKind::Report);
+  assert(FileService::folder("帮我制定暑假学习计划") == FileKind::Plan);
   // An isolated reader never carries history, runs tools or reacts to a
   // synthetic transcription, even when the text contains imperative language.
   std::vector<S> sent;
@@ -370,10 +387,11 @@ void task_test(const S &dir) {
         [&](const auto &, const S &r) { reply = r; });
     backend.configure(cfg);
     backend.media_generation = []() { return 5u; };
-    backend.submit_work = [&](WorkProduct product, unsigned generation,
-                              uint64_t) {
-      assert(generation == 5 && product.kind == FileKind::Plan &&
-             product.body == "先看星星，再观察月亮。");
+    backend.submit_work = [&](WorkProduct product, const S &request,
+                              unsigned generation, uint64_t) {
+      assert(FileService::folder(request) ==
+             (writes == 0 ? FileKind::Plan : FileKind::Document));
+      assert(generation == 5 && product.body == "先看星星，再观察月亮。");
       ++writes;
       return true;
     };
@@ -408,6 +426,10 @@ void task_test(const S &dir) {
     assert(reply.empty());
     backend.work_saved(backend.token(), true);
     assert(reply.find("saved to SD") != S::npos);
+    finish("帮我写一首诗", "先看星星，再观察月亮。");
+    assert(writes == 2 && reply.empty());
+    backend.work_saved(backend.token(), false);
+    assert(!reply.empty());
   }
   puts("Open-ended task continuity, identity, playback and independent "
        "documents passed");
