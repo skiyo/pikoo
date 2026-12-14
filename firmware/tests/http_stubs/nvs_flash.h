@@ -12,7 +12,7 @@ enum { ESP_OK, ESP_ERR_NVS_NOT_FOUND, ESP_FAIL };
 namespace fixture {
 inline std::map<std::string, std::string> blobs;
 inline int current = -1;
-inline bool read_error = false;
+inline bool read_error = false, fail_selector = false;
 inline unsigned writes = 0;
 }
 inline int nvs_flash_init_partition(const char *) { return ESP_OK; }
@@ -32,6 +32,7 @@ inline int nvs_get_u8(nvs_handle_t, const char *, uint8_t *slot) {
 }
 inline int nvs_set_u8(nvs_handle_t, const char *, uint8_t slot) {
   ++fixture::writes;
+  if (fixture::fail_selector) return ESP_FAIL;
   fixture::current = slot;
   return ESP_OK;
 }

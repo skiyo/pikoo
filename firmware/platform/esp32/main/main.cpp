@@ -115,7 +115,11 @@ bool local_interrupt_gate = false;
 bool local_interrupt_ack = false;
 size_t local_interrupt_quiet = 0;
 pikoo::AgentConfig agent_config;
-pikoo::FamilyStore family(pikoo::write_family_snapshot);
+// With unreadable storage, memory tools are hidden. Permit only an
+// ephemeral conversation in RAM, even after the user stages a USB recovery.
+pikoo::FamilyStore family([](const std::string &value) {
+  return !family_ready || pikoo::write_family_snapshot(value);
+});
 std::atomic<bool> continuous_audio{false};
 std::atomic<bool> voice_connected{false};
 std::mutex play_mutex, in_mutex, out_mutex, tx_mutex, tx_io_mutex;
@@ -830,6 +834,7 @@ void end_socket() {
     local_interrupt_quiet = 0;
     backend.end_session();
     agent.flush_context();
+    if (!family_ready) family.clear_context();
     agent.reset();
   }
   net_open = false;
@@ -2455,6 +2460,7 @@ void report_extensions() {
   presence("display_present", panel_state);
   presence("camera_present", camera_state);
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
+  cJSON_AddStringToObject(status.get(), "memory_mode", family_ready ? "persistent" : "session_only");
   cJSON_AddBoolToObject(status.get(), "live_configured",
                         agent_ready && !agent_config.live.url.empty());
   cJSON_AddBoolToObject(status.get(), "llm_configured",
@@ -2539,7 +2545,7 @@ void controls_task(void *) {
   configASSERT(usb_log_buffer);
   esp_log_set_vprintf(usb_log_write);
   uint64_t report = 0, last_tone = 0;
-  enum class Transfer { None, Credentials, Import };
+  enum class Transfer { None, Credentials, Import, Recover };
   Transfer transfer = Transfer::None;
   std::string payload;
   uint64_t transfer_deadline = 0;
@@ -2729,6 +2735,8 @@ void controls_task(void *) {
           if (usb_safe && !too_long && now() <= transfer_deadline) {
             if (transfer == Transfer::Credentials)
               ok = pikoo::provision_agent(payload);
+            else if (transfer == Transfer::Recover)
+              ok = !family_ready && pikoo::recover_family_snapshot(payload);
             else {
               pikoo::FamilyStore imported(pikoo::write_family_snapshot);
               ok = pikoo::init_family_store(imported) &&
@@ -2831,9 +2839,11 @@ void controls_task(void *) {
           watch_touch = true;
           ESP_LOGI("display", "touch check armed");
         } else if (usb_safe && (!strcmp(command, "agent provision") ||
-                                !strcmp(command, "agent import"))) {
+                                !strcmp(command, "agent import") ||
+                                (!family_ready && !strcmp(command, "agent recover")))) {
           transfer = !strcmp(command, "agent provision") ? Transfer::Credentials
-                                                         : Transfer::Import;
+                     : !strcmp(command, "agent recover") ? Transfer::Recover
+                                                        : Transfer::Import;
           too_long = false;
           transfer_deadline = now() + 30000;
           ESP_LOGI("pikoo", "agent usb ready");
@@ -3542,7 +3552,7 @@ extern "C" void app_main() {
   if (!journal.automatic) history.note(now(), "boot_standby");
 #endif
   family_ready = pikoo::init_family_store(family);
-  agent_ready = family_ready && pikoo::load_agent_config(agent_config);
+  agent_ready = pikoo::load_agent_config(agent_config);
   load_extensions();
 #if PIKOO_HAS_BUTTON
   button_ready = board::user_button_init() == ESP_OK;

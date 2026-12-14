@@ -5,6 +5,8 @@
 #include "esp_log.h"
 #include <algorithm>
 #include <cctype>
+#include <cstring>
+#include <mutex>
 
 namespace pikoo {
 namespace {
@@ -43,19 +45,75 @@ bool init_secrets() {
   return nvs_flash_init_partition(SecretPartition) == ESP_OK;
 }
 
-enum class SlotState { Empty, Ready, Invalid };
-
-SlotState current_slot(Handle &h, uint8_t &slot) {
-  const auto result = nvs_get_u8(h.value, "current", &slot);
-  if (result == ESP_OK && slot < 2)
-    return SlotState::Ready;
-  if (result == ESP_ERR_NVS_NOT_FOUND) {
-    size_t size = 0;
-    if (nvs_get_blob(h.value, "a", nullptr, &size) == ESP_ERR_NVS_NOT_FOUND &&
-        nvs_get_blob(h.value, "b", nullptr, &size) == ESP_ERR_NVS_NOT_FOUND)
-      return SlotState::Empty;
+// Keep the original JSON slots and one-byte selector readable by v2 firmware.
+// Metadata belongs to the slot, so staging B never invalidates committed A.
+std::mutex storage_lock;
+struct Seal {
+  uint32_t version = 0x504b3031u;
+  uint32_t generation = 0, size = 0, checksum = 0;
+};
+static_assert(sizeof(Seal) == 16);
+uint32_t crc32(const std::string &data) {
+  uint32_t crc = ~0u;
+  for (unsigned char c : data) {
+    crc ^= c;
+    for (int i = 0; i < 8; ++i)
+      crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
   }
-  return SlotState::Invalid;
+  return ~crc;
+}
+std::string seal(const std::string &data, uint32_t gen) {
+  Seal meta;
+  meta.generation = gen;
+  meta.size = data.size();
+  meta.checksum = crc32(data) ^ gen;
+  return std::string(reinterpret_cast<const char *>(&meta), sizeof meta);
+}
+struct Current {
+  uint8_t slot = 0;
+  uint32_t generation = 0;
+  bool first = false;
+  std::string data;
+};
+bool missing(Handle &h, const char *key) {
+  size_t length = 0;
+  return nvs_get_blob(h.value, key, nullptr, &length) == ESP_ERR_NVS_NOT_FOUND;
+}
+bool read_current(Handle &h, Current &c) {
+  const auto r = nvs_get_u8(h.value, "current", &c.slot);
+  if (r == ESP_ERR_NVS_NOT_FOUND) {
+    // Only A can be staged by an interrupted first write. Never guess
+    // between two slots or walk backwards after a committed deletion.
+    if (!missing(h, "b") || !missing(h, "b_meta")) return false;
+    if (missing(h, "a")) return true;
+    c.first = true;
+    c.slot = 0;
+  } else if (r != ESP_OK || c.slot > 1) return false;
+  c.data = h.blob(c.slot ? "b" : "a", FamilyStore::Capacity);
+  if (c.data.empty()) return false;
+  auto key = c.slot ? "b_meta" : "a_meta";
+  if (missing(h, key)) return true; // validated legacy JSON
+  auto bytes = h.blob(key, sizeof(Seal));
+  if (bytes.size() != sizeof(Seal)) return false;
+  Seal meta;
+  memcpy(&meta, bytes.data(), sizeof meta);
+  c.generation = meta.generation;
+  return c.generation && (!c.first || c.generation == 1) &&
+         bytes == seal(c.data, c.generation);
+}
+bool select_slot(Handle &h, uint8_t slot) {
+  return nvs_set_u8(h.value, "current", slot) == ESP_OK &&
+         nvs_commit(h.value) == ESP_OK;
+}
+bool commit_slot(Handle &h, const std::string &snapshot, uint8_t slot, uint32_t generation) {
+  if (snapshot.empty() || snapshot.size() > FamilyStore::Capacity || !generation)
+    return false;
+  auto key = slot ? "b" : "a";
+  auto meta = slot ? "b_meta" : "a_meta";
+  const auto check = seal(snapshot, generation);
+  return h.save(meta, check) && h.save(key, snapshot) &&
+         h.blob(key, FamilyStore::Capacity) == snapshot &&
+         h.blob(meta, sizeof(Seal)) == check && select_slot(h, slot);
 }
 } // namespace
 
@@ -91,35 +149,39 @@ bool forget_agent_credentials() {
 }
 
 bool init_family_store(FamilyStore &store) {
+  std::lock_guard<std::mutex> lock(storage_lock);
   Handle h;
+  Current c;
   if (nvs_flash_init_partition(DataPartition) != ESP_OK ||
-      !h.open(DataPartition, Write))
-    return false;
-  uint8_t slot = 0;
-  const auto state = current_slot(h, slot);
-  if (state == SlotState::Empty)
-    return true;
-  if (state == SlotState::Ready &&
-      store.load(h.blob(slot ? "b" : "a", FamilyStore::Capacity)))
-    return true;
-  ESP_LOGE("agent", "Family storage unreadable or invalid. Expected a v2 snapshot. No data changed.");
-  return false;
+      !h.open(DataPartition, Write) || !read_current(h, c)) return false;
+  return c.data.empty() || store.load(c.data);
 }
 
 bool write_family_snapshot(const std::string &snapshot) {
+  std::lock_guard<std::mutex> lock(storage_lock);
   Handle h;
-  if (!h.open(DataPartition, Write))
+  Current c;
+  if (!h.open(DataPartition, Write) || !read_current(h, c)) return false;
+  if (c.first) {
+    FamilyStore check(write_family_snapshot);
+    if (!check.load(c.data) || !select_slot(h, c.slot)) return false;
+  }
+  return commit_slot(h, snapshot, c.data.empty() ? 0 : (c.slot ^ 1), c.generation + 1);
+}
+
+bool recover_family_snapshot(const std::string &snapshot) {
+  FamilyStore check(write_family_snapshot);
+  if (!check.load(snapshot)) return false;
+  std::lock_guard<std::mutex> lock(storage_lock);
+  Handle h;
+  if (nvs_flash_init_partition(DataPartition) != ESP_OK || !h.open(DataPartition, Write))
     return false;
-  uint8_t slot = 1;
-  const auto state = current_slot(h, slot);
-  if (state == SlotState::Invalid)
-    return false;
-  slot = state == SlotState::Empty ? 0 : (slot ^ 1);
-  return !snapshot.empty() && snapshot.size() <= FamilyStore::Capacity &&
-         h.save(slot ? "b" : "a", snapshot) &&
-         h.blob(slot ? "b" : "a", FamilyStore::Capacity) == snapshot &&
-         nvs_set_u8(h.value, "current", slot) == ESP_OK &&
-         nvs_commit(h.value) == ESP_OK;
+  uint8_t active = 0;
+  auto r = nvs_get_u8(h.value, "current", &active);
+  if (r != ESP_OK && r != ESP_ERR_NVS_NOT_FOUND) return false;
+  // Explicit USB recovery alone may replace an untrusted selector.
+  // Preserve the previously selected bytes for a private forensic backup.
+  return commit_slot(h, check.snapshot(), active == 1 ? 0 : 1, 1);
 }
 
 bool import_family_snapshot(FamilyStore &store, const std::string &snapshot) {

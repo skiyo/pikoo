@@ -35,17 +35,17 @@ def provision(config):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", required=True, help="USB serial device")
-    parser.add_argument("operation", choices=("provision", "import", "export", "forget", "reboot"))
+    parser.add_argument("operation", choices=("provision", "import", "recover", "export", "forget", "reboot"))
     parser.add_argument("file", type=Path, nargs="?")
     parser.add_argument("--config",type=Path,help="Private versioned configuration for provision")
     args = parser.parse_args()
-    if (args.operation in ("import", "export")) != (args.file is not None):
-        parser.error("provide a file for import or export")
+    if (args.operation in ("import", "recover", "export")) != (args.file is not None):
+        parser.error("provide a private snapshot for import, recover or export")
     if args.operation == "export" and args.file.exists():
         parser.error("choose a new output file")
     if args.operation == "provision":
         payload = provision(args.config)
-    elif args.operation == "import":
+    elif args.operation in ("import", "recover"):
         with args.file.open("rb") as source:
             data = source.read(2 * MAX_SNAPSHOT + 1)
         if len(data) > 2 * MAX_SNAPSHOT:

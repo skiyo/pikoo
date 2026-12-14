@@ -12,11 +12,27 @@ void storage_tests() {
   FamilyStore store(write_family_snapshot);
   assert(init_family_store(store));
   assert(fixture::writes == 0);
+  const auto empty = store.snapshot();
+  fixture::fail_selector = true;
+  assert(!write_family_snapshot(empty));
+  fixture::fail_selector = false;
+  assert(fixture::current == -1 && init_family_store(store) && store.snapshot() == empty);
+  fixture::blobs.clear();
+  fixture::blobs["a"] = empty; // v2 interruption without metadata
+  assert(init_family_store(store) && store.snapshot() == empty);
+  fixture::blobs.clear();
   assert(store.call("one", "memory_save", R"({"value":"one"})").find("mem_1") != std::string::npos);
   assert(store.call("two", "memory_save", R"({"value":"two"})").find("mem_2") != std::string::npos);
   const auto snapshot = store.snapshot();
   assert(fixture::current == 1 && fixture::blobs.at("b") == snapshot);
+  fixture::fail_selector = true;
+  assert(!write_family_snapshot(empty));
+  fixture::fail_selector = false;
+  assert(init_family_store(store) && store.snapshot() == snapshot);
   const auto writes = fixture::writes;
+  fixture::blobs["b"] = empty; // Still valid JSON but the wrong committed generation.
+  assert(!init_family_store(store) && !write_family_snapshot(empty));
+  assert(!recover_family_snapshot("invalid") && fixture::writes == writes);
   // Even a valid inactive slot cannot silently replace a corrupt active slot.
   for (auto payload : {"", "{", R"({"version":1,"memory":[],"shopping":[],"todo":[],"calls":[],"history":[]})"}) {
     fixture::blobs["b"] = payload;
@@ -36,6 +52,10 @@ void storage_tests() {
   FamilyStore restored(write_family_snapshot);
   assert(init_family_store(restored) && restored.snapshot() == snapshot);
   assert(fixture::writes == writes);
+  fixture::blobs["b_meta"][9] ^= 1;
+  assert(!init_family_store(restored));
+  assert(recover_family_snapshot(snapshot));
+  assert(init_family_store(restored) && restored.snapshot() == snapshot);
 }
 
 void memory_tests() {
