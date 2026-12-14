@@ -158,7 +158,7 @@ void end_socket() {
     else family.standby(now());
     agent.reset();
   }
-  net_open = false;
+  net_open_at = 0;
   net_down = false;
   overflow = false;
   {
@@ -185,9 +185,10 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
     int result =
         setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled));
     ESP_LOGI("pikoo", "low latency socket configured=%d", result == 0);
-    history.phase(now(), "websocket");
-    health.live_rx.beat(now());
-    net_open = true;
+    const auto opened = now();
+    history.phase(opened, "websocket");
+    health.live_rx.beat(opened);
+    net_open_at = opened;
     return;
   }
   if (id == WEBSOCKET_EVENT_DISCONNECTED || id == WEBSOCKET_EVENT_CLOSED) {
@@ -202,20 +203,22 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   }
   if (id == WEBSOCKET_EVENT_ERROR) {
     voice_connected = false;
-    if (e) {
-      int status = e->error_handle.esp_ws_handshake_status_code;
-      const int proxy_status = pikoo::tunnel_status(tls_transport);
-      if (status == 401 || status == 403 || proxy_status == 403 ||
-          proxy_status == 407)
-        close_code = 4003;
-      else if (status == 429)
-        close_code = 429;
+    // The pinned WS client emits ERROR before classifying a failed connect.
+    // Its TLS fields may be uninitialised. TLS belongs to our custom tunnel.
+    const int http = e ? e->error_handle.esp_ws_handshake_status_code : 0;
+    const int proxy = pikoo::tunnel_status(tls_transport);
+    const auto fault = pikoo::tunnel_fault(tls_transport);
+    const char *reason = pikoo::connection_reason(http, proxy, fault);
+    if (!strcmp(reason, "authentication"))
+      close_code = 4003;
+    else if (!strcmp(reason, "rate_limit"))
+      close_code = 429;
+    if (tx_enabled) {
+      if (proxy) history.note(now(), "proxy_http", proxy);
+      if (fault.stage) history.note(now(), fault.stage, fault.code);
+      if (http) history.note(now(), "ws_http", http);
+      history.finish(now(), reason);
     }
-    if (tx_enabled)
-      history.finish(now(), close_code == 4003 ? "authentication" :
-                     close_code == 429 ? "rate_limit" :
-                     e && (e->error_handle.esp_tls_stack_err || e->error_handle.esp_tls_cert_verify_flags)
-                       ? "tls_error" : "websocket_error");
     net_down = true;
     return;
   }

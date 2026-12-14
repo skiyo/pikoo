@@ -41,7 +41,7 @@ Audio Board `camera_companion` has these common entry points.
 | Press K2 or say “Hi, Pikoo” in standby | Ringback, connection cue and Live greeting with the camera closed |
 | Hold K1 in standby | Start local preview with the microphone off. Press K2 to add voice |
 
-The cue means Live has started. The 15-second connection deadline ends there. Later stages have independent timers. On greeting failure the mic stays closed until a fresh wake and successful greeting. Exit guards wake detection for 500 ms and suppresses local cues. A separately confirmed [library reading](files.md) starts a `file_read` connection with the mic closed.
+The cue means Live has started. Wi-Fi, clock sync and the WebSocket upgrade have 15 seconds in total. An on-time upgrade leaves at least 5 seconds for Live to start, with a 20-second overall limit. The cue and greeting use separate timers. On greeting failure the mic stays closed until a fresh wake and successful greeting. Exit guards wake detection for 500 ms and suppresses local cues. A separately confirmed [library reading](files.md) starts a `file_read` connection with the mic closed.
 
 Preview can coexist with chat. Capture suspends voice and starts the [photo review flow](camera.md). Only a new physical confirmation can send a JPEG. After analysis, a fresh Live connection can play the answer and resume listening. Hold K2 to exit to standby.
 
@@ -64,7 +64,7 @@ Stopping speech leaves the conversation open. Sleep returns to standby. Muting s
 
 ## Reconnection and errors
 
-See [cold-start protection and the first disconnect reason](stability.md). Audio Board closes voice on disconnect or if the connection does not become ready within 15 seconds. It briefly shows the failure and enters local standby. The next wake makes a fresh connection attempt.
+See [cold-start protection and the first disconnect reason](stability.md). Audio Board closes voice on disconnect or when the current stage times out. It briefly shows the failure and enters local standby. The next wake makes a fresh connection attempt.
 
 On DualEye, a recoverable disconnect can re-establish the configured session; old playback must not resume. Permanent credential/configuration errors require configuration repair. A brief successful connection is not proof of uninterrupted playback. Use redacted status counters for repeated failures and test both cancellation-before-write and disconnect-after-write separately.
 

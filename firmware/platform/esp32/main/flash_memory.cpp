@@ -39,10 +39,14 @@ bool blank(const esp_partition_t *part) {
       return false;
   return true;
 }
-bool mount(SqlMemory &db) {
+const esp_partition_t *memory_partition() {
   auto part = esp_partition_find_first(
       ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_FAT, "agent_memory");
-  if (!part || part->address != 0xA70000 || part->size != 0x200000)
+  return part && part->address == 0xA70000 && part->size == 0x200000 ? part : nullptr;
+}
+bool mount(SqlMemory &db) {
+  auto part = memory_partition();
+  if (!part)
     return false;
   // Independent marker survives a corrupt FAT volume. Only an erased,
   // never-commissioned partition or its own interrupted initialization
@@ -138,6 +142,10 @@ bool dispatch(StoreOp &op, bool boot) {
 
 bool run_memory(StoreOp &op) { return dispatch(op, false); }
 bool start_memory(FamilyStore &store) {
+  // A pre-migration board runs voice-only. Do not allocate an idle SQLite
+  // worker and its 14 KiB internal stack when the volume cannot exist.
+  if (!memory_partition())
+    return false;
   jobs = xQueueCreate(3, sizeof(Job *));
   if (!jobs ||
       xTaskCreate(worker, "sqlite", 14336, nullptr, 3, nullptr) != pdPASS)

@@ -195,6 +195,9 @@ void session_task(void *) {
     if (cancel_request.exchange(false) && round_policy.phase() == RoundPhase::Chat)
       agent.interrupt(now());
     const auto at = now();
+    const auto opened = net_open_at.exchange(0);
+    if (opened && active)
+      round_policy.websocket_ready(opened);
     switch (round_policy.tick(at, {prompt_pending(), prompt_played == prompt_request,
                                    net_down || overflow, voice_connected, active,
                                    round_network && wifi_enabled && agent_ready && audio_ready,
@@ -232,8 +235,9 @@ void session_task(void *) {
     }
     if (cancel_request.exchange(false) && active)
       begin();
+    const auto opened = net_open_at.exchange(0);
 #endif
-    if (net_open.exchange(false)) {
+    if (opened && active && !net_down && !overflow) {
 #if PIKOO_HAS_CAMERA
       const bool photo_controls = photo_screen_ready();
 #else

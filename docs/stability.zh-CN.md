@@ -42,7 +42,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 
 | 信号 | 检查点 |
 |---|---|
-| `wifi_unavailable`、`wifi_lost`、`clock_timeout`、`connect_timeout` | Wi-Fi、时间同步和 Live 共享 15 秒建连期限。排查网络和校时，再查看会话事件停在哪一步。 |
+| `wifi_unavailable`、`wifi_lost`、`clock_timeout`、`connect_timeout` | Wi-Fi、校时及 WebSocket 握手合计限时 15 秒。按时握手后至少留 5 秒等待 Live 启动，整个建连阶段最多 20 秒。 |
+| `dns_error`、`tcp_error`、`socket_error`、`proxy_error`、`tls_timeout` | 查看失败前的数值事件，区分域名解析、TCP、套接字等待、代理协商和 TLS 握手。代理返回 HTTP 200 仅说明隧道已建立。 |
 | `authentication`、`rate_limit`、`tls_error`、`websocket_error`、`remote_close`、`live_protocol` | 分别排查认证、限流、TLS、传输、远端关闭和服务事件。`ws_close_code=0` 表示未取得关闭码。 |
 | `cue_failed`、`cue_timeout`、`speaker_prepare`、`speaker_write` | 接通音有独立的 3 秒期限。核对 `audio_tx_errors`。已经听到部分声音仍可能在末尾失败。 |
 | `greeting_enqueue_failed`、`greeting_send_failed` | 区分本地排队失败和实际发送失败。 |

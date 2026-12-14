@@ -42,7 +42,8 @@ Pair the boot and session IDs. The ring resets on reboot. NVS holds an unstable-
 
 | Signal | Stage |
 |---|---|
-| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | Wi-Fi, time sync and Live share 15 seconds for setup. Trace the last completed stage. |
+| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | Allow 15 seconds for Wi-Fi, time sync and the WebSocket upgrade. An on-time upgrade leaves at least 5 seconds for Live to start. Setup has a hard limit of 20 seconds. |
+| `dns_error`, `tcp_error`, `socket_error`, `proxy_error`, `tls_timeout` | Inspect the numeric event before the failure. The trace distinguishes name lookup, TCP, socket wait, proxy negotiation and TLS handshake. A proxy HTTP 200 only confirms that the tunnel opened. |
 | `authentication`, `rate_limit`, `tls_error`, `websocket_error`, `remote_close`, `live_protocol` | Check credentials, throttling, TLS, transport, remote termination or service events respectively. Zero for `ws_close_code` means no close code was observed. |
 | `cue_failed`, `cue_timeout`, `speaker_prepare`, `speaker_write` | The cue has 3 seconds of its own. Compare `audio_tx_errors`. A partial cue can be audible before a failure. |
 | `greeting_enqueue_failed`, `greeting_send_failed` | Check the local queue or the transport write respectively. |

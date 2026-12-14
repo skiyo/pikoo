@@ -246,6 +246,32 @@ void simulate_shutter() {
   policy.retire(83000);
   assert(policy.tick(83001, connection) == Action::Standby);
 
+  // Reproduce the unplugged Audio Board trace. At 14.967 s the socket
+  // upgraded, with only 33 ms left for the Live response.
+  policy.connect(0, Prompt::Ringback);
+  connection = {true, false, false, false, true, true, true};
+  policy.websocket_ready(14967);
+  assert(policy.tick(15060, connection) == Action::None);
+  assert(mic(false) == Microphone::Off);
+  assert(policy.live_ready(16544) == Action::PlayConnected);
+  assert(mic(true) == Microphone::Off);
+  policy.connect(0, Prompt::Ringback);
+  policy.websocket_ready(14967);
+  policy.websocket_ready(18000); // duplicate cannot restart the timer
+  assert(policy.tick(19966, connection) == Action::None);
+  assert(policy.tick(19967, connection) == Action::Offline);
+  policy.connect(0, Prompt::Ringback);
+  policy.websocket_ready(100);
+  policy.websocket_ready(14000);
+  assert(policy.tick(15000, connection) == Action::Offline);
+  policy.connect(0, Prompt::Ringback);
+  policy.websocket_ready(15000);
+  assert(policy.live_ready(15001) == Action::Offline);
+  policy.connect(100000, Prompt::Ringback);
+  policy.websocket_ready(14967); // previous session
+  policy.websocket_ready(114999);
+  assert(policy.live_ready(119998) == Action::PlayConnected);
+
   for (uint64_t ready : {4000, 10000, 14000, 14100, 14500, 14990}) {
     policy.connect(0, Prompt::Ringback);
     connection = {true, false, false, true, true, true, true};

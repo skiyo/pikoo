@@ -74,6 +74,12 @@ struct Tunnel {
   std::mutex io;
   std::mutex socket_mutex;
   Layer proxy, upstream;
+  ConnectionFault fault{};
+  bool fail(const char *where, int code, const char *reason) {
+    std::lock_guard<std::mutex> lock(socket_mutex);
+    fault = {where, code, reason};
+    return false;
+  }
 
   bool proxied;
   Tunnel(const NetworkConfig &network)
@@ -117,15 +123,19 @@ struct Tunnel {
     addrinfo hints{}, *list = nullptr;
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &list))
-      return false;
+    int rc = getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &list);
+    if (rc)
+      return fail("resolve", rc, "dns_error");
+    int last_error = 0;
     bool connected = false;
     for (auto addr = list; addr && !aborted && remaining(deadline);
          addr = addr->ai_next) {
       const int socket =
           ::socket(addr->ai_family, addr->ai_socktype, addr->ai_protocol);
-      if (socket < 0)
+      if (socket < 0) {
+        last_error = errno;
         continue;
+      }
       {
         std::lock_guard<std::mutex> lock(socket_mutex);
         fd = socket;
@@ -137,20 +147,24 @@ struct Tunnel {
            (errno == EINPROGRESS && wait(true, remaining(deadline)) > 0))) {
         int error = 0;
         socklen_t length = sizeof(error);
-        connected =
-            getsockopt(socket, SOL_SOCKET, SO_ERROR, &error, &length) == 0 &&
-            error == 0;
+        if (getsockopt(socket, SOL_SOCKET, SO_ERROR, &error, &length) != 0)
+          error = errno;
+        last_error = error;
+        connected = error == 0;
+      } else {
+        last_error = errno;
       }
       if (connected)
         break;
       close_socket();
     }
     freeaddrinfo(list);
-    return connected;
+    return connected || fail("tcp_connect", remaining(deadline) ? last_error : ETIMEDOUT, "tcp_error");
   }
 
   template <typename Operation>
-  int perform(int64_t deadline, Operation op, bool retry = true) {
+  int perform(int64_t deadline, Operation op, bool retry = true,
+              int *wait_error = nullptr) {
     while (!aborted) {
       int result;
       {
@@ -164,6 +178,8 @@ struct Tunnel {
       if (!retry || !timeout)
         return 0;
       const int ready = wait(result == MBEDTLS_ERR_SSL_WANT_WRITE, timeout);
+      if (ready < 0 && wait_error)
+        *wait_error = errno;
       if (ready <= 0)
         return ready;
     }
@@ -172,13 +188,20 @@ struct Tunnel {
 
   bool handshake(Layer &layer, int64_t deadline) {
     bool complete = false;
+    int wait_error = 0;
     const int result = perform(deadline, [&] {
       const int error = mbedtls_ssl_handshake(&layer.ssl);
       complete = !error;
       return error;
-    });
-    return !result && complete &&
-           mbedtls_ssl_get_verify_result(&layer.ssl) == 0;
+    }, true, &wait_error);
+    if (wait_error)
+      return fail(&layer == &proxy ? "proxy_wait" : "service_wait",
+                  wait_error, "socket_error");
+    const char *phase = &layer == &proxy ? "proxy_tls" : "service_tls";
+    if (result || !complete)
+      return fail(phase, result, result ? "tls_error" : "tls_timeout");
+    const auto flags = mbedtls_ssl_get_verify_result(&layer.ssl);
+    return !flags || fail(phase, int(flags), "tls_error");
   }
 
   static int raw_send(void *context, const unsigned char *bytes, size_t size) {
@@ -200,6 +223,11 @@ struct Tunnel {
     const int64_t deadline = esp_timer_get_time() +
                              int64_t(std::clamp(timeout, 1, MaxWaitMs)) * 1000;
     const auto started = esp_timer_get_time();
+    {
+      std::lock_guard<std::mutex> lock(socket_mutex);
+      fault = {};
+      status = 0;
+    }
     if (!proxied) {
       host = destination;
       port = destination_port;
@@ -210,15 +238,16 @@ struct Tunnel {
     auto proxy_ready = tcp_ready, tunnel_ready = tcp_ready;
     if (proxied) {
       if (!proxy.init(host.c_str()))
-        return false;
+        return fail("proxy_init", 0, "tls_init");
       mbedtls_ssl_set_bio(&proxy.ssl, this, raw_send, raw_read, nullptr);
       if (!handshake(proxy, deadline))
         return false;
       proxy_ready = esp_timer_get_time();
       auto request = connect_request(destination, destination_port, basic);
       size_t sent = 0;
+      int n = 0;
       while (sent < request.size()) {
-        int n = perform(deadline, [&] {
+        n = perform(deadline, [&] {
           return mbedtls_ssl_write(
               &proxy.ssl,
               reinterpret_cast<const unsigned char *>(request.data() + sent),
@@ -230,25 +259,26 @@ struct Tunnel {
       }
       mbedtls_platform_zeroize(request.data(), request.size());
       if (!sent || sent != request.size())
-        return false;
+        return fail("proxy_write", n, "proxy_error");
       std::string headers;
       while (headers.size() < 8192 &&
              (headers.size() < 4 ||
               headers.substr(headers.size() - 4) != "\r\n\r\n")) {
         unsigned char byte;
-        if (perform(deadline, [&] {
-              return mbedtls_ssl_read(&proxy.ssl, &byte, 1);
-            }) != 1)
-          return false;
+        n = perform(deadline, [&] {
+          return mbedtls_ssl_read(&proxy.ssl, &byte, 1);
+        });
+        if (n != 1)
+          return fail("proxy_read", n, "proxy_error");
         headers.push_back(char(byte));
       }
       status = connect_status(headers);
       if (status != 200)
-        return false;
+        return fail("proxy_response", status, "proxy_error");
       tunnel_ready = esp_timer_get_time();
     }
     if (!upstream.init(destination))
-      return false;
+      return fail("service_init", 0, "tls_init");
     if (proxied)
       mbedtls_ssl_set_bio(
           &upstream.ssl, this,
@@ -366,6 +396,14 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
       t, [](esp_transport_handle_t handle) { return handle; });
   esp_transport_set_default_port(t, 443);
   return t;
+}
+
+ConnectionFault tunnel_fault(esp_transport_handle_t t) {
+  if (!t)
+    return {};
+  auto &s = context(t);
+  std::lock_guard<std::mutex> lock(s.socket_mutex);
+  return s.fault;
 }
 
 int tunnel_status(esp_transport_handle_t t) {

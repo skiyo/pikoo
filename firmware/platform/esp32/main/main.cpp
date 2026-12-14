@@ -143,12 +143,14 @@ struct ControlMessage {
 std::deque<ControlMessage> control_queue;
 bool greeting_control = false; // session task only
 std::atomic<bool> tx_enabled{false};
+// Published by the WebSocket callback, consumed once by the session task.
+std::atomic<uint64_t> net_open_at{0};
 std::atomic<uint32_t> connection_epoch{0};
 std::atomic<bool> tx_hold_requested{false};
 std::atomic<uint32_t> session_steps{0}, tx_holds{0};
 std::atomic<bool> uploading{false}, awake{false}, muted{false},
     stop_request{false}, cancel_request{false},
-    net_open{false}, net_down{false}, overflow{false}, tone_request{false},
+    net_down{false}, overflow{false}, tone_request{false},
     tone_complete{false}, diagnostic_tone{false}, display_ready{false},
     config_ready{false}, finish_request{false};
 std::atomic<bool> audio_ready{false}, wake_ready{false}, button_ready{false},
@@ -691,8 +693,17 @@ extern "C" void app_main() {
   if (upload_storage)
     upload_queue = xQueueCreateStatic(upload_slots, sizeof(Upload),
                                     upload_storage, &upload_queue_state);
-  if (PIKOO_HAS_WAKE)
-    wake_queue = xQueueCreate(PIKOO_CAMERA_COMPANION ? 8 : 4, sizeof(LocalWakeAudio));
+  if (PIKOO_HAS_WAKE) {
+    // The queue contains copied PCM, never DMA buffers. Leave internal
+    // memory for the radio, I2S and TLS even when SQLite is mounted.
+    static StaticQueue_t wake_queue_state;
+    constexpr unsigned slots = PIKOO_CAMERA_COMPANION ? 8 : 4;
+    auto *pcm = static_cast<uint8_t *>(heap_caps_malloc(
+        slots * sizeof(LocalWakeAudio), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (pcm)
+      wake_queue = xQueueCreateStatic(slots, sizeof(LocalWakeAudio), pcm,
+                                     &wake_queue_state);
+  }
   if (!upload_queue) health.fail(TaskHealth::UploadQueue);
   if (PIKOO_HAS_WAKE && !wake_queue) health.fail(TaskHealth::WakeQueue);
   boot_id = esp_random();

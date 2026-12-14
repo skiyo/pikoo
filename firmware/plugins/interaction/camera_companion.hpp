@@ -81,9 +81,22 @@ public:
 
   void connect(uint64_t now, Prompt prompt) {
     received_ = false;
+    upgraded_ = false;
     phase_ = Phase::Connecting;
     deadline_ = now + Inactivity::ConnectMs;
     ringback_at_ = prompt == Prompt::Ringback ? now + RingbackPeriodMs : 0;
+  }
+
+  // A late but on-time HTTP upgrade needs room for session.started.
+  // Keep the original 15 s transport limit. One upgrade can take total
+  // setup to at most 20 s. Use callback time even if the task ran late.
+  void websocket_ready(uint64_t at) {
+    if (phase() != Phase::Connecting || upgraded_ || at >= deadline_ ||
+        at < deadline_ - Inactivity::ConnectMs)
+      return;
+    upgraded_ = true;
+    if (deadline_ - at < 5000)
+      deadline_ = at + 5000;
   }
 
   Action live_ready(uint64_t now) {
@@ -180,7 +193,7 @@ public:
 private:
   std::atomic<Phase> phase_{Phase::Boot};
   Inactivity quiet_;
-  bool received_ = false;
+  bool received_ = false, upgraded_ = false;
   uint64_t first_audio_ = 0;
   uint64_t deadline_ = 0;
   uint64_t ringback_at_ = 0;

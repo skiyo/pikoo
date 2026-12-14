@@ -2,12 +2,21 @@
 // Hardware-free replay uses the firmware mailbox and trace, including wraparound.
 #include "../plugins/interaction/session_trace.hpp"
 #include "../platform/esp32/main/task_health.hpp"
+#include "../platform/esp32/main/connection_fault.hpp"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 
 using namespace pikoo::diagnostic;
 int main() {
+  using pikoo::connection_reason;
+  assert(!strcmp(connection_reason(0, 0, {}), "websocket_error"));
+  assert(!strcmp(connection_reason(403, 0, {}), "authentication"));
+  assert(!strcmp(connection_reason(0, 407, {}), "authentication"));
+  assert(!strcmp(connection_reason(429, 0, {}), "rate_limit"));
+  assert(!strcmp(connection_reason(0, 429, {}), "rate_limit"));
+  assert(!strcmp(connection_reason(0, 0, {"resolve", -1, "dns_error"}), "dns_error"));
+  assert(!strcmp(connection_reason(0, 200, {"service_tls", -1, "tls_error"}), "tls_error"));
   static_assert(auto_dial(true, 0) && auto_dial(true, 2));
   static_assert(!auto_dial(true, 3) && !auto_dial(false, 0));
   TaskHealth tasks;
