@@ -60,6 +60,10 @@ struct KeyEvents {
 
 class KeyPair {
  public:
+  void reset(uint64_t at) {
+    *this = KeyPair{};
+    active_at_ = at;
+  }
   KeyEvents update(bool camera, bool voice, uint64_t at) {
     KeyEvents e;
     // Release debounce starts on the first poll that sees both keys up.

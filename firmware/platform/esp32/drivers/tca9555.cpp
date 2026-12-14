@@ -38,6 +38,13 @@ esp_err_t configure_input(int line) {
   return status == ESP_OK ? update(6 + line / 8, line, true) : status;
 }
 
+esp_err_t read_port(int port, uint8_t &value) {
+  if (port < 0 || port > 1) return ESP_ERR_INVALID_ARG;
+  std::lock_guard<std::mutex> lock(bus_lock);
+  const auto status = connect();
+  return status == ESP_OK ? i2c::read_register(device, port, &value, 1) : status;
+}
+
 esp_err_t read(int line, bool &high) {
   std::lock_guard<std::mutex> lock(bus_lock);
   const auto status = connect();

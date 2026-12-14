@@ -5,6 +5,9 @@
 #include <mutex>
 
 namespace pikoo::diagnostic {
+constexpr bool auto_dial(bool power, uint8_t previous_unstable) {
+  return power && previous_unstable < 3;
+}
 enum class Source { None, Power, Keyword, K2, USB, Photo, Button };
 constexpr const char *name(Source source) {
   constexpr const char *names[] = {"none", "power_on", "keyword", "K2", "USB",

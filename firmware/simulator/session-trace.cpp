@@ -7,6 +7,8 @@
 
 using namespace pikoo::diagnostic;
 int main() {
+  static_assert(auto_dial(true, 0) && auto_dial(true, 2));
+  static_assert(!auto_dial(true, 3) && !auto_dial(false, 0));
   Trace trace;
   Inbox inbox;
   inbox.post({Source::Keyword, 1, 100});

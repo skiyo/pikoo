@@ -198,8 +198,9 @@ bool wake_feed(const int16_t *pcm, size_t count,bool count_detection) {
     ++inference_count;
     if (result != kTfLiteOk) {
       ++error_count;
-      if(trace_remaining)--trace_remaining;
-      continue;
+      // A failed recurrent step cannot vote with prior frames.
+      wake_reset();
+      return false;
     }
     auto out = interpreter->output(0);
     float p = ((out->type == kTfLiteUInt8 ? int(out->data.uint8[0])

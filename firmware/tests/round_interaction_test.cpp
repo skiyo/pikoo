@@ -52,6 +52,14 @@ void simulate_photo() {
   }
   pikoo::KeyPair keys;
   keys.update(false, false, 30);
+  keys.update(false, true, 40);
+  keys.update(false, true, 70);
+  keys.reset(75); // Missing a sample cannot synthesize a release.
+  assert(!keys.update(false, true, 80).voice);
+  assert(!keys.update(false, false, 85).voice);
+  assert(!keys.update(false, false, 115).voice);
+  keys = {};
+  keys.update(false, false, 30);
   keys.update(true, false, 100);
   keys.update(true, false, 130);
   keys.update(true, true, 160);
