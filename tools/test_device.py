@@ -21,7 +21,7 @@ class DeviceSafetyTests(unittest.TestCase):
             device.serial_command('fixture', 'agent state')
             self.assertEqual([c.args[0] for c in output.call_args_list], lines)
         self.assertGreater(monitor_control.wait_seconds('agent ask test'), 75)
-        for cmd in ['agent state', 'agent capabilities', 'agent ask hi', 'agent memory {}',
+        for cmd in ['session trace', 'agent state', 'agent capabilities', 'agent ask hi', 'agent memory {}',
                     'rgb status', 'button check', 'display review', 'body {}', 'touch check']:
             self.assertTrue(monitor_control.supported(cmd))
         for cmd in ['agent ask hi\nmute','agent export','agent ask '+'嗯'*200]:

@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Collect allowlisted Audio Board counters and check offline acceptance evidence."""
+import argparse
+from collections import Counter
+from itertools import chain
+import json
+import os
+from pathlib import Path
+import time
+
+PREFIX = b"PIKOO_EXTENSIONS "
+SETUPS = ("both", "screen", "camera", "neither")
+SOURCES = ("power_on", "K2", "keyword")
+FIELDS = set("""
+boot_id reset_reason uptime_ms session_id wake_source wake_score_at_trigger
+wake_audio_rms button_duration_ms last_session_phase last_disconnect_reason
+ws_close_code greeting_requested greeting_audio_received audio_rx_errors
+audio_tx_errors interaction camera_confirmed_requests microphone_mode
+display_present camera_present wifi_radio live_open ringback_bursts
+connected_cues uploaded_samples live_attempts session_progress wake_test
+wake_inferences wake_hits wake_errors muted uploading task_failures
+""".split())
+
+
+def extract(line, setup):
+    if not line.startswith(PREFIX):
+        return None
+    try:
+        status = json.loads(line[len(PREFIX):])
+    except (UnicodeError, ValueError):
+        return None
+    if not isinstance(status, dict) or status.get("board_id") != "waveshare-audio-v1.1":
+        return None
+    if not FIELDS.issubset(status):
+        return None
+    # USB also carries private administrative replies. Never save raw lines.
+    return dict({key: status[key] for key in FIELDS}, setup=setup)
+
+
+def watch(args):
+    from serial import SerialException
+    from usb_serial import ConsoleSerial
+    from monitor_control import registered_socket
+    if registered_socket(args.port):
+        raise SystemExit("Close the running USB monitor first.")
+    start = time.monotonic()
+    with os.fdopen(os.open(args.out, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600), "w") as log:
+        while time.monotonic() - start < args.seconds:
+            if time.monotonic() - start > 20 and not log.tell():
+                raise SystemExit("No valid Audio Board status. Check port and firmware.")
+            try:
+                port = ConsoleSerial(None, baudrate=115200, timeout=1, write_timeout=2)
+                port.dtr = port.rts = False
+                port.port = args.port
+                with port:
+                    poll = 0
+                    while time.monotonic() - start < args.seconds:
+                        at = time.monotonic()
+                        if at >= poll:
+                            port.write(b"\nstatus\n")
+                            poll = at + 2
+                        entry = extract(port.read_until(size=8192), args.setup)
+                        if entry:
+                            entry["elapsed_ms"] = int((time.monotonic() - start) * 1000)
+                            print(json.dumps(entry, separators=(",", ":")), file=log, flush=True)
+                        elif at - start > 20 and not log.tell():
+                            raise SystemExit("No valid Audio Board status. Check port and firmware.")
+            except SerialException:
+                time.sleep(2)  # A cold boot can detach USB.
+        if not log.tell():
+            raise SystemExit("No device evidence collected.")
+
+
+def audit(rows, mode):
+    rows = iter(rows)
+    first = next(rows, None)
+    if first is None:
+        return {"passed": False, "errors": ["empty"]}
+    problems = set()
+    passed, completed, pending, seen = Counter(), set(), set(), {}
+    samples = 0
+    initial = first["boot_id"], first["session_id"]
+    baseline = ("boot_id", "session_id", "live_attempts", "ringback_bursts",
+                "connected_cues", "uploaded_samples", "camera_confirmed_requests")
+    previous = first
+    last_progress = first
+    boots = {}
+    failed = set()
+    for row in chain((first,), rows):
+        samples += 1
+        if row["setup"] not in SETUPS or not row["boot_id"]:
+            problems.add("invalid_setup_or_boot")
+        if not row["session_progress"] or row["task_failures"]:
+            problems.add("task_health")
+        if row["setup"] in ("both", "screen") and row["display_present"] is not True:
+            problems.add("display_unconfirmed")
+        if row["setup"] in ("camera", "neither") and (
+                row["display_present"] is not False or row["camera_confirmed_requests"]):
+            problems.add("headless_photo_guard")
+        if row["boot_id"] in boots and boots[row["boot_id"]] != row["setup"]:
+            problems.add("setup_changed_without_power_cycle")
+        boots[row["boot_id"]] = row["setup"]
+        if mode in ("quiet", "wake-test", "cycles"):
+            elapsed = row["elapsed_ms"] - previous["elapsed_ms"]
+            up = row["uptime_ms"] - previous["uptime_ms"]
+            if row["boot_id"] != first["boot_id"] or not 0 <= elapsed <= 10000 or not 0 <= up <= 10000:
+                problems.add("reset_or_sampling_gap")
+        if mode in ("quiet", "wake-test"):
+            if (row["wake_errors"] != first["wake_errors"] or
+                    row["audio_rx_errors"] != first["audio_rx_errors"] or
+                    row["audio_tx_errors"] != first["audio_tx_errors"]):
+                problems.add("audio_or_wake_error")
+            if row["wake_inferences"] != last_progress["wake_inferences"]:
+                last_progress = row
+            if row["elapsed_ms"] - last_progress["elapsed_ms"] > 10000:
+                problems.add("wake_stalled")
+            if any(row[k] != first[k] for k in baseline) or row["live_open"] or row["wifi_radio"]:
+                problems.add("unexpected_connection")
+            if (row["interaction"] != "standby" or row["microphone_mode"] != "local_wake"
+                    or row["muted"] or row["uploading"] or row["wake_test"] != (mode == "wake-test")):
+                problems.add("wrong_standby_mode")
+        key = row["boot_id"], row["session_id"]
+        # A continuous cycle run can start in standby after an earlier call.
+        preexisting = mode == "cycles" and first["interaction"] == "standby" and key == initial
+        if mode in ("cycles", "matrix") and row["session_id"] and not preexisting:
+            if row["last_disconnect_reason"] not in ("none", "standby", "K2_exit", "muted"):
+                failed.add(key)
+            if row["wake_source"] == "power_on" and row["session_id"] != 1:
+                problems.add("repeated_auto_dial")
+            if row["wake_source"] not in SOURCES:
+                problems.add("unexpected_source")
+            if row["interaction"] == "standby" and key not in seen:
+                problems.add("missing_chat_evidence")
+        if mode == "cycles" and not 0 <= row["session_id"] - previous["session_id"] <= 1:
+            problems.add("missed_session")
+        if row["interaction"] == "chat" and row["greeting_audio_received"] and row["uploading"]:
+            if preexisting or not row["session_id"]:
+                problems.add("invalid_session")
+            if row["microphone_mode"] != "live" or not row["live_open"]:
+                problems.add("missing_live_audio")
+            if row["wake_source"] in SOURCES and key not in seen:
+                seen[key] = row["setup"]
+                passed[row["setup"], row["wake_source"]] += 1
+                pending.add(key)
+        if row["interaction"] == "standby" and key in pending:
+            completed.add(key)
+            pending.discard(key)
+        previous = row
+    last = previous
+    if mode in ("quiet", "wake-test"):
+        if mode == "wake-test" and last["wake_hits"] <= first["wake_hits"]:
+            problems.add("no_test_hit")
+        if mode == "quiet" and last["wake_hits"] != first["wake_hits"]:
+            problems.add("unexpected_wake_hit")
+        if last["wake_inferences"] == first["wake_inferences"]:
+            problems.add("wake_not_progressing")
+        if mode == "quiet" and min(last[k] - first[k] for k in ("uptime_ms", "elapsed_ms")) < 72 * 3600000:
+            problems.add("under_72h")
+    if failed:
+        problems.add("failed_session")
+    if mode == "matrix":
+        if any(passed[d, s] < 10 for d in SETUPS for s in SOURCES):
+            problems.add("incomplete_matrix")
+    if mode == "cycles" and (len(completed) < 200 or pending):
+        problems.add("incomplete_cycles")
+    return dict(passed=not problems, errors=sorted(problems), samples=samples,
+                successes={f"{d}/{s}": n for (d, s), n in passed.items()},
+                completed_cycles=len(completed))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    w = sub.add_parser("watch", help="Send status only. No wake, configuration, or audio commands.")
+    w.add_argument("--port", required=True)
+    w.add_argument("--setup", choices=SETUPS, required=True, help="Physical setup verified by the operator")
+    w.add_argument("--seconds", type=int, required=True)
+    w.add_argument("--out", type=Path, required=True)
+    a = sub.add_parser("audit")
+    a.add_argument("mode", choices=("matrix", "cycles", "quiet", "wake-test"))
+    a.add_argument("files", type=Path, nargs="+")
+    args = parser.parse_args()
+    if args.action == "watch":
+        if args.seconds <= 0:
+            parser.error("--seconds must be positive")
+        return watch(args)
+    if args.mode != "matrix" and len(args.files) != 1:
+        parser.error("Use one uninterrupted log for this check.")
+    def records():
+        for path in args.files:
+            with path.open() as source:
+                for number, line in enumerate(source, 1):
+                    try:
+                        row = json.loads(line)
+                        if not isinstance(row, dict) or not (FIELDS | {"setup", "elapsed_ms"}) <= row.keys():
+                            raise ValueError("incomplete status")
+                    except ValueError as error:
+                        raise SystemExit(f"Invalid evidence in {path} at line {number}") from error
+                    yield row
+    result = audit(records(), args.mode)
+    print(json.dumps(result, indent=2))
+    raise SystemExit(0 if result["passed"] else 1)
+
+
+if __name__ == "__main__":
+    main()
