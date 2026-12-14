@@ -74,6 +74,7 @@ esp_err_t audio_init(bool idle_capture) {
   cc.addr = SpeakerAddress << 1;
   es8311_codec_cfg_t dc{};
   dc.ctrl_if = audio_codec_new_i2c_ctrl(&cc);
+  if (!dc.ctrl_if) return ESP_ERR_NO_MEM;
   dc.codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC;
   dc.pa_pin = -1;
   dc.use_mclk = true;
@@ -81,6 +82,7 @@ esp_err_t audio_init(bool idle_capture) {
   cc.addr = MicAddress << 1;
   es7210_codec_cfg_t ac{};
   ac.ctrl_if = audio_codec_new_i2c_ctrl(&cc);
+  if (!ac.ctrl_if) return ESP_ERR_NO_MEM;
   // Capture wiring: MIC1=physical microphone, MIC3=attenuated amplifier output
   // reference. Selecting four ADCs enables TDM I2S in esp_codec_dev. ADC2/4 are
   // unused.
@@ -105,7 +107,7 @@ esp_err_t audio_init(bool idle_capture) {
   ESP_RETURN_ON_ERROR(apply_speaker_gain(initial_gain), "audio",
                       "audio initialization");
   refresh_speaker_gain_register();
-  capture_enabled(idle_capture);
+  if (!capture_enabled(idle_capture)) return ESP_FAIL;
   if (!idle_capture)
     ESP_RETURN_ON_ERROR(adc->enable(adc, false), "audio",
                         "audio initialization");
@@ -119,25 +121,28 @@ static esp_err_t capture_gain() {
                       "audio initialization");
   return adc->set_mic_channel_gain(adc, 4, 24);
 }
-void capture_enabled(bool enabled) {
+bool capture_enabled(bool enabled) {
   std::lock_guard<std::mutex> lock(rx_mutex);
-  if (!adc || collecting == enabled)
-    return;
-  if (enabled) {
-    if (adc->enable(adc, true) != ESP_OK)
-      return;
-    if (capture_gain() != ESP_OK || i2s_channel_enable(rx) != ESP_OK) {
-      adc->enable(adc, false);
-      return;
+  static bool adc_on = false, rx_on = false;
+  if (!adc || !rx) return false;
+  if (enabled && collecting) return true;
+  if (enabled && !adc_on) adc_on = adc->enable(adc, true) == ESP_OK;
+  if (enabled && adc_on && capture_gain() == ESP_OK) {
+    if (!rx_on) rx_on = i2s_channel_enable(rx) == ESP_OK;
+    if (rx_on) {
+      collecting = true;
+      return true;
     }
-    collecting = true;
-  } else {
-    collecting = false;
-    i2s_channel_disable(rx);
-    adc->enable(adc, false);
-    mic_level = 0;
-    ref_level = 0;
   }
+  // Close the software gate first. Retry failed hardware teardown
+  // on the next transition, even when collecting is already false.
+  collecting = false;
+  if (rx_on && i2s_channel_disable(rx) == ESP_OK) rx_on = false;
+  if (adc_on && adc->enable(adc, false) == ESP_OK) adc_on = false;
+  mic_level = ref_level = 0;
+  const bool ok = !enabled && !rx_on && !adc_on;
+  if (!ok) ++read_errors;
+  return ok;
 }
 bool capture(int16_t *mr, size_t frames) {
   std::lock_guard<std::mutex> lock(rx_mutex);
@@ -189,7 +194,7 @@ bool prepare_playback(uint32_t expected) {
     for (int i = 0; i < 6; i++) {
       size_t n = 0;
       if (i2s_channel_write(tx, zeros.data(), sizeof(zeros), &n, 100) !=
-          ESP_OK) {
+          ESP_OK || n != sizeof(zeros)) {
         ++write_errors;
         return false;
       }
@@ -202,8 +207,10 @@ bool prepare_playback(uint32_t expected) {
   if (!amp_on) {
     // Enable the amplifier while I2S is still silent. Do not spend its
     // settling interval on the first phoneme of the response.
-    if (amplifier(true) != ESP_OK)
+    if (amplifier(true) != ESP_OK) {
+      ++write_errors;
       return false;
+    }
     amp_on = true;
     std::array<int32_t, 320> zeros{};
     for (int i = 0; i < 3; i++) {

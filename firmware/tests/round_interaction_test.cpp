@@ -165,8 +165,8 @@ void simulate_shutter() {
   assert(policy.tick(5185, connection) == Action::None);
   assert(policy.tick(5186, connection) == Action::Ringback);
   assert(policy.tick(5187, connection) == Action::None);
-  assert(policy.live_ready() == Action::PlayConnected);
-  assert(policy.live_ready() == Action::None);
+  assert(policy.live_ready(5187) == Action::PlayConnected);
+  assert(policy.live_ready(5187) == Action::None);
   connection.live_ready = true;
   connection.prompt_pending = true;
   assert(policy.tick(6000, connection) == Action::None);
@@ -180,6 +180,7 @@ void simulate_shutter() {
   assert(policy.tick(7000, connection) == Action::None);
   microphone_frame();
   assert(uploaded_frames == 0);
+  policy.first_speech(7100);
   connection.speech_drained = true;
   assert(policy.tick(9500, connection) == Action::Listen);
   policy.listen(9500);
@@ -211,15 +212,15 @@ void simulate_shutter() {
   assert(policy.tick(58100, connection) == Action::None);
   connection.prompt_pending = false;
   assert(policy.tick(59000, connection) == Action::OpenLive);
-  assert(policy.live_ready() == Action::Listen);
+  assert(policy.live_ready(59000) == Action::Listen);
   policy.connect(60000, Prompt::Ringback);
-  assert(policy.live_ready() == Action::PlayConnected);
+  assert(policy.live_ready(60000) == Action::PlayConnected);
   connection = {false, false, false, true, true, true, true};
   assert(policy.tick(60300, connection) == Action::Offline);
   assert(mic(true) == Microphone::Off);
 
   policy.connect(61000, Prompt::Ringback);
-  assert(policy.live_ready() == Action::PlayConnected);
+  assert(policy.live_ready(61000) == Action::PlayConnected);
   connection.prompt_played = true;
   assert(policy.tick(61200, connection) == Action::Greet);
   assert(policy.tick(71200, connection) == Action::Offline);
@@ -230,6 +231,30 @@ void simulate_shutter() {
   policy.retire(83000);
   assert(policy.tick(83001, connection) == Action::Standby);
 
+  for (uint64_t ready : {4000, 10000, 14000, 14100, 14500, 14990}) {
+    policy.connect(0, Prompt::Ringback);
+    connection = {true, false, false, true, true, true, true};
+    assert(policy.live_ready(ready) == Action::PlayConnected);
+    assert(policy.tick(ready + 900, connection) == Action::None);
+    connection.prompt_pending = false;
+    connection.prompt_played = true;
+    const auto greet = ready + 930;
+    assert(policy.tick(greet, connection) == Action::Greet);
+    connection.speech_drained = true;
+    assert(policy.tick(greet + 9998, connection) == Action::None);
+    policy.first_speech(greet + 9999);
+    connection.speech_drained = false;
+    assert(policy.tick(greet + 10000, connection) == Action::None);
+    policy.first_speech(greet + 19000); // cannot extend drain forever
+    assert(policy.tick(greet + 19999, connection) == Action::Offline);
+    assert(mic(true) == Microphone::Off);
+  }
+  policy.connect(0, Prompt::Ringback);
+  assert(policy.live_ready(15000) == Action::Offline);
+  policy.connect(0, Prompt::Ringback);
+  assert(policy.live_ready(14999) == Action::PlayConnected);
+  connection.prompt_pending = true;
+  assert(policy.tick(17999, connection) == Action::Offline);
   camera.probe = [] { return PluginState::Ready; };
   assert(std::string_view(camera_state(camera, true, false)) == "ready");
   enabled = false;

@@ -3,7 +3,7 @@
 namespace board {
 esp_err_t audio_init(bool) { return ESP_ERR_NOT_SUPPORTED; }
 bool capture(int16_t *, size_t) { return false; }
-void capture_enabled(bool) {}
+bool capture_enabled(bool enabled) { return !enabled; }
 void playback_idle(bool) {}
 bool prepare_playback(uint32_t) { return false; }
 float microphone_level() { return 0; }

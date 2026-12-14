@@ -316,8 +316,10 @@ LiveAgent::LiveAgent(FamilyStore &store, Output output)
 std::string LiveAgent::send(Json message) {
   const auto id = "pikoo-edge-" + std::to_string(++serial_);
   set_text(message.get(), "event_id", id);
-  if (!output_.send(json(message.get())))
+  if (!output_.send(json(message.get()))) {
     output_.failed(0);
+    return {};
+  }
   return id;
 }
 
@@ -618,9 +620,9 @@ void LiveAgent::interrupt(uint64_t now, bool button) {
   interrupt_event_ = send(std::move(instruction));
 }
 
-void LiveAgent::announce(bool farewell) {
+bool LiveAgent::announce(bool farewell) {
   if (!ready_)
-    return;
+    return false;
   auto message = event("session.commentary.append");
   cJSON_AddNullToObject(message.get(), "delegation_id");
   const std::string instruction =
@@ -630,7 +632,7 @@ void LiveAgent::announce(bool farewell) {
                : "The user just woke you. Briefly greet in ";
   set_text(message.get(), "content",
            instruction + config_.language + ", then wait quietly.");
-  send(std::move(message));
+  return !send(std::move(message)).empty();
 }
 
 void LiveAgent::body_progress(const std::string &receipt) {

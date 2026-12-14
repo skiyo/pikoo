@@ -5,7 +5,7 @@
 
 namespace pikoo::camera_companion {
 enum class Phase { Boot, Connecting, Connected, Greeting, Chat, Photo, Farewell, Offline, Standby };
-enum class Prompt { None, Ringback, Connected, Shutter, End };
+enum class Prompt { None, Ringback, Connected, Shutter, Failure, End };
 constexpr unsigned PromptMask = 7;
 constexpr uint64_t RingbackPeriodMs = 5000;
 enum class Microphone { Off, LocalWake, Live };
@@ -80,21 +80,31 @@ public:
   }
 
   void connect(uint64_t now, Prompt prompt) {
+    received_ = false;
     phase_ = Phase::Connecting;
     deadline_ = now + Inactivity::ConnectMs;
     ringback_at_ = prompt == Prompt::Ringback ? now + RingbackPeriodMs : 0;
   }
 
-  Action live_ready() {
+  Action live_ready(uint64_t now) {
     if (phase() != Phase::Connecting)
       return Action::None;
+    if (now >= deadline_) return Action::Offline;
     if (!ringback_at_)
       return Action::Listen;
+    deadline_ = now + 3000;
     ringback_at_ = 0;
     phase_ = Phase::Connected;
     return Action::PlayConnected;
   }
 
+  void first_speech(uint64_t now) {
+    if (phase() == Phase::Greeting && !received_ && now < deadline_) {
+      received_ = true;
+      deadline_ = now + 10000;
+    }
+  }
+  bool received() const { return received_; }
   void listen(uint64_t now) {
     quiet_.start(now);
     phase_ = Phase::Chat;
@@ -146,7 +156,7 @@ public:
     case Phase::Greeting:
       if (state.network_down || !state.live_ready || now >= deadline_)
         return Action::Offline;
-      if (state.speech_drained)
+      if (received_ && state.speech_drained)
         return Action::Listen;
       break;
     case Phase::Farewell:
@@ -167,6 +177,7 @@ public:
 private:
   std::atomic<Phase> phase_{Phase::Boot};
   Inactivity quiet_;
+  bool received_ = false;
   uint64_t deadline_ = 0;
   uint64_t ringback_at_ = 0;
 };

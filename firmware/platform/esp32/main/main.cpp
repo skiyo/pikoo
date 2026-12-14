@@ -123,8 +123,10 @@ std::deque<std::string> incoming, outgoing;
 struct ControlMessage {
   uint32_t connection;
   std::string json;
+  bool greeting = false;
 };
 std::deque<ControlMessage> control_queue;
+bool greeting_control = false; // session task only
 std::atomic<bool> tx_enabled{false};
 std::atomic<uint32_t> connection_epoch{0};
 std::atomic<bool> tx_hold_requested{false};
@@ -277,20 +279,21 @@ bool local_wake_capture() {
 #endif
 }
 
-void sync_capture() {
+bool sync_capture() {
   std::lock_guard<std::mutex> lock(capture_policy_mutex);
   if (audio_ready) {
 #if PIKOO_CAMERA_COMPANION
     const auto mode = pikoo::camera_companion::microphone(
         round_policy.phase(), muted || !audio_enabled, wake_ready && wake_enabled,
         capture_active && network_ready());
-    board::capture_enabled(mode != pikoo::camera_companion::Microphone::Off);
+    return board::capture_enabled(mode != pikoo::camera_companion::Microphone::Off);
 #else
-    board::capture_enabled(
+    return board::capture_enabled(
         audio_enabled && !muted &&
         ((wake_enabled && wake_ready) || (capture_active && network_ready())));
 #endif
   }
+  return false;
 }
 std::atomic<int> close_code{0}, overflow_reason{0};
 std::atomic<uint32_t> send_max_us{0}, send_last_us{0};
@@ -375,12 +378,19 @@ void clear_audio(bool notify);
 void start_listening() {
 #if PIKOO_CAMERA_COMPANION
   narration = Narration::None;
-  history.phase(now(), "chat");
   round_policy.listen(now());
 #endif
-  capture_active = network_ready() && audio_enabled && !muted;
-  sync_capture();
-  uploading = capture_active.load();
+  capture_active = network_ready() && audio_enabled && !muted && voice_connected;
+  if (!capture_active || !sync_capture() || !board::microphone_active() ||
+      !capture_active || muted || !voice_connected || net_down || stop_request) {
+    uploading = capture_active = false;
+    history.finish(now(), muted ? "muted" : !network_ready() ? "wifi_lost" : "microphone_start");
+    session.state = State::Offline;
+    net_down = true;
+    return;
+  }
+  history.phase(now(), "chat");
+  uploading = true;
   session.state = State::Listening;
 }
 pikoo::LiveAgent
@@ -399,7 +409,11 @@ pikoo::LiveAgent
                      voice_connected = true;
                      interaction.greeting_sent();
 #if PIKOO_CAMERA_COMPANION
-                     switch (round_policy.live_ready()) {
+                     switch (round_policy.live_ready(now())) {
+                     case RoundAction::Offline:
+                       history.finish(now(), "connect_timeout");
+                       net_down = true;
+                       break;
                      case RoundAction::PlayConnected:
                        session.state = State::Speaking;
                        history.phase(now(), "connected_cue");
@@ -422,7 +436,8 @@ pikoo::LiveAgent
                    play_local_audio,
                    [](int code) {
                      ESP_LOGW("pikoo", "edge transport failed code=%d", code);
-                     history.finish(now(), code == 4003 ? "authentication" :
+                     history.finish(now(), greeting_control ? "greeting_enqueue_failed" :
+                                    code == 4003 ? "authentication" :
                                     code == 429 ? "rate_limit" : "live_protocol", code);
                      close_code = code;
                      net_down = true;
@@ -698,16 +713,16 @@ bool enqueue_control(std::string s) {
     fail_queue(9);
     return false;
   }
-  control_queue.push_back({connection_epoch.load(), std::move(s)});
+  control_queue.push_back({connection_epoch.load(), std::move(s), greeting_control});
   return true; // Accepted by the bounded TX queue, not a delivery receipt.
 }
 bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
-               bool synthetic_silence = false) {
+               bool synthetic_silence = false, bool greeting = false) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
-  if (!tx_enabled || connection != connection_epoch)
+  if (!tx_enabled || connection != connection_epoch || net_down)
     return false;
-  if (samples && (!uploading || audio_epoch != stream_epoch))
+  if (samples && (!uploading || muted || !voice_connected || stop_request || local_wake_test() || audio_epoch != stream_epoch))
     return false;
 #if PIKOO_CAMERA_COMPANION
   if (synthetic_silence && (narration == Narration::None || uploading || muted ||
@@ -724,12 +739,16 @@ bool send_wire(const std::string &s, uint32_t connection,
     send_last_us = elapsed;
     send_max_us = std::max(send_max_us.load(), elapsed);
     if (sent == int(s.size())) {
+      if (greeting && connection == connection_epoch) history.greeting(now(), false);
       if (samples) {
         ++upload_count;
         uploaded_samples += samples;
       }
       return true;
     }
+  }
+  if (tx_enabled && connection == connection_epoch) {
+    history.finish(now(), greeting ? "greeting_send_failed" : "websocket_send");
     net_down = true;
   }
   return false;
@@ -760,7 +779,7 @@ void gate_off() {
   wake_cancel_diagnostics();
   uploading = false;
   capture_active = false;
-  sync_capture();
+  if (audio_ready && !sync_capture()) history.note(now(), "microphone_stop");
   ++stream_epoch;
   wakes.reset();
   if (upload_queue) xQueueReset(upload_queue);
@@ -815,6 +834,7 @@ void end_socket() {
   }
   net_open = false;
   net_down = false;
+  overflow = false;
   {
     std::lock_guard<std::mutex> l(in_mutex);
     incoming.clear();
@@ -865,7 +885,9 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
     }
     if (tx_enabled)
       history.finish(now(), close_code == 4003 ? "authentication" :
-                     close_code == 429 ? "rate_limit" : "websocket_error", close_code);
+                     close_code == 429 ? "rate_limit" :
+                     e && (e->error_handle.esp_tls_stack_err || e->error_handle.esp_tls_cert_verify_flags)
+                       ? "tls_error" : "websocket_error", close_code);
     net_down = true;
     return;
   }
@@ -914,6 +936,7 @@ void begin(bool replace_socket = true) {
     return;
   }
   close_code = 0;
+  history.phase(now(), "live_setup");
   session.wake(now());
   active = true;
   awake = true;
@@ -928,12 +951,14 @@ void begin(bool replace_socket = true) {
   // TCP_NODELAY. Otherwise split WS header/payload writes can stall on Nagle.
   tls_transport = pikoo::service_transport(agent_config.network);
   if (!tls_transport) {
+    history.finish(now(), "tls_init");
     net_down = true;
     return;
   }
   esp_transport_set_default_port(tls_transport, 443);
   websocket_transport = esp_transport_ws_init(tls_transport);
   if (!websocket_transport) {
+    history.finish(now(), "websocket_transport");
     net_down = true;
     return;
   }
@@ -945,6 +970,7 @@ void begin(bool replace_socket = true) {
   transport_config.propagate_control_frames = true;
   if (esp_transport_ws_set_config(websocket_transport, &transport_config) !=
       ESP_OK) {
+    history.finish(now(), "websocket_config");
     net_down = true;
     return;
   }
@@ -963,21 +989,25 @@ void begin(bool replace_socket = true) {
   cfg.ping_interval_sec = 20;
   ws = esp_websocket_client_init(&cfg);
   if (!ws) {
+    history.finish(now(), "websocket_init");
     net_down = true;
     return;
   }
   if (!pikoo::bind_frame_writer(websocket_transport, tls_transport)) {
+    history.finish(now(), "frame_writer");
     net_down = true;
     return;
   }
   tx_enabled = true;
-  esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, socket_event, nullptr);
-  esp_websocket_client_start(ws);
+  if (esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, socket_event, nullptr) != ESP_OK ||
+      esp_websocket_client_start(ws) != ESP_OK) {
+    history.finish(now(), "websocket_start");
+    net_down = true;
+  }
 }
 void play_local_audio(const std::string &b64) {
 #if PIKOO_CAMERA_COMPANION
-  if (round_policy.phase() == RoundPhase::Connected)
-    return;
+  const bool early = round_policy.phase() == RoundPhase::Connected;
 #endif
   if (!session.ready || !active || muted || b64.size() > 60 * 1024)
     return;
@@ -1008,11 +1038,18 @@ void play_local_audio(const std::string &b64) {
 #if PIKOO_CAMERA_COMPANION
   // Continuous Live output includes silence. Keep brief pauses within the
   // answer, then let the playback queue and DAC drain before opening the mic.
-  if (narration != Narration::None && !voiced &&
+  if ((early || narration != Narration::None) && !voiced &&
       (!local_audio_at || at >= local_audio_at + 200))
     return;
 #endif
   std::lock_guard<std::mutex> lock(play_mutex);
+#if PIKOO_CAMERA_COMPANION
+  if (early && playback.queued() + bytes / 2 > agent_config.audio_rate * 2u) {
+    history.finish(at, "early_audio_full");
+    fail_queue(5);
+    return;
+  }
+#endif
   if (!playback.append(live_stream.id, pcm.data(), bytes / 2)) {
     fail_queue(5);
     return;
@@ -1020,6 +1057,7 @@ void play_local_audio(const std::string &b64) {
 #if PIKOO_CAMERA_COMPANION
   if (voiced && narration != Narration::None && !local_audio_at) {
     if (narration == Narration::Greeting) {
+      round_policy.first_speech(at);
       history.greeting(at, true);
       ++live_greetings;
     }
@@ -1069,13 +1107,19 @@ void play_round_prompt(uint32_t request) {
     played = play_round_clip(clips[index], request, generation);
   } else {
     const bool shutter = index == unsigned(RoundPrompt::Shutter);
+    const bool failure = index == unsigned(RoundPrompt::Failure);
     int16_t samples[160];
-    const int blocks = shutter ? 6 : 15;
+    const int blocks = failure ? 32 : shutter ? 6 : 15;
     played = true;
     for (int block = 0; block < blocks && played; ++block) {
       for (int i = 0; i < 160; ++i) {
         const float t = (block * 160 + i) / 16000.f;
-        const float phase = shutter ? 1450*t - 7100*t*t : 620*t - 960*t*t;
+        const float phase = failure ? (block < 16 ? 440.f : 290.f) * t :
+                            shutter ? 1450*t - 7100*t*t : 620*t - 960*t*t;
+        if (failure && block >= 13 && block < 18) {
+          samples[i] = 0;
+          continue;
+        }
         samples[i] = 1150 * std::sin(M_PI * t / (blocks * .01f)) *
                      std::sin(2 * M_PI * phase);
       }
@@ -1087,6 +1131,8 @@ void play_round_prompt(uint32_t request) {
   if (played && board::generation() == generation && prompt_request == request) {
     ++prompts_played[index];
     prompt_played = request;
+  } else if (prompt_request == request && index == unsigned(RoundPrompt::Connected)) {
+    history.finish(now(), "cue_failed");
   }
   quiet_until = now() + 500;
   prompt_complete = request;
@@ -1155,7 +1201,16 @@ void play_round_prompt(uint32_t request) {
     {
       std::lock_guard<std::mutex> lock(play_mutex);
       prefetched = playback.queued();
-      have = playback.take(chunk, playback.initial_samples(), now(),
+#if PIKOO_CAMERA_COMPANION
+      // Hold early Live speech behind the *complete* local cue. Reuse the
+      // bounded playback queue and its existing session cancellation epoch.
+      const bool hold = round_policy.phase() == RoundPhase::Connected ||
+                        (round_policy.phase() == RoundPhase::Greeting &&
+                         narration != Narration::Greeting);
+#else
+      constexpr bool hold = false;
+#endif
+      have = !hold && playback.take(chunk, playback.initial_samples(), now(),
                            pikoo::Playback::MaxInitialWaitMs, continuous_audio);
       if (have)
         started = playback.started(chunk);
@@ -1168,6 +1223,7 @@ void play_round_prompt(uint32_t request) {
         last_block = 0;
         logged_gaps = 0;
       }
+      const auto errors_before = board::playback_errors();
       const auto generation = board::generation();
       {
         std::lock_guard<std::mutex> lock(play_mutex);
@@ -1216,8 +1272,19 @@ void play_round_prompt(uint32_t request) {
       if (played) {
         pending.push_back(
             {chunk.id, chunk.pcm.size(), chunk.epoch, now() + 50});
-      } else if (generation == board::generation())
-        fail_queue(6);
+      } else {
+        std::lock_guard<std::mutex> lock(play_mutex);
+        if (chunk.epoch == playback.epoch()) {
+          // The driver may increment its generation before returning an
+          // I2S failure. Retire the taken chunk even in that case.
+          playback.drained(chunk);
+          if (board::playback_errors() != errors_before ||
+              generation == board::generation()) {
+            playback.reset();
+            fail_queue(6);
+          }
+        }
+      }
     } else
       vTaskDelay(pdMS_TO_TICKS(5));
     {
@@ -1240,11 +1307,12 @@ void capture_task(void *) {
   std::vector<int16_t> pcm(count * 2);
   LocalWakeAudio local{};
   uint32_t sequence = 0;
-  configASSERT(count <= 512);
+  unsigned failures = 0;
   while (true) {
     const auto epoch = stream_epoch.load();
     const bool wake_only = local_wake_capture();
     if (board::capture(pcm.data(), count)) {
+      failures = 0;
       captured_samples += count;
       if (PIKOO_CAMERA_COMPANION && (epoch != stream_epoch ||
           wake_only != local_wake_capture()))
@@ -1264,6 +1332,12 @@ void capture_task(void *) {
         }
       }
     } else {
+      if (!board::microphone_active()) failures = 0;
+      else if (++failures == 3 && uploading && epoch == stream_epoch) {
+        history.finish(now(), "microphone_read");
+        uploading = false;
+        net_down = true;
+      }
       ++sequence; // I2S gaps break the model's recurrent history.
       vTaskDelay(pdMS_TO_TICKS(10));
     }
@@ -1441,11 +1515,12 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
   if (local_wake_test() || muted || stop_request || voice_exit || !audio_ready)
     return;
   if (!cause) cause = {Source::Photo, stream_epoch, at};
-  history.begin(cause);
   camera_hint_until = 0;
   screen_sleep=false;
   round_policy.connect(at, prompt);
   end_socket();
+  history.begin(cause);
+  close_code = 0;
   interaction.reset();
   session.stop();
   session.state = State::Connecting;
@@ -1458,9 +1533,13 @@ void round_offline(uint64_t at) {
   ++photo_session;
   reset_photo();
 #endif
-  history.finish(at, !network_ready() ? "wifi_unavailable" :
-                 !voice_connected ? "live_unavailable" :
-                 round_policy.phase() == RoundPhase::Connected ? "cue_failed" :
+  history.finish(at, !audio_ready ? "audio_unavailable" :
+                 !agent_ready ? "config_unavailable" :
+                 !network_ready() ? "wifi_unavailable" :
+                 time(nullptr) < 1700000000 ? "clock_timeout" :
+                 !voice_connected ? "connect_timeout" :
+                 round_policy.phase() == RoundPhase::Connected ?
+                    (prompt_pending() ? "cue_timeout" : "cue_failed") :
                  round_policy.phase() == RoundPhase::Greeting ?
                      (local_audio_at ? "greeting_drain_timeout" : "greeting_timeout")
                  : "offline", close_code);
@@ -1471,19 +1550,29 @@ void round_offline(uint64_t at) {
   set_round_network(false);
   session.stop();
   session.state = State::Offline;
+  if (!muted && audio_enabled && audio_ready && !local_wake_test())
+    request_prompt(RoundPrompt::Failure);
   rgb_failure();
 }
 
 void start_narration(Narration kind, uint64_t at) {
   session.state = State::Speaking;
-  local_audio_at = 0;
+  const bool early = kind == Narration::Greeting && local_audio_at;
+  local_audio_at = early ? at : 0;
   narration_at = at;
   history.phase(at, kind == Narration::Greeting ? "greeting" :
                 kind == Narration::Farewell ? "farewell" : "photo");
-  if (kind != Narration::Photo) {
-    agent.announce(kind == Narration::Farewell);
-    if (kind == Narration::Greeting && !net_down)
-      history.greeting(at, false);
+  if (early) {
+    round_policy.first_speech(at);
+    history.greeting(at, true);
+    ++live_greetings;
+  } else if (kind != Narration::Photo) {
+    greeting_control = kind == Narration::Greeting;
+    if (!agent.announce(kind == Narration::Farewell)) {
+      history.finish(at, greeting_control ? "greeting_enqueue_failed" : "farewell_enqueue_failed");
+      net_down = true;
+    }
+    greeting_control = false;
   }
   narration = kind;
 }
@@ -2893,7 +2982,7 @@ void controls_task(void *) {
         message = std::move(control_queue.front());
         control_queue.pop_front();
       }
-      send_wire(message.json, message.connection);
+      send_wire(message.json, message.connection, UINT32_MAX, 0, false, message.greeting);
     }
 #if PIKOO_CAMERA_COMPANION
     if (narration != Narration::None && !uploading && now() >= next_silence) {
@@ -2962,13 +3051,19 @@ void conversation_press(uint64_t at, Wake cause) {
     break;
   case RoundPhase::Connecting:
   case RoundPhase::Connected:
+    history.finish(at, "K2_cancel");
     round_standby();
     break;
   case RoundPhase::Chat:
   case RoundPhase::Photo:
   case RoundPhase::Greeting:
   case RoundPhase::Farewell:
-    if (voice_connected && !muted) {
+    if (voice_connected && !muted && !net_down && !overflow) {
+      if (round_policy.phase() == RoundPhase::Greeting && !round_policy.received()) {
+        history.finish(at, "K2_cancel");
+        round_standby();
+        break;
+      }
       if (round_policy.phase() != RoundPhase::Chat || session.state == State::Speaking ||
           (local_audio_at && at >= local_audio_at && at - local_audio_at < 900) ||
           board::speaker_level() > .003f || backend.busy() || agent.working())
@@ -3009,6 +3104,7 @@ void session_task(void *) {
       cancel_backend();
     }
     if (tone_complete.exchange(false) && active && session.ready && !muted &&
+        capture_active && board::microphone_active() &&
 #if PIKOO_CAMERA_COMPANION
         round_policy.phase() == RoundPhase::Chat &&
 #endif
@@ -3038,6 +3134,7 @@ void session_task(void *) {
       wakes.reset();
       cancel_request = false;
       const bool ending = round_policy.phase() != RoundPhase::Standby;
+      history.finish(now(), "K2_exit");
       cancel_backend();
       round_standby();
       if (ending) {
@@ -3202,7 +3299,7 @@ void session_task(void *) {
       }
     }
     session.last_activity = std::max(session.last_activity, speech_at.load());
-    if (session.ready
+    if (session.ready && uploading && !net_down
 #if PIKOO_CAMERA_COMPANION
         && round_policy.phase() == RoundPhase::Chat
 #endif
@@ -3384,7 +3481,8 @@ void start_audio() {
   afe = esp_afe_handle_from_config(afe_config);
   afe_data = afe ? afe->create_from_config(afe_config) : nullptr;
   afe_config_free(afe_config);
-  if (!afe_data)
+  if (!afe_data || afe->get_feed_chunksize(afe_data) <= 0 ||
+      afe->get_feed_chunksize(afe_data) > 512 || afe->get_feed_channel_num(afe_data) != 2)
     return;
   audio_ready = true;
   ESP_LOGI("pikoo", "AFE feed=%d fetch=%d channels=%d",
