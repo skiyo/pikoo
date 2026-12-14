@@ -8,6 +8,8 @@ void report_extensions() {
   cJSON_AddBoolToObject(status.get(), "session_progress",
                         session_started && !health.session.late(now(), 5000));
   const auto last = history.latest();
+  cJSON_AddStringToObject(status.get(), "board_id", pikoo::hardware::Name);
+  cJSON_AddNumberToObject(status.get(), "wake_inferences", wake_inference_count());
   cJSON_AddNumberToObject(status.get(), "boot_id", boot_id);
   cJSON_AddNumberToObject(status.get(), "uptime_ms", now());
   cJSON_AddNumberToObject(status.get(), "uploaded_samples", uploaded_samples);

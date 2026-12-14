@@ -222,6 +222,29 @@ class Services(unittest.TestCase):
             self.core.call('receive',message=dict(type='session.input_transcript.delta',event_id='stop-test',delta=phrase),now=110)
             out=self.core.call('receive',message=dict(type='decision.event',source_event_id='stop-test',source_event_type='session.input_transcript.delta',event=dict(type='decision.completed',decision=dict(answers=[dict(name='interaction',choice='interrupt')]))),now=111)
             self.assertEqual(any(json.loads(x)['type']=='session.instructions.append' for x in out['send']),interrupt,phrase)
+    def test_split_destructive_request_preserves_ignored_negation(self):
+        self.core.call('configure', config=config())
+        self.core.call('live_start', now=100)
+        self.core.call('receive', message=dict(type='session.started'), now=101)
+        def fragment(key, words, decision, at):
+            self.core.call('receive', message=dict(type='session.input_transcript.delta',
+                           event_id=key, delta=words), now=at)
+            self.core.call('receive', now=at+1, message=dict(type='decision.event',
+                           source_event_id=key, source_event_type='session.input_transcript.delta',
+                           event=dict(type='decision.completed', decision=dict(
+                           answers=[dict(name='interaction', choice=decision)]))))
+        fragment('head', '删除购物清单里的牛奶', 'addressed', 110)
+        early = self.core.call('receive', now=130, message=dict(type='session.delegation.created',
+                               delegation=dict(id='split', target='client')))
+        self.assertFalse(early['requests'])
+        fragment('tail', '不，我只是举例', 'ignore', 170)
+        request = self.core.call('tick', now=2700)['requests'][0]
+        self.assertIn('不，我只是举例', request['body'])
+        wrong = tool('openai_responses', 'family_list',
+                     dict(group='shopping', operation='remove', entry='牛奶'))
+        out = self.complete(request, response('openai_responses', [wrong]), now=2710)
+        self.assertIn('permission_denied', out['requests'][0]['body'])
+
     def test_wrong_action_never_grants_bulk_permission(self):
         self.core.call('configure', config=config())
         def start(key, utterance, now=100):

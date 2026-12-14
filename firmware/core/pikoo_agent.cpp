@@ -47,7 +47,9 @@ bool body_candidate(std::string text) {
         "右眼",      "眨",         "笑",           "表情",       "麦克风",
         "休息",      "volume",     "louder",       "quieter",    "brighter",
         "dimmer",    "eyes",       "smile",        "wink",       "blink",
-        "look left", "look right", "look forward", "microphone", "go to sleep"})
+        "look left", "look right", "look forward", "microphone", "go to sleep",
+        "清空", "删掉", "删除", "去掉", "移除", "忘掉", "忘记", "替换",
+        "delete ", "clear ", "remove ", "replace ", "forget "})
     if (text.find(term) != std::string::npos)
       return true;
   return false;
@@ -755,6 +757,8 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
       if (body_turn_.size() > 1024)
         body_turn_.erase(0, body_turn_.size() - 1024);
       body_turn_at_ = now;
+      // The model must see the same trailing negation as the local gate.
+      if (!last_utterance_.empty()) last_utterance_ = body_turn_;
       if (photo_observation_.empty())
         store_.remember_turn("user", recognized, true);
     }

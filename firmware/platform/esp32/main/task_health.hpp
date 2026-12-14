@@ -29,7 +29,7 @@ struct TaskHealth {
     // A sender iteration may include two control writes and one audio
     // write, each bounded to 2500 ms.
     if (sender.late(at, 9000)) return "sender_stall";
-    if (live_rx.late(at, 30000)) return "live_rx_stall";
+    if (live_rx.late(at, 45000)) return "live_rx_stall";
     return nullptr;
   }
 };

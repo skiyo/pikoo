@@ -95,14 +95,16 @@ void session_task(void *) {
     }
 #endif
 #if PIKOO_CAMERA_COMPANION
-    if (audio_ready) journal.tick(now());
+    if (audio_ready && !health.playback.late(check_at, 3000) &&
+        !health.processing.late(check_at, 2000)) journal.tick(check_at);
 #endif
     const auto expiry = wake_test_until_ms.load();
     if (expiry && now() >= expiry) {
-      wake_test_until_ms = 0;
       ++stream_epoch;
       wakes.reset();
       quiet_until = now() + 500;
+      auto expected = expiry;
+      wake_test_until_ms.compare_exchange_strong(expected, 0);
     }
     const bool disconnected = network_lost.exchange(false);
     if (disconnected) {
@@ -116,7 +118,9 @@ void session_task(void *) {
 #endif
         !interaction.closing())
       uploading = true;
-    if (stop_request.exchange(false)) {
+    const bool stopping = stop_request.exchange(false);
+    if (stopping) {
+      wakes.reset();
 #if PIKOO_CAMERA_COMPANION
       if (!deferred_usb_ask.empty())
         printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
@@ -149,7 +153,7 @@ void session_task(void *) {
         if (audio_ready && audio_enabled && !muted)
           request_prompt(RoundPrompt::End);
       }
-    } else if (const auto wake = wakes.take(stream_epoch, now(), muted || stop_request ||
+    } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
       if (wake.source == Source::K2)
         conversation_press(now(), wake);
@@ -175,7 +179,7 @@ void session_task(void *) {
       agent.interrupt(now());
     const auto at = now();
     switch (round_policy.tick(at, {prompt_pending(), prompt_played == prompt_request,
-                                   net_down, voice_connected, active,
+                                   net_down || overflow, voice_connected, active,
                                    round_network && wifi_enabled && agent_ready && audio_ready,
                                    network_ready() && time(nullptr) >= 1700000000,
                                    narration_drained(at)})) {
@@ -201,7 +205,7 @@ void session_task(void *) {
       break;
     }
 #else
-    if (const auto wake = wakes.take(stream_epoch, now(), muted || active || stop_request ||
+    if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || active || stop_request ||
                                      local_wake_test() || session.state == State::AuthError)) {
       history.begin(wake);
       next_retry = 0;

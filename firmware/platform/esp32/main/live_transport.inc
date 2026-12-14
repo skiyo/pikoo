@@ -42,7 +42,7 @@ bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
                bool synthetic_silence = false, bool greeting = false) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
-  if (!tx_enabled || connection != connection_epoch || net_down)
+  if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
   if (samples && (!uploading || muted || !voice_connected || stop_request || local_wake_test() || audio_epoch != stream_epoch))
     return false;
@@ -176,6 +176,7 @@ void end_socket() {
 }
 void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   auto e = static_cast<esp_websocket_event_data_t *>(data);
+  if (!tx_enabled) return;
   if (id == WEBSOCKET_EVENT_CONNECTED) {
     int fd = esp_transport_get_socket(tls_transport), enabled = 1;
     int result =
@@ -190,7 +191,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
     voice_connected = false;
     if (e && e->close_status_code)
       close_code = e->close_status_code;
-    if (tx_enabled) history.finish(now(), "remote_close", close_code);
+    history.finish(now(), "remote_close", close_code);
     net_down = true;
     gate_off();
     board::silence();
@@ -220,6 +221,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   health.live_rx.beat(now());
   if (e->op_code == 8 && e->data_len >= 2) {
     close_code = (uint8_t(e->data_ptr[0]) << 8) | uint8_t(e->data_ptr[1]);
+    history.finish(now(), "remote_close", close_code);
     return;
   }
   if (e->op_code != 1 && e->op_code != 0)

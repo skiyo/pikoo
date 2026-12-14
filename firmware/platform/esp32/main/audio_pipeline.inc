@@ -189,8 +189,14 @@ void play_round_prompt(uint32_t request) {
       play_round_prompt(request);
 #endif
     const bool keep_output_ready = awake.load() && !muted.load();
-    if (keep_output_ready)
-      board::prepare_playback(board::generation());
+    if (keep_output_ready && !net_down) {
+      const auto generation = board::generation();
+      const auto before = board::playback_errors();
+      if (!board::prepare_playback(generation) && before != board::playback_errors() && awake) {
+        history.finish(now(), "speaker_prepare");
+        net_down = true;
+      }
+    }
     board::playback_idle(keep_output_ready);
     pikoo::Playback::Chunk chunk;
     bool have = false, started = false;
@@ -299,6 +305,7 @@ void play_round_prompt(uint32_t request) {
   }
 }
 #if PIKOO_HAS_AUDIO
+std::atomic<uint32_t> afe_epoch{UINT32_MAX};
 void capture_task(void *) {
   int count = afe->get_feed_chunksize(afe_data);
   std::vector<int16_t> pcm(count * 2);
@@ -315,7 +322,7 @@ void capture_task(void *) {
       if (PIKOO_CAMERA_COMPANION && (epoch != stream_epoch ||
           wake_only != local_wake_capture()))
         continue;
-      if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading))
+      if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading && epoch == afe_epoch))
         afe->feed(afe_data, pcm.data());
       if (wake_queue && wake_only) {
         local.epoch = epoch;
@@ -388,6 +395,12 @@ void processing_task(void *) {
 #if PIKOO_CAMERA_COMPANION
     const auto fetch_epoch = stream_epoch.load();
     process_wake(fetch_epoch);
+    if (uploading && afe_epoch != fetch_epoch) {
+      // The capture worker cannot feed a new generation until this reset.
+      if (afe->reset_buffer) afe->reset_buffer(afe_data);
+      afe_epoch = fetch_epoch;
+      used = 0;
+    }
     if (!uploading) {
       used = 0;
       // Do not spend a sixth of a 30 ms inference period sleeping on

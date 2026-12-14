@@ -387,9 +387,9 @@ void start_listening() {
   narration = Narration::None;
   round_policy.listen(now());
 #endif
-  capture_active = network_ready() && audio_enabled && !muted && voice_connected;
+  capture_active = network_ready() && audio_enabled && !muted && voice_connected && !overflow;
   if (!capture_active || !sync_capture() || !board::microphone_active() ||
-      !capture_active || muted || !voice_connected || net_down || stop_request) {
+      !capture_active || muted || !voice_connected || net_down || overflow || stop_request) {
     uploading = capture_active = false;
     history.finish(now(), muted ? "muted" : !network_ready() ? "wifi_lost" : "microphone_start");
     session.state = State::Offline;
@@ -612,7 +612,8 @@ std::string execute_body(const std::string &id, const std::string &name,
 // Include them once here, not as independent translation units. Pure policy,
 // diagnostics and liveness checks are also compiled by the host tests.
 #include "backend_worker.inc"
-bool local_wake_test() { return now() < wake_test_until_ms.load(); }
+// Keep isolation until the session task invalidates all pre-expiry events.
+bool local_wake_test() { return wake_test_until_ms.load() != 0; }
 void post_wake(Wake wake) {
   if (!muted && !local_wake_test() && wake.epoch == stream_epoch)
     wakes.post(wake);

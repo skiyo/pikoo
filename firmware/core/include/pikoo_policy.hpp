@@ -79,30 +79,21 @@ struct TurnPolicy {
   }
   bool negative() const {
     return user.empty() ||
-           has({"不确认", "没确认", "不打算", "不希望", "不需要", "不想", "不可以",
-                "不让", "不用", "别", "没有说", "并非", "先等等", "要是", "假设",
-                "能否", "是不是", "为什么", "有没有", "刚才说", "说的是", "说打开", "说待机", "说清空", "照着念",
-                "怎么", "如果", "取消", "不 清", "不 确", "别 打", "not ", "no ",
-                "n’t ", "n't ", "wouldn't", "dont ", "cancel ", "pretend ",
+           has({"不", "别", "勿", "禁止", "没确认", "没让", "没有说", "没有让",
+                "并非", "先等等", "要是", "假设", "如果", "假如", "比如", "举例",
+                "能否", "为什么", "有没有", "说过", "刚才说", "说的是", "说打开",
+                "说待机", "说清空", "他说", "她说", "这么说", "照着念", "念一遍",
+                "怎么", "取消", "什么意思", "翻译", "书上写", "网页上", "你能看到",
+                "你看得到", "已经打开", "打开了吗", "是否打开", "开着吗", "关着吗",
+                "如何", "“", "”", "「", "『", "‘", "《", "\"",
+                "not ", "no ", "no, ", "don t ", "do n’t ", "instead of ", "n’t ",
+                "n't ", "dont ", "don't", "don’t", "cancel ", "pretend ",
                 "hypothetically", "if i ", "if we ", "do i ", "did i ", "would it ",
-                "did you ", "why ", "whether ", "‘", "“", "「", "『", "”"}) ||
-           has({"你能看到",     "你看得到",    "已经打开",     "打开了吗",
-                "是否打开",     "开着吗",      "关着吗",       "如何",
-                "怎么打开",     "怎么关闭",    "会不会拍",     "别调",
-                "不许",         "不允许",      "不用开",       "不是让",
-                "别记",         "请勿",        "说过",         "书上写",
-                "网页上",       "can you see", "already open", "is the camera",
-                "is my camera", "is it on",    "is it off",    "what does",
-                "what happens", "read aloud",  "not now",      "without "}) ||
-           has({"别给",     "别拍",   "别开",    "别关",      "别把",
-                "不要",     "不用拍", "不想",    "不准",      "禁止",
-                "不能",     "没有让", "如果",    "假如",      "比如",
-                "举例",     "念一遍", "这么说",  "他说",      "她说",
-                "什么意思", "怎么说", "翻译",    "“",         "「",
-                "‘",        "《",     "\"",      "don't",     "don’t",
-                "do not",   "never ", "not to ", "if you",    "what if",
-                "suppose ", "said ",  "quote",   "translate", "example",
-                "how do",   "how to", "means "});
+                "did you ", "why ", "whether ", "can you see", "already open",
+                "is the camera", "is my camera", "is it on", "is it off", "what does",
+                "what happens", "read aloud", "without ", "do not", "never ", "if you",
+                "what if", "suppose ", "said ", "quote", "translate", "example",
+                "how do", "how to", "means "});
   }
   bool weather() const {
     return has({"天气", "晴天", "雨", "降水", "下雪", "气温", "多少度",
@@ -131,6 +122,10 @@ struct TurnPolicy {
     if (n == "body_perform" && (user == "别说了" || user == "不用了"))
       return !args || a == (user == "别说了" ? "stop_speaking" : "sleep");
     if (negative()) return false;
+    if (has({"是什么状态", "什么情况", "了吗", "有没有", "知道吗", "你知道", "告诉我",
+             "怎么回事", "目前", "现在是", "还在", "what is the", "is it ", "is my ",
+             "did we ", "what are", "tell me ", "explain ", "can i ", "am i "}))
+      return false;
     const bool household = n == "family_list" || n.rfind("memory_", 0) == 0;
     if (household && has({"有什么", "有哪些", "看看", "查一下", "查询", "多少",
                           "能不能", "是否", "吗", "么", "？", "?", "what ", "what's",
@@ -166,7 +161,9 @@ struct TurnPolicy {
     if (household && (shopping || todo || has({"清单", "list ", "清空", "clear ", "全部删除", "delete all"})))
       return false;
     if (n == "memory_update")
-      return has({"改一下", "更新", "更正", "改为", "改成", "纠正", "update",
+      return has({"记忆", "记录", "偏好", "信息", "名字", "memory", "record", "preference",
+                  "profile", "my name"}) &&
+             has({"改一下", "更新", "更正", "改为", "改成", "纠正", "update",
                   "correct", "change my", "replace"});
     if (n == "memory_save")
       return has({"记住", "记一下", "记下来", "记到", "记下", "保存",

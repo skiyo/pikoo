@@ -37,6 +37,11 @@ if [[ "${1:-}" == --examples || "${1:-}" == --services ]]; then
   "${CXX:-c++}" -std=c++17 "${opts[@]}" -I"$out/examples" -Iexamples "${includes[@]}" \
     examples/plugins/run.cpp "${objects[@]}" -o "$out/examples/run"
   "$out/examples/run"
+  if [[ "$board" == waveshare-audio-v1.1 && "$1" == --services ]]; then
+    "${CXX:-c++}" -std=c++17 "${opts[@]}" "${includes[@]}" \
+      firmware/simulator/round-stability.cpp "${objects[@]}" -o "$out/round-stability"
+    "$out/round-stability"
+  fi
   if [[ "$1" == --examples ]]; then exit 0; fi
 fi
 "${CXX:-c++}" -std=c++17 "${opts[@]}" "${includes[@]}" \

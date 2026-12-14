@@ -65,13 +65,17 @@ void round_standby() {
 }
 
 void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
-  if (local_wake_test() || muted || stop_request || voice_exit || !audio_ready)
+  if (local_wake_test() || muted || stop_request || voice_exit || !audio_ready || !audio_enabled)
     return;
   if (!cause) cause = {Source::Photo, stream_epoch, at};
   camera_hint_until = 0;
   screen_sleep=false;
   round_policy.connect(at, prompt);
   end_socket();
+  if (local_wake_test() || muted || stop_request || voice_exit) {
+    round_standby();
+    return;
+  }
   history.begin(cause);
   close_code = 0;
   interaction.reset();
@@ -103,6 +107,7 @@ void round_offline(uint64_t at) {
   set_round_network(false);
   session.stop();
   session.state = State::Offline;
+  round_policy.offline(now()); // allow the full feedback interval after socket teardown
   if (!muted && audio_enabled && audio_ready && !local_wake_test())
     request_prompt(RoundPrompt::Failure);
   rgb_failure();
