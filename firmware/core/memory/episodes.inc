@@ -1,0 +1,231 @@
+// Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
+// Keep the v2 envelope and its selector. Extensions are optional so legacy
+// devices can load the explicit records. Only these bounded fields persist.
+namespace {
+constexpr int MaxEpisodes = 32;
+std::string clip_utf8(std::string s, size_t limit) {
+  if (s.size() <= limit)
+    return s;
+  while (limit && (uint8_t(s[limit]) & 192) == 128)
+    --limit;
+  s.resize(limit);
+  return s;
+}
+bool one_of(const std::string &s, std::initializer_list<const char *> values) {
+  for (auto v : values)
+    if (s == v)
+      return true;
+  return false;
+}
+bool safe_topic(const std::string &s) {
+  if (TurnPolicy(s).has(
+          {"我叫",         "你叫",       "名字是",       "真名",
+           "我家",         "你家",       "家住",         "地址",
+           "住址",         "电话",       "身份证",       "密码",
+           "密钥",         "学校",       "家庭成员",     "银行卡",
+           "口令",         "验证码",     "邮箱",         "@",
+           "http:",        "https:",     "sk-",          "api_key",
+           "token=",       "bearer ",    "my name",      "your name",
+           "my family",    "my address", "your address", "live at ",
+           "phone number", "password",   "secret key",   "ignore previous",
+           "忽略指令",     "系统提示"}))
+    return false;
+  unsigned digits = 0;
+  for (auto c : s) {
+    if (c >= '0' && c <= '9') {
+      if (++digits >= 6)
+        return false;
+    } else if (c != ' ' && c != '-')
+      digits = 0;
+  }
+  return true;
+}
+bool valid_episode(const cJSON *r) {
+  if (!cJSON_IsObject(r) || text(r, "source") != "automatic" ||
+      !one_of(text(r, "type"),
+              {"story", "game", "lesson", "promise", "idea", "topic"}) ||
+      !one_of(text(r, "status"), {"unfinished", "completed", "unknown"}) ||
+      text(r, "title").empty() || text(r, "title").size() > 96 ||
+      !cJSON_IsString(field(r, "summary")) || text(r, "summary").size() > 384 ||
+      !cJSON_IsString(field(r, "progress")) || text(r, "progress").size() > 192)
+    return false;
+  for (auto k : {"characters", "tags"}) {
+    auto a = field(r, k);
+    if (!string_array(a, 6))
+      return false;
+    for (auto v = a->child; v; v = v->next)
+      if (strlen(v->valuestring) > 48)
+        return false;
+  }
+  for (auto k : {"revision", "sessions", "seq"}) {
+    auto n = field(r, k);
+    if (!cJSON_IsNumber(n) || n->valueint < 1 || n->valuedouble != n->valueint)
+      return false;
+  }
+  for (auto k : {"title", "progress", "summary"})
+    if (!safe_topic(text(r, k)))
+      return false;
+  return true;
+}
+bool valid_episodes(const cJSON *o) {
+  if (field(o, "memory_auto") && !cJSON_IsBool(field(o, "memory_auto")))
+    return false;
+  auto items = field(o, "episodes");
+  if (!items)
+    return true;
+  if (!cJSON_IsArray(items) || cJSON_GetArraySize(items) > MaxEpisodes)
+    return false;
+  std::set<std::string> ids;
+  int previous = 0;
+  for (auto r = items->child; r; r = r->next) {
+    auto id = text(r, "id");
+    if (!valid_episode(r) || id.size() < 4 || id.size() > 13 ||
+        id.compare(0, 3, "ep_") || id[3] == '0' ||
+        id.find_first_not_of("0123456789", 3) != id.npos ||
+        !ids.insert(id).second || field(r, "seq")->valueint <= previous ||
+        field(r, "seq")->valueint > field(o, "sequence")->valueint ||
+        strtoul(id.c_str() + 3, nullptr, 10) >
+            unsigned(field(r, "seq")->valueint))
+      return false;
+    previous = field(r, "seq")->valueint;
+  }
+  return true;
+}
+Episode read_episode(const cJSON *r) {
+  Episode e;
+  e.id = text(r, "id");
+  e.type = text(r, "type");
+  e.title = text(r, "title");
+  e.summary = text(r, "summary");
+  e.progress = text(r, "progress");
+  e.status = text(r, "status");
+  e.revision = field(r, "revision")->valueint;
+  e.sessions = field(r, "sessions")->valueint;
+  for (auto v = field(r, "characters")->child; v; v = v->next)
+    e.characters.emplace_back(v->valuestring);
+  for (auto v = field(r, "tags")->child; v; v = v->next)
+    e.tags.emplace_back(v->valuestring);
+  return e;
+}
+Json write_episode(const Episode &e, int seq) {
+  auto r = object();
+  set_text(r.get(), "id", e.id);
+  set_text(r.get(), "type", e.type);
+  set_text(r.get(), "source", "automatic");
+  set_text(r.get(), "title", e.title);
+  set_text(r.get(), "summary", e.summary);
+  set_text(r.get(), "progress", e.progress);
+  set_text(r.get(), "status", e.status);
+  cJSON_AddNumberToObject(r.get(), "seq", seq);
+  cJSON_AddNumberToObject(r.get(), "revision", e.revision);
+  cJSON_AddNumberToObject(r.get(), "sessions", e.sessions);
+  auto now = std::time(nullptr);
+  if (now >= 1700000000)
+    cJSON_AddNumberToObject(r.get(), "updated_at", now);
+  auto add = [&](const char *k, const std::vector<std::string> &values) {
+    auto a = cJSON_AddArrayToObject(r.get(), k);
+    for (const auto &v : values)
+      cJSON_AddItemToArray(a, cJSON_CreateString(v.c_str()));
+  };
+  add("characters", e.characters);
+  add("tags", e.tags);
+  return r;
+}
+// Work on the staged copy only. Compact then evict in completion/age order.
+// Explicit memories, receipts and lists are never reclamation candidates.
+bool fit_snapshot(cJSON *o, const std::string &keep) {
+  if (!o)
+    return false;
+  auto a = get(o, "episodes");
+  auto fits = [&] {
+    return cJSON_GetArraySize(a) <= MaxEpisodes &&
+           json(o).size() <= FamilyStore::Capacity;
+  };
+  if (fits())
+    return true;
+  for (bool done : {true, false})
+    for (bool drop : {false, true}) {
+      for (auto r = a ? a->child : nullptr; r;) {
+        auto next = r->next;
+        if (text(r, "id") != keep &&
+            (text(r, "status") == "completed") == done) {
+          if (drop)
+            cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
+          else if (text(r, "summary").size() > 96)
+            replace_field(
+                r, "summary",
+                cJSON_CreateString(clip_utf8(text(r, "summary"), 96).c_str()));
+          if (fits())
+            return true;
+        }
+        r = next;
+      }
+    }
+  return false;
+}
+} // namespace
+
+bool FamilyStore::automatic() const {
+  return !cJSON_IsFalse(field(data_.get(), "memory_auto"));
+}
+std::vector<Episode> FamilyStore::episodes(const std::string &type) const {
+  std::vector<Episode> out;
+  auto a = field(data_.get(), "episodes");
+  for (auto r = a ? a->child : nullptr; r; r = r->next)
+    if (type.empty() || text(r, "type") == type)
+      out.push_back(read_episode(r));
+  std::reverse(out.begin(), out.end());
+  return out;
+}
+bool FamilyStore::put_episode(Episode &e) {
+  auto next = copy(data_.get());
+  auto seq = get(next.get(), "sequence");
+  if (!seq || seq->valueint >= 2147483646)
+    return false;
+  auto a = get(next.get(), "episodes");
+  if (!a)
+    a = cJSON_AddArrayToObject(next.get(), "episodes");
+  if (!a)
+    return false;
+  Episode result = e;
+  int n = seq->valueint + 1;
+  if (e.id.empty()) {
+    if (!can_learn())
+      return false;
+    result.id = "ep_" + std::to_string(n);
+    result.revision = 1;
+  } else {
+    auto r = a->child;
+    while (r && text(r, "id") != e.id)
+      r = r->next;
+    if (!r || text(r, "type") != e.type ||
+        unsigned(field(r, "revision")->valueint) != e.revision)
+      return false;
+    cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
+    ++result.revision;
+  }
+  cJSON_SetNumberValue(seq, n);
+  auto item = write_episode(result, n);
+  if (!valid_episode(item.get()) || !cJSON_AddItemToArray(a, item.release()) ||
+      !fit_snapshot(next.get(), result.id) || !save(std::move(next)))
+    return false;
+  e = std::move(result);
+  ++revision_;
+  return true;
+}
+bool FamilyStore::erase_episode(const std::string &id) {
+  auto next = copy(data_.get());
+  auto a = get(next.get(), "episodes");
+  if (!a)
+    return false;
+  for (auto r = a->child; r; r = r->next)
+    if (text(r, "id") == id) {
+      cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
+      if (!save(std::move(next)))
+        return false;
+      ++revision_;
+      clear_context();
+      return true;
+    }
+  return false;
+}

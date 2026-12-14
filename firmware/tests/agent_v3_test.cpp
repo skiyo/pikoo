@@ -58,6 +58,7 @@ void storage_tests() {
   assert(init_family_store(restored) && restored.snapshot() == snapshot);
 }
 
+#include "memory_cases.inc"
 void working_memory_test() {
   unsigned commits=0;
   FamilyStore s([&](const auto &){++commits;return false;});
@@ -325,6 +326,7 @@ void asynchronous() {
 int main() {
   language_tests();
   storage_tests();
+  experience_tests();
   working_memory_test();
   memory_tests();
   asynchronous();

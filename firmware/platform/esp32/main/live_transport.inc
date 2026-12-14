@@ -107,6 +107,8 @@ void gate_off() {
   if (upload_queue) xQueueReset(upload_queue);
 }
 void end_socket() {
+  observe_playback(now(),true);
+  cancel_summary();
   {
     std::lock_guard<std::mutex> lock(body_mutex);
     body.cancel();

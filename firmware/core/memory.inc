@@ -117,6 +117,8 @@ int relevance(const cJSON *r, const std::string &q) {
 }
 } // namespace
 
+namespace { bool fit_snapshot(cJSON *, const std::string &); }
+
 std::string FamilyStore::memory(const std::string &id, const std::string &name,
                                 const cJSON *args) {
   if (!cJSON_IsObject(args))
@@ -176,6 +178,7 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
     if (!cJSON_IsTrue(field(args, "confirmed")))
       return error("confirmation_required");
     replace_field(next.get(), "memory", cJSON_CreateArray());
+    cJSON_DeleteItemFromObjectCaseSensitive(next.get(),"episodes");
   } else {
     cJSON *found = nullptr;
     if (!add)
@@ -235,11 +238,12 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
   cJSON_AddItemToArray(calls, receipt);
   if (cJSON_GetArraySize(calls) > int(MaxCalls))
     cJSON_DeleteItemFromArray(calls, 0);
-  if (json(next.get()).size() > Capacity)
+  if (!fit_snapshot(next.get(),{}))
     return error("storage_full");
   if (!save(std::move(next)))
     return error("storage_failed");
   cJSON_AddBoolToObject(out.get(), "ok", true);
+  ++revision_;
   if (!add) clear_context();
   cJSON_AddBoolToObject(out.get(), "saved", true);
   set_text(out.get(), "id", target);

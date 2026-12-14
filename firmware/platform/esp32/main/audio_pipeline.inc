@@ -58,6 +58,7 @@ void play_local_audio(const std::string &b64) {
   if (voiced && narration == Narration::Farewell && !local_audio_at)
     ++live_farewells;
 #endif
+  agent.memory.queued(playback.epoch(),bytes / 2,voiced,at);
   if (voiced)
     local_audio_at = at;
   playback_peak_samples =

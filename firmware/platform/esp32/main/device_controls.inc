@@ -500,6 +500,8 @@ void controls_task(void *) {
           queue_body("usb_caps","{}");
         } else if (usb_safe && !strcmp(command,"agent state")) {
           queue_body("usb_state","{}");
+        } else if (usb_safe && !strncmp(command,"memory ",7) && strcmp(command,"memory export")) {
+          queue_body("memory_admin", command+7);
         } else if (usb_safe && !strncmp(command, "agent memory ", 13)) {
           queue_body("usb_memory", command + 13);
         } else if (usb_safe && !strncmp(command, "agent ask ", 10)) {
@@ -529,7 +531,7 @@ void controls_task(void *) {
           ESP_LOGI("pikoo", "agent usb result=ok_reboot");
           vTaskDelay(pdMS_TO_TICKS(200));
           esp_restart();
-        } else if (usb_safe && !strcmp(command, "agent export")) {
+        } else if (usb_safe && (!strcmp(command, "agent export") || !strcmp(command,"memory export"))) {
           pikoo::FamilyStore exported(pikoo::write_family_snapshot);
           if (pikoo::init_family_store(exported)) {
             auto snapshot = exported.snapshot();

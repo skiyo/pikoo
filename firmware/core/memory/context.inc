@@ -24,6 +24,11 @@ void BackendAgent::prepare_turn() {
     cJSON_AddItemToArray(content, t);
     cJSON_InsertItemInArray(input_.get(), 0, m.release());
   };
+  if (storage_ready_) {
+    auto context = store_.recall(user_, store_.invite(user_));
+    if (!context.empty())
+      reference(context);
+  }
   if (!config_.profile.empty() &&
       turn.has({"家庭成员", "我们家有谁", "家里有谁", "我们家都有",
                 "家里都有谁", "who is in my family", "family members",

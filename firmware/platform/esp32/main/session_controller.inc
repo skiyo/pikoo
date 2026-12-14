@@ -346,6 +346,10 @@ void session_task(void *) {
       for (const auto &r : requests) {
         if(r.name=="usb_caps" || r.name=="usb_state") {
           if(muted && !awake) printf("PIKOO_DEVICE %s\n",(r.name=="usb_caps"?plugin_runtime.capabilities.snapshot():device_status()).c_str());
+        } else if (r.name=="memory_admin") {
+          if (family_ready && muted && !awake)
+            printf("PIKOO_AGENT_MEMORY %s\n",family.maintenance(r.args).c_str());
+          else printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
         } else if (r.name == "usb_memory") {
           if (family_ready && muted && !awake) {
             auto id = "usb-" + std::to_string(boot_id) + "-" +
@@ -429,7 +433,9 @@ void session_task(void *) {
       session.state = State::Listening;
     }
     if (active) {
+      observe_playback(now());
       agent.tick(now());
+      memory_tick(now());
 #if PIKOO_CAMERA_COMPANION
       if (round_policy.phase() == RoundPhase::Chat) {
         const auto at = now();

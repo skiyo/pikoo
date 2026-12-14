@@ -13,6 +13,9 @@ struct HttpResult {
   int status = 0;
   std::string body;
 };
+HttpRequest summary_request(const AgentConfig &, uint64_t token,
+                            const std::string &evidence, uint64_t now);
+std::string summary_answer(const HttpResult &);
 class ToolRegistry {
 public:
   using Executor =

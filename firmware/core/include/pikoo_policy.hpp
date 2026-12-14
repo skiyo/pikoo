@@ -71,6 +71,8 @@ struct TurnPolicy {
     if (phrase == "清空记忆" || phrase == "清空所有记忆" ||
         phrase == "clear all memories" || phrase == "clear memory")
       return "memory";
+    if (phrase == "清空故事记忆" || phrase == "清空所有故事记忆" ||
+        phrase == "把所有故事记忆清空" || phrase == "clear all story memories") return "stories";
     if (phrase == "清空购物清单" || phrase == "clear my shopping list" ||
         phrase == "clear the shopping list") return "shopping";
     if (phrase == "清空待办" || phrase == "清空待办清单" ||

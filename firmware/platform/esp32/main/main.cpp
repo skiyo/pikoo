@@ -1,4 +1,5 @@
 #include "pikoo_catalog.hpp"
+#include <optional>
 #include "session_trace.hpp"
 #include "task_health.hpp"
 #if PIKOO_HAS_VOLUME
@@ -489,6 +490,10 @@ std::deque<pikoo::HttpRequest> backend_requests;
 std::deque<pikoo::HttpResult> backend_results;
 std::atomic<uint64_t> backend_token{0};
 std::atomic<uint64_t> backend_scope{0};
+std::atomic<uint64_t> summary_token{0}, summary_scope{0};
+std::optional<pikoo::HttpRequest> summary_pending;
+std::optional<pikoo::HttpResult> summary_completed;
+void cancel_summary();
 #if PIKOO_HAS_CAMERA
 std::atomic<uint64_t> vision_token{0}, vision_scope{0};
 struct VisionTicket {
@@ -504,6 +509,7 @@ std::atomic<size_t> upload_peak_frames{0};
 pikoo::BackendAgent backend(
     family,
     [](pikoo::HttpRequest request) {
+      cancel_summary();
       backend_token = request.token;
       backend_scope = request.scope;
       std::lock_guard<std::mutex> lock(backend_mutex);
@@ -667,6 +673,7 @@ extern "C" void app_main() {
   if (!journal.automatic) history.note(now(), "boot_standby");
 #endif
   family_ready = pikoo::init_family_store(family);
+  agent.memory_enabled = family_ready;
   agent_ready = pikoo::load_agent_config(agent_config);
   load_extensions();
   if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) muted = true;

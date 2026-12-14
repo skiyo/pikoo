@@ -39,7 +39,10 @@ def main():
     parser.add_argument("file", type=Path, nargs="?")
     parser.add_argument("--config",type=Path,help="Private versioned configuration for provision")
     parser.add_argument("--agent-file",type=Path,help="Private AGENT.md for provision")
+    parser.add_argument("--legacy",action="store_true",help="Export explicit records and lists for older v2 firmware")
     args = parser.parse_args()
+    if args.legacy and args.operation != "export":
+        parser.error("--legacy requires export")
     if args.agent_file and args.operation != "provision":
         parser.error("--agent-file requires provision")
     if (args.operation in ("import", "recover", "export")) != (args.file is not None):
@@ -91,7 +94,12 @@ def main():
             device.write(b"\n")
         if args.operation == "export":
             data = wait_for(device, SNAPSHOT)
-            json.loads(data)
+            snapshot = json.loads(data)
+            if args.legacy:
+                for key in ('episodes','memory_auto'):
+                    snapshot.pop(key, None)
+                snapshot['history'] = []
+                data=json.dumps(snapshot,ensure_ascii=False,separators=(',',':')).encode()
             fd = os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, "wb") as output:
                 output.write(data + b"\n")

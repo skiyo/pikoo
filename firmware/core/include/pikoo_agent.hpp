@@ -19,6 +19,11 @@ std::string json(const cJSON *value);
 std::string text(const cJSON *value, const char *key);
 const cJSON *field(const cJSON *value, const char *key);
 
+struct Episode {
+  std::string id, type, title, summary, progress, status = "unknown";
+  std::vector<std::string> characters, tags;
+  unsigned revision = 0, sessions = 1;
+};
 class FamilyStore {
 public:
   using Commit = std::function<bool(const std::string &)>;
@@ -30,6 +35,21 @@ public:
                    const std::string &arguments);
   std::string memory_for_turn(const std::string &user, const std::string &id,
                               const std::string &name, const std::string &args);
+  // One session-task writer. Every correction also invalidates outstanding jobs.
+  uint64_t revision() const { return revision_; }
+  bool automatic() const;
+  unsigned summaries = 0, summary_errors = 0, save_errors = 0;
+  bool summary_busy = false;
+  bool put_episode(Episode &e);
+  bool erase_episode(const std::string &id);
+  std::vector<Episode> episodes(const std::string &type = {}) const;
+  std::string recall(const std::string &user, bool invite = false) const;
+  std::string manage(const std::string &user, const std::string &id, bool confirmed);
+  std::string maintenance(const std::string &command);
+  void block_learning() { ++revision_; suppress_ = true; }
+  void begin_session() { ++revision_; suppress_ = false; offered_ = false; }
+  bool can_learn() const { return automatic() && !suppress_; }
+  bool invite(const std::string &user);
   bool remember_turn(const std::string &role, const std::string &content,
                      bool append = false);
   bool clear_context();
@@ -44,7 +64,41 @@ private:
   Json data_;
   Commit commit_;
   std::vector<std::pair<std::string, std::string>> working_;
-  uint64_t expire_at_ = 0;
+  uint64_t expire_at_ = 0, revision_ = 0;
+  bool suppress_ = false, offered_ = false;
+};
+
+// Called only on the session task, including playback observations. HTTP
+// workers receive the narrowly scoped request, never a FamilyStore pointer.
+class MemoryManager {
+public:
+  explicit MemoryManager(FamilyStore &store) : store_(store) {}
+  void begin(unsigned rate, bool enabled);
+  void stop();
+  void addressed(const std::string &user);
+  void transcript(const cJSON *event, uint64_t now);
+  void queued(uint32_t epoch, size_t samples, bool voiced, uint64_t now);
+  void played(uint32_t epoch, size_t pending, uint64_t now, bool closing=false);
+  void interrupt();
+  bool take(std::string &evidence, uint64_t &token);
+  bool active(uint64_t token) const;
+  void complete(uint64_t token, const std::string &answer);
+  void abandon();
+private:
+  void reset_turn();
+  void checkpoint(const std::string &played, bool partial);
+  struct Fragment { std::string text; uint64_t end; };
+  FamilyStore &store_;
+  bool enabled_=false, timing_=true;
+  unsigned rate_=0, requests_=0;
+  uint32_t epoch_=UINT32_MAX;
+  uint64_t queued_=0, first_=0, voiced_end_=0, last_at_=0;
+  uint64_t start_ms_=0, last_ms_=0, generation_=0, ticket_=0, next_ticket_=0;
+  size_t bytes_=0;
+  std::string question_, evidence_, last_id_;
+  std::vector<Fragment> parts_;
+  std::set<std::string> seen_;
+  Episode draft_;
 };
 
 class LiveAgent {
@@ -64,6 +118,8 @@ public:
   };
 
   LiveAgent(FamilyStore &store, Output output);
+  MemoryManager memory;
+  bool memory_enabled = true;
   std::function<std::string()> capabilities_;
   void configure(const AgentConfig &config) { config_ = config; }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
