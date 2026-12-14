@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "img_converters.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include <atomic>
 #include <cstring>
@@ -213,7 +214,15 @@ void notify() {
 bool progressing(uint64_t at) { return int32_t(uint32_t(at) - heartbeat.load()) < 8000; }
 bool start() {
   heartbeat = uint32_t(now());
+#if CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+  // The sensor worker never writes Flash. Keep its idle stack out of
+  // internal RAM so the proxy and service TLS layers can allocate DMA.
+  return xTaskCreatePinnedToCoreWithCaps(
+             run, "camera", 8192, nullptr, 2, &worker, 1,
+             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
+#else
   return xTaskCreatePinnedToCore(run, "camera", 8192, nullptr, 2, &worker, 1) == pdPASS;
+#endif
 }
 std::shared_ptr<const Image> album_image(std::string &bytes, unsigned w,
                                          unsigned h) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "lcd147_render.hpp"
 #include "photo_text.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -8,6 +9,14 @@
 
 using namespace board::lcd147;
 using namespace board::lcd147::render;
+
+// The host binary does not link the panel font. Use a synthetic 16-row
+// glyph at the first code point (space) to exercise actual strip clipping.
+namespace board::lcd147 {
+const uint8_t photo_font[32] = {
+    128, 0, 64, 0, 32, 0, 16, 0, 8, 0, 4, 0, 2, 0, 1, 0,
+    1, 0, 2, 0, 4, 0, 8, 0, 16, 0, 32, 0, 64, 0, 128, 0};
+}
 
 int main() {
   std::vector<uint16_t> pixels(320 * 240);
@@ -30,6 +39,21 @@ int main() {
     const PhotoText chinese(u8"这是一只小蜗牛。它的背上有一个漂亮的壳。", size.width,
                             size.height, answer.y);
     assert(chinese.count > 14);
+    // Splitting a 16-pixel glyph or the last partial strip must not change
+    // the rendered text or write outside the DMA buffer in any rotation.
+    static_assert(TransferRows * 320 * sizeof(uint16_t) <= 4096);
+    std::vector<uint16_t> expected(size.width * size.height);
+    const PhotoText sample(" ", size.width, size.height, answer.y);
+    sample.draw(expected.data(), size.width, 0, size.height, 0xffff);
+    assert(std::count(expected.begin(), expected.end(), 0xffff) == 16);
+    std::vector<uint16_t> actual;
+    for (int y = 0; y < size.height; y += TransferRows) {
+      const int count = std::min(TransferRows, size.height - y);
+      std::vector<uint16_t> strip(size.width * count);
+      sample.draw(strip.data(), size.width, y, count, 0xffff);
+      actual.insert(actual.end(), strip.begin(), strip.end());
+    }
+    assert(expected == actual);
     for (size_t i = 0; i < chinese.count; ++i) {
       const auto &g = chinese.glyphs[i];
       assert(answer.contains({g.x + 15, g.y + 15}));

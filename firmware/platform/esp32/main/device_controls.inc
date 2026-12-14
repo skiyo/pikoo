@@ -5,6 +5,10 @@ void report_extensions() {
   auto status = pikoo::object();
   cJSON_AddNumberToObject(status.get(),"agent_version",3);
   cJSON_AddNumberToObject(status.get(), "task_failures", health.failures.load());
+  constexpr uint32_t dma = MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+  cJSON_AddNumberToObject(status.get(), "dma_free", heap_caps_get_free_size(dma));
+  cJSON_AddNumberToObject(status.get(), "dma_largest", heap_caps_get_largest_free_block(dma));
+  cJSON_AddNumberToObject(status.get(), "dma_alloc_failures", dma_failure_count());
   cJSON_AddBoolToObject(status.get(), "session_progress",
                         session_started && !health.session.late(now(), 5000));
   const auto last = history.latest();

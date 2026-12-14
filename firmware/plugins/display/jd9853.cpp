@@ -28,7 +28,7 @@
 namespace board {
 using namespace pikoo::hardware;
 namespace {
-constexpr int rows = 16;
+constexpr int rows = lcd147::TransferRows;
 constexpr auto mode = LEDC_LOW_SPEED_MODE;
 constexpr auto channel = LEDC_CHANNEL_0;
 esp_lcd_panel_io_handle_t io;

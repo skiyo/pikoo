@@ -34,6 +34,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `K2` | 查看 `button_duration_ms` 和 `key_bus_error`。K1、K2 共用一次寄存器读取。读取失败或采样间隔超过 100 ms 后需先确认松键。 |
 | 响过接通音 | 查看 `last_session_phase` 和 `last_disconnect_reason`。接通音只表明 Live 已报告启动。第一项结束原因保留到下次会话，清理动作不会覆盖它。 |
 | 问候异常 | 对照 `greeting_requested` 和 `greeting_audio_received`。前者表示问候指令写入成功，后者表示收到有效语音。接通音期间已收到有效语音时不会再发一条问候，可能出现 false / true。 |
+| 接入外设后 TLS 出错 | 对比建连时片内 DMA 可用字节数 `dma_free` 和最大连续块 `dma_largest`。同次启动中 `dma_alloc_failures` 增加表示有 DMA 分配失败，需结合组件日志和会话阶段定位。CONNECT 200 只说明代理接受了隧道请求。 |
 | 任务或存储异常 | `session_progress` 表示会话循环近期有进展。`task_failures` 是[故障位图](../firmware/platform/esp32/main/task_health.hpp)。`memory_mode=session_only` 时参考[家庭数据恢复](context-memory.zh-CN.md)。 |
 
 保持供电时用 `boot_id` 和 `session_id` 配对。重启后事件环清空。对于启动保护，普通 NVS 维护连续未稳定启动次数和每轮启动首次写入的异常摘要。`previous_boot_fault` 是最近一次保存的异常，可能早于上一次启动。连续三次启动都未达到 30 秒稳定运行条件后，下一次启动保护待机，K2 和唤醒词仍可用。计数器不能可靠写入时也不自动拨号。软件复位、看门狗和欠压默认待机。

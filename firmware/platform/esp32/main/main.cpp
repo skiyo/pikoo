@@ -60,6 +60,7 @@
 #include "lcd147.hpp"
 #endif
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "hal/usb_serial_jtag_ll.h"
@@ -98,6 +99,22 @@
 namespace {
 // Diagnostics must never hold up a voice session when the USB reader is absent.
 TaskHealth health;
+// The heap failure callback may run in an ISR. This short critical
+// section only increments a counter, without allocating or logging.
+portMUX_TYPE dma_failure_mux = portMUX_INITIALIZER_UNLOCKED;
+uint32_t dma_alloc_failures = 0;
+void IRAM_ATTR track_allocation_failure(size_t, uint32_t caps, const char *) {
+  if (!(caps & MALLOC_CAP_DMA)) return;
+  portENTER_CRITICAL_SAFE(&dma_failure_mux);
+  ++dma_alloc_failures;
+  portEXIT_CRITICAL_SAFE(&dma_failure_mux);
+}
+uint32_t dma_failure_count() {
+  portENTER_CRITICAL(&dma_failure_mux);
+  const auto count = dma_alloc_failures;
+  portEXIT_CRITICAL(&dma_failure_mux);
+  return count;
+}
 std::atomic<bool> session_started{false};
 std::mutex usb_output_mutex;
 char *usb_log_buffer = nullptr;
@@ -676,6 +693,8 @@ extern "C" void app_main() {
   // handshakes. Prefer PSRAM above 32 bytes so the AES driver can still
   // allocate DMA buffers while the Flash worker owns its internal stack.
   heap_caps_malloc_extmem_enable(32);
+  if (heap_caps_register_failed_alloc_callback(track_allocation_failure) != ESP_OK)
+    ESP_LOGW("pikoo", "DMA allocation diagnostics unavailable");
   // cJSON nodes are smaller than the general external-allocation threshold.
   // Keep backend response trees out of the internal heap needed by Wi-Fi,
   // TLS and audio DMA. Install once, before any application task starts;
@@ -768,8 +787,17 @@ extern "C" void app_main() {
       nvs_close(nvs);
     }
     health.display.beat(now());
-    if (xTaskCreatePinnedToCore(graphics_task, "display", 8192, nullptr, 2, nullptr,
-                                1) != pdPASS) {
+#if PIKOO_DRIVER_JD9853 && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+    // Rendering never performs cache-disabled Flash operations. Only its
+    // stack moves to PSRAM. Keep the TCB and the LCD DMA strip internal.
+    const auto display_task = xTaskCreatePinnedToCoreWithCaps(
+        graphics_task, "display", 8192, nullptr, 2, nullptr, 1,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+    const auto display_task = xTaskCreatePinnedToCore(
+        graphics_task, "display", 8192, nullptr, 2, nullptr, 1);
+#endif
+    if (display_task != pdPASS) {
       health.fail(TaskHealth::Display);
       display_ready = touch_ready = module_seen = false;
       panel_health = Health::Fault;
