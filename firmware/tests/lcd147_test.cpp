@@ -29,6 +29,32 @@ int main() {
     assert(image.width * 3 == image.height * 4);
     if (size.width == 320)
       assert(image.x == 2 && image.width == 224 && image.height == 168);
+    // An updated viewfinder must match a full redraw, including byte order.
+    // Use padding to catch a mistaken assumption of tightly packed rows.
+    const View preview{angle, Screen::Preview, name("Pikoo"), {}, true, true, false};
+    assert(qvga_preview(preview, frame, 1));
+    assert(!qvga_preview(preview, {}, 1) && !qvga_preview(preview, frame, 0));
+    assert(!qvga_preview(preview, {pixels.data(),320,240,319}, 1));
+    assert(!qvga_preview(preview, {pixels.data(),160,120,320}, 1));
+    View changed = preview;
+    changed.sample = true;
+    assert(!qvga_preview(changed, frame, 1));
+    changed.sample = false;
+    changed.screen = Screen::Review;
+    assert(!qvga_preview(changed, frame, 1));
+    std::vector<uint16_t> padded(327 * 240);
+    for (size_t i = 0; i < padded.size(); ++i) padded[i] = uint16_t(13 * i);
+    const Frame source{padded.data(), 320, 240, 327};
+    for (int y = image.y; y < image.y + image.height; y += TransferRows) {
+      const int rows = std::min(TransferRows, image.y + image.height - y);
+      std::vector<uint16_t> strip(rows * image.width);
+      preview_rows(strip.data(), source, size, y, rows);
+      for (int j = 0; j < rows; ++j)
+        for (int x = 0; x < image.width; ++x)
+          assert(strip[j * image.width + x] ==
+                 __builtin_bswap16(artwork({x + image.x, y + j}, size,
+                                           preview, source, image, false)));
+    }
     const Rect answer{0, 50, size.width, size.height - 50};
     const PhotoText text(std::string(400, 'A'), size.width, size.height, answer.y);
     assert(text.count);

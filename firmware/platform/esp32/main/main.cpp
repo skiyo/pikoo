@@ -264,6 +264,7 @@ std::deque<PhotoEvent> photo_events;
 std::atomic<bool> camera_worker{false}, camera_preview{false};
 std::atomic<uint32_t> photo_sends{0};
 std::atomic<uint64_t> preview_frame_at{0};
+std::atomic<uint32_t> preview_displayed{0}, preview_latency_ms{0};
 std::atomic<int> photo_http_status{0};
 std::atomic<uint64_t> photo_shutter{0};
 std::atomic<uint32_t> photo_silence_frames{0};

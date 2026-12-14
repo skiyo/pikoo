@@ -25,6 +25,8 @@ std::atomic<uint32_t> shot{0}, previews{0}, photos{0};
 std::atomic<const char *> last_error{"not_probed"};
 std::mutex frames;
 std::shared_ptr<const Image> preview_image;
+TaskHandle_t viewer = nullptr; // Same lifetime as the graphics task. Guarded by frames.
+std::atomic<uint32_t> decode_us{0};
 Capture completed;
 
 uint64_t now() { return esp_timer_get_time() / 1000; }
@@ -107,7 +109,8 @@ public:
   camera_fb_t *const value;
 };
 
-std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain) {
+std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
+                              std::shared_ptr<uint16_t> spare = {}) {
   if (!raw || raw->format != PIXFORMAT_JPEG || raw->len < 4 ||
       raw->len > MaxJpegBytes || raw->width == 0 || raw->height == 0 ||
       raw->width > 1024 || raw->height > 768 || raw->buf[0] != 0xff ||
@@ -119,7 +122,11 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain) {
   image->width = raw->width / divisor;
   image->height = raw->height / divisor;
   const auto count = size_t(image->width) * image->height;
-  image->pixels = allocate<uint16_t>(count);
+  // Only retired QVGA viewfinder buffers are eligible for reuse.
+  if (!retain && raw->width == 320 && raw->height == 240 && spare.use_count() == 1)
+    image->pixels = std::move(spare);
+  else
+    image->pixels = allocate<uint16_t>(count);
   if (!image->pixels ||
       !jpg2rgb565_bounded(raw->buf, raw->len,
                           reinterpret_cast<uint8_t *>(image->pixels.get()),
@@ -159,10 +166,12 @@ void run(void *) {
   close(); // Assert PWDN before the first use after a cold boot.
   uint32_t previous_shot = 0;
   PreviewSchedule preview_timing;
+  std::shared_ptr<uint16_t> spare;
   while (true) {
     heartbeat = uint32_t(now());
     const auto id = shot.load();
     if (id && id != previous_shot) {
+      spare.reset();
       previous_shot = id;
       auto image = capture(id);
       close();
@@ -180,7 +189,9 @@ void run(void *) {
         std::shared_ptr<Image> image;
         {
           const Frame frame;
-          image = decode(frame.value, false);
+          const auto started = esp_timer_get_time();
+          image = decode(frame.value, false, std::move(spare));
+          decode_us = uint32_t(esp_timer_get_time() - started);
         }
         if (!image) {
           sensor_ok = false;
@@ -193,15 +204,24 @@ void run(void *) {
           if (preview_requested && !shot) {
             last_error = "none";
             ++previews;
+            // Do not overwrite a frame still being drawn. Never queue old frames.
+            if (preview_image && preview_image.use_count() == 1 &&
+                preview_image->width == 320 && preview_image->height == 240)
+              spare = preview_image->pixels;
             preview_image = std::move(image);
+            if (viewer) xTaskNotifyGive(viewer);
           }
         }
       }
     } else if ((!preview_requested || id) && mode == Mode::Preview) {
       close();
     }
-    if (!preview_requested) preview_timing.idle();
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(25));
+    if (!preview_requested) {
+      spare.reset();
+      preview_timing.idle();
+    }
+    const auto delay = pdMS_TO_TICKS(preview_timing.wait_ms(now()));
+    ulTaskNotifyTake(pdTRUE, delay ? delay : 1);
   }
 }
 
@@ -237,9 +257,11 @@ std::shared_ptr<const Image> album_image(std::string &bytes, unsigned w,
 void preview(bool enabled) {
   if (preview_requested.exchange(enabled) == enabled)
     return;
-  if (!enabled) {
+  {
     std::lock_guard<std::mutex> lock(frames);
-    preview_image.reset();
+    // Only the graphics task enables preview. Capture and cancel may stop it.
+    viewer = enabled ? xTaskGetCurrentTaskHandle() : nullptr;
+    if (!enabled) preview_image.reset();
   }
   notify();
 }
@@ -268,6 +290,7 @@ Capture take() {
 }
 bool detected() { return sensor_ok; }
 uint32_t preview_frames() { return previews; }
+uint32_t preview_decode_us() { return decode_us; }
 uint32_t captured_frames() { return photos; }
 const char *error() { return last_error; }
 } // namespace pikoo::camera

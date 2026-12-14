@@ -34,6 +34,34 @@ struct View {
     return same_layout(other) && colors == other.colors && bars == other.bars;
   }
 };
+// Only consecutive, identical QVGA preview layouts can reuse the controls.
+// Any transition, including a sample, review or recovery, needs a full draw.
+inline bool qvga_preview(const View &view, Frame frame, uint64_t id) {
+  return view.screen == Screen::Preview && !view.sample && frame && id &&
+         frame.width == 320 && frame.height == 240;
+}
+
+template<int Width> constexpr auto preview_columns() {
+  std::array<uint16_t, Width> indices{};
+  for (int x = 0; x < Width; ++x) indices[x] = x * 320 / Width;
+  return indices;
+}
+
+// Same nearest-neighbour mapping and RGB565 wire order as artwork(), with
+// no UI hit testing or integer division in the pixel loop.
+inline void preview_rows(uint16_t *out, Frame frame, Panel size, int y, int count) {
+  static constexpr auto wide = preview_columns<viewport(panel(90)).width>();
+  static constexpr auto tall = preview_columns<viewport(panel(0)).width>();
+  const auto area = viewport(size);
+  const auto *columns = size.width > size.height ? wide.data() : tall.data();
+  for (int j = 0; j < count; ++j) {
+    const int sy = (y + j - area.y) * frame.height / area.height;
+    const auto *row = frame.pixels + size_t(sy) * frame.stride;
+    for (int x = 0; x < area.width; ++x)
+      *out++ = __builtin_bswap16(row[columns[x]]);
+  }
+}
+
 constexpr uint16_t Background = 0x0842, Rail = 0x10C4, White = 0xF7DF;
 constexpr uint16_t Accent = 0x6657, Muted = 0x6B6E, Key = 0x29C8;
 

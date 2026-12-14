@@ -23,13 +23,19 @@ class PreviewSchedule {
   uint64_t next_ = 0;
   unsigned failures_ = 0;
 public:
+  static constexpr uint32_t IntervalMs = 67; // At most ~15 starts/s.
+  // Sleep until the next start, interruptible by capture or cancel.
+  uint32_t wait_ms(uint64_t at) const {
+    if (failures_ || !next_) return 25;
+    return at < next_ ? uint32_t(next_ - at) : 1;
+  }
   bool due(uint64_t at) const { return failures_ < 3 && at >= next_; }
   void failed(uint64_t at) {
     if (failures_ < 3) next_ = at + (400u << failures_++);
   }
   void decoded(uint64_t at) {
     failures_ = 0;
-    next_ = at + 200;
+    next_ = at + IntervalMs;
   }
   void idle() { failures_ = 0; next_ = 0; }
 };
@@ -49,6 +55,7 @@ void cancel();
 Capture take();
 bool detected();
 uint32_t preview_frames();
+uint32_t preview_decode_us();
 uint32_t captured_frames();
 const char *error();
 } // namespace pikoo::camera

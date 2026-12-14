@@ -178,6 +178,10 @@ void graphics_task(void *) {
           photo_display.shown = now();
         }
         camera_preview = visible && scene.screen == board::lcd147::Screen::Preview;
+        if (camera_preview && scene.frame_id != preview_frame_at.load()) {
+          ++preview_displayed;
+          preview_latency_ms = uint32_t(now() - scene.frame_id);
+        }
         preview_frame_at = camera_preview ? scene.frame_id : 0;
       }
 #else
@@ -192,6 +196,12 @@ void graphics_task(void *) {
 #if PIKOO_HAS_CAMERA
     if (!display_ready || !display_enabled)
       camera_preview = false;
+    if (camera_preview) {
+      // Consume the newest frame as soon as it is published. A bounded wait
+      // keeps cancellation and screen changes responsive if the sensor stalls.
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));
+      continue;
+    }
 #endif
     auto elapsed = now() - started;
     vTaskDelay(pdMS_TO_TICKS(elapsed < 50 ? 50 - elapsed : 1));

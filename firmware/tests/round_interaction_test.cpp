@@ -31,10 +31,13 @@ void simulate_photo() {
   static_assert(camera_action(PhotoStage::Answer, false, false) == PhotoAction::Open);
   static_assert(camera_action(PhotoStage::Answer, true, false) == PhotoAction::Cancel);
   pikoo::camera::PreviewSchedule preview;
-  for (uint64_t at = 0; at < 30000; at += 200) {
+  assert(preview.wait_ms(0) == 25);
+  for (uint64_t at = 0; at < 29900; at += 67) {
     assert(preview.due(at));
     preview.decoded(at);
-    assert(!preview.due(at + 199));
+    assert(!preview.due(at + 66) && preview.due(at + 67));
+    assert(preview.wait_ms(at + 20) == 47);
+    assert(preview.wait_ms(at + 80) == 1);
   }
   preview.failed(30000);
   assert(!preview.due(30399) && preview.due(30400));

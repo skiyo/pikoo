@@ -46,6 +46,7 @@ bool enabled = true, suspended = false;
 using namespace lcd147::render;
 std::optional<View> previous;
 uint64_t previous_frame = 0;
+bool previous_qvga = false;
 
 bool color_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
                 void *) {
@@ -62,8 +63,8 @@ esp_err_t backlight(int percent) {
     backlight_visible = percent > 0;
   return status;
 }
-esp_err_t address(lcd147::Panel size, int y, int height) {
-  const int x_first = size.x_offset, x_last = x_first + size.width - 1;
+esp_err_t address(lcd147::Panel size, int x, int y, int width, int height) {
+  const int x_first = size.x_offset + x, x_last = x_first + width - 1;
   const int y_first = size.y_offset + y, y_last = y_first + height - 1;
   const uint8_t columns[]{uint8_t(x_first >> 8), uint8_t(x_first),
                           uint8_t(x_last >> 8), uint8_t(x_last)};
@@ -219,6 +220,8 @@ bool draw(const Scene &scene) {
   wave.update(view, scene.level, started);
   // Repaint just the moving band when the status and connection icons are unchanged.
   const bool wave_only = view.animated() && previous && previous->same_layout(view);
+  const bool qvga = qvga_preview(view, scene.frame, scene.frame_id);
+  const bool image_only = qvga && previous_qvga && previous && view == *previous;
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
       previous && view == *previous)
     return true;
@@ -237,24 +240,32 @@ bool draw(const Scene &scene) {
                          library ? 8 : 50);
 #endif
   int64_t rendering = 0;
-  const int first = wave_only ? size.height / 2 - WaveRadius : 0;
-  const int end = wave_only ? size.height / 2 + WaveRadius : size.height;
-  for (int y = first; y < end; y += rows) {
+  Rect region{0, 0, size.width, size.height};
+  if (wave_only)
+    region = {0, size.height / 2 - WaveRadius, size.width, 2 * WaveRadius};
+  else if (image_only)
+    region = viewport(size);
+  const int end = region.y + region.height;
+  for (int y = region.y; y < end; y += rows) {
     const int count = std::min(rows, end - y);
     const auto slice = esp_timer_get_time();
-    for (int j = 0; j < count; ++j)
-      for (int x = 0; x < size.width; ++x)
-        strip[j * size.width + x] =
-            __builtin_bswap16(artwork({x, y + j}, size, view,
+    if (image_only) {
+      preview_rows(strip, scene.frame, size, y, count);
+    } else {
+      for (int j = 0; j < count; ++j)
+        for (int x = 0; x < size.width; ++x)
+          strip[j * size.width + x] =
+              __builtin_bswap16(artwork({x, y + j}, size, view,
                                         scene.frame, image, sample));
+    }
 #if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
     if (scene.screen == Screen::Answer || library)
       answer.draw(strip, size.width, y, count, __builtin_bswap16(White));
 #endif
     rendering += esp_timer_get_time() - slice;
-    if (address(size, y, count) != ESP_OK ||
+    if (address(size, region.x, y, region.width, count) != ESP_OK ||
         esp_lcd_panel_io_tx_color(
-            io, 0x2c, strip, size.width * count * sizeof(uint16_t)) != ESP_OK) {
+            io, 0x2c, strip, region.width * count * sizeof(uint16_t)) != ESP_OK) {
       previous.reset();
       return false;
     }
@@ -272,6 +283,7 @@ bool draw(const Scene &scene) {
   // A frame producer may overwrite the same buffer with its next image.
   previous = view;
   previous_frame = scene.frame_id;
+  previous_qvga = qvga;
   render_us = rendering;
   transfer_us = esp_timer_get_time() - started;
   std::lock_guard<std::mutex> lock(light_mutex);

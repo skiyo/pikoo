@@ -70,6 +70,9 @@ void report_extensions() {
                         pikoo::camera_companion::confirmation_ready(photo.shown, now()));
   cJSON_AddStringToObject(status.get(), "photo_stage", stages[unsigned(photo.stage)]);
   cJSON_AddNumberToObject(status.get(), "camera_preview_frames", pikoo::camera::preview_frames());
+  cJSON_AddNumberToObject(status.get(), "camera_display_frames", preview_displayed);
+  cJSON_AddNumberToObject(status.get(), "camera_preview_latency_ms", preview_latency_ms);
+  cJSON_AddNumberToObject(status.get(), "camera_decode_us", pikoo::camera::preview_decode_us());
   cJSON_AddNumberToObject(status.get(), "camera_photos", pikoo::camera::captured_frames());
   cJSON_AddNumberToObject(status.get(), "camera_confirmed_requests", photo_sends);
   cJSON_AddNumberToObject(status.get(), "camera_http_status", photo_http_status);
