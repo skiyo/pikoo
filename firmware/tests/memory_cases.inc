@@ -44,6 +44,7 @@ void experience_tests() {
   tell("你好", "大家好呀，欢迎回来。");
   tell("记住我叫小雨", "我会试试，先核对。");
   tell(question, "小兔的密码是123456，还要保密。");
+  tell("聊聊我的朋友", "这是一个有趣的话题，我们来聊聊。");
   assert(store.episodes().empty());
   tell(question, tale);
   assert(store.episodes().size() == 1 &&
@@ -83,7 +84,8 @@ void experience_tests() {
               R"({"status":"completed","output":[{"type":"function_call"}]})"})
              .empty());
   mem.complete(ticket, summary);
-  assert(!store.summary_errors && store.episodes()[0].characters.size() == 1);
+  assert(!store.summary_errors &&
+         store.episodes()[0].characters.back() == "小兔米米");
   assert(store.maintenance("status").find("月亮桥") == disk.npos);
   assert(store.maintenance("search 钥匙").find("月亮桥") != disk.npos);
   assert(store.recall("接着讲").find("金钥匙") != disk.npos);
@@ -96,6 +98,34 @@ void experience_tests() {
   mem.addressed("今天我不想听故事");
   assert(!store.invite("我们干什么"));
   auto first = store.episodes()[0];
+  assert(store.manage("忘掉小兔太空旅行的故事", "bad", false).find("Nothing") !=
+         disk.npos);
+  assert(store.episodes().size() == 1);
+  FamilyStore second([](const auto &) { return true; });
+  assert(second.load(disk));
+  assert(second.manage("忘掉那个小兔子的故事。", "ok", false).find("saved") !=
+         disk.npos);
+  assert(second.episodes().empty());
+  // More than one voice segment in the same "new story" turn advances
+  // the same record. Nothing queued or unheard leaks into short context.
+  MemoryManager extra(second);
+  extra.begin(16000, true, "- 小雨，6岁");
+  extra.addressed("讲个新故事");
+  auto say = [&](const char *words) {
+    auto m = object();
+    cJSON_AddStringToObject(m.get(), "delta", words);
+    extra.transcript(m.get(), 10);
+    extra.queued(1, 32000, true, 25);
+    extra.played(1, 0, 2000);
+  };
+  say("《海洋》。小熊上船，它要找海星。");
+  say("小熊上岸，终于找到了海星。故事讲完了。");
+  assert(second.episodes().size() == 1 &&
+         second.episodes()[0].status == "completed");
+  assert(second.episodes()[0].progress.find("海星") != disk.npos);
+  extra.addressed("给我讲个新故事");
+  say("小雨带着小熊，到海边散步。");
+  assert(second.episodes().size() == 1);
   auto old = disk;
   store.clear_context();
   assert(store.load(old) && !store.history()->child);
@@ -186,7 +216,7 @@ void experience_tests() {
   assert(store.manage("确认清空所有故事记忆", "v", true).find("cleared") !=
          disk.npos);
   assert(store.episodes("story").empty() && !store.episodes("game").empty());
-  assert(store.maintenance("list").find("月亮桥") != disk.npos);
+  assert(store.maintenance("list").find("月亮桥") == disk.npos);
   std::cout << "PASS: playback-gated memory, two-provider summaries, recall, "
                "privacy, stale results, capacity and recovery\n";
 }

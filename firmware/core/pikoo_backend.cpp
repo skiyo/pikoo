@@ -101,6 +101,7 @@ static std::string tool_definition(const std::string &name, const char *desc,
 void BackendAgent::configure(const AgentConfig &c) {
   end_session();
   config_ = c;
+  store_.set_timezone(c.timezone);
   tools_ = ToolRegistry{};
   protect(false);
 }
@@ -123,10 +124,6 @@ void BackendAgent::start(const std::string &id, const std::string &history,
   if (id.empty() || id.size() > 128)
     return;
   id_ = id;
-  if (config_.llm.url.empty()) {
-    finish("The reasoning service is not configured.");
-    return;
-  }
   deadline_ = now + 30000;
   input_ = parse(history);
   if (!cJSON_IsArray(input_.get())) {
@@ -154,6 +151,10 @@ void BackendAgent::start(const std::string &id, const std::string &history,
   if (storage_ready_) {
     auto result = store_.manage(user_,id,clear_grant_=="stories");
     if (!result.empty()) { finish(result); return; }
+  }
+  if (config_.llm.url.empty()) {
+    finish("The reasoning service is not configured.");
+    return;
   }
   // A forecast can need local clock lookup, hosted search and final synthesis.
   // Bound it separately without extending device actions or JPEG uploads.

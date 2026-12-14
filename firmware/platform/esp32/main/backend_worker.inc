@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// HTTP worker owns transport buffers. The session task alone advances the Agent.
+// HTTP worker owns transport buffers. The session task alone advances the
+// Agent.
 
 // The same HTTP worker serves foreground work first. Only the session task
 // moves a returned summary into FamilyStore, after a generation check.
 void cancel_summary() {
-  if (!summary_token.exchange(0)) return;
-  summary_scope=0;
+  auto old = summary_token.exchange(0);
+  if (!old)
+    return;
+  summary_scope = 0;
   std::lock_guard<std::mutex> lock(backend_mutex);
   summary_pending.reset();
   summary_completed.reset();
-  agent.memory.abandon();
+  if (agent.memory.active(old))
+    agent.memory.abandon();
 }
 void memory_tick(uint64_t at) {
-  auto token=summary_token.load();
+  auto token = summary_token.load();
   if (token && (!active || muted || !network_ready() || backend.busy() ||
                 !agent.memory.active(token))) {
     cancel_summary();
@@ -25,31 +29,40 @@ void memory_tick(uint64_t at) {
       complete.swap(summary_completed);
     }
     if (complete) {
-      agent.memory.complete(complete->token,pikoo::summary_answer(*complete));
-      summary_scope=0;summary_token=0;
+      agent.memory.complete(complete->token, pikoo::summary_answer(*complete));
+      summary_scope = 0;
+      summary_token = 0;
     }
     return;
   }
   if (!family_ready || !active || !voice_connected || muted || !uploading ||
       !network_ready() || !backend_handle || agent_config.llm.url.empty() ||
-      backend.busy() || agent.working() || agent.recent_input(at)) return;
+      backend.busy() || agent.working() || agent.recent_input(at))
+    return;
   std::string evidence;
-  if (!agent.memory.take(evidence,token)) return;
-  auto request=pikoo::summary_request(agent_config,token,evidence,at);
-  if (!request.token) {agent.memory.abandon();return;}
+  if (!agent.memory.take(evidence, token))
+    return;
+  auto request = pikoo::summary_request(agent_config, token, evidence, at);
+  if (!request.token) {
+    agent.memory.abandon();
+    return;
+  }
   std::lock_guard<std::mutex> lock(backend_mutex);
-  summary_token=token;summary_scope=request.scope;
-  summary_pending=std::move(request);
+  summary_token = token;
+  summary_scope = request.scope;
+  summary_pending = std::move(request);
 }
-void observe_playback(uint64_t at,bool closing=false) {
-  if(!family_ready || !active || muted || net_down || overflow) return;
+void observe_playback(uint64_t at, bool closing = false) {
+  if (!family_ready || !active || muted || net_down || overflow)
+    return;
   size_t pending;
   uint32_t epoch;
   {
     std::lock_guard<std::mutex> lock(play_mutex);
-    epoch=playback.epoch(); pending=playback.in_flight();
+    epoch = playback.epoch();
+    pending = playback.in_flight();
   }
-  agent.memory.played(epoch,pending,at,closing);
+  agent.memory.played(epoch, pending, at, closing);
 }
 void cancel_backend() {
   cancel_summary();
@@ -88,23 +101,26 @@ void backend_task(void *) {
         have = true;
       } else
 #endif
-      if (!backend_requests.empty()) {
+          if (!backend_requests.empty()) {
         request = std::move(backend_requests.front());
         backend_requests.pop_front();
         have = true;
       } else if (summary_pending) {
-        request=std::move(*summary_pending);
+        request = std::move(*summary_pending);
         summary_pending.reset();
-        summary=have=true;
+        summary = have = true;
       }
     }
     if (have) {
       if (summary) {
-        auto result=pikoo::service_request(request,agent_config.network,summary_token,summary_scope);
-        mbedtls_platform_zeroize(request.authorization.data(),request.authorization.size());
-        mbedtls_platform_zeroize(request.body.data(),request.body.size());
+        auto result = pikoo::service_request(request, agent_config.network,
+                                             summary_token, summary_scope);
+        mbedtls_platform_zeroize(request.authorization.data(),
+                                 request.authorization.size());
+        mbedtls_platform_zeroize(request.body.data(), request.body.size());
         std::lock_guard<std::mutex> lock(backend_mutex);
-        if(summary_token==result.token) summary_completed=std::move(result);
+        if (summary_token == result.token)
+          summary_completed = std::move(result);
         continue;
       }
 #if PIKOO_HAS_CAMERA

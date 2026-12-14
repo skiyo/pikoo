@@ -26,6 +26,8 @@ bool declines(const TurnPolicy &t) {
                 "not today", "don't ask", "stop suggesting"});
 }
 std::string episode_type(const TurnPolicy &t) {
+  if (t.has({"约定", "答应", "promise", "agreed"}))
+    return "promise";
   if (t.has({"故事", "讲到", "接着讲", "继续讲", "再讲", "再听", "story",
              "stories", "tale"}))
     return "story";
@@ -34,7 +36,7 @@ std::string episode_type(const TurnPolicy &t) {
   if (t.has({"学", "教我", "为什么", "知识", "怎么做", "怎么会", "learn",
              "lesson", "teach", "why ", "how does"}))
     return "lesson";
-  if (t.has({"答应", "约定", "说好了", "promise", "agreed"}))
+  if (t.has({"说好了"}))
     return "promise";
   if (t.has({"讨论", "想法", "主意", "一起想", "我们决定", "idea", "discuss",
              "brainstorm"}))
@@ -43,9 +45,10 @@ std::string episode_type(const TurnPolicy &t) {
 }
 bool memory_route(const TurnPolicy &p) {
   return resume_request(p) || invitation(p) || fresh_story(p) ||
-         p.has({"故事", "学到哪", "上次玩", "上次聊", "记得", "记忆", "别记",
-                "不要记录", "游戏进度", "story", "stories", "last time",
-                "remember", "our progress"});
+         p.has({"故事",  "学到哪",   "上次玩",    "上次聊",   "记得",
+                "记忆",  "别记",     "不要记录",  "游戏进度", "我叫什么",
+                "几岁",  "家里有谁", "who is",    "how old",  "my name",
+                "story", "stories",  "last time", "remember", "our progress"});
 }
 int topic_score(const Episode &e, const std::string &u) {
   auto f = object();
@@ -78,8 +81,8 @@ bool FamilyStore::invite(const std::string &user) {
 
 std::string FamilyStore::recall(const std::string &user, bool offer) const {
   TurnPolicy t(user);
-  if (user.empty() || declines(t) || no_learning(t) || t.weather() ||
-      (invitation(t) && !offer))
+  if (user.empty() || declines(t) || no_learning(t) || t.denied_read() ||
+      !t.save_text().empty() || t.weather() || (invitation(t) && !offer))
     return {};
   bool fresh = fresh_story(t), resume = resume_request(t),
        list = t.has({"哪些故事", "讲过什么", "which stories", "list stories"});
@@ -88,17 +91,26 @@ std::string FamilyStore::recall(const std::string &user, bool offer) const {
                    t.has({"上次", "昨天", "以前", "讲过", "再讲", "再听",
                           "记得", "之前", "后来", "last time", "yesterday",
                           "again", "remember", "previous", "earlier"});
+  if (kind.empty() && !resume && !offer &&
+      !t.has({"聊", "上次", "之前", "后来", "昨天", "last time", "earlier",
+              "yesterday", "discuss", "talk"}))
+    return {};
   if (!requested && kind.empty())
     return {};
   auto hits = episodes(kind);
+  std::vector<std::pair<int, size_t>> ranked;
+  for (size_t i = 0; i < hits.size(); ++i) {
+    int score = (fresh || offer || list) ? 0 : topic_score(hits[i], t.user);
+    ranked.emplace_back(score, i);
+  }
   if (!fresh && !offer && !list)
-    std::stable_sort(hits.begin(), hits.end(),
-                     [&](const Episode &a, const Episode &b) {
-                       return topic_score(a, t.user) > topic_score(b, t.user);
-                     });
+    std::stable_sort(
+        ranked.begin(), ranked.end(),
+        [](const auto &a, const auto &b) { return a.first > b.first; });
   auto data = Json(cJSON_CreateArray(), cJSON_Delete);
   int best = 0;
-  for (auto &e : hits) {
+  for (const auto &rank : ranked) {
+    const auto &e = hits[rank.second];
     if (!eligible_topic(e) ||
         (offer && e.type != "game" && e.type != "story") ||
         ((resume || offer) && e.status == "completed") ||
@@ -111,12 +123,15 @@ std::string FamilyStore::recall(const std::string &user, bool offer) const {
         r = r->next;
       auto stamp = field(r, "updated_at");
       auto now = std::time(nullptr);
-      if (!cJSON_IsNumber(stamp) || now < 1700000000 ||
-          (time_t(stamp->valuedouble) + 28800) / 86400 !=
-              (now + 28800) / 86400 - 1)
+      int offset = 0;
+      if (!cJSON_IsNumber(stamp) || stamp->valuedouble < 1700000000 ||
+          stamp->valuedouble >= 4102444800.0 || now < 1700000000 ||
+          !timezone_minutes(timezone_, offset) ||
+          (time_t(stamp->valuedouble) + offset * 60) / 86400 !=
+              (now + offset * 60) / 86400 - 1)
         continue;
     }
-    int score = topic_score(e, t.user);
+    int score = rank.first;
     if (!requested && !score)
       continue;
     if (!fresh && !list && data->child && (!best || score != best))
@@ -167,15 +182,17 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
     auto a = get(next.get(), "episodes");
     for (auto r = a ? a->child : nullptr; r;) {
       auto n = r->next;
-      if (text(r, "type") == "story")
+      if (text(r, "type") == "story") {
+        remove_pin(next.get(), text(r, "id"));
         cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
+      }
       r = n;
     }
     if (!save(std::move(next)))
       return "Could not save. Nothing was cleared.";
     ++revision_;
     clear_context();
-    return "All automatic story memories cleared. Explicit facts retained.";
+    return "All story episodes and their pins cleared. Other facts retained.";
   }
   auto fact = t.save_text();
   bool pin = one_of(
@@ -192,15 +209,32 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
   if (!pin && !done && !forget)
     return {};
   auto items = episodes(episode_type(t));
+  // A character can identify a unique story, but must not be a substring
+  // of a different title. Strip only complete action words and determiners.
+  std::string target = t.user;
+  if (forget) {
+    for (std::string prefix :
+         {"请", "忘掉", "忘记", "forget ", "那个", "这个", "the "})
+      if (!target.rfind(prefix, 0))
+        target.erase(0, prefix.size());
+    for (std::string end : {"。", ".", "故事", "游戏", "约定", " story",
+                            " game", " promise", "的"})
+      if (target.size() >= end.size() &&
+          target.compare(target.size() - end.size(), end.size(), end) == 0)
+        target.resize(target.size() - end.size());
+  }
   Episode *match = nullptr;
   for (auto &e : items) {
     if (pin || done) {
+      if (items.size() > 1 && e.id != focus_)
+        continue;
       match = &e;
       break;
     }
-    bool found = mentioned(t.user, e.title);
-    for (auto &name : e.characters)
-      found |= mentioned(t.user, name);
+    bool found = target == lower_ascii(e.title);
+    for (const auto &name : e.characters)
+      found |=
+          target == lower_ascii(name) || target == lower_ascii(name) + "子";
     if (!found)
       continue;
     if (match)
@@ -210,6 +244,8 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
   if (!match)
     return "Ask which verified episode they mean. Nothing was changed.";
   if (pin) {
+    if (pinned(data_.get(), match->id))
+      return "This episode is already pinned.";
     auto a = object();
     set_text(a.get(), "type", "experience");
     set_text(a.get(), "key", match->id);

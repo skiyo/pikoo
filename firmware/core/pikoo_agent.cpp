@@ -174,6 +174,7 @@ bool FamilyStore::load(const std::string &value) {
   // Read legacy snapshots for compatibility, never learn or replay the log.
   replace_field(o.get(), "history", cJSON_CreateArray());
   clear_context();
+  focus_.clear();
   data_ = std::move(o);
   return true;
 }
@@ -326,7 +327,7 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
     return;
   }
   rate_ = rate;
-  memory.begin(rate,memory_enabled && photo_answer.empty());
+  memory.begin(rate,memory_enabled && photo_answer.empty(),config_.profile);
   effective_ = now;
   greeting_ = greet;
   auto message = event("session.start");
@@ -500,7 +501,7 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
         output_.diagnostic("edge.interrupt.resumed");
       }
       if (!farewell_at_) memory.transcript(o.get(),now);
-      record_reply(o.get(), now);
+      last_text_at_ = now;
     }
   } else if (ready_ && type == "session.delegation.created") {
     const auto d = field(o.get(), "delegation");
@@ -513,10 +514,7 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
       }
       seen_delegations_.insert(id);
       delegation_order_.push_back(id);
-      if (!local_body_id_.empty() &&
-          (local_body_result_.empty() ||
-           body_routed_serial_ == addressed_serial_ ||
-           (now >= body_routed_at_ && now - body_routed_at_ < 5000))) {
+      if (!local_body_id_.empty() && body_routed_serial_ == addressed_serial_) {
         dispatched_serial_ = addressed_serial_;
         local_body_provider_ = id;
         output_.diagnostic("edge.body.provider_joined");
@@ -548,11 +546,27 @@ void LiveAgent::dispatch(uint64_t now) {
       addressed_serial_ <= dispatched_serial_)
     return;
   dispatched_serial_ = addressed_serial_;
-  flush_turn();
   auto id = delegation_;
   delegation_.clear();
   output_.diagnostic("edge.delegation.dispatched");
-  output_.delegate(id, task_history(), now);
+  if (!config_.llm.url.empty() || !local_recall(id))
+    output_.delegate(id, task_history(), now);
+}
+bool LiveAgent::local_recall(const std::string &id) {
+  // Live-only installations can continue a verified activity without
+  // starting a reasoning request. Changes still go through the guarded tools.
+  TurnPolicy p(last_utterance_);
+  if (!photo_observation_.empty() || no_learning(p) || declines(p) ||
+      !p.save_text().empty() || p.has({"讲完了","忘记","忘掉","删","清空","forget","delete","clear"}))
+    return false;
+  auto note=profile_for_turn(config_.profile,last_utterance_);
+  if (memory_enabled) {
+    if (note.empty() && memory_route(p)) note=store_.recall(last_utterance_,store_.invite(last_utterance_));
+    if (note.empty()) note=store_.facts_for_turn(last_utterance_);
+  }
+  if(note.empty()) return false;
+  result(id,note);
+  return true;
 }
 std::string LiveAgent::task_history() const {
   TurnPolicy turn(last_utterance_);
@@ -593,6 +607,7 @@ std::string LiveAgent::recent_visual_question(uint64_t now) const {
 void LiveAgent::interrupt(uint64_t now, bool button) {
   if (!ready_ || !interrupt_event_.empty())
     return;
+  if (button) drain_progress(now);
   if (button)
     farewell_at_ = 0;
   memory.interrupt();
@@ -707,6 +722,10 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
     if (text(item, "name") != "interaction")
       continue;
     const auto choice = text(item, "choice");
+    if (choice=="farewell" || choice=="interrupt" || choice=="addressed") {
+      // Only a verified timed prefix may survive a mid-speech boundary.
+      if (!no_learning(TurnPolicy(body_turn_+recognized))) drain_progress(now);
+    }
     if (choice == "farewell") {
       memory.interrupt();
       farewell_at_ = now;
@@ -723,7 +742,7 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
       effective_ = now;
       addressed_at_ = now;
       ++addressed_serial_;
-      if (body_turn_at_ && now - body_turn_at_ >= 2500)
+      if (body_turn_at_ && (now - body_turn_at_ >= 2500 || last_text_at_ > body_turn_at_))
         body_turn_.clear();
       body_turn_ += recognized;
       if (body_turn_.size() > 1024)
@@ -733,11 +752,6 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
       // Require both semantic authorization and a complete stop/correction
       // phrase, including phrases split over several transcript deltas.
       const bool interrupt = choice == "interrupt" && input->stop_phrase;
-      if (interrupt)
-        reply_.clear();
-      else
-        flush_turn();
-      reply_continuation_ = false;
       if (choice == "addressed") {
         last_utterance_ = body_turn_;
         if (photo_observation_.empty()) memory.addressed(body_turn_);
@@ -772,50 +786,7 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
   }
 }
 
-void LiveAgent::record_reply(const cJSON *message, uint64_t now) {
-  const auto fragment = text(message, "delta");
-  if (fragment.empty() || !photo_observation_.empty())
-    return;
-  const auto start = field(message, "start_ms"), end = field(message, "end_ms");
-  if (cJSON_IsNumber(start) && start->valuedouble >= 0 && reply_end_ &&
-      start->valuedouble > reply_end_ + 800) {
-    flush_turn();
-    reply_continuation_ = false;
-  }
-  if (cJSON_IsNumber(end) && end->valuedouble >= 0 &&
-      end->valuedouble < 4102444800000.0)
-    reply_end_ = uint64_t(end->valuedouble);
-  size_t offset = 0;
-  while (offset < fragment.size()) {
-    size_t count = std::min(MaxText - reply_.size(), fragment.size() - offset);
-    if (offset + count < fragment.size()) {
-      while (count && (static_cast<unsigned char>(fragment[offset + count]) &
-                       0xc0) == 0x80)
-        --count;
-    }
-    if (!count) {
-      if (reply_.empty())
-        break; // Reject an invalid UTF-8 fragment without looping.
-      flush_turn();
-      continue;
-    }
-    reply_.append(fragment, offset, count);
-    offset += count;
-    if (offset < fragment.size())
-      flush_turn();
-  }
-  turn_at_ = now;
-}
-void LiveAgent::flush_turn() {
-  if (!reply_.empty()) {
-    store_.remember_turn("assistant", reply_, reply_continuation_);
-    reply_continuation_ = true;
-  }
-  reply_.clear();
-  turn_at_ = 0;
-}
 void LiveAgent::flush_context() {
-  flush_turn();
   if (farewell_at_) store_.clear_context();
 }
 void LiveAgent::tick(uint64_t now) {
@@ -826,26 +797,25 @@ void LiveAgent::tick(uint64_t now) {
   }
   if (ready_ && !farewell_at_ && body_turn_at_ && now - body_turn_at_ >= 2500 &&
       inputs_.empty()) {
-    const bool route =
-        (body_candidate(body_turn_) || memory_route(TurnPolicy(body_turn_))) && dispatched_serial_ < addressed_serial_;
+    // If Live already started a direct reply, do not request another story.
+    const bool route = (body_candidate(body_turn_) ||
+        (memory_route(TurnPolicy(body_turn_)) && last_text_at_ < addressed_at_)) &&
+        dispatched_serial_ < addressed_serial_;
     body_turn_.clear();
     body_turn_at_ = 0;
     if (route) {
       output_.cancel();
       dispatched_serial_ = addressed_serial_;
       body_routed_serial_ = addressed_serial_;
-      body_routed_at_ = now;
       local_body_id_ = "local-body-" + std::to_string(++serial_);
       local_body_provider_ = delegation_;
       local_body_result_.clear();
       delegation_.clear();
-      flush_turn();
       output_.diagnostic("edge.body.routed");
-      output_.delegate(local_body_id_, task_history(), now);
+      if (!local_recall(local_body_id_))
+        output_.delegate(local_body_id_, task_history(), now);
     }
   }
-  if (turn_at_ && now - turn_at_ >= 900)
-    flush_turn();
   inputs_.erase(
       std::remove_if(inputs_.begin(), inputs_.end(),
                      [now](const Input &i) { return now - i.at > 5000; }),
@@ -881,7 +851,7 @@ void LiveAgent::reset() {
   local_body_id_.clear();
   local_body_provider_.clear();
   local_body_result_.clear();
-  body_turn_at_ = body_routed_serial_ = body_routed_at_ = 0;
+  body_turn_at_ = body_routed_serial_ = last_text_at_ = 0;
   delegation_.clear();
   seen_delegations_.clear();
   delegation_order_.clear();
@@ -889,8 +859,7 @@ void LiveAgent::reset() {
   addressed_at_ = 0;
   output_.cancel();
   event_types_.clear();
-  effective_ = farewell_at_ = audio_at_ = expires_at_ = turn_at_ = 0;
-  reply_.clear();
+  effective_ = farewell_at_ = audio_at_ = expires_at_ = 0;
   last_utterance_.clear();
   photo_observation_.clear();
   utterance_at_ = 0;
@@ -901,8 +870,6 @@ void LiveAgent::reset() {
   input_at_ = 0;
   awaiting_new_speech_ = false;
   interrupt_context_end_ = 0;
-  reply_end_ = 0;
-  reply_continuation_ = false;
 }
 
 size_t LiveUpload24k::convert(const int16_t *input, size_t count,

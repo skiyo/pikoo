@@ -179,10 +179,14 @@ def main():
     p.add_argument('--board', choices=BOARDS, default=DEFAULT_BOARD)
     p.add_argument('--build', type=Path)
     p.add_argument('--config', type=Path)
+    p.add_argument('--agent-file', type=Path, help='Private AGENT.md role and household settings')
     p.add_argument('--backup', type=Path)
     p.add_argument('--command', default='status', help='One USB console command')
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
+    if a.agent_file and (not a.config or a.action not in ('configure','install','upgrade')):
+        p.error('--agent-file requires --config and configure, install or upgrade')
+    private_args = ['--agent-file',str(a.agent_file)] if a.agent_file else []
     a.command = diagnose_command(p, a.command)
     if a.build is None:
         folder = dict(zip(BOARDS, ('build-dualeye', 'build-audio', 'build-core')))
@@ -228,13 +232,13 @@ def main():
         print('All 16 MiB restored and verified against the factory backup.')
         return
     if a.action == 'configure' or a.config or (a.action == 'install' and a.board == DEFAULT_BOARD):
-        from configure import validate
+        from configure import with_agent_file
         if not a.config:p.error('Private --config is required')
-        validate(json.loads(a.config.read_text()))
+        with_agent_file(json.loads(a.config.read_text()),a.agent_file)
     if a.action=='configure':
         if a.dry_run:print('Private configuration validated; no device accessed.');return
         release_monitor(a.port)
-        subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision','--config',str(a.config)],check=True)
+        subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision','--config',str(a.config),*private_args],check=True)
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'reboot'],check=True)
         return
     files,table=build_files(a.build, a.board)
@@ -266,7 +270,7 @@ def main():
             esptool(a.port, '--before', 'no_reset', '--after', 'no_reset', 'verify_flash', '0x0', backup)
             write(a.port,files)
     if a.config:
-        subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision','--config',str(a.config)],check=True)
+        subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision','--config',str(a.config),*private_args],check=True)
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'reboot'],check=True)
     print('Pikoo restarted. Run diagnose to inspect startup without exposing credentials.')
 

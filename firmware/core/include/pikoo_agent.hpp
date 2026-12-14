@@ -19,6 +19,8 @@ std::string json(const cJSON *value);
 std::string text(const cJSON *value, const char *key);
 const cJSON *field(const cJSON *value, const char *key);
 
+std::string profile_for_turn(const std::string &profile,
+                             const std::string &user);
 struct Episode {
   std::string id, type, title, summary, progress, status = "unknown";
   std::vector<std::string> characters, tags;
@@ -35,27 +37,43 @@ public:
                    const std::string &arguments);
   std::string memory_for_turn(const std::string &user, const std::string &id,
                               const std::string &name, const std::string &args);
-  // One session-task writer. Every correction also invalidates outstanding jobs.
+  // One session-task writer. Every correction also invalidates outstanding
+  // jobs.
   uint64_t revision() const { return revision_; }
   bool automatic() const;
   unsigned summaries = 0, summary_errors = 0, save_errors = 0;
   bool summary_busy = false;
+  void set_timezone(const std::string &zone) { timezone_ = zone; }
+  void focus(const std::string &key) { focus_ = key; }
   bool put_episode(Episode &e);
   bool erase_episode(const std::string &id);
   std::vector<Episode> episodes(const std::string &type = {}) const;
   std::string recall(const std::string &user, bool invite = false) const;
-  std::string manage(const std::string &user, const std::string &id, bool confirmed);
+  std::string manage(const std::string &user, const std::string &id,
+                     bool confirmed);
   std::string maintenance(const std::string &command);
-  void block_learning() { ++revision_; suppress_ = true; }
-  void begin_session() { ++revision_; suppress_ = false; offered_ = false; }
+  void block_learning() {
+    ++revision_;
+    suppress_ = true;
+  }
+  void begin_session() {
+    ++revision_;
+    suppress_ = false;
+    offered_ = false;
+    focus_.clear();
+  }
   bool can_learn() const { return automatic() && !suppress_; }
   bool invite(const std::string &user);
+  std::string facts_for_turn(const std::string &user);
   bool remember_turn(const std::string &role, const std::string &content,
                      bool append = false);
   bool clear_context();
   void standby(uint64_t now);
   void expire(uint64_t now);
-  void resume(uint64_t now) { expire(now); expire_at_ = 0; }
+  void resume(uint64_t now) {
+    expire(now);
+    expire_at_ = 0;
+  }
   Json history(size_t limit = 24) const;
 
 private:
@@ -66,6 +84,7 @@ private:
   std::vector<std::pair<std::string, std::string>> working_;
   uint64_t expire_at_ = 0, revision_ = 0;
   bool suppress_ = false, offered_ = false;
+  std::string focus_, timezone_ = "Asia/Shanghai";
 };
 
 // Called only on the session task, including playback observations. HTTP
@@ -73,29 +92,37 @@ private:
 class MemoryManager {
 public:
   explicit MemoryManager(FamilyStore &store) : store_(store) {}
-  void begin(unsigned rate, bool enabled);
+  void begin(unsigned rate, bool enabled, const std::string &profile = {});
   void stop();
   void addressed(const std::string &user);
   void transcript(const cJSON *event, uint64_t now);
   void queued(uint32_t epoch, size_t samples, bool voiced, uint64_t now);
-  void played(uint32_t epoch, size_t pending, uint64_t now, bool closing=false);
+  void played(uint32_t epoch, size_t pending, uint64_t now,
+              bool closing = false);
   void interrupt();
   bool take(std::string &evidence, uint64_t &token);
   bool active(uint64_t token) const;
   void complete(uint64_t token, const std::string &answer);
   void abandon();
+
 private:
   void reset_turn();
   void checkpoint(const std::string &played, bool partial);
-  struct Fragment { std::string text; uint64_t end; };
+  struct Fragment {
+    std::string text;
+    uint64_t end;
+  };
   FamilyStore &store_;
-  bool enabled_=false, timing_=true;
-  unsigned rate_=0, requests_=0;
-  uint32_t epoch_=UINT32_MAX;
-  uint64_t queued_=0, first_=0, voiced_end_=0, last_at_=0;
-  uint64_t start_ms_=0, last_ms_=0, generation_=0, ticket_=0, next_ticket_=0;
-  size_t bytes_=0;
-  std::string question_, evidence_, last_id_;
+  bool enabled_ = false, timing_ = true, addressed_ = false;
+  unsigned rate_ = 0, requests_ = 0;
+  uint32_t epoch_ = UINT32_MAX;
+  uint64_t queued_ = 0, first_ = 0, voiced_end_ = 0, last_at_ = 0;
+  uint64_t start_ms_ = 0, last_ms_ = 0, generation_ = 0, ticket_ = 0,
+           next_ticket_ = 0;
+  uint64_t turn_revision_ = 0;
+  size_t bytes_ = 0;
+  std::string question_, evidence_, last_id_, part_id_;
+  std::vector<std::string> private_names_;
   std::vector<Fragment> parts_;
   std::set<std::string> seen_;
   Episode draft_;
@@ -121,7 +148,11 @@ public:
   MemoryManager memory;
   bool memory_enabled = true;
   std::function<std::string()> capabilities_;
-  void configure(const AgentConfig &config) { config_ = config; }
+  std::function<void(uint64_t)> drain_progress = [](uint64_t) {};
+  void configure(const AgentConfig &config) {
+    config_ = config;
+    store_.set_timezone(config.timezone);
+  }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
              bool photo_controls = false, const std::string &photo_answer = {});
   void result(const std::string &id, const std::string &content);
@@ -146,9 +177,8 @@ public:
 
 private:
   std::string send(Json event);
-  void record_reply(const cJSON *message, uint64_t now);
-  void flush_turn();
   void dispatch(uint64_t now);
+  bool local_recall(const std::string &id);
   void classify(const cJSON *message, uint64_t now);
   FamilyStore &store_;
   Output output_;
@@ -156,7 +186,7 @@ private:
   std::string delegation_;
   std::string body_turn_, local_body_id_, local_body_provider_,
       local_body_result_;
-  uint64_t body_turn_at_ = 0, body_routed_serial_ = 0, body_routed_at_ = 0;
+  uint64_t body_turn_at_ = 0, body_routed_serial_ = 0, last_text_at_ = 0;
   std::set<std::string> seen_delegations_;
   std::vector<std::string> delegation_order_;
   uint64_t addressed_serial_ = 0, dispatched_serial_ = 0;
@@ -168,18 +198,17 @@ private:
     bool stop_phrase;
   };
   std::vector<Input> inputs_;
-  std::string reply_, last_utterance_, photo_observation_;
+  std::string last_utterance_, photo_observation_;
   uint64_t utterance_at_ = 0;
   std::string input_window_;
   std::string interrupt_event_;
-  uint64_t effective_ = 0, turn_at_ = 0, farewell_at_ = 0, audio_at_ = 0;
-  uint64_t serial_ = 0, expires_at_ = 0, reply_end_ = 0;
+  uint64_t effective_ = 0, farewell_at_ = 0, audio_at_ = 0;
+  uint64_t serial_ = 0, expires_at_ = 0;
   uint64_t interrupt_at_ = 0;
   uint64_t input_at_ = 0;
   uint64_t interrupt_context_end_ = 0;
   unsigned rate_ = Rate;
   bool greeting_ = false, ready_ = false;
-  bool reply_continuation_ = false;
   bool awaiting_new_speech_ = false;
 };
 

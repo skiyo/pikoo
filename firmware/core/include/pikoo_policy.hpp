@@ -103,7 +103,7 @@ struct TurnPolicy {
     if (has({"如果","举例","比如","别记","不要记","不许记","先别","算了","取消",
              "不，","不,","假设","翻译","他说","她说","记住了吗","记住了",
              "“","”","「","」","\"","quote ","if i ","cancel","never mind",
-             "don't remember","do not remember","password","密码","密钥","token=",
+             "don't remember","do not remember","password","密码","密钥","token=", "api key", "api_key", "secret key", "bearer ", "sk-", "验证码", "口令",
              "购物清单","待办清单","shopping list","todo list"})) return {};
     std::string s=user;
     for (std::string p: {"pikoo，","pikoo, ","pikoo ","请","麻烦你","帮我","please ","could you "})
@@ -121,14 +121,21 @@ struct TurnPolicy {
     }
     return {};
   }
+  bool denied_read() const {
+    return has({"别查","不要查","别说","不要说","不要读","别读","别记","不要记","如果","举例","假设",
+                "翻译","“","”","「","」","\"","do not","don't","translate ","quote ","if i ",
+                "not remember","不要列出","别列出"});
+  }
   bool list_memory() const {
+    if (denied_read()) return false;
     return has({"所有记忆","全部记忆","列出记忆","有哪些记忆","记住了什么",
                 "都记住","列出我的偏好","list my preferences","list memories",
                 "list my memories","all memories","what do you remember about me"}) &&
            !has({"清空","忘","删","clear ","delete ","forget "});
   }
   bool memory_read() const {
-    return list_memory() || has({"你记得","还记得","我的名字","我叫什么","喜欢什么",
+    if (denied_read()) return false;
+    return list_memory() || has({"你记得","还记得","我的名字","我叫什么","我叫啥","喜欢什么","我的口味","我不吃什么",
           "我的偏好","我的记忆","我们家","家里有谁","记住了哪些","家庭成员",
           "do you remember","my name","my favorite","my favourite","my family",
           "what does","what do i like","my preferences","查找记忆","查询记忆",
@@ -136,6 +143,7 @@ struct TurnPolicy {
           "删除","update ","forget ","correct ","delete "});
   }
   bool weather() const {
+    if (has({"我叫","名字","故事","记住","story","name is","remember "})) return false;
     return has({"天气", "晴天", "下雨", "有雨", "降雨", "雨天", "降水", "下雪", "气温", "多少度",
                 "穿什么", "出门", "预报", "适合出去", "weather", "rain",
                 "temperature", "forecast", "snow", "wear outside"});
@@ -152,7 +160,7 @@ struct TurnPolicy {
         n == "clock_now")
       return true;
     if (n == "memory_list") return list_memory();
-    if (n == "memory_search") return memory_read();
+    if (n == "memory_search") return memory_read() && !has({"故事","story","stories","游戏","game"});
     if (n == "memory_save") return !save_text().empty();
     if (n == "weather_forecast")
       return weather();
@@ -160,10 +168,13 @@ struct TurnPolicy {
       return !weather();
     // These tools combine reads and writes. Offer their schema for a
     // read question, then authorize the actual operation independently.
-    if (n == "family_list" &&
-        ((!args && has({"购物", "清单", "待办", "shopping", "todo", "to-do", "list"})) ||
-         text(args, "operation") == "list"))
-      return true;
+    if (n == "family_list" && (!args || text(args, "operation") == "list")) {
+      bool shop=has({"购物","shopping"}), todo=has({"待办","todo","to-do"});
+      if (!args) return shop || todo || has({"清单","list"});
+      auto group=text(args,"group");
+      return !denied_read() && (group.empty() ? shop || todo :
+                               group=="shopping" ? shop : group=="todo" && todo);
+    }
     if (n == "camera_control" &&
         (a == "status" || (!args && has({"相机", "摄像", "镜头", "camera", "viewfinder"}))))
       return true;

@@ -20,6 +20,13 @@ bool one_of(const std::string &s, std::initializer_list<const char *> values) {
 bool safe_topic(const std::string &s) {
   if (TurnPolicy(s).has(
           {"我叫",         "你叫",       "名字是",       "真名",
+           "爸爸",         "妈妈",       "爸妈",         "奶奶",
+           "爷爷",         "姥姥",       "姥爷",         "我住",
+           "你住",         "住在",       "年龄",         "岁了",
+           "生日",         "家庭住址",   "手机号",       "联系方式",
+           "my mother",    "my dad",     "i live",       "my sister",
+           "my brother",   "my mom",     "your mother",  "my birthday",
+           "my father",    "my school",  "years old",    "my email",
            "我家",         "你家",       "家住",         "地址",
            "住址",         "电话",       "身份证",       "密码",
            "密钥",         "学校",       "家庭成员",     "银行卡",
@@ -54,7 +61,7 @@ bool valid_episode(const cJSON *r) {
     if (!string_array(a, 6))
       return false;
     for (auto v = a->child; v; v = v->next)
-      if (strlen(v->valuestring) > 48)
+      if (strlen(v->valuestring) > 48 || !safe_topic(v->valuestring))
         return false;
   }
   for (auto k : {"revision", "sessions", "seq"}) {
@@ -131,6 +138,21 @@ Json write_episode(const Episode &e, int seq) {
   add("tags", e.tags);
   return r;
 }
+bool pinned(const cJSON *o, const std::string &id) {
+  for (auto p = field(o, "memory")->child; p; p = p->next)
+    if (text(p, "type") == "experience" && text(p, "key") == id)
+      return true;
+  return false;
+}
+void remove_pin(cJSON *o, const std::string &id) {
+  auto a = get(o, "memory");
+  for (auto r = a->child; r;) {
+    auto next = r->next;
+    if (text(r, "type") == "experience" && text(r, "key") == id)
+      cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
+    r = next;
+  }
+}
 // Work on the staged copy only. Compact then evict in completion/age order.
 // Explicit memories, receipts and lists are never reclamation candidates.
 bool fit_snapshot(cJSON *o, const std::string &keep) {
@@ -147,7 +169,7 @@ bool fit_snapshot(cJSON *o, const std::string &keep) {
     for (bool drop : {false, true}) {
       for (auto r = a ? a->child : nullptr; r;) {
         auto next = r->next;
-        if (text(r, "id") != keep &&
+        if (text(r, "id") != keep && !pinned(o, text(r, "id")) &&
             (text(r, "status") == "completed") == done) {
           if (drop)
             cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
@@ -220,6 +242,7 @@ bool FamilyStore::erase_episode(const std::string &id) {
     return false;
   for (auto r = a->child; r; r = r->next)
     if (text(r, "id") == id) {
+      remove_pin(next.get(), id);
       cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
       if (!save(std::move(next)))
         return false;

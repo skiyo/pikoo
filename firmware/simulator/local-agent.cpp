@@ -269,6 +269,9 @@ void run_regressions() {
       R"({"type":"session.output_transcript.delta","delta":"已经记住。","start_ms":1300,"end_ms":1900})",
       2700);
   transcripts.agent.tick(3700);
+  assert(cJSON_GetArraySize(transcripts.store.history().get())==1);
+  transcripts.agent.memory.queued(1, 16000, true, 3800);
+  transcripts.agent.memory.played(1, 0, 5100);
   auto history = transcripts.store.history();
   auto turns = history.get();
   auto content_of = [](const cJSON *item) {
@@ -280,19 +283,24 @@ void run_regressions() {
   assert(transcripts.store.snapshot().find("蓝色")==std::string::npos);
   transcripts.agent.receive(
       R"({"type":"session.output_transcript.delta","delta":"下一句。","start_ms":4000,"end_ms":4500})",
-      3800);
+      5200);
+  transcripts.agent.memory.queued(1, 8000, true, 5300);
+  transcripts.agent.memory.played(1, 0, 6700);
   transcripts.agent.flush_context();
   assert(cJSON_GetArraySize(transcripts.store.history().get()) == 3);
   Device long_reply;
   long_reply.start(100);
   long_reply.agent.receive(Started, 101);
+  long_reply.agent.memory.addressed("say it");
   std::string long_text;
   for (unsigned i = 0; i < 400; ++i)
     long_text += "猫";
   long_reply.agent.receive(
       "{\"type\":\"session.output_transcript.delta\",\"delta\":\"" + long_text +
-          "\"}",
+          "\",\"start_ms\":0,\"end_ms\":16000}",
       200);
+  long_reply.agent.memory.queued(1, 256000, true, 300);
+  long_reply.agent.memory.played(1, 0, 17000);
   long_reply.agent.flush_context();
   history = long_reply.store.history();
   std::string recovered;

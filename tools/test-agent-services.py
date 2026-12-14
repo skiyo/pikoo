@@ -272,6 +272,95 @@ class Services(unittest.TestCase):
         out = self.complete(request, response('openai_responses', [wrong]), now=2710)
         self.assertIn('permission_denied', out['requests'][0]['body'])
 
+    def test_spoken_episode_and_scoped_context_after_restart(self):
+        c = config()
+        c['agent']['profile'] = 'PRIVATE_HOUSEHOLD'
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        start = self.core.call('live_start', now=1)
+        self.assertNotIn('PRIVATE_HOUSEHOLD',str(start))
+        self.core.call('receive',message=dict(type='session.started'),now=2)
+        def ask(words, key, at):
+            self.core.call('receive',message=dict(type='session.input_transcript.delta',
+                           event_id=key,delta=words),now=at)
+            self.core.call('receive',message=dict(type='decision.event',source_event_id=key,
+                           source_event_type='session.input_transcript.delta',
+                           event=dict(type='decision.completed',decision=dict(
+                           answers=[dict(name='interaction',choice='addressed')]))),now=at+1)
+        ask('讲个故事','a',10)
+        self.core.call('receive',message=dict(type='session.output_transcript.delta',
+                       delta='《月亮桥》。小兔捡到了金钥匙，还没打开山洞。', start_ms=500,end_ms=1500),now=120)
+        pending = self.core.call('playback',samples=16000,voiced=True,epoch=2,pending=16000,now=200)
+        self.assertNotIn('金钥匙',pending['snapshot'])
+        self.core.call('playback',epoch=2,pending=0,now=1700)
+        ended = self.core.call('live_end',explicit=True,now=1900)
+        snapshot = json.loads(ended['snapshot'])
+        self.assertEqual(snapshot['history'],[])
+        self.assertEqual(snapshot['episodes'][0]['title'],'月亮桥')
+        self.assertNotIn('月亮桥',str(self.core.call('memory_status')))
+        self.assertTrue(self.core.call('snapshot_load',snapshot=ended['snapshot'])['loaded'])
+        first = self.core.call('live_start',now=3000)
+        self.assertNotIn('月亮桥',str(first['send']))
+        self.core.call('receive',message=dict(type='session.started'),now=3001)
+        ask('接着讲','b',3100)
+        delegated = self.core.call('receive',message=dict(type='session.delegation.created',
+                        delegation=dict(id='resume',target='client')),now=3200)
+        req = delegated['requests'][0]
+        self.assertIn('金钥匙',req['body'])
+        self.assertNotIn('PRIVATE_HOUSEHOLD',req['body'])
+        self.assertNotIn('讲个故事',req['body'])
+        def reason(words):
+            return self.core.call('start',id='next',now=4000,history=[dict(role='user',content=words)])
+        self.assertIn('PRIVATE_HOUSEHOLD',reason('家里有谁')['requests'][0]['body'])
+        self.assertNotIn('PRIVATE_HOUSEHOLD',reason('讲一个关于家庭成员的故事')['requests'][0]['body'])
+        self.assertIn('Offer to continue once',reason('我们干什么呀')['requests'][0]['body'])
+        self.assertNotIn('Offer to continue once',reason('我们干什么呀')['requests'][0]['body'])
+        self.assertFalse(reason('别记住这件事')['requests'])
+        self.assertFalse(reason('把所有故事记忆清空')['requests'])
+        result=self.core.call('start',id='confirm-stories',now=4500,
+                              history=[dict(role='user',content='确认清空所有故事记忆')])
+        self.assertFalse(result['requests'])
+        self.assertEqual(json.loads(result['snapshot'])['episodes'],[])
+
+    def test_live_only_recall_and_scoped_name(self):
+        c = config()
+        c['agent']['profile']='- 小雨，6岁\n- 其他人，HIDDEN'
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        def reason(words):
+            return self.core.call('start',id='private',now=200,history=[dict(role='user',content=words)])['requests'][0]
+        self.assertIn('6岁',reason('小雨几岁')['body'])
+        self.assertNotIn('HIDDEN',reason('小雨几岁')['body'])
+        self.assertNotIn('6岁',reason('给我讲个关于小雨的故事')['body'])
+        city = reason('记住我的默认城市是苏州')
+        self.complete(city,response('openai_responses',[tool('openai_responses','memory_save',
+                           dict(type='profile',key='default_city',value='苏州'),call='city')]),now=210)
+        self.assertIn('苏州',reason('明天天气怎么样')['body'])
+        self.assertNotIn('苏州',reason('讲个下雨的故事')['body'])
+        save = reason('记住我叫小雨')
+        self.assertNotIn('苏州',save['body'])
+        self.assertNotIn('weather_forecast',[t['name'] for t in json.loads(save['body'])['tools']])
+        self.complete(save,response('openai_responses',[tool('openai_responses','memory_save',
+                           dict(type='fact',value='我叫小雨'))]),now=220)
+        self.assertIn('我叫小雨',reason('我叫什么')['body'])
+        self.assertNotIn('我叫小雨',reason('给我讲个故事')['body'])
+        c.pop('llm')
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        ep=dict(id='ep_1',source='automatic',type='story',title='Moon bridge',seq=1,
+                summary='A rabbit',progress='Found a key',status='unfinished',
+                revision=1,sessions=1,tags=[],characters=[])
+        snap=dict(version=2,sequence=1,memory=[],shopping=[],todo=[],history=[],calls=[],episodes=[ep])
+        self.assertTrue(self.core.call('snapshot_load',snapshot=json.dumps(snap))['loaded'])
+        self.core.call('live_start',now=1)
+        self.core.call('receive',message=dict(type='session.started'),now=2)
+        self.core.call('receive',message=dict(type='session.input_transcript.delta',
+                       event_id='r',delta='Continue the story'),now=10)
+        self.core.call('receive',message=dict(type='decision.event',source_event_id='r',
+                       source_event_type='session.input_transcript.delta',
+                       event=dict(type='decision.completed',decision=dict(
+                       answers=[dict(name='interaction',choice='addressed')]))),now=20)
+        live=self.core.call('tick',now=3000)
+        self.assertIn('Found a key',str(live['send']))
+        self.assertFalse(live['requests'])
+
     def test_memory_requires_matching_evidence_and_record(self):
         self.core.call('configure', config=config())
         def call(key, user, op, **args):
@@ -289,7 +378,7 @@ class Services(unittest.TestCase):
             ('e','请记住小兔喜欢月亮','save',dict(value='小猫喜欢火星')),
             ('f','讲一个宇宙故事','list',{}),
             ('g','What does Lin like?', 'search', dict(query='小狗')),
-            ('h','别记住我的名字','save',dict(value='我的名字')),
+            ('h','假如我说记住我的名字','save',dict(value='我的名字')),
             ('i','记住小兔喜欢月亮','save',dict(value='小兔喜欢月亮',subject='小狗')),
             ('j','记住我不吃辣','save',dict(value='吃辣')),
         ]:

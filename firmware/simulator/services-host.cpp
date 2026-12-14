@@ -124,7 +124,26 @@ int main() {
       live.start(now, false);
     } else if (op == "receive")
       live.receive(pikoo::json(pikoo::field(q.get(), "message")), now);
-    else if (op == "snapshot_load")
+    else if (op=="memory_status" || op=="memory_console") {
+      auto result=store.maintenance(op=="memory_status"?"status":pikoo::text(q.get(),"command"));
+      cJSON_AddItemToObject(out.get(),"memory",pikoo::parse(result).release());
+      std::cout << pikoo::json(out.get()) << std::endl;
+      continue;
+    } else if (op=="playback") {
+      auto number=[&](const char *k) {
+        auto n=pikoo::field(q.get(),k);
+        return cJSON_IsNumber(n) && n->valueint>0 ? unsigned(n->valueint):0u;
+      };
+      if (number("samples")) live.memory.queued(number("epoch"),number("samples"),
+          cJSON_IsTrue(pikoo::field(q.get(),"voiced")),now);
+      live.memory.played(number("epoch"),number("pending"),now);
+    } else if (op=="live_end") {
+      backend.end_session();
+      live.flush_context();
+      live.reset();
+      if (cJSON_IsTrue(pikoo::field(q.get(),"explicit"))) store.clear_context();
+      else store.standby(now);
+    } else if (op == "snapshot_load")
       cJSON_AddBoolToObject(out.get(), "loaded",
                             store.load(pikoo::text(q.get(), "snapshot")));
     else if (op == "http_begin")

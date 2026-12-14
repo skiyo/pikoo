@@ -674,6 +674,7 @@ extern "C" void app_main() {
 #endif
   family_ready = pikoo::init_family_store(family);
   agent.memory_enabled = family_ready;
+  agent.drain_progress = [](uint64_t at) { observe_playback(at, true); };
   agent_ready = pikoo::load_agent_config(agent_config);
   load_extensions();
   if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) muted = true;

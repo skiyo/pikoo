@@ -66,16 +66,26 @@ std::string local_title(const std::string &s,
 }
 } // namespace
 
-void MemoryManager::begin(unsigned rate, bool enabled) {
+void MemoryManager::begin(unsigned rate, bool enabled,
+                          const std::string &profile) {
   stop();
   store_.begin_session();
   enabled_ = enabled;
-  rate_ = rate;
+  rate_ = rate == 24000 ? 24000 : 16000;
   requests_ = 0;
   epoch_ = UINT32_MAX;
   queued_ = 0;
   last_id_.clear();
   seen_.clear();
+  private_names_.clear();
+  // Exclude names from private list entries ("- Xiao Yu, 6" / "- 小雨，6 岁").
+  for (auto line : clauses(profile)) {
+    if (line.size() < 3 || (line[0] != '-' && line[0] != '*'))
+      continue;
+    line = trim_note(line.substr(1));
+    if (!line.empty() && line.size() <= 96)
+      private_names_.push_back(lower_ascii(line));
+  }
 }
 void MemoryManager::reset_turn() {
   parts_.clear();
@@ -90,6 +100,7 @@ void MemoryManager::abandon() {
   draft_ = {};
 }
 void MemoryManager::interrupt() {
+  addressed_ = false;
   reset_turn();
   question_.clear();
 }
@@ -101,6 +112,8 @@ void MemoryManager::stop() {
 void MemoryManager::addressed(const std::string &user) {
   if (!enabled_)
     return;
+  turn_revision_ = store_.revision();
+  part_id_.clear();
   TurnPolicy t(user);
   if (declines(t))
     store_.invite(user);
@@ -110,6 +123,7 @@ void MemoryManager::addressed(const std::string &user) {
   }
   reset_turn();
   question_.clear();
+  addressed_ = !user.empty() && !no_learning(t);
   if (store_.can_learn() && !declines(t) && !invitation(t) &&
       safe_topic(user) && t.save_text().empty() &&
       !t.has({"记住", "记忆", "删除", "忘记", "忘掉", "清空", "讲完了", "回顾",
@@ -128,7 +142,7 @@ void MemoryManager::queued(uint32_t epoch, size_t samples, bool voiced,
     epoch_ = epoch;
   }
   queued_ += samples;
-  if (!voiced || question_.empty())
+  if (!voiced || !addressed_)
     return;
   if (!voiced_end_)
     first_ = queued_ - samples;
@@ -136,7 +150,7 @@ void MemoryManager::queued(uint32_t epoch, size_t samples, bool voiced,
   last_at_ = now;
 }
 void MemoryManager::transcript(const cJSON *event, uint64_t now) {
-  if (!enabled_ || question_.empty() || !store_.can_learn())
+  if (!enabled_ || !addressed_)
     return;
   auto delta = text(event, "delta");
   if (delta.empty())
@@ -148,7 +162,8 @@ void MemoryManager::transcript(const cJSON *event, uint64_t now) {
   auto a = field(event, "start_ms"), b = field(event, "end_ms");
   if (!cJSON_IsNumber(a) || !cJSON_IsNumber(b) || a->valuedouble < 0 ||
       b->valuedouble > 4102444800000.0 || b->valuedouble <= a->valuedouble ||
-      b->valuedouble < last_ms_)
+      b->valuedouble < last_ms_ ||
+      (!parts_.empty() && a->valuedouble < start_ms_))
     timing_ = false;
   if (timing_) {
     if (parts_.empty())
@@ -161,18 +176,19 @@ void MemoryManager::transcript(const cJSON *event, uint64_t now) {
 }
 void MemoryManager::played(uint32_t epoch, size_t pending, uint64_t now,
                            bool closing) {
-  if (!enabled_ || !voiced_end_ || !store_.can_learn() || parts_.empty() ||
-      epoch != epoch_ || queued_ < pending || now < last_at_)
+  if (!enabled_ || !voiced_end_ || parts_.empty() || epoch != epoch_ ||
+      queued_ < pending || now < last_at_)
     return;
   // Live is continuous, including silence. Only count samples drained on
   // this generation. Queued speech and failed writes cannot advance progress.
   auto through = queued_ - pending;
-  if (through < voiced_end_ || through <= first_ ||
+  if ((through < voiced_end_ && !(closing && timing_)) || through <= first_ ||
       (!closing && now - last_at_ < 1200))
     return;
-  auto elapsed = (through - first_) * 1000 / rate_;
+  // Subsequent silence cannot turn a truncated response into spoken audio.
+  auto elapsed = (std::min(through, voiced_end_) - first_) * 1000 / rate_;
   std::string spoken;
-  bool partial = false;
+  bool partial = through < voiced_end_;
   for (auto &p : parts_) {
     if (timing_ && p.end - start_ms_ > elapsed) {
       partial = true;
@@ -184,15 +200,35 @@ void MemoryManager::played(uint32_t epoch, size_t pending, uint64_t now,
       ((!timing_ || partial || closing) &&
        !complete_sentence(trim_note(spoken))))
     return;
-  if (!timing_ && (closing || elapsed < 300 || now - last_at_ < 1200))
+  if (!timing_ &&
+      (closing || elapsed < std::max<size_t>(300, spoken.size() * 12) ||
+       now - last_at_ < 1200))
     return;
-  checkpoint(spoken, partial);
+  // Unplayed transcripts must never enter follow-up context, even in RAM.
+  if (turn_revision_ == store_.revision()) {
+    for (size_t pos = 0; pos < spoken.size();) {
+      size_t n = std::min(MaxText, spoken.size() - pos);
+      while (n && pos + n < spoken.size() &&
+             (uint8_t(spoken[pos + n]) & 192) == 128)
+        --n;
+      if (!n)
+        break;
+      store_.remember_turn("assistant", spoken.substr(pos, n));
+      pos += n;
+    }
+    if (!question_.empty() && store_.can_learn())
+      checkpoint(spoken, partial);
+  }
   reset_turn();
 }
 void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
-  if (!safe_topic(spoken) || spoken.size() < 12)
+  if (!safe_topic(spoken) || spoken.size() < 12 ||
+      turn_revision_ != store_.revision())
     return;
   TurnPolicy q(question_), answer(spoken);
+  for (const auto &private_name : private_names_)
+    if (mentioned(q.user, private_name) || mentioned(answer.user, private_name))
+      return;
   auto kind = episode_type(q);
   if (kind.empty() &&
       answer.has({"下次我们", "我答应", "next time we", "i promise"}))
@@ -202,8 +238,21 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
     kind = "idea";
   if (kind.empty() && q.has({"聊聊", "谈谈", "tell me about", "let's discuss"}))
     kind = "topic";
-  if (kind.empty() && resume_request(q))
-    kind = "story";
+  if (q.has({"上次", "之前", "昨天", "last time", "yesterday"}) &&
+      !resume_request(q) && !q.has({"再讲", "再听", "again"}))
+    return;
+  if (kind.empty() && resume_request(q)) {
+    int best = -1;
+    for (const auto &previous : store_.episodes()) {
+      if (previous.status == "completed")
+        continue;
+      int score = topic_score(previous, q.user);
+      if (score > best) {
+        kind = previous.type;
+        best = score;
+      }
+    }
+  }
   if (kind.empty() ||
       answer.has({"不知道上次", "还没有记录", "请告诉我", "想听哪个",
                   "要不要继续", "which story", "don't remember", "no verified",
@@ -221,14 +270,23 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
     for (std::string prefix : {"聊聊", "谈谈", "tell me about "})
       if (!title.rfind(prefix, 0))
         title.erase(0, prefix.size());
-    if (title.empty() || title.size() > 48)
+    if (TurnPolicy(title).has({"我", "你", "他", "她", "朋友", "同学", "my ",
+                               "your ", "our ", "his ", "her ", "me ", "us ",
+                               "i ", "we "}) ||
+        title.empty() || title.size() > 48)
       return;
   }
   if (title.empty() || title == spoken)
     return;
   Episode e;
   auto entries = store_.episodes(kind);
-  if (resume_request(q) && !fresh_story(q)) {
+  if (!part_id_.empty()) {
+    for (const auto &item : entries)
+      if (item.id == part_id_)
+        e = item;
+    if (e.id.empty() || e.status == "completed")
+      return;
+  } else if (resume_request(q) && !fresh_story(q)) {
     int best = -1;
     for (auto &item : entries) {
       if (item.status == "completed")
@@ -254,21 +312,44 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   else if (!seen_.count(e.id))
     ++e.sessions;
   if (kind != "topic") {
-    if (e.summary.empty() && events.size() > 1)
-      e.summary = clip_utf8(events.front(), 144);
+    if (e.summary.empty() && events.size() > 1) {
+      // A leading book title / greeting is not a plot point.
+      for (const auto &event : events) {
+        if (event == e.title ||
+            (!quoted_title(event).empty() &&
+             event.size() <= e.title.size() + 12) ||
+            one_of(event, {"好的", "好呀", "当然可以", "从前", "Sure",
+                           "Once upon a time"}))
+          continue;
+        e.summary = clip_utf8(event, 144);
+        break;
+      }
+    }
     auto tail = events.back();
     if (one_of(tail,
                {"故事讲完了", "故事结束了", "全剧终", "The end", "the end"}) &&
         events.size() > 1)
       tail = events[events.size() - 2];
-    if (events.size() > 1 && tail != e.title)
+    if (tail != e.title && tail.size() < spoken.size() &&
+        (events.size() > 1 || tail.size() > e.title.size()))
       e.progress = clip_utf8(tail, 156);
     if (e.summary == e.progress)
       e.summary.clear();
   }
+  if (e.type == "story" && e.characters.empty()) {
+    for (std::string animal :
+         {"小兔", "小猫", "小狗", "小熊", "小狐狸", "小松鼠", "小鹿"}) {
+      if (spoken.find(animal) != spoken.npos)
+        e.characters.push_back(animal);
+      if (e.characters.size() == 4)
+        break;
+    }
+  }
   if (e.tags.empty())
     e.tags.push_back(clip_utf8(e.title, 48));
-  if (kind == "topic" || kind == "idea" || kind == "lesson")
+  if (kind == "topic" || kind == "idea" ||
+      (kind == "lesson" &&
+       !answer.has({"下次", "下一节", "next time", "next lesson"})))
     e.status = "completed";
   else if (!partial &&
            answer.has({"故事讲完了", "故事结束了", "故事到这里就结束", "大结局",
@@ -280,7 +361,9 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
         (e.progress.empty() && e.summary.empty()) ? "unknown" : "unfinished";
   if (!store_.put_episode(e))
     return;
-  last_id_ = e.id;
+  turn_revision_ = store_.revision();
+  part_id_ = last_id_ = e.id;
+  store_.focus(e.id);
   seen_.insert(e.id);
   abandon();
   if (requests_ < 2 && kind != "topic") {
@@ -357,5 +440,7 @@ void MemoryManager::complete(uint64_t token, const std::string &answer) {
   }
   if (!ok || !store_.put_episode(update))
     ++store_.summary_errors;
+  else
+    turn_revision_ = store_.revision();
   abandon();
 }
