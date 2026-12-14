@@ -31,6 +31,17 @@ Live, LLM and Search each use a configured URL, model and credential. Omit unuse
 
 Audio Board uses the existing `llm` settings for photo analysis. Sending requires `openai_responses` and an image-capable model. Use `"plugins":{"camera":{"enabled":false}}` to disable the built-in camera at startup.
 
+## Import a private AGENT.md
+
+Copy the [fictional example](../examples/AGENT.example.md) outside Git and name it `AGENT.md`. The tool reads only the explicit `--agent-file` argument. Keep repository development instructions in `AGENTS.md`. Use UTF-8 and level-two headings. Personality, Communication and Rules replace `agent.instructions` when present. Family and Profile populate the read-only `agent.profile`. Use one line per person with a comma after the name. Supplying a file without profile sections clears that field. Unknown sections fail validation.
+
+```sh
+python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md --dry-run
+python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md
+```
+
+The first line validates locally. The second provisions a complete configuration. Include the file on subsequent configuration updates or keep the corresponding fields in the private JSON. Role instructions go to providers every session. Put private facts in the profile so they can be selected for family and named queries. Voice, tools and automatic notes cannot modify developer settings. [Automatic notes and additional usage](context-memory.md)
+
 ## Pick the services for a task
 
 | Goal | Required configuration | First check |
@@ -61,6 +72,7 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `agent.name` | 1–64 bytes; default Pikoo when the whole agent section is omitted |
 | `agent.language` | 1–32 bytes; default `en`; use `zh-CN` for Chinese |
 | `agent.instructions` | Optional role instructions, at most 2048 bytes |
+| `agent.profile` | Optional read-only household profile, at most 2048 bytes, excluded from family snapshots |
 | `agent.timezone` | Default `Asia/Shanghai`. Also `UTC` or a fixed `UTC±HH:MM` through ±14:00, with no daylight saving changes. |
 | `agent.max_volume_db` | Integer −50…0, default 0. Caps both restored gain and new requests. Audio Board starts at −6 dB and DualEye at −24 dB before this cap. |
 | `live.protocol` | Defaults to `openai_live` |

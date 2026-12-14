@@ -31,6 +31,17 @@ Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的�
 
 圆板的拍照识图复用 `llm`，发送需使用 `openai_responses` 和支持图片输入的模型。相机启动开关可设 `"plugins":{"camera":{"enabled":false}}`。
 
+## 导入私有 AGENT.md
+
+把[虚构示例](../examples/AGENT.example.md)复制到 Git 之外的私有目录，命名为 `AGENT.md`。它只在显式传入 `--agent-file` 时读取，和仓库开发说明 `AGENTS.md` 分开。用 UTF-8 编写。人格、交流习惯和陪伴规则汇入 `agent.instructions`，有内容时替换 JSON 中的角色指令。家庭成员、个人资料或家庭资料汇入只读的 `agent.profile`，每人一行，姓名和资料之间用逗号分隔。传入文件但没有家庭资料时该字段置空。未知二级标题会报错。
+
+```sh
+python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md --dry-run
+python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md
+```
+
+第一行只验证，第二行会写完整配置。以后重新配置时也要传入该文件，或在私有 JSON 中保留对应字段。角色指令每次连接都会提供给服务商。家庭资料按姓名或家庭成员查询提供。避免把个人信息放到角色段落。语音、工具、自动学习无法修改开发者配置。[记忆开关和额外用量](context-memory.zh-CN.md)
+
 ## 按任务选择服务
 
 | 目标 | 所需配置 | 首次验证 |
@@ -61,6 +72,7 @@ Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的�
 | `agent.name` | 1–64 字节；整个 agent 段省略时默认 Pikoo |
 | `agent.language` | 1–32 字节；默认 `en`，中文设为 `zh-CN` |
 | `agent.instructions` | 可选角色指令，最多 2048 字节 |
+| `agent.profile` | 可选只读家庭资料，最多 2048 字节，家庭快照不含此字段 |
 | `agent.timezone` | 默认 `Asia/Shanghai`。也支持 `UTC` 或 ±14:00 内的固定偏移 `UTC±HH:MM`，不自动调整夏令时。 |
 | `agent.max_volume_db` | 整数 −50 至 0，默认 0。限制重启时读回的增益及新的调节请求。应用上限前，圆板新装为 −6 dB，双眼板为 −24 dB。 |
 | `live.protocol` | 默认 `openai_live` |

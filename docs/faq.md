@@ -94,19 +94,19 @@ The transfer utility deliberately mutes the device before maintenance. Export le
 DualEye and Audio Board perform standby wake locally. Active voice and task data are sent to the configured services. Explicit mute stops capture and the session.
 
 ### Are keys encrypted? Is a family export safe to publish?
-The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes list/memory/context content, so it is still private data.
+The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes lists, explicit records and episode notes, so it is still private data.
 
 ### Does Pikoo learn everything it hears?
-Automatic long-term memory learning is off. Explicit memory instructions control saved facts. Recent conversation is bounded context and differs from long-term memory. Pikoo does not infer separate speaker identities.
+Automatic activity notes are enabled by default. Played stories, games and shared learning can produce short notes and up to two extra reasoning requests per Live session. Use `memory auto off` in muted USB standby to disable this. Save personal facts explicitly. Records are shared. Pikoo cannot authenticate speakers.
 
 ### How much can it save?
-Shopping and todo each allow 32 entries. Memory supports up to 128 entries, up to 512 UTF-8 bytes each. Context has at most 24 fragments; the complete snapshot is bounded to 48 KiB. UTF-8 byte length is not character count.
+Shopping and todo each allow 32 entries. Memory supports up to 128 entries, up to 512 UTF-8 bytes each. Up to 32 automatic episodes share the 48 KiB snapshot with lists, explicit records and receipts. Up to 24 recent fragments stay in RAM. UTF-8 byte length is not character count.
 
 ### Why was a repeated action not applied twice—or why did it repeat?
 Persisted call IDs prevent duplicate execution within the retained receipt window. Two separately generated requests can have different IDs even if their text is similar. Read back data before retrying after uncertain network outcomes.
 
 ### Does ending a conversation erase lists?
-No. End clears short-term context, while lists and explicit memories remain stored. `forget` removes service configuration, not family data. Import replaces a snapshot; export first when retaining current data matters.
+No. End clears short-term context, while lists, explicit memories and episodes remain stored. `forget` removes service configuration, not family data. Import replaces a snapshot; export first when retaining current data matters.
 
 ### Why is a plugin unavailable after switching it on?
 

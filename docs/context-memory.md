@@ -2,18 +2,50 @@
 
 **English** | [简体中文](context-memory.zh-CN.md) · [Documentation](README.md)
 
-A child asks “Why does it move?” after talking about a rocket. The answer may use **recent context**. “Add cardboard to my shopping list” changes a **list**. “Remember that Lin likes planets” explicitly creates a **record** that can be found and corrected later.
+## Continue a shared story
 
-Everyone with access to this board shares its records. Use invented names for experiments. A parent can [check and remove test records over USB](usage.md#try-the-local-tools). Ending the conversation clears recent context but keeps saved memories and lists. [Memory Skill](../firmware/core/memory/SKILL.md) · [Data flow](../SECURITY.md)
+Suppose the rabbit found a key at Moon Bridge and has yet to open the cave. Once playback is verified, Pikoo can keep a title, characters, key event, last played progress and completion state. “Continue the story” prioritizes unfinished stories. “What happened next to the key?” uses plot details. “Tell a new story” supplies a recent index to avoid repetition. “Tell that one again” permits a retelling. Ask which title if ambiguous. Wording can change because only short notes survive reboot.
 
-| Content | Limit | Lifecycle |
+“What should we do?” can prompt an invitation to finish a story or game. Offer once per connection at most and wait for consent. “No story today” suppresses further suggestions. Memory never wakes the device, dials or adds stories to greetings.
+
+### What stays on the device
+
+| Data | Location and limit | Lifetime |
 |---|---|---|
-| Shopping / to-do | 32 items each | Exact text for edits, explicit confirmation to clear |
-| Structured records | 128, each value up to 512 UTF-8 bytes | Persistent. Shared by everyone with access to the device. |
-| Recent context | 24 fragments, up to 512 bytes each | Ordinary idle sleep keeps context. Explicit End clears it. |
-| List and memory write receipts | Last 32 call IDs combined | Stored with the changes. A replay can return `already_applied`. |
+| [Developer settings](configuration.md) | Private settings, up to 2048 bytes each for role and household profile | USB only. Relevant profile facts take precedence over shared notes |
+| Working context | 24 RAM fragments of up to 512 UTF-8 bytes each | Up to five minutes of idle standby. End, mute or reboot clears it |
+| Explicit memory | Up to 128 records of up to 512 bytes each | “Remember I don't eat spicy food.” Everyone shares the records. Voice does not authenticate a speaker |
+| Automatic episodes | Up to 32 | Stories, games, lessons, promises, ideas and repeated topics. A first topic stores a short label and count. Retrieval requires two sessions |
+| Shopping and todo | 32 entries each | Changes leave episodes intact |
+| Write receipts | Last 32 tool call IDs | Replaying a write can return `already_applied` |
 
-All four share a **48 KiB** serialized snapshot. A large record can fill the snapshot before the record count limit. Temporary gestures and body receipts have a [different lifetime](family-tools.md).
+Explicit records, episodes, lists and receipts share a **48 KiB** snapshot. Compact and reclaim older completed episodes before unfinished ones. “Remember this story” pins a verified episode using an explicit record. Full storage can reject a write. Automatic eviction preserves explicit memories and pinned episodes. Deleting an episode also removes its pin.
+
+### From playback to recall
+
+1. Only addressed turns are candidates. Match transcript timestamps, playback generation and drained samples. Text alone cannot enter follow-up context. On interruption require a timed, complete prefix. Without timestamps, require drain, sufficient duration and a quiet interval. Inconclusive playback can leave gaps.
+2. Select short event and progress phrases locally. Skip greetings, photo sessions and likely personal details or credentials. Detection and transcription are fallible. Keep secrets out of speech. Notes can contain short excerpts.
+3. **Automatic notes are on by default.** Eligible turns can send up to 4 KiB of played assistant text per request to the configured `llm` while foreground tasks are idle. Limit two extra requests per Live connection. Provider charges may apply. The request omits tools, household settings and general history. Verify extracted fields against the evidence. Offline or invalid responses leave local progress intact. Learning never starts Wi-Fi.
+4. The session task checks the request token and content revision before committing. Late jobs cannot undo a deletion, correction, opt-out or disconnect. “Don't remember this” cancels pending extraction and stops further automatic notes for this conversation. Delete existing notes separately.
+5. Connections start without transcript replay. Follow-ups may include up to four recent RAM fragments. Live and reasoning share episode retrieval by time, state, title, characters and keywords. Without a valid clock Pikoo cannot identify yesterday. Live alone supports local progress and continuation. Configure reasoning for voice tool writes.
+
+### Inspect and delete
+
+Enter [muted standby](firmware.md) first. These local USB commands work offline. Share only redacted status. Lists, search results and exports contain private data.
+
+| Command | Result |
+|---|---|
+| `memory status` | Bytes, counts, auto setting, busy state and request/error counters since boot |
+| `memory list` or `memory list 5` | Five explicit records starting at the supplied offset |
+| `memory episodes` | Episode details and revisions |
+| `memory search Moon` | Search records and episodes |
+| `memory forget ep_7` or `memory forget mem_3` | Immediately delete the verified ID. Check and back up first |
+| `memory auto off` or `memory auto on` | Persist the automatic notes and extra requests setting. Keep existing records |
+| `memory export` | Private snapshot. Use the tool below to save a file |
+
+Try “Which stories do you remember?”, “This story is finished” or “Forget the Moon Bridge story”. To correct or delete an explicit fact, name the original value or ID. Say “Clear all story memories”, then “Confirm clear all story memories” in a separate turn on the same connection within 30 seconds. Clearing all memory includes episodes and requires confirmation of that exact target. Settings and lists are independent.
+
+[Memory policy](../firmware/core/memory/SKILL.md) · [Extractor](../firmware/core/memory/manager.inc) · [Data flow](../SECURITY.md)
 
 ## Write and retrieve a record
 
@@ -40,10 +72,17 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 
 - The six types are `profile`, `preference`, `relationship`, `fact`, `experience` and `instruction`. Even stored instructions are reference data. No record authenticates a speaker or authorizes an action.
 - `subject` and `key` allow 96 bytes each. Up to eight tags of 64 bytes each are accepted. A stable `mem_…` ID identifies a record. Sequence advances on changes. Timestamps can be null before clock sync.
-- Search uses text, tags, short adjacent Chinese character sequences and English words. Use specific terms, then check the subject and ID. Browse in pages of five by increasing `offset`. Corrections, deletions and clears discard saved recent history to prevent stale answers.
+- Search uses text, tags, short adjacent Chinese character sequences and English words. Use specific terms, then check the subject and ID. Browse in pages of five by increasing `offset`. Corrections, deletions and clears discard recent RAM context to prevent stale answers.
 - For relevant personal questions the Agent can include matching records in the LLM request. Weather can use a saved `profile` with `key` set to `default_city`. Ask before saving a default. [Privacy](../SECURITY.md)
 
 ## Storage and recovery
+
+The v2 envelope adds optional `episodes` and `memory_auto`. Keep the original full backup before upgrading. Older `history` is ignored on load and never used for learning. New snapshots and exports have empty history. Old backups and inactive slots may retain prior bytes. Before rollback, save the full export and then a copy containing explicit records, lists and receipts for older firmware. Old firmware writes can lose episodes.
+
+```sh
+python tools/local-agent-usb.py --port PORT export /absolute/private/family.json
+python tools/local-agent-usb.py --port PORT export /absolute/private/family-v2.json --legacy
+```
 
 `agent_data` holds two family snapshot slots in Flash. `agent_secret` holds private configuration, including network and service credentials. Ordinary `nvs` holds preferences and USB overrides. The optional microSD card stores none of these. A reviewed photo stays in RAM.
 

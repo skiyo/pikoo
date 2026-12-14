@@ -37,7 +37,7 @@ Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use match
 | `factory` | Application, 6 MiB, offset `0x20000` |
 | `model` | Model resources when present, reserved 4 MiB across profiles |
 | `agent_secret` | Replaceable Wi-Fi/service configuration |
-| `agent_data` | Local lists, explicit memory, context and write receipts |
+| `agent_data` | Local lists, explicit memory, episode notes and write receipts |
 
 Use the checked installer rather than manually guessing offsets. Routine configuration does not require full erase, Flash encryption provisioning or eFuse changes.
 
@@ -64,7 +64,7 @@ python tools/local-agent-usb.py --port PORT import /absolute/private/family.json
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-Export requires a new output file, excludes service credentials and leaves the device muted. The file still contains private lists/memory/context. Import **replaces** the snapshot; it is not a merge. Export the destination's current data before importing when it must be retained. The import limit is 48 KiB after normalization. Reboot applies imported state; then read back the expected entries.
+Export requires a new output file, excludes service credentials and leaves the device muted. The file still contains private lists, explicit records and episode notes. Import **replaces** the snapshot; it is not a merge. Export the destination's current data before importing when it must be retained. The import limit is 48 KiB after normalization. Reboot applies imported state; then read back the expected entries.
 
 ## Remove credentials or recover a board
 

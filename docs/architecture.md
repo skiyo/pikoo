@@ -64,6 +64,6 @@ cJSON allocations prefer PSRAM on ESP32-S3, reserving internal memory for Wi-Fi,
 
 ## Storage boundaries
 
-`agent_secret` contains replaceable ordinary-NVS service settings. `agent_data` uses two snapshot slots for lists, memories, bounded context and receipts. Volume, brightness and mounting orientation are separate device settings; temporary expressions and gaze do not write Flash. See [context and memory](context-memory.md) for limits and [security](../SECURITY.md) for physical-access and provider boundaries.
+`agent_secret` contains replaceable ordinary-NVS service settings. `agent_data` uses two snapshot slots for lists, memories, episodes and receipts. Recent transcripts stay in RAM. Volume, brightness and mounting orientation are separate device settings; temporary expressions and gaze do not write Flash. See [context and memory](context-memory.md) for limits and [security](../SECURITY.md) for physical-access and provider boundaries.
 
 [Lifecycle](conversation-lifecycle.md) · [Tools](family-tools.md) · [Development](development.md)
