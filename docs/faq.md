@@ -2,6 +2,10 @@
 
 **English** | [简体中文](faq.zh-CN.md) · [Documentation](README.md)
 
+### Can we continue tomorrow without an SD card?
+
+Yes, if [onboard memory](context-memory.md) saved the relevant progress. A missing note can mean there was no confirmed playback, learning was off, or the store was unavailable. Check `memory status` and `memory tasks 0` in muted maintenance. Exact wording requires a saved [document](files.md).
+
 ## Before trying Pikoo with children
 
 ### What can we try without sharing audio?
@@ -106,7 +110,7 @@ Shopping and todo lists each support 32 entries. Explicit facts have a 512-byte 
 Persisted call IDs prevent duplicate execution within the retained receipt window. Two separately generated requests can have different IDs even if their text is similar. Read back data before retrying after uncertain network outcomes.
 
 ### Does ending a conversation erase lists?
-No. End clears short-term context, while lists, explicit memories and episodes remain stored. `forget` removes service configuration, not family data. Import replaces a snapshot; export first when retaining current data matters.
+No. End clears short-term context, while lists, explicit memories and episodes remain stored. `forget` removes service configuration, not family data. Import replaces the household database. Export first when retaining current data matters.
 
 ### Why is a plugin unavailable after switching it on?
 

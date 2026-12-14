@@ -1,0 +1,104 @@
+# USB command reference
+
+**English** · [简体中文](usb.zh-CN.md) · [Documentation](README.md) · [Firmware](firmware.md) · [Data flow](../SECURITY.md)
+
+Use the repository root and replace `PORT` with one board's data port. One monitor owns a port at a time. A registered monitor queues requests. Check its output for the actual receipt. Sending a command alone does not establish success.
+
+```sh
+python -m serial.tools.list_ports
+python tools/device.py diagnose --port PORT --command status
+python tools/device.py diagnose --port PORT --command 'session trace'
+```
+
+Pass one line of up to 511 UTF-8 bytes to `--command`, or enter the line directly in the [raw console](firmware.md). Use the dedicated host tools for long transfers. The examples below are abbreviated, synthetic receipts. Keep logs, IDs, titles and contents private.
+
+**Maintenance** means send `mute` first, which ends speech and clears working context. Wait for `muted=1`, `state=5` and `upload=0` in `status`. Commands are local unless the table names an online service. A missing receipt can mean a busy board, disabled plugin, missing build support or wrong state. Inspect state before retrying a write.
+
+## State and speech
+
+**A voice call or online text request may send data and incur charges.** Use local wake testing for isolated trials. `tone` is audible. A capture may include private audio.
+
+| Command | Profile and condition | Effect and expected evidence |
+|---|---|---|
+| `status` | All | Read `diag: board=…` and `PIKOO_EXTENSIONS`. Compare boot, wake source and first failure. |
+| `session trace` | All, especially Audio Board | Read up to 64 events since boot. Pair boot and session IDs. |
+| `agent capabilities` · `agent state` | All, maintenance | Read `PIKOO_DEVICE`. Compare advertised actions with current readiness. |
+| `mute` · `unmute` | Mute on all, unmute on configured voice boards | Stop capture or re-enable local listening. Recheck `muted` after each. |
+| `wake` · `stop` · `end` | Voice boards | Request a Live call, interrupt current output, or end and clear context. Check `state` and `upload`. |
+| `wake test on` · `wake test off` | Wake enabled, maintenance, network idle | Arm before unmuting. Require `wake_test=1`. Exit before five-minute expiry following [test steps](stability.md). |
+| `wake trace` · `wake capture` | Unmuted idle, wake enabled | Sensitive detector diagnostics. Use the [wake test tooling](../models/hi-pikoo/README.md) privately. |
+| `agent ask TEXT` | All, maintenance with Wi-Fi build and LLM | Online request, may invoke authorized tools and writes. Wait for `PIKOO_AGENT_REPLY`. USB text cannot auto-save a work. |
+
+```text
+diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
+```
+
+## Memory and files
+
+**Back up before changing records.** USB deletion targets the supplied ID immediately. USB maintenance has direct local privileges. Voice confirmation rules do not protect an unlocked serial port. A card is readable by whoever holds it.
+
+| Command | Profile and condition | Effect and expected evidence |
+|---|---|---|
+| `memory status` · `memory check` | All, maintenance | Read counters or run SQLite quick check. Preserve the image on `storage_failed`. |
+| `memory list 0` · `memory tasks 0` · `memory episodes 0` | All, maintenance | Read facts, short activity index or full notes. Offsets 0, 5, 10… Return up to five. |
+| `memory search TERM` | All, maintenance | Search facts and activity notes. Check `entries` and `episodes`, including IDs. |
+| `memory auto on` · `memory auto off` | All, maintenance | Persist automatic learning preference. Check `auto`. Prior records remain. Future eligible turns may use the LLM when on. |
+| `memory forget ID` | All, maintenance | Remove the verified record and any linked pin. Check `saved`, then search again. |
+| `agent memory JSON` | All, maintenance | Direct local [memory tool](usage.md). Writes depend on the tool. Inspect `PIKOO_AGENT_MEMORY`. |
+| `files status` | Audio Board with SD plugin | Read mount, consent, capacity and recent operation. `mounted` alone cannot prove a save. |
+| `files enable` · `files off` | Audio Board, maintenance | Persist or revoke file consent. Check `ok`, then `ready`. Existing files remain. |
+| `files list 0` · `files list photos 0` | Audio Board, maintenance, authorized card | Read document or photo index by offset. On `unavailable` check [card state](files.md). |
+
+Excerpts in order from `memory status`, `memory check` and `files status`. A successful check cannot guarantee a particular recall.
+
+```text
+PIKOO_AGENT_MEMORY {"backend":"sqlite","ok":true,"bytes":86016,"capacity":1572864,"explicit":2,"episodes":1,"auto":true,"busy":false,"requests":0,"summary_errors":0,"save_errors":0}
+PIKOO_AGENT_MEMORY {"backend":"sqlite","ok":true}
+PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000000,"error":0,"operation":"none"}
+```
+
+## Local controls and tests
+
+**Volume, orientation and plugin overrides can persist across restarts.** Record existing settings first. Check capabilities for your build before issuing a control. These controls need no provider.
+
+| Command | Where to use it | Result to verify |
+|---|---|---|
+| `extension ID on` · `extension ID off` · `extension ID default` | All, maintenance, compiled and switchable IDs only | Check `PIKOO_EXTENSIONS`. Default removes the override. Hardware and dependencies can still block use. |
+| `volume -24` · `volume low` · `volume normal` · `volume higher` · `volume louder` · `volume full` | Voice boards, enabled volume. Numeric request −50…0 dB. | Start low. Inspect actual `gain_db`, `at_limit` and `saved`. |
+| `tone` | Idle voice board, enabled audio, over 5 s between tests | Audible local test. Check speaker readiness on silence. |
+| `rotate 90` · `rotate 270` · `rotate 0` · `rotate 180` | Both displays support 90/270, only Audio Board supports 0/180 | Verify orientation and touch mapping after restart. |
+| `button check` · `button check off` | Idle Audio Board | Temporary key test. Expect `PIKOO_BUTTON check=armed duration_ms=15000`. |
+| `display sample` · `display review` · `touch check` | Audio Board with relevant modules ready | Inspect display and `PIKOO_TOUCH` events locally. No photo consent is issued. |
+| `rgb status` · `rgb test colors` · `rgb test off` | Audio Board, use effects only when idle | Inspect `PIKOO_RGB` and the ring. [More patterns](audio-board.md). |
+| `eyes freeze` · `eyes resume` | DualEye | Pause and resume the display animation. |
+
+For structured actions use [body.py](usage.md) with the [tool reference](family-tools.md). A local command cannot authorize photo upload, reading or deletion of a library file.
+
+## Host tools for all three boards
+
+**Verify the target board, export and private backup first.** Installation or restore can overwrite data. Wi-Fi settings can reconnect after reboot. Close serial monitors. Examples are argument patterns, with uppercase placeholders. Firmware preflight is local. The transfer utility enters muted maintenance automatically and has no dry run.
+
+[device.py](../tools/device.py) · `python tools/device.py ACTION --port PORT`
+
+| ACTION and arguments | Effect and evidence |
+|---|---|
+| `backup --backup NEW_DIR` | Read and verify the whole Flash. Protect the image and manifest together. |
+| `install --board BOARD --build DIR --backup VERIFIED_DIR` | First installation writes boot, table and application. Match the verified device. Follow [setup](getting-started.md) for `--config` requirements. |
+| `upgrade --board BOARD --build DIR` | Same layout only. Verify running version and storage after reboot. |
+| `migrate-layout --board BOARD --build DIR --backup NEW_DIR --dry-run` | Local build checks only. [Migration gates](storage.md) apply before any writes. |
+| `configure --config JSON --agent-file MARKDOWN` | Replace the full private configuration and reboot. The Markdown argument is optional. Check provider readiness without printing credentials. |
+| `restore --backup VERIFIED_DIR` | Overwrite all 16 MiB on the same device. Later data can be lost and deleted content can return. Require verification against the image. |
+| `diagnose --command LINE` | Effects depend on the supplied command. Use `status` first. |
+
+[local-agent-usb.py](../tools/local-agent-usb.py) · `python tools/local-agent-usb.py --port PORT OPERATION`
+
+| OPERATION and arguments | Effect and evidence |
+|---|---|
+| `export NEW_FILE` · `export NEW_FILE --legacy` | Write a private verified native file or a compatible v2 export. Use a new path. Failure to convert requires keeping the native copy. |
+| `restore FILE` | Verify native backup checksum, replace the working database and reboot. Check counts and `memory check`. |
+| `import FILE` · `recover FILE` | Legacy v2 replacement on a working store, followed by reboot. Neither repairs an unmountable database. Preserve the device image on rejection. |
+| `provision --config JSON` · `forget` | Replace or remove service configuration. Preserve family records. Verify acceptance and reboot to apply. |
+| `reboot` | Discard volatile context. Recheck the port after restart. |
+
+[Configuration](configuration.md) · [Backup formats](storage.md) · [Troubleshooting](troubleshooting.md)

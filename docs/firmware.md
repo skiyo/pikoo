@@ -10,7 +10,7 @@
 - **Choose providers or set a volume ceiling** · Update the complete [private configuration](configuration.md) over USB.
 - **Check an installed capability** · Read `agent capabilities` and `agent state` in muted standby. [Compare a minimal Core build](local-agent.md) before diagnosing missing hardware.
 
-> Use a new installation and current formats. Only family snapshots with `version: 2` are accepted. A storage error disables family operations. Preserve the Flash contents for diagnosis.
+> **Identify the current layout first.** Install on new hardware. Upgrade an application only on the same layout. For the old layout run the [migration preflight](storage.md). SQLite uses schema v3. The native family backup is `PIKOO3`. Legacy JSON imports require `version: 2`. Preserve the Flash image on storage errors. [USB commands](usb.md)
 
 ## Choose the operation
 
@@ -21,7 +21,8 @@
 | `migrate-layout` | New partition table and application | Exact Pikoo layout 1 and a new backup. See [Shared activities and local files](storage.md) |
 | `upgrade` | Application only for the same partition layout | Matching running board ID and partition table |
 | `configure` | Complete private configuration, then reboot | Valid private JSON |
-| Family `export` / `import` | Read / replace family snapshot | Muted standby; private file |
+| Family `export` or `export --legacy` | Create native or compatible legacy private backup | Muted maintenance, new file |
+| Family `restore` or `import` | Replace the working database from native backup or v2 JSON respectively | Back up first. Verify after reboot. |
 | `forget` | Remove private configuration, including Wi-Fi and plugin startup settings | Reboot afterward; family data retained |
 | `restore` | All 16 MiB from backup | Same-board verified backup; overwrites current data |
 

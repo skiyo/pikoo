@@ -95,7 +95,7 @@ bash tools/test-local-agent.sh --examples
 
 <a id="开源与隐私"></a>
 
-一起查看[数据去向](SECURITY.zh-CN.md)。对话语音、相关上下文和有限的摘要整理片段可能发给服务商。持卡人能读取文件。大人可以管理私有配置、自动记忆和文件授权。[USB 控制](docs/firmware.zh-CN.md)
+一起查看[数据去向](SECURITY.zh-CN.md)。对话语音、相关上下文和有限的摘要整理片段可能发给服务商。持卡人能读取文件。大人可以管理私有配置、自动记忆和文件授权。[USB 控制](docs/usb.zh-CN.md)
 
 ## 项目状态
 

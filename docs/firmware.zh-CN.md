@@ -10,7 +10,7 @@
 - **选择服务或设置音量上限**　用 USB 更新整份[私有配置](configuration.zh-CN.md)。
 - **检查已安装的能力**　在静音待机时读取 `agent capabilities` 和 `agent state`。排查硬件缺失前，先对照[最小板构建](local-agent.zh-CN.md)了解基础能力。
 
-> 请使用新装设备和当前格式。家庭快照只接受 `version: 2`。存储出错时家庭数据操作会停用，请保留 Flash 原始内容供诊断。
+> **按现有布局选路径。** 新设备用安装流程。同一布局仅升级应用。旧布局先做[迁移预检](storage.zh-CN.md)。SQLite 采用结构 v3，原生家庭备份为 `PIKOO3`，只有旧格式导入使用 `version: 2` 的 JSON。存储异常时保留原始 Flash。[USB 命令表](usb.zh-CN.md)
 
 ## 选择正确的操作
 
@@ -21,7 +21,8 @@
 | `migrate-layout` | 新分区表与应用 | 旧 Pikoo 布局和新建的完整备份，详见[任务记忆和本机文件](storage.zh-CN.md) |
 | `upgrade` | 同分区布局的应用镜像 | 设备报告板型及分区表匹配 |
 | `configure` | 完整私有配置，然后重启 | 有效私有 JSON |
-| 家庭数据 `export` / `import` | 读取 / 替换快照 | 静音待机、私有文件 |
+| 家庭 `export` 或 `export --legacy` | 新建原生或可兼容的旧版私有文件 | 静音维护，禁止覆盖已有备份 |
+| 家庭 `restore` 或 `import` | 分别用原生备份或 v2 JSON 替换可用库 | 事先备份，完成后重启核对 |
 | `forget` | 删除私有配置，包括 Wi-Fi 和插件启动设置 | 操作后重启，家庭数据保留 |
 | `restore` | 从备份恢复全部 16 MiB | 同一设备的已验证备份，会覆盖当前数据 |
 

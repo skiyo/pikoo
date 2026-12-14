@@ -22,7 +22,7 @@ Open an ID for the manifest, **Skill** for the model instructions or **C++** for
 | [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | Preview, capture, check status or close. The user confirms sharing on the device. | Audio Board | `camera_control` |
 | [`touch`](../plugins/touch/plugin.json) · [Skill](../plugins/touch/SKILL.md) | Accept input on the rear panel, including the review controls. | Audio Board | — |
 | [`rgb`](../plugins/rgb/plugin.json) · [Skill](../plugins/rgb/SKILL.md) · [C++](../plugins/rgb/plugin.hpp) | Adjust idle decoration. Active indicators have priority. | Audio Board | `rgb_control` |
-| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | Mount a card with USB controls and report capacity. Disabled at startup by default. | Audio Board | — |
+| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | Mount a card and report capacity. With [consent](../../docs/files.md), store reviewed JPEGs and verified writing. Off by default. | Audio Board | — |
 | [`wifi`](../plugins/wifi/plugin.json) · [Skill](../plugins/wifi/SKILL.md) | Connect to the chosen endpoints and report connection state. | Voice boards, optional on Core | — |
 | [`body`](../plugins/body/plugin.json) · [Skill](../plugins/body/SKILL.md) · [C++](../plugins/body/plugin.hpp) | Read settings and adapt the action list to the available display and audio. | Both voice boards | `body_get_state` · `body_perform` |
 

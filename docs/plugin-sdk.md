@@ -2,6 +2,23 @@
 
 **English** | [简体中文](plugin-sdk.zh-CN.md) · [Capabilities and Skills](../firmware/plugins/README.md) · [Runnable examples](../examples/README.md)
 
+## Registration and delivery
+
+```mermaid
+flowchart TD
+    J["Board profile and build flags"] --> C["Compiled catalog"]
+    M["plugin.json + SKILL.md"] --> C
+    C --> R["Session installs SDK v1 descriptors"]
+    R --> P{"Enabled, dependencies ready?"}
+    P -->|No| H["Withhold capability"]
+    P -->|Yes| U["Turn policy selects tools and Skills"]
+    U --> A["Recheck permission and probe on dispatch"]
+    A --> V["Immediate volume receipt"]
+    A --> D["Pending camera token"] --> F["Complete or cancel once"]
+```
+
+A status-only plugin can expose no model functions. For example, SD readiness can inform the UI while [file permission](files.md) stays with the device. Keep hardware-specific storage paths and raw credentials out of model arguments.
+
 Each plugin ships a `plugin.json`, a `SKILL.md` and, when needed, a `plugin.hpp`. Firmware and host builds generate their catalogs from the same sources. Agent 3.0 identifies the architecture. `PluginSdkVersion = 1` identifies the [C++17 interface](../sdk/plugin/include/pikoo_plugin.hpp). Device JSON has its own `version: 1`.
 
 ## Run two examples

@@ -30,7 +30,7 @@
 
 ## Maintain and share
 
-- [USB commands](firmware.md) · [Firmware and recovery](firmware.md) · [Troubleshooting](troubleshooting.md) · [Session traces and hardware acceptance](stability.md)
+- [USB commands](usb.md) · [Firmware and recovery](firmware.md) · [Troubleshooting](troubleshooting.md) · [Session traces and hardware acceptance](stability.md)
 - [Development and tests](development.md) · [Release checks](release.md) · [Public audit](public-audit.md) · [Contributing](../CONTRIBUTING.md)
 - [Source license](../LICENSE) · [Model terms](../models/hi-pikoo/LICENSE.md) · [Third-party notices](../THIRD_PARTY.md)
 

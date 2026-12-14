@@ -2,6 +2,8 @@
 
 [English](family-tools.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**本页记录模型函数。** [USB 命令](usb.zh-CN.md)与模型函数的调用者和权限不同。模型可以提出拍照请求，不能确认照片或指定任意文件路径。成品正文作为结构化结果进入[作品交付流程](agent-execution.zh-CN.md)，没有通用文件操作工具。所有写入示例均使用临时数据。
+
 从[一句话](../README.zh-CN.md#pikoo-能做什么)追到模型函数和执行回执。[Agent Core](../firmware/core/README.zh-CN.md) 提供 13 个函数，[硬件插件](../firmware/plugins/README.zh-CN.md)提供 7 个。板型、当前状态和[最近的请求](capabilities.zh-CN.md)决定本轮可用的工具。[USB](firmware.zh-CN.md) 使用独立的命令格式。验证写入、删除或清空时请使用临时数据。
 
 | 想完成的任务 | 查看实现 |
@@ -35,7 +37,7 @@
 
 以上工具都依赖可用的板载存储。`family_list` 的 `group` 为 `shopping` 或 `todo`。`operation` 可选 `list`、`add`、`remove`、`replace`、`clear`。`entry` 和 `replacement` 分别为 1～512 个 UTF-8 字节。重复添加同一条目只保留一份。删除和替换按 `entry` 精确匹配，替换还要传 `replacement`。清空时先单独说“清空购物清单”，在同一连接的下一轮、30 秒内说“确认清空购物清单”。记忆和待办同理。设备核对两次请求的操作对象和不同的请求 ID，模型单独传入 `confirmed:true` 无法授权。替换后出现重复项会报 `replacement_exists`。
 
-`memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。快照提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。
+`memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。数据库事务提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。
 
 ## 设备与会话动作
 

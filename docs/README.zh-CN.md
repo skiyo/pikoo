@@ -30,7 +30,7 @@
 
 ## 维护与开源
 
-- [USB 命令](firmware.zh-CN.md) · [固件与恢复](firmware.zh-CN.md) · [故障排查](troubleshooting.zh-CN.md) · [会话追踪与实机验收](stability.zh-CN.md)
+- [USB 命令](usb.zh-CN.md) · [固件与恢复](firmware.zh-CN.md) · [故障排查](troubleshooting.zh-CN.md) · [会话追踪与实机验收](stability.zh-CN.md)
 - [开发与测试](development.zh-CN.md) · [构建与分发](release.zh-CN.md) · [公开检查](public-audit.zh-CN.md) · [参与贡献](../CONTRIBUTING.zh-CN.md)
 - [源码许可](../LICENSE) · [模型条款](../models/hi-pikoo/LICENSE.md) · [第三方声明](../THIRD_PARTY.zh-CN.md)
 

@@ -2,6 +2,8 @@
 
 **English** | [简体中文](configuration.zh-CN.md) · [Documentation](README.md)
 
+**Choose who controls each setting.** Board profiles control built hardware. USB provisioners replace private settings, including the optional [AGENT.md example](../examples/AGENT.example.md). Per-device switches can override startup choices. [Shared memories](context-memory.md) and [SD consent](files.md) have their own controls. Before provisioning, keep a private copy of the complete JSON and Markdown. Network services can become active after reboot.
+
 ## Decide what to connect
 
 Start with [offline USB memory](local-agent.md). To talk with a child, configure Wi-Fi and Live. Add an LLM for actions such as updating a shopping list. Enable Search for forecasts and source links. Before turning on image questions, practice [discarding a photo](camera.md) and review [data sent to providers](../SECURITY.md).
@@ -72,7 +74,7 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `agent.name` | 1–64 bytes; default Pikoo when the whole agent section is omitted |
 | `agent.language` | 1–32 bytes; default `en`; use `zh-CN` for Chinese |
 | `agent.instructions` | Optional role instructions, at most 2048 bytes |
-| `agent.profile` | Optional read-only household profile, at most 2048 bytes, excluded from family snapshots |
+| `agent.profile` | Optional read-only household profile, at most 2048 bytes, excluded from family backups |
 | `agent.timezone` | Default `Asia/Shanghai`. Also `UTC` or a fixed `UTC±HH:MM` through ±14:00, with no daylight saving changes. |
 | `agent.max_volume_db` | Integer −50…0, default 0. Caps both restored gain and new requests. Audio Board starts at −6 dB and DualEye at −24 dB before this cap. |
 | `live.protocol` | Defaults to `openai_live` |

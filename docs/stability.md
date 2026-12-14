@@ -15,10 +15,21 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 
 `PIKOO_EXTENSIONS` reports current state and the latest session. Each `PIKOO_SESSION` line is one of up to 64 events held in RAM since boot. Events contain fixed labels, millisecond timestamps and numeric values. They exclude audio, images, conversation text, endpoints and credentials. Keep raw serial logs, family exports and full Flash backups private.
 
+### How to interpret a trace
+
+These invented excerpts illustrate a K2 wake. The request went out, but no voiced greeting arrived before the deadline. A `file_read` wake follows a confirmed library read. Both the source of unexpected calls in a quiet home and the cause of disconnection with missing modules still need board evidence.
+
+```text
+PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"wake_source":"K2","last_session_phase":"greeting","last_disconnect_reason":"greeting_timeout","greeting_requested":true,"greeting_audio_received":false}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
+```
+
+Collect the trace before muting for [memory and card diagnostics](usb.md). Mute changes session state.
+
 | Observation | What to check |
 |---|---|
 | A different `boot_id` | Check the ESP-IDF `reset_reason` and `boot_auto_allowed`. Only `ESP_RST_POWERON` qualifies for automatic dialing. A reset code cannot identify a faulty battery or switch. |
-| New `session_id` on the same boot | Read `wake_source` for `power_on`, `keyword`, `K2`, `USB` or `photo_resume`. The photo workflow can resume voice in a fresh session. |
+| New `session_id` on the same boot | Read `wake_source` for `power_on`, `keyword`, `K2`, `USB`, `photo_resume` or `file_read`. The photo workflow can resume voice in a fresh session. |
 | `keyword` | Check the actual three-frame `wake_score_at_trigger` and normalized block `wake_audio_rms`. RMS measures digital signal level. Check `wake_errors`, `audio_rx_errors` and recent local sounds. |
 | `K2` | Compare `button_duration_ms` with `key_bus_error`. Both keys use one register read. A failed sample or gap over 100 ms requires a fresh release. |
 | A connection cue | Live reported session startup. Inspect `last_session_phase` and `last_disconnect_reason`. The first termination reason survives cleanup until the next call. |

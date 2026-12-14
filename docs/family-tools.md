@@ -2,6 +2,8 @@
 
 **English** | [简体中文](family-tools.zh-CN.md) · [Documentation](README.md)
 
+**Reference for model functions.** A [USB command](usb.md) and a model function have different callers and permissions. A model can propose capture, never confirm a photo or choose an arbitrary path. A finished text document crosses the [work handoff](agent-execution.md) as structured output. There is no general file tool. Use disposable examples for all mutations.
+
 Use this reference to trace a [spoken request](../README.md#what-pikoo-can-do) to a model function and its receipt. [Agent Core](../firmware/core/README.md) contributes 13 functions. [Hardware plugins](../firmware/plugins/README.md) contribute 7. Availability changes by board, state and [latest request](capabilities.md). [USB](firmware.md) has its own syntax. Use disposable data when trying a write or delete operation.
 
 | I want to… | Check the owning module |
@@ -35,7 +37,7 @@ Use this reference to trace a [spoken request](../README.md#what-pikoo-can-do) t
 
 All data tools require available onboard storage. For `family_list`, `group` is `shopping` or `todo`. `operation` is `list`, `add`, `remove`, `replace` or `clear`. Use 1–512 UTF-8 bytes for each `entry` or `replacement`. Adding an existing entry keeps a single copy. Remove and replace use exact `entry` text. Replace also needs `replacement`. Say “Clear my shopping list” first. In the next turn on the same connection, within 30 seconds, say “I confirm, clear my shopping list”. The device checks the target and two distinct request IDs for lists and memories. The model flag `confirmed:true` alone cannot grant permission. A duplicate replacement fails with `replacement_exists`.
 
-For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 bytes gives `invalid_entry`. A failed snapshot commit can return `storage_failed`. Search before changing a memory. Replace the illustrative ID with the confirmed target. Save and update accept optional `subject`, `key` and `tags`. Update can change `type` and retains omitted fields. [Record types, limits and receipts](context-memory.md).
+For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 bytes gives `invalid_entry`. A failed SQLite commit can return `storage_failed`. Search before changing a memory. Replace the illustrative ID with the confirmed target. Save and update accept optional `subject`, `key` and `tags`. Update can change `type` and retains omitted fields. [Record types, limits and receipts](context-memory.md).
 
 ## Device and session actions
 

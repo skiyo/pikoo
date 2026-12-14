@@ -33,6 +33,36 @@ sequenceDiagram
     A-->>V: 附带回执的最终答复
 ```
 
+## 从一句话到完整作品
+
+“把昨天试飞雨燕的过程写成记录。”此例使用已配置 LLM 并授权存储卡的圆板。下图跟踪数据如何跨模块传递。
+
+```mermaid
+sequenceDiagram
+    participant L as Live
+    participant A as Agent Core
+    participant M as SQLite
+    participant R as LLM
+    participant F as File service
+    L->>A: 本轮请求
+    A->>M: 检索可引用的经历
+    M-->>A: 相关目标和进度
+    alt 多个候选
+        A-->>L: 询问是哪一架
+    else 线索充分
+        A->>R: 相关上下文与写作请求
+        R-->>A: 标题与完整正文
+        A->>F: 核对任务令牌和挂载代次
+        F-->>A: 保存成功或失败
+        A-->>L: 交付回答和实际保存结果
+        opt 有值得保留的已播内容
+            A->>M: 提交简短进度
+        end
+    end
+```
+
+[WorkProduct](../firmware/core/pikoo_backend.cpp) 传递标题和正文，文件服务决定路径。打断时文件可能已经提交，请先查再重试。只有已确认播放的内容可以形成[自动经历](context-memory.zh-CN.md)。[作品库](files.zh-CN.md)可独立打开原文。
+
 ## 1. 什么会进入任务
 
 - **语音。** Live 连接时收到精简能力摘要。会话合并转写片段，身体动作候选等待 2.5 秒静默窗口，以便纳入后半句的否定或引用。关键词用于选择推理任务，调用仍需授权。

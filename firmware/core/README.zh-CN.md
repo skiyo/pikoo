@@ -27,3 +27,7 @@
 ## 硬件如何接入 Core
 
 [目录生成器](../../tools/plugin_catalog.py)把 13 个服务工具和 7 个硬件工具接到同一套运行时。[插件注册表](pikoo_plugin.cpp)读取探针状态并跟踪异步任务。单块板实际提供的工具可能更少。可以先把[音量与相机样例](../../examples/README.zh-CN.md)与[正式硬件插件](../plugins/README.zh-CN.md)对照，再[接入自己的能力](../../docs/plugin-sdk.zh-CN.md)。
+
+## 从执行结果追到持久化
+
+[召回与维护](memory/recall.inc)负责筛选记录并构造回复。[SQLite 实现](pikoo_store.cpp)管理表结构和事务，[Flash 任务](../platform/esp32/main/flash_memory.cpp)串行访问数据库。接收迟到的摘要前先核对经历修订号，报告保存成功前检查提交回执。[完整作品](../../docs/files.zh-CN.md)有独立的 SD 队列和确认规则。文件失败时记忆链路仍可用。

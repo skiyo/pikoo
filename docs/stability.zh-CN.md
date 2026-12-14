@@ -15,17 +15,28 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 
 `PIKOO_EXTENSIONS` 给出当前状态和最后一次会话摘要。`PIKOO_SESSION` 逐行返回本次启动最近 64 条事件，时间为开机后毫秒。事件包含固定标签、时间和数值。这里不保留声音、图像、对话、服务地址或凭证。不要把原始串口日志、家庭快照或整机备份上传到公开问题中。
 
+### 怎样读一组回执
+
+以下虚构片段表示一次 K2 唤醒。问候请求已经发出，在截止时间前仍未收到有效语音。`file_read` 表示用户确认朗读作品后发起会话。安静环境下自行拨号，以及拆掉模块后接通即断开，两个现场问题都仍需实机证据才能定因。
+
+```text
+PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"wake_source":"K2","last_session_phase":"greeting","last_disconnect_reason":"greeting_timeout","greeting_requested":true,"greeting_audio_received":false}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
+```
+
+先采集会话记录，再静音做[记忆与存储卡诊断](usb.zh-CN.md)。静音会改变当前会话状态。
+
 | 观察到的信号 | 如何排查 |
 |---|---|
 | `boot_id` 改变 | 查看 `reset_reason` 对应的 ESP-IDF 复位类型和 `boot_auto_allowed`。只有 `ESP_RST_POWERON` 可触发开机拨号。不能凭复位类型推断电池或开关故障。 |
-| 同一 `boot_id` 下 `session_id` 增加 | 查看 `wake_source`。可能为 `power_on`、`keyword`、`K2`、`USB` 或 `photo_resume`。相机按需恢复语音可产生新会话。 |
+| 同一 `boot_id` 下 `session_id` 增加 | 查看 `wake_source`。可能为 `power_on`、`keyword`、`K2`、`USB`、`photo_resume` 或 `file_read`。相机按需恢复语音可产生新会话。 |
 | `keyword` | 对照命中的三帧均分 `wake_score_at_trigger` 和触发音频块的归一化 `wake_audio_rms`。后者表示数字信号电平，不能代表室内声压。检查 `wake_errors`、`audio_rx_errors` 和附近的设备提示音。 |
 | `K2` | 查看 `button_duration_ms` 和 `key_bus_error`。K1、K2 共用一次寄存器读取。读取失败或采样间隔超过 100 ms 后需先确认松键。 |
 | 响过接通音 | 查看 `last_session_phase` 和 `last_disconnect_reason`。接通音只表明 Live 已报告启动。第一项结束原因保留到下次会话，清理动作不会覆盖它。 |
 | 问候异常 | 对照 `greeting_requested` 和 `greeting_audio_received`。前者表示问候指令写入成功，后者表示收到有效语音。接通音期间已收到有效语音时不会再发一条问候，可能出现 false / true。 |
 | 任务或存储异常 | `session_progress` 表示会话循环近期有进展。`task_failures` 是[故障位图](../firmware/platform/esp32/main/task_health.hpp)。`memory_mode=session_only` 时参考[家庭数据恢复](context-memory.zh-CN.md)。 |
 
-保持供电时用 `boot_id` 和 `session_id` 配对。重启后事件环清空。普通 NVS 仅维护连续未稳定启动次数和每轮启动首次写入的异常摘要。`previous_boot_fault` 是最近一次保存的异常，可能早于上一次启动。连续三次启动都未达到 30 秒稳定运行条件后，下一次启动保护待机，K2 和唤醒词仍可用。计数器不能可靠写入时也不自动拨号。软件复位、看门狗和欠压默认待机。
+保持供电时用 `boot_id` 和 `session_id` 配对。重启后事件环清空。对于启动保护，普通 NVS 维护连续未稳定启动次数和每轮启动首次写入的异常摘要。`previous_boot_fault` 是最近一次保存的异常，可能早于上一次启动。连续三次启动都未达到 30 秒稳定运行条件后，下一次启动保护待机，K2 和唤醒词仍可用。计数器不能可靠写入时也不自动拨号。软件复位、看门狗和欠压默认待机。
 
 ## 从首个原因定位
 

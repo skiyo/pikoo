@@ -2,6 +2,8 @@
 
 **English** | [简体中文](capabilities.zh-CN.md) · [Documentation](README.md)
 
+Use four questions in order. **Compiled?** Inspect the [profile](hardware-profiles.md). **Enabled?** Check the [override order](configuration.md). **Ready?** Read the live hardware probe. **Allowed now?** Compare the latest request, argument values and required local confirmation. A service connection, stored instruction or enabled switch cannot stand in for consent.
+
 **“Does this board have a camera?”** First check what the board can provide. **“Is the camera open?”** Read the current state. A device can have a camera without a live preview.
 
 | Question | Model tool | Raw USB in muted standby |

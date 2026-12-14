@@ -95,7 +95,7 @@ With a board, [install on a new device](docs/getting-started.md) and [verify a U
 
 <a id="open-source-and-privacy"></a>
 
-Review [what leaves the device](SECURITY.md) together. Active speech, relevant context and limited summary excerpts may reach providers. Anyone with the card can read its files. Adults control the private configuration, automatic memory and file consent. [USB controls](docs/firmware.md)
+Review [what leaves the device](SECURITY.md) together. Active speech, relevant context and limited summary excerpts may reach providers. Anyone with the card can read its files. Adults control the private configuration, automatic memory and file consent. [USB controls](docs/usb.md)
 
 ## Project status
 

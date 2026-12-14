@@ -13,6 +13,16 @@
 
 Start with USB `status`. Check board and build, plugin readiness, network and time, service authentication, then tool receipts. Change one layer at a time.
 
+### When the device drops a call or loses a result
+
+| Symptom | Next step |
+|---|---|
+| Ringback in a quiet room | Capture `status` and `session trace` before another call. Compare boot ID and wake source in the [diagnostic guide](stability.md). A wake score alone cannot establish the cause. |
+| Cue, then silence | Read the first failure and both greeting flags. Compare `audio_tx_errors` with `audio_rx_errors`. Repeat on a stable network. Power off before changing modules. A missing camera should leave voice available. |
+| A saved detail seems missing | In [USB maintenance](usb.md), check `memory status`, then `memory search TERM` with a distinctive word. Compare ID and write receipt. A missed recall can coexist with a committed row. |
+| Failed SQLite check or interrupted migration | Stop changes. Preserve the full image and verified pre-migration export. Check [storage recovery](storage.md) before retrying. Avoid replaying an older slot. |
+| Missing file or interrupted reading | Use `files status`. Check consent, free space and the original card. Copy a rejected file privately on a computer. Never bypass verification. For reading, check Live and confirm again in the [library](files.md). |
+
 ## Collect a safe status snapshot
 
 ```sh

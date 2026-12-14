@@ -22,7 +22,7 @@
 | [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | 取景、拍摄、查询或关闭。发送必须由用户在本机确认。 | 圆板 | `camera_control` |
 | [`touch`](../plugins/touch/plugin.json) · [Skill](../plugins/touch/SKILL.md) | 接收背屏触控，包括照片复核操作。 | 圆板 | — |
 | [`rgb`](../plugins/rgb/plugin.json) · [Skill](../plugins/rgb/SKILL.md) · [C++](../plugins/rgb/plugin.hpp) | 调整待机灯效，工作中的状态指示优先。 | 圆板 | `rgb_control` |
-| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | 通过 USB 命令挂载卡并查看容量，默认不开启。 | 圆板 | — |
+| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | 挂载卡并报告容量。[授权后](../../docs/files.zh-CN.md)保存复核过的 JPEG 和完整作品，默认关闭。 | 圆板 | — |
 | [`wifi`](../plugins/wifi/plugin.json) · [Skill](../plugins/wifi/SKILL.md) | 连接服务并报告网络状态。 | 两块语音板，最小板可选 | — |
 | [`body`](../plugins/body/plugin.json) · [Skill](../plugins/body/SKILL.md) · [C++](../plugins/body/plugin.hpp) | 读取当前设置，按可用的显示与音频能力提供动作。 | 两块语音板 | `body_get_state` · `body_perform` |
 

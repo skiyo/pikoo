@@ -33,6 +33,36 @@ sequenceDiagram
     A-->>V: Final answer with receipts
 ```
 
+## From spoken request to finished work
+
+“Write a flight log from yesterday's test of Swift.” This example assumes a voice session, configured LLM and an Audio Board with an authorized card. Each arrow represents data crossing a component boundary.
+
+```mermaid
+sequenceDiagram
+    participant L as Live
+    participant A as Agent Core
+    participant M as SQLite
+    participant R as LLM
+    participant F as File service
+    L->>A: Current request
+    A->>M: Find a permitted note
+    M-->>A: Matching goal and progress
+    alt Ambiguous match
+        A-->>L: Ask which plane
+    else Sufficient context
+        A->>R: Selected context and writing request
+        R-->>A: Title and complete body
+        A->>F: Check task token and card generation
+        F-->>A: Saved or failed
+        A-->>L: Deliver answer with actual save result
+        opt Useful confirmed playback
+            A->>M: Commit compact progress
+        end
+    end
+```
+
+[WorkProduct](../firmware/core/pikoo_backend.cpp) carries title and body. The file service owns the path. An interrupted job may already have committed a file. Verify it before retrying. Only confirmed playback qualifies for [automatic notes](context-memory.md). The [library](files.md) can reopen the full text independently.
+
 ## 1. What enters the task
 
 - **Voice.** Live receives a compact capability summary at connection. The session assembles transcript fragments. Body candidates wait for a 2.5-second quiet window so a trailing negation or quotation can be considered. Keywords route work to reasoning. A tool call still needs authorization.

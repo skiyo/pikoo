@@ -18,22 +18,31 @@ An adult chooses the providers in [device configuration](docs/configuration.md).
 ## Data boundaries
 
 ```mermaid
-flowchart LR
-    subgraph Board["ESP32-S3"]
-        W["Local wake"]
-        A["Session and tools"]
-        F["Flash · lists and memory"]
-        J["RAM · reviewed JPEG"]
-        W -->|Wake event| A
-        A <--> F
-    end
-    A -->|Active voice| L["Live"]
-    A -->|Task context and relevant records| R["LLM"]
-    A -->|Query or city and date| S["Search"]
-    J -->|K1 or touch confirmation| R
-    R -->|Answer text| A
-    F -->|USB export| B["Private backup"]
+flowchart TD
+    W["Local wake detector"] -->|Trigger| A["Session and permission checks"]
+    P["Private settings"] --> A
+    A <--> D["SQLite · household"]
+    A <--> R["RAM · short context"]
+    A -->|Voice and selected context| L["Live"]
+    A -->|Tasks and optional summaries| M["LLM"]
+    A -->|Query| S["Search"]
+    J["Photo under review"] -->|Confirm vision| M
+    J -->|Tap Save| C["Card · readable files"]
+    A -->|Authorized finished work| C
+    C -->|Pick one work and confirm reading| L
+    D -->|USB| B["Private family export"]
 ```
+
+| Data | Local lifetime | Possible destination | Control |
+|---|---|---|---|
+| Wake audio | Local detector buffers | Standby detection stays local. Explicit diagnostic capture can reach USB. | Use mute or disable wake. Restrict physical and serial access. |
+| Active speech and recent text | Transient audio, up to 24 text fragments in RAM, up to 5 min of ordinary standby | Live and relevant task context for reasoning | End or mute to clear recent context. Online text requests remain possible while muted. |
+| Instructions, household profile, credentials | Private configuration in Flash | Role instructions and relevant profile lines may enter requests. Credentials authenticate configured endpoints. | Replace the complete private configuration through USB. Voice cannot rewrite it. |
+| Saved facts, progress and lists | Shared SQLite records | Selected context to Live or reasoning. A selected city or query can go to Search. | Check ID and scope before forgetting. Disabling new notes keeps existing ones. |
+| JPEG and authored text | Pending photo in RAM, selected files on card | Vision sees a confirmed JPEG. Creation uses the LLM. Confirmed reading sends that work to Live. | Save and analyze separately. Delete a file with physical confirmation. |
+| Backups | Private files on the host | Anyone with access to a copy | Protect or retire copies independently. A full restore can revive deleted records. |
+
+Local deletion cannot withdraw past requests. Check each provider's retention policy. A board may still contain a read-only legacy migration source. [Controls by operation](docs/usb.md) · [Backup boundaries](docs/storage.md)
 
 **Before using a service**, check which information the task needs. A relevant personal question can send matching records to the LLM. Weather can send a city from a saved profile to Search. `agent memory` stays local. `agent ask` can use external services even while the microphone is muted. [Data lifetime](docs/context-memory.md)
 
@@ -43,7 +52,7 @@ Explicit memory, activity notes and family lists live in onboard Flash. USB loca
 
 `agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON and `AGENT.md` outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, explicit memories and episode notes. Legacy backups may retain transcripts. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.
 
-USB `status` exposes `drivers`, `interaction_preset`, `display_view` and readiness for diagnosis. Share the board, image identity and relevant fields after removing network details, personal content and identifying device data. A configuration update writes the complete private JSON. An application upgrade preserves private partitions, while a full restore writes the flash backup. Audio Board closes Live and stops the microphone before capture. The JPEG stays in RAM and goes to the configured `llm` HTTPS endpoint after local confirmation. Live receives the answer text. Cancellation stops further processing. Bytes already sent cannot be recalled. Photos and their conversational context are excluded from device memory unless the user explicitly asks Pikoo to remember text. [USB maintenance](docs/firmware.md)
+USB `status` exposes `drivers`, `interaction_preset`, `display_view` and readiness for diagnosis. Share the board, image identity and relevant fields after removing network details, personal content and identifying device data. A configuration update writes the complete private JSON. An application upgrade preserves private partitions, while a full restore writes the flash backup. Audio Board closes Live and stops the microphone before capture. An unsaved JPEG lives in RAM. Separate confirmation sends the reviewed JPEG to the configured `llm` HTTPS endpoint. Live receives the answer text. Cancellation stops further processing. Bytes already sent cannot be recalled. Photos and their conversational context are excluded from device memory unless the user explicitly asks Pikoo to remember text. [USB maintenance](docs/firmware.md)
 
 ## Network and tool boundaries
 

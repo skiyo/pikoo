@@ -2,6 +2,8 @@
 
 [English](configuration.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**先分清谁能改什么。** 板型定义编入哪些硬件。USB 配置工具替换私有设定，可导入 [AGENT.md 示例](../examples/AGENT.example.md)。设备开关可覆盖启动选择。[共享记忆](context-memory.zh-CN.md)和 [SD 授权](files.zh-CN.md)各自独立管理。写入前保存完整 JSON 与 Markdown 的私有副本，重启后可能启用联网服务。
+
 ## 决定要接入什么
 
 先试 [USB 离线记忆](local-agent.zh-CN.md)。要和孩子语音聊天，配置 Wi-Fi 和 Live。要执行修改购物清单等任务，再加 LLM。查天气和来源链接时启用 Search。使用识图前，先练习[丢弃照片](camera.zh-CN.md)，确认[哪些数据会发给服务商](../SECURITY.zh-CN.md)。
@@ -72,7 +74,7 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 | `agent.name` | 1–64 字节；整个 agent 段省略时默认 Pikoo |
 | `agent.language` | 1–32 字节；默认 `en`，中文设为 `zh-CN` |
 | `agent.instructions` | 可选角色指令，最多 2048 字节 |
-| `agent.profile` | 可选只读家庭资料，最多 2048 字节，家庭快照不含此字段 |
+| `agent.profile` | 可选只读家庭资料，最多 2048 字节，家庭导出不含此字段 |
 | `agent.timezone` | 默认 `Asia/Shanghai`。也支持 `UTC` 或 ±14:00 内的固定偏移 `UTC±HH:MM`，不自动调整夏令时。 |
 | `agent.max_volume_db` | 整数 −50 至 0，默认 0。限制重启时读回的增益及新的调节请求。应用上限前，圆板新装为 −6 dB，双眼板为 −24 dB。 |
 | `live.protocol` | 默认 `openai_live` |

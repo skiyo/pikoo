@@ -2,6 +2,23 @@
 
 [English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.zh-CN.md) · [可运行样例](../examples/README.zh-CN.md)
 
+## 注册与交付
+
+```mermaid
+flowchart TD
+    J["板型与构建选项"] --> C["编译目录"]
+    M["plugin.json + SKILL.md"] --> C
+    C --> R["会话注册 SDK v1 描述符"]
+    R --> P{"已启用且依赖就绪？"}
+    P -->|否| H["隐藏不可用能力"]
+    P -->|是| U["按本轮意图筛选工具和 Skill"]
+    U --> A["派发时复查权限和状态"]
+    A --> V["音量立即返回回执"]
+    A --> D["相机异步令牌"] --> F["只完成或取消一次"]
+```
+
+只提供状态的插件可以不注册模型函数。例如 SD 就绪状态可以驱动界面，[文件授权](files.zh-CN.md)仍由设备管理。模型参数中不要放硬件路径或原始凭证。
+
 一个插件目录包含 `plugin.json`、`SKILL.md` 和按需提供的 `plugin.hpp`。同一组源码生成固件和主机使用的能力表。Agent 3.0 是运行架构，`PluginSdkVersion = 1` 是 [C++17 接口版本](../sdk/plugin/include/pikoo_plugin.hpp)。设备配置中的 `version: 1` 只描述配置格式。
 
 ## 从两个样例开始

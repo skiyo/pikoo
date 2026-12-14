@@ -2,6 +2,8 @@
 
 **English** | [简体中文](README.zh-CN.md) · [Plugin guide](../docs/plugin-sdk.md) · [Production plugins and Skills](../firmware/plugins/README.md)
 
+The [fictional AGENT.md](AGENT.example.md) illustrates read-only household settings. Keep your own copy private. [Validate it offline](../docs/configuration.md) before provisioning. The plugin demos need no credentials.
+
 ## Choose a starting point
 
 | Example | What you learn | Where it runs |
