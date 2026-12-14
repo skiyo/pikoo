@@ -46,6 +46,8 @@ The [storage worker](../firmware/platform/esp32/main/flash_memory.cpp) serialize
 
 `page_size=4096` × `max_page_count=384` gives 1.5 MiB. `cache_size=-32` targets 32 KiB. `journal_mode=PERSIST` reuses the rollback journal, `synchronous=FULL` requests durable synchronization. FatFS uses safe wear levelling. Leave space for filesystem overhead and the journal. A large restore can fail before the page budget is full.
 
+On one Audio Board v1.1, five commits in a small synthetic database took 4.17–5.15 seconds each. One search took 24 ms. These timings cover the storage worker's database operation and exclude model calls. Ordinary reads wait up to 1.5 seconds, commits up to 15 seconds, and startup, integrity checks, export and restore up to 60 seconds. A save can pause the calling session. Wait for the receipt. A timed-out write may still have committed, so reboot and check the record before retrying.
+
 At 80% idle maintenance shortens up to eight eligible summaries at a time. At 90% it can remove up to twelve eligible completed notes, favoring empty progress or entries older than 30 days. Automatic additions are restricted under pressure. Explicit records, pinned notes and unfinished activities remain protected. Use `memory status` for bytes and counts and `memory check` for a read-only quick check. The result depends on content size.
 
 ## Migration and recovery

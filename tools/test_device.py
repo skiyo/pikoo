@@ -31,8 +31,24 @@ class DeviceSafetyTests(unittest.TestCase):
                     'memory search 月亮桥', 'memory forget ep_3', 'memory auto on', 'memory auto off']:
             self.assertTrue(monitor_control.supported(cmd))
         self.assertGreater(monitor_control.wait_seconds('memory episodes'), 5)
+        for cmd in ('agent memory {}', 'memory forget ep_3', 'memory auto on', 'memory auto off'):
+            self.assertGreater(monitor_control.wait_seconds(cmd), 15)
+        self.assertEqual(monitor_control.wait_seconds('memory status'), 3)
         for cmd in ['agent ask hi\nmute','agent export','memory export','memory list\nend','agent ask '+'嗯'*200]:
             self.assertFalse(monitor_control.supported(cmd))
+
+    def test_memory_reply_waits_for_the_complete_line(self):
+        from unittest.mock import Mock
+        for cmd in ('memory auto on', 'agent memory {}'):
+            port = Mock()
+            port.read.side_effect = [b'PIKOO_AGENT_MEMORY {"ok":', b'true}\n']
+            usb = Mock()
+            usb.ConsoleSerial.return_value = port
+            with patch.dict('sys.modules', {'usb_serial': usb}), patch.object(
+                    device.time, 'monotonic', side_effect=[0, 1, 1, 2, 3]):
+                self.assertEqual(device.serial_response('fixture', cmd, 20),
+                                 ['PIKOO_AGENT_MEMORY {"ok":true}'])
+            port.close.assert_called_once()
 
     def test_family_export_handles_partial_reads_and_legacy_rollback(self):
         import sys

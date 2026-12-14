@@ -162,9 +162,10 @@ bool dispatch(StoreOp &op, bool boot) {
     delete job;
     return false;
   }
-  bool ready =
-      xSemaphoreTake(job->done, pdMS_TO_TICKS(maintenance ? 60000 : 1500)) ==
-      pdTRUE;
+  // FULL-sync commits touch the rollback journal and multiple FAT sectors.
+  // A read-sized deadline can expire after a durable commit has started.
+  const uint32_t wait_ms = maintenance ? 60000 : (mutation ? 15000 : 1500);
+  bool ready = xSemaphoreTake(job->done, pdMS_TO_TICKS(wait_ms)) == pdTRUE;
   bool ok = ready && job->ok;
   if (ready)
     op = std::move(job->op);

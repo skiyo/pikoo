@@ -60,6 +60,8 @@ def wait_seconds(value):
         return 80
     if value == 'memory check':
         return 65
+    if value.startswith(('agent memory ', 'memory forget ', 'memory auto ')):
+        return 20  # 15 s for a FULL-sync commit plus the serial receipt.
     if value.startswith(('files list', 'memory episodes', 'memory tasks', 'memory search ')):
         return 12  # A full 48 KiB snapshot takes over four seconds at 115200 baud.
     return 16 if value == 'button check' else 3
