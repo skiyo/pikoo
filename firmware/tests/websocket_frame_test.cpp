@@ -26,6 +26,10 @@ int main() {
     assert(size==count);
     for(std::size_t i=0;i<count;++i)assert((frame[header+4+i]^frame[header+i%4])==input[i]);
   }
+  const uint8_t close_normal[]{0x03, 0xe8}; // 1000 in network order
+  assert(pikoo::client_frame(0x88, close_normal, 2, mask, out.data(), out.size()) == 8);
+  assert(out[0] == 0x88 && out[1] == 0x82);
+  assert((out[6] ^ mask[0]) == 0x03 && (out[7] ^ mask[1]) == 0xe8);
   assert(pikoo::client_frame(0x89,nullptr,0,mask,out.data(),out.size())==6);
   assert(!pikoo::client_frame(0x09,hello,5,mask,out.data(),out.size()));
   assert(!pikoo::client_frame(0xc1,hello,5,mask,out.data(),out.size()));

@@ -20,6 +20,18 @@
 #endif
   while (true) {
     health.sender.beat(now());
+#if PIKOO_CAMERA_COMPANION
+    if (close_on_sender) {
+      std::lock_guard<std::mutex> lock(tx_io_mutex);
+      // Recheck after locking: a delayed sender cannot act on a replacement
+      // socket. end_socket() cancels the request before joining this lock.
+      if (close_on_sender && !tx_enabled && ws &&
+          esp_websocket_client_is_connected(ws))
+        esp_websocket_client_close_with_code(ws, 1000, "", 0, pdMS_TO_TICKS(300));
+      close_on_sender = false;
+      continue;
+    }
+#endif
     // Explicit USB-only fault injection. Never enabled by normal interaction.
     if (tx_hold_requested.exchange(false) && tx_enabled) {
       ++tx_holds;

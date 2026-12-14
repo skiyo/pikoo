@@ -34,6 +34,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `K2` | 查看 `button_duration_ms` 和 `key_bus_error`。K1、K2 共用一次寄存器读取。读取失败或采样间隔超过 100 ms 后需先确认松键。 |
 | 响过接通音 | 查看 `last_session_phase` 和 `last_disconnect_reason`。接通音只表明 Live 已报告启动。第一项结束原因保留到下次会话，清理动作不会覆盖它。 |
 | 问候异常 | 对照 `greeting_requested` 和 `greeting_audio_received`。前者表示问候指令写入成功，后者表示收到有效语音。接通音期间已收到有效语音时不会再发一条问候，可能出现 false / true。 |
+| 代理端仍有连接 | 圆板先停麦并停止发送队列。对已连接的会话，最多给 WebSocket 400 毫秒正常关闭时间，随后中断阻塞的收发，给 TCP 留出 120 毫秒再关闭 Wi-Fi。需要时在代理端核对连接是否已释放，设备待机不能证明远端已断开。 |
 | 接入外设后 TLS 出错 | 对比建连时片内 DMA 可用字节数 `dma_free` 和最大连续块 `dma_largest`。同次启动中 `dma_alloc_failures` 增加表示有 DMA 分配失败，需结合组件日志和会话阶段定位。CONNECT 200 只说明代理接受了隧道请求。 |
 | 任务或存储异常 | `session_progress` 表示会话循环近期有进展。`task_failures` 是[故障位图](../firmware/platform/esp32/main/task_health.hpp)。`memory_mode=session_only` 时参考[家庭数据恢复](context-memory.zh-CN.md)。 |
 

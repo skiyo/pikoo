@@ -110,6 +110,11 @@ void gate_off() {
   wakes.reset();
   if (upload_queue) xQueueReset(upload_queue);
 }
+#if PIKOO_CAMERA_COMPANION
+// The IDF close API can block during the send even with a timeout. Let the
+// sender own that call while the session task retains the ability to abort.
+std::atomic<bool> close_on_sender{false};
+#endif
 void end_socket() {
   observe_playback(now(),true);
   cancel_summary();
@@ -132,14 +137,30 @@ void end_socket() {
   live_stream.clear(live_stream.epoch + 1);
   clear_audio(false);
   if (ws) {
-    // close(timeout) sends its CLOSE frame with portMAX_DELAY in the pinned
-    // client. Wake blocked socket IO first, then join before freeing anything.
+#if PIKOO_CAMERA_COMPANION
+    // The mic and TX queues are already gated. Let the server see CLOSE
+    // before standby cuts radio power. Do not delay a failed handshake.
+    const bool can_close = sender_handle && network_ready() && !net_down &&
+                           esp_websocket_client_is_connected(ws);
+    if (can_close) {
+      const auto until = now() + 400;
+      close_on_sender = true;
+      while (close_on_sender && now() < until && network_ready())
+        vTaskDelay(1);
+      close_on_sender = false;
+    }
+#endif
     pikoo::abort_tunnel(tls_transport);
     // Shutdown must precede this lock: the sender may be blocked in TLS IO.
     std::lock_guard<std::mutex> lock(tx_io_mutex);
-    esp_websocket_client_stop(ws);
+    // destroy joins a running client and skips an already completed stop.
     esp_websocket_client_destroy(ws);
     ws = nullptr;
+#if PIKOO_CAMERA_COMPANION
+    // A queued TCP FIN/reset can otherwise be discarded by esp_wifi_stop.
+    if (can_close && network_ready())
+      vTaskDelay(pdMS_TO_TICKS(120));
+#endif
   }
   pikoo::release_frame_writer();
   if (websocket_transport) {
