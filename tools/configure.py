@@ -25,6 +25,39 @@ def endpoint(value, scheme):
         raise ValueError('Invalid service URL') from None
     return u
 
+def with_agent_file(config, path):
+    """Compile only explicitly supplied private Markdown, never a repo AGENTS.md."""
+    if not path:
+        return validate(config)
+    sections = {'人格': 'role', 'personality': 'role', '交流习惯': 'role',
+                'communication': 'role', '陪伴规则': 'role', 'rules': 'role',
+                '家庭成员': 'profile', '家庭资料': 'profile', 'family': 'profile',
+                'profile': 'profile', '个人资料': 'profile'}
+    fields = {'role': [], 'profile': []}
+    group = None
+    if path.stat().st_size > LIMIT:
+        raise ValueError('Agent file is too large')
+    for raw in path.read_text(encoding='utf-8-sig').splitlines():
+        line = raw.strip()
+        if not line or line.startswith('# '):
+            continue
+        if line.startswith('## '):
+            group = sections.get(line[3:].strip().lower())
+            if not group:
+                raise ValueError('Unknown AGENT.md section')
+        elif not group or line.startswith('#'):
+            raise ValueError('Expected a supported level-two AGENT.md section')
+        else:
+            fields[group].append(line)
+    if not any(fields.values()):
+        raise ValueError('Empty AGENT.md')
+    agent = dict(config.get('agent', dict(name='Pikoo', language='en')))
+    if fields['role']:
+        agent['instructions'] = '\n'.join(fields['role'])
+    agent['profile'] = '\n'.join(fields['profile'])
+    return validate(dict(config, agent=agent))
+
+
 def validate(c):
     if not isinstance(c,dict) or c.get('version')!=1 or isinstance(c.get('version'),bool):raise ValueError('Expected configuration version 1')
     if len(json.dumps(c,ensure_ascii=False,separators=(',',':')).encode())>LIMIT:raise ValueError('Configuration is too large')
@@ -48,6 +81,8 @@ def validate(c):
     wifi=c.get('wifi',{})
     if 'wifi' in c and (not bounded(wifi.get('ssid'),32) or not bounded(wifi.get('password'),63,False) or wifi['password'] and len(wifi['password'].encode())<8):raise ValueError('Invalid Wi-Fi settings')
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))
+    if not bounded(agent.get('profile',''),2048,False):
+        raise ValueError('Invalid household profile')
     zone = agent.get('timezone','Asia/Shanghai')
     if not isinstance(zone,str) or not re.fullmatch(r'Asia/Shanghai|UTC(?:[+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00))?',zone):
         raise ValueError('Invalid timezone')
@@ -104,14 +139,14 @@ def prompt_config(ui_language="en"):
     return c
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--language',choices=['en','zh-CN'],default='en');p.add_argument('--config',type=Path);p.add_argument('--init',type=Path);p.add_argument('--dry-run',action='store_true');a=p.parse_args();os.umask(0o077)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--language',choices=['en','zh-CN'],default='en');p.add_argument('--config',type=Path);p.add_argument('--init',type=Path);p.add_argument('--agent-file',type=Path);p.add_argument('--dry-run',action='store_true');a=p.parse_args();os.umask(0o077)
     if bool(a.config)==bool(a.init):p.error('choose --config to validate or --init to create a private configuration')
     if a.init:
-        c=prompt_config(a.language);fd=os.open(a.init,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        c=with_agent_file(prompt_config(a.language),a.agent_file);fd=os.open(a.init,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,'w') as f:json.dump(c,f,ensure_ascii=False,indent=2);f.write('\n')
         print('Private configuration saved. No USB or provider calls were made.')
     else:
-        validate(json.loads(a.config.read_text()));print('Configuration is valid. No values displayed; no USB or provider calls were made.')
+        with_agent_file(json.loads(a.config.read_text()),a.agent_file);print('Configuration is valid. No values displayed; no USB or provider calls were made.')
 if __name__=='__main__':
     try:main()
     except (ValueError,OSError,TypeError) as e:raise SystemExit(str(e))

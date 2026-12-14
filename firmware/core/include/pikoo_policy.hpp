@@ -95,8 +95,46 @@ struct TurnPolicy {
                 "what if", "suppose ", "said ", "quote", "translate", "example",
                 "how do", "how to", "means "});
   }
+  // Only a leading imperative grants save permission. Negation inside
+  // its object ("remember I don't eat nuts") belongs to the fact.
+  std::string save_text() const {
+    if (has({"如果","举例","比如","别记","不要记","不许记","先别","算了","取消",
+             "不，","不,","假设","翻译","他说","她说","记住了吗","记住了",
+             "“","”","「","」","\"","quote ","if i ","cancel","never mind",
+             "don't remember","do not remember","password","密码","密钥","token=",
+             "购物清单","待办清单","shopping list","todo list"})) return {};
+    std::string s=user;
+    for (std::string p: {"pikoo，","pikoo, ","pikoo ","请","麻烦你","帮我","please ","could you "})
+      if (!s.rfind(p,0)) s.erase(0,p.size());
+    for (std::string p: {"记住","记一下","记下来","记到","记下","保存",
+                         "remember that ","remember ","save ","memorize "}) {
+      if (s.rfind(p,0)) continue;
+      s.erase(0,p.size());
+      for (std::string end: {"。",".","！","!","好吗？","好吗?","好吗","好不好"})
+        if (s.size()>=end.size() && s.compare(s.size()-end.size(),end.size(),end)==0)
+          s.resize(s.size()-end.size());
+      if (s.find('?')!=s.npos || s.find("？")!=s.npos || s.find("吗")!=s.npos ||
+          s.find("什么")!=s.npos || s.find("了没")!=s.npos) return {};
+      return s;
+    }
+    return {};
+  }
+  bool list_memory() const {
+    return has({"所有记忆","全部记忆","列出记忆","有哪些记忆","记住了什么",
+                "都记住","列出我的偏好","list my preferences","list memories",
+                "list my memories","all memories","what do you remember about me"}) &&
+           !has({"清空","忘","删","clear ","delete ","forget "});
+  }
+  bool memory_read() const {
+    return list_memory() || has({"你记得","还记得","我的名字","我叫什么","喜欢什么",
+          "我的偏好","我的记忆","我们家","家里有谁","记住了哪些","家庭成员",
+          "do you remember","my name","my favorite","my favourite","my family",
+          "what does","what do i like","my preferences","查找记忆","查询记忆",
+          "search memories","更正","改成","改为","更新","忘掉","忘记","删掉",
+          "删除","update ","forget ","correct ","delete "});
+  }
   bool weather() const {
-    return has({"天气", "晴天", "雨", "降水", "下雪", "气温", "多少度",
+    return has({"天气", "晴天", "下雨", "有雨", "降雨", "雨天", "降水", "下雪", "气温", "多少度",
                 "穿什么", "出门", "预报", "适合出去", "weather", "rain",
                 "temperature", "forecast", "snow", "wear outside"});
   }
@@ -108,9 +146,12 @@ struct TurnPolicy {
   bool eligible(const std::string &n, const cJSON *args = nullptr) const {
     auto a = text(args, "action");
     if (n == "device_status" || n == "device_capabilities" ||
-        n == "body_get_state" || n == "memory_search" || n == "memory_list" ||
+        n == "body_get_state" ||
         n == "clock_now")
       return true;
+    if (n == "memory_list") return list_memory();
+    if (n == "memory_search") return memory_read();
+    if (n == "memory_save") return !save_text().empty();
     if (n == "weather_forecast")
       return weather();
     if (n == "web_search" || n == "read_webpage")
@@ -172,12 +213,6 @@ struct TurnPolicy {
                   "profile", "my name"}) &&
              has({"改一下", "更新", "更正", "改为", "改成", "纠正", "update",
                   "correct", "change my", "replace"});
-    if (n == "memory_save")
-      return has({"记住", "记一下", "记下来", "记到", "记下", "保存",
-                  "remember that", "remember my", "remember this", "save ",
-                  "remember i ", "remember me", "memorize"}) &&
-             !has({"你记住了", "记住了吗", "do you remember",
-                   "did you remember", "can you recall"});
     if (n == "memory_forget")
       return has({"记忆", "记录", "偏好", "memory", "preference", "record"}) &&
              has({"忘掉", "忘记", "删除", "删掉", "forget ", "delete ", "remove "});

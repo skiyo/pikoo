@@ -152,7 +152,8 @@ void end_socket() {
     local_interrupt_quiet = 0;
     backend.end_session();
     agent.flush_context();
-    if (!family_ready) family.clear_context();
+    if (!family_ready || muted) family.clear_context();
+    else family.standby(now());
     agent.reset();
   }
   net_open = false;

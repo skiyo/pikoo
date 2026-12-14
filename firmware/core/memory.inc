@@ -197,6 +197,16 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
       unsigned n = sequence->valueint + 1;
       cJSON_SetNumberValue(sequence, n);
       if (add) {
+        for (auto r = records->child; r; r = r->next)
+          if (lower_ascii(text(r, "value")) == lower_ascii(value) &&
+              text(r, "key") == text(args, "key") &&
+              text(r, "subject") == text(args, "subject") &&
+              text(r, "type") == (field(args, "type") ? text(args, "type") : "fact")) {
+            cJSON_AddBoolToObject(out.get(), "ok", true);
+            cJSON_AddBoolToObject(out.get(), "already_applied", true);
+            set_text(out.get(), "id", text(r, "id"));
+            return json(out.get());
+          }
         if (cJSON_GetArraySize(records) >= int(MaxMemories))
           return error("memory_full");
         found = record(n, value).release();
@@ -218,8 +228,6 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
       target = text(found, "id");
     }
   }
-  if (!add)
-    replace_field(next.get(), "history", cJSON_CreateArray());
   auto calls = get(next.get(), "calls");
   auto receipt = cJSON_CreateObject();
   set_text(receipt, "id", id);
@@ -232,6 +240,7 @@ std::string FamilyStore::memory(const std::string &id, const std::string &name,
   if (!save(std::move(next)))
     return error("storage_failed");
   cJSON_AddBoolToObject(out.get(), "ok", true);
+  if (!add) clear_context();
   cJSON_AddBoolToObject(out.get(), "saved", true);
   set_text(out.get(), "id", target);
   return json(out.get());

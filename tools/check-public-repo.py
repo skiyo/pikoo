@@ -35,7 +35,7 @@ def check_file(name,data):
     if p.suffix.lower() in AUDIO and PUBLIC_PROMPTS.get(name)!=hashlib.sha256(data).hexdigest():
         issue('private_or_generated_artifact')
     if (name.endswith('.nvs.bin') or p.name in ('factory-full.bin','before-full.bin')
-        or p.name in ('USER.md','MEMORY.md') or p.name.startswith('.env') and p.name!='.env.example'
+        or p.name in ('USER.md','MEMORY.md','AGENT.md') or p.name.startswith('.env') and p.name!='.env.example'
         or any(part in ('node_modules','managed_components','__pycache__','private') for part in p.parts)):
         issue('private_or_generated_artifact')
     if p.suffix.lower() in {'.tflite', '.keras', '.h5', '.onnx', '.pt', '.ckpt'} and name not in REVIEWED_WEIGHTS:

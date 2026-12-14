@@ -13,6 +13,7 @@ config.local.*
 *.nvs.bin
 **/USER.md
 **/MEMORY.md
+**/AGENT.md
 # Build and external dependencies
 node_modules/
 build/

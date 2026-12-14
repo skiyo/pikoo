@@ -26,9 +26,9 @@ def wait_for(port, prefix, seconds=15):
     raise SystemExit("Timed out waiting for the device. Close other USB monitors and retry.")
 
 
-def provision(config):
-    from configure import validate,prompt_config
-    value=validate(json.loads(config.read_text())) if config else prompt_config()
+def provision(config, agent_file=None):
+    from configure import with_agent_file, prompt_config
+    value=with_agent_file(json.loads(config.read_text()) if config else prompt_config(), agent_file)
     return json.dumps(value,ensure_ascii=False,separators=(",",":")).encode()
 
 
@@ -38,13 +38,16 @@ def main():
     parser.add_argument("operation", choices=("provision", "import", "recover", "export", "forget", "reboot"))
     parser.add_argument("file", type=Path, nargs="?")
     parser.add_argument("--config",type=Path,help="Private versioned configuration for provision")
+    parser.add_argument("--agent-file",type=Path,help="Private AGENT.md for provision")
     args = parser.parse_args()
+    if args.agent_file and args.operation != "provision":
+        parser.error("--agent-file requires provision")
     if (args.operation in ("import", "recover", "export")) != (args.file is not None):
         parser.error("provide a private snapshot for import, recover or export")
     if args.operation == "export" and args.file.exists():
         parser.error("choose a new output file")
     if args.operation == "provision":
-        payload = provision(args.config)
+        payload = provision(args.config, args.agent_file)
     elif args.operation in ("import", "recover"):
         with args.file.open("rb") as source:
             data = source.read(2 * MAX_SNAPSHOT + 1)

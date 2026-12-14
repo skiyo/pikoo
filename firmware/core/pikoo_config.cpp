@@ -122,6 +122,9 @@ bool decode_config(const std::string &payload, AgentConfig &out,
     c.name = text(a, "name");
     c.language = text(a, "language");
     c.instructions = text(a, "instructions");
+    if (field(a,"profile") && !cJSON_IsString(field(a,"profile"))) return reject("profile");
+    c.profile = text(a, "profile");
+    if (c.profile.size() > 2048) return reject("profile");
     if (field(a, "timezone"))
       c.timezone = text(a, "timezone");
     int offset = 0;

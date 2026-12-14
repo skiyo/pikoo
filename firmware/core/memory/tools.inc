@@ -6,7 +6,8 @@ bool BackendAgent::register_memory_tools() {
     ok = ok && tools_.add(
         tool_definition(name, desc, props, required),
         [this, name](const std::string &id, const std::string &args, uint64_t at) {
-          result(store_.call(id, name, args), at);
+          result(name == "family_list" ? store_.call(id, name, args)
+                        : store_.memory_for_turn(user_, id, name, args), at);
         },
         [this] { return storage_ready_; });
   };
@@ -22,7 +23,7 @@ bool BackendAgent::register_memory_tools() {
   const char *fields =
       R"({"type":{"type":"string","enum":["profile","preference","relationship","fact","experience","instruction"]},"subject":{"type":"string"},"key":{"type":"string"},"value":{"type":"string"},"tags":{"type":"array","items":{"type":"string"}}})";
   add("memory_save",
-      "Explicitly requested household text only. Never infer identity.", fields,
+      "Copy the complete requested fact verbatim as value, preserving negation and language. Never infer identity.", fields,
       R"(["type","value"])");
   std::string patch = std::string(R"({"id":{"type":"string"},)") + (fields + 1);
   add("memory_update", "Correct a known record by id. Retain unchanged fields.",

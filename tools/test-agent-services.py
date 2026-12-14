@@ -142,11 +142,11 @@ class Services(unittest.TestCase):
             ('device_status', 'Is the microphone active?', '麦克风开着吗？', {}),
             ('body_get_state', 'What is the brightness?', '当前亮度？', {}),
             ('family_list', 'Add rice to my shopping list', '把大米加入购物清单', dict(group='shopping', operation='add', entry='rice')),
-            ('memory_save', 'Remember that Lin likes cats', '记住小林喜欢猫', dict(type='preference', subject='Lin', value='cats')),
+            ('memory_save', 'Remember that Lin likes cats', '记住小林喜欢猫', dict(type='preference', subject='Lin', value='Lin likes cats')),
             ('memory_search', 'What does Lin like?', '小林喜欢什么？', dict(query='Lin')),
             ('memory_list', 'List my preferences', '列出我的偏好', dict(type='preference')),
-            ('memory_update', 'Update this memory', '更新这条记忆', dict(value='dogs')),
-            ('memory_forget', 'Forget this memory', '忘掉这条记忆', {}),
+            ('memory_update', 'Update the Lin likes cats memory to dogs', '把小林喜欢猫的记忆改成小林喜欢狗', dict(value='dogs')),
+            ('memory_forget', 'Forget the dogs memory', '忘掉小林喜欢狗这条记忆', {}),
             ('memory_clear', 'I confirm, clear all memories', '确认清空记忆', dict(confirmed=True)),
             ('body_set_audio', 'A bit louder', '大声一点', dict(mode='delta_db', value=3)),
             ('body_set_display', 'Make the screen brighter', '屏幕亮一点', dict(mode='delta_percent', value=10)),
@@ -165,6 +165,13 @@ class Services(unittest.TestCase):
         for lang in (1, 2):
             for row in calls:
                 name, user, args = row[0], row[lang], dict(row[3])
+                if lang == 2:
+                    if name == 'memory_save':
+                        args.update(subject='小林', value='小林喜欢猫')
+                    if name == 'memory_search':
+                        args.update(query='小林')
+                    if name == 'memory_update':
+                        args.update(value='小林喜欢狗')
                 with self.subTest(name=name, lang=lang):
                     if name in ('memory_update', 'memory_forget'):
                         args['id'] = mid
@@ -265,6 +272,39 @@ class Services(unittest.TestCase):
         out = self.complete(request, response('openai_responses', [wrong]), now=2710)
         self.assertIn('permission_denied', out['requests'][0]['body'])
 
+    def test_memory_requires_matching_evidence_and_record(self):
+        self.core.call('configure', config=config())
+        def call(key, user, op, **args):
+            r = self.core.call('start', id=key, now=100,
+                               history=[dict(role='user', content=user)])['requests'][0]
+            out = self.complete(r, response('openai_responses', [
+                tool('openai_responses', 'memory_'+op, args, call=key)]), now=102)
+            item = json.loads(out['requests'][0]['body'])['input'][-1]
+            return json.loads(item['output']), json.loads(out['snapshot'])['memory']
+        rabbit, _ = call('a','记住小兔找钥匙','save',value='小兔找钥匙')
+        dog, records = call('b','记住小狗找骨头','save',value='小狗找骨头')
+        for key, user, op, args in [
+            ('c','删掉小兔找钥匙的记忆','forget',dict(id=dog['id'])),
+            ('d','把小兔找钥匙的记忆改成小兔画画','update',dict(id=dog['id'],value='小兔画画')),
+            ('e','请记住小兔喜欢月亮','save',dict(value='小猫喜欢火星')),
+            ('f','讲一个宇宙故事','list',{}),
+            ('g','What does Lin like?', 'search', dict(query='小狗')),
+            ('h','别记住我的名字','save',dict(value='我的名字')),
+            ('i','记住小兔喜欢月亮','save',dict(value='小兔喜欢月亮',subject='小狗')),
+            ('j','记住我不吃辣','save',dict(value='吃辣')),
+        ]:
+            receipt, after = call(key, user, op, **args)
+            self.assertIn('error', receipt, key)
+            self.assertEqual(records, after)
+        same, after = call('k','记住小兔找钥匙','save',value='小兔找钥匙')
+        self.assertEqual(same['id'], rabbit['id'])
+        self.assertEqual(records, after)
+        _, after = call('l','请记住我不吃辣','save',value='我不吃辣')
+        self.assertEqual(after[-1]['value'], '我不吃辣')
+        _, after = call('m','删掉小兔找钥匙的记忆','forget',id=rabbit['id'])
+        self.assertEqual(after[0]['id'], dog['id'])
+        self.assertEqual(len(after), 2)
+
     def test_wrong_action_never_grants_bulk_permission(self):
         self.core.call('configure', config=config())
         def start(key, utterance, now=100):
@@ -276,7 +316,7 @@ class Services(unittest.TestCase):
                 tool('openai_responses', name, args, call=key)]), now=now+1)
             item = json.loads(out['requests'][0]['body'])['input'][-1]
             return json.loads(item['output']), json.loads(out['snapshot'])
-        save, seeded = wrong('seed', '记住我喜欢猫', 'memory_save', dict(value='cats'))
+        save, seeded = wrong('seed', '记住我喜欢猫', 'memory_save', dict(value='我喜欢猫'))
         self.assertIn('id', save)
         clear = dict(confirmed=True)
         for i, words in enumerate(('我不确认清空记忆', '我不 确认清空记忆', '确认清空记忆',
@@ -393,9 +433,10 @@ class Services(unittest.TestCase):
             self.core.call('receive',message=dict(type='session.input_transcript.delta',event_id=event,delta=text),now=now)
             return self.core.call('receive',message=dict(type='decision.event',source_event_id=event,source_event_type='session.input_transcript.delta',event=dict(type='decision.completed',decision=dict(answers=[dict(name='interaction',choice=choice)]))),now=now+1)
         speech('question','请记住测试内容','addressed',110)
-        r=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='cancelled',target='client')),now=112)['requests'][0]
-        speech('stop','停一下','interrupt',120)
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='不应保存'))]),now=123)
+        self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='cancelled',target='client')),now=112)
+        r=self.core.call('tick',now=2700)['requests'][0]
+        speech('stop','停一下','interrupt',2710)
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='测试内容'))]),now=2720)
         self.assertEqual(json.loads(out['snapshot'])['memory'],[]);self.assertFalse(out['replies']);self.assertFalse(out['requests'])
     def test_many_live_tasks_and_ignored_speech_do_not_replay_old_context(self):
         self.core.call('configure',config=config());self.core.call('live_start',now=100)
@@ -417,12 +458,13 @@ class Services(unittest.TestCase):
             self.core.call('receive',message=dict(type='session.input_transcript.delta',event_id=event,delta=text),now=now)
             return self.core.call('receive',message=dict(type='decision.event',source_event_id=event,source_event_type='session.input_transcript.delta',event=dict(type='decision.completed',decision=dict(answers=[dict(name='interaction',choice=choice)]))),now=now+1)
         speech('first','保存测试内容','addressed',110)
-        r=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='before-bye',target='client')),now=112)['requests'][0]
-        speech('bye','Pikoo 再见','farewell',120)
-        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='迟到写入'))]),now=123)
+        self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='before-bye',target='client')),now=112)
+        r=self.core.call('tick',now=2700)['requests'][0]
+        speech('bye','Pikoo 再见','farewell',2710)
+        out=self.complete(r,response('openai_responses',[tool('openai_responses','memory_save',dict(value='测试内容'))]),now=2720)
         self.assertFalse(out['replies']);self.assertEqual(json.loads(out['snapshot'])['memory'],[])
-        speech('again','还有一个问题','addressed',130)
-        out=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='after-bye',target='client')),now=132)
+        speech('again','还有一个问题','addressed',5300)
+        out=self.core.call('receive',message=dict(type='session.delegation.created',delegation=dict(id='after-bye',target='client')),now=5302)
         self.assertEqual(len(out['requests']),1)
     def test_http_fragmentation_chunking_bounds_and_truncation(self):
         for wire in ['HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n{"x":1}', 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{"x\r\n4\r\n":1}\r\n0\r\n\r\n']:

@@ -28,18 +28,23 @@ public:
   std::string snapshot() const;
   std::string call(const std::string &id, const std::string &name,
                    const std::string &arguments);
+  std::string memory_for_turn(const std::string &user, const std::string &id,
+                              const std::string &name, const std::string &args);
   bool remember_turn(const std::string &role, const std::string &content,
                      bool append = false);
   bool clear_context();
-  bool flush_history();
-  Json history() const;
+  void standby(uint64_t now);
+  void expire(uint64_t now);
+  void resume(uint64_t now) { expire(now); expire_at_ = 0; }
+  Json history(size_t limit = 24) const;
 
 private:
   std::string memory(const std::string &, const std::string &, const cJSON *);
   bool save(Json next);
   Json data_;
   Commit commit_;
-  bool history_dirty_ = false;
+  std::vector<std::pair<std::string, std::string>> working_;
+  uint64_t expire_at_ = 0;
 };
 
 class LiveAgent {

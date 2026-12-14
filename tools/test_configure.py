@@ -4,6 +4,20 @@ from configure import validate
 from configure import prompt_config
 from unittest.mock import patch
 class ConfigTest(unittest.TestCase):
+ def test_private_agent_file(self):
+  from configure import with_agent_file
+  import tempfile
+  with tempfile.TemporaryDirectory() as folder:
+   f=Path(folder)/'AGENT.md'
+   f.write_text('# Pikoo\n## 人格\n友善\n## 家庭成员\n- 小雨\n## 陪伴规则\n不要猜测')
+   original=copy.deepcopy(self.c)
+   c=with_agent_file(self.c,f)
+   self.assertEqual(c['agent']['profile'],'- 小雨')
+   self.assertEqual(c['agent']['instructions'],'友善\n不要猜测')
+   self.assertEqual(self.c,original)
+   for invalid in ('## Unknown\nhello','## Family\n'+'猫'*700,'No heading'):
+    f.write_text(invalid)
+    with self.assertRaises(ValueError):with_agent_file(self.c,f)
  def test_prompt_language_does_not_override_agent_language(self):
   for language in ('en','zh-CN'):
    with patch('builtins.input',side_effect=['fixture-wifi','','wss://voice.fixture.test/v1/live/sessions','fixture-live','https://llm.fixture.test/v1/responses','fixture-reason','https://search.fixture.test/v1/responses','fixture-search']) as ask,patch('getpass.getpass',side_effect=['fixture-password','fake-live-key','fake-llm-key','fake-search-key']):

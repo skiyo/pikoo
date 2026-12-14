@@ -27,6 +27,7 @@ struct AgentConfig {
   static constexpr size_t Limit = 16384;
   std::string ssid, password;
   std::string name = "Pikoo", language = "en", instructions;
+  std::string profile; // Private, read-only household data, never a system instruction.
   ServiceConfig live, llm, search;
   std::string voice = "marin", extract_url;
   int max_volume_db = 0;

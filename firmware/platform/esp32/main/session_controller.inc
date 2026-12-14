@@ -69,6 +69,7 @@ void session_task(void *) {
     ++session_steps;
     const auto check_at = now();
     health.session.beat(check_at);
+    family.expire(check_at);
     if (active && voice_connected && !net_down) {
       if (const auto reason = health.voice_stall(check_at)) {
         history.finish(check_at, reason);

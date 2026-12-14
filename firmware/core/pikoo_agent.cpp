@@ -1,6 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "pikoo_agent.hpp"
 #include "pikoo_backend.hpp"
+#include "pikoo_policy.hpp"
 #include "pikoo_vision.hpp"
 
 #include <algorithm>
@@ -48,6 +49,7 @@ bool body_candidate(std::string text) {
         "休息",      "volume",     "louder",       "quieter",    "brighter",
         "dimmer",    "eyes",       "smile",        "wink",       "blink",
         "look left", "look right", "look forward", "microphone", "go to sleep",
+        "记住", "记一下", "记下来", "保存", "更正", "改成", "更新", "remember ", "update ",
         "清空", "删掉", "删除", "去掉", "移除", "忘掉", "忘记", "替换",
         "delete ", "clear ", "remove ", "replace ", "forget "})
     if (text.find(term) != std::string::npos)
@@ -128,6 +130,7 @@ std::string text(const cJSON *o, const char *key) {
 }
 
 #include "memory.inc"
+#include "memory/authorization.inc"
 
 FamilyStore::FamilyStore(Commit commit)
     : data_(empty_store()), commit_(std::move(commit)) {}
@@ -161,8 +164,10 @@ bool FamilyStore::load(const std::string &value) {
         !cJSON_IsString(field(item, "text")) || text(item, "text").size() > MaxText)
       return false;
   }
+  // Read legacy snapshots for compatibility, never learn or replay the log.
+  replace_field(o.get(), "history", cJSON_CreateArray());
+  clear_context();
   data_ = std::move(o);
-  history_dirty_ = false;
   return true;
 }
 
@@ -173,7 +178,6 @@ bool FamilyStore::save(Json next) {
   if (value.empty() || value.size() > Capacity || !commit_(value))
     return false;
   data_ = std::move(next);
-  history_dirty_ = false;
   return true;
 }
 
@@ -237,10 +241,6 @@ std::string FamilyStore::call(const std::string &id, const std::string &name,
     } else
       return error("unknown_operation");
   }
-  // A correction must not be silently undone by replaying older context.
-  if (operation != "add")
-    cJSON_ReplaceItemInObjectCaseSensitive(next.get(), "history",
-                                           cJSON_CreateArray());
   auto calls = get(next.get(), "calls");
   auto call = object();
   set_text(call.get(), "id", id);
@@ -258,54 +258,36 @@ bool FamilyStore::remember_turn(const std::string &role,
   if ((role != "user" && role != "assistant") || content.empty() ||
       content.size() > MaxText)
     return false;
-  auto next = copy(data_.get());
-  auto items = get(next.get(), "history");
-  auto last = cJSON_GetArrayItem(items, cJSON_GetArraySize(items) - 1);
-  if (append && text(last, "role") == role &&
-      text(last, "text").size() + content.size() <= MaxText) {
-    const auto joined = text(last, "text") + content;
-    cJSON_ReplaceItemInObjectCaseSensitive(last, "text",
-                                           cJSON_CreateString(joined.c_str()));
-    if (json(next.get()).size() > Capacity)
-      return false;
-    data_ = std::move(next);
-    history_dirty_ = true;
+  if (append && !working_.empty() && working_.back().first == role &&
+      working_.back().second.size() + content.size() <= MaxText) {
+    working_.back().second += content;
     return true;
   }
-  auto turn = object();
-  set_text(turn.get(), "role", role);
-  set_text(turn.get(), "text", content);
-  cJSON_AddItemToArray(items, turn.release());
-  if (cJSON_GetArraySize(items) > int(MaxHistory))
-    cJSON_DeleteItemFromArray(items, 0);
-  if (json(next.get()).size() > Capacity)
-    return false;
-  data_ = std::move(next);
-  history_dirty_ = true;
+  if (working_.size() >= MaxHistory) working_.erase(working_.begin());
+  working_.emplace_back(role, content);
   return true;
 }
 
-bool FamilyStore::flush_history() {
-  return !history_dirty_ || save(copy(data_.get()));
-}
-
 bool FamilyStore::clear_context() {
-  auto next = copy(data_.get());
-  cJSON_ReplaceItemInObjectCaseSensitive(next.get(), "history",
-                                         cJSON_CreateArray());
-  return save(std::move(next));
+  working_.clear();
+  expire_at_ = 0;
+  return true;
 }
-
-Json FamilyStore::history() const {
+void FamilyStore::standby(uint64_t now) {
+  if (!expire_at_) expire_at_ = now + 300000;
+}
+void FamilyStore::expire(uint64_t now) {
+  if (expire_at_ && now >= expire_at_) clear_context();
+}
+Json FamilyStore::history(size_t limit) const {
   auto input = Json(cJSON_CreateArray(), cJSON_Delete);
-  for (auto item = field(data_.get(), "history")->child; item;
-       item = item->next) {
+  for (size_t i = working_.size() - std::min(limit, working_.size()); i < working_.size(); ++i) {
+    const auto &role = working_[i].first;
     auto message = event("message");
-    const auto role = text(item, "role");
     set_text(message.get(), "role", role);
     auto content = cJSON_AddArrayToObject(message.get(), "content");
     auto part = event(role == "assistant" ? "output_text" : "input_text");
-    set_text(part.get(), "text", text(item, "text"));
+    set_text(part.get(), "text", working_[i].second);
     cJSON_AddItemToArray(content, part.release());
     cJSON_AddItemToArray(input.get(), message.release());
   }
@@ -328,6 +310,7 @@ std::string LiveAgent::send(Json message) {
 void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
                       bool photo_controls, const std::string &photo_answer) {
   reset();
+  store_.resume(now);
   if (rate != 16000 && rate != 24000) {
     output_.failed(4003);
     return;
@@ -347,7 +330,7 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
                     ? " Delegate explicit camera requests. Only a physical "
                       "button or touchscreen can confirm photo upload."
                     : ""));
-  auto input = store_.history();
+  auto input = store_.history(0);
   if (!photo_answer.empty() && photo_answer.size() <= 1024) {
     photo_observation_ = photo_answer;
     auto observation = object();
@@ -560,7 +543,8 @@ void LiveAgent::dispatch(uint64_t now) {
   output_.delegate(id, task_history(), now);
 }
 std::string LiveAgent::task_history() const {
-  auto history = store_.history();
+  TurnPolicy turn(last_utterance_);
+  auto history = store_.history(turn.has({"刚才","它","后来","然后呢","刚刚","刚说","那会儿","just now","it ","what happened next"}) ? 4 : 0);
   if (!last_utterance_.empty() || !photo_observation_.empty()) {
     const auto add = [&](const char *role, const char *type,
                          const std::string &value) {
@@ -712,6 +696,11 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
     const auto choice = text(item, "choice");
     if (choice == "farewell") {
       farewell_at_ = now;
+      local_body_id_.clear();
+      local_body_provider_.clear();
+      local_body_result_.clear();
+      body_turn_.clear();
+      body_turn_at_ = 0;
       delegation_.clear();
       output_.cancel();
       effective_ = now;
@@ -812,7 +801,7 @@ void LiveAgent::flush_turn() {
 }
 void LiveAgent::flush_context() {
   flush_turn();
-  store_.flush_history();
+  if (farewell_at_) store_.clear_context();
 }
 void LiveAgent::tick(uint64_t now) {
   if (!interrupt_event_.empty() && now - interrupt_at_ >= 5000) {

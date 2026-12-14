@@ -58,6 +58,23 @@ void storage_tests() {
   assert(init_family_store(restored) && restored.snapshot() == snapshot);
 }
 
+void working_memory_test() {
+  unsigned commits=0;
+  FamilyStore s([&](const auto &){++commits;return false;});
+  for (int i=0; i<26; ++i) assert(s.remember_turn("user","PRIVATE_"+std::to_string(i)));
+  assert(cJSON_GetArraySize(s.history().get())==24);
+  assert(s.snapshot().find("PRIVATE_")==std::string::npos);
+  s.standby(100);
+  s.expire(300099);
+  assert(s.history()->child);
+  s.expire(300100);
+  assert(!s.history()->child && commits==0);
+  assert(s.load(R"({"version":2,"sequence":0,"memory":[],"shopping":[],"todo":[],"calls":[],"history":[{"role":"user","text":"PRIVATE_OLD"}]})"));
+  assert(!s.history()->child && s.snapshot().find("PRIVATE_OLD")==std::string::npos);
+  assert(!TurnPolicy("记住我叫小雨").weather());
+  assert(TurnPolicy("帮我记住这个故事好吗").eligible("memory_save"));
+  assert(!TurnPolicy("别记住这件事").eligible("memory_save"));
+}
 void memory_tests() {
   std::string disk;
   bool fail = false;
@@ -115,7 +132,7 @@ void memory_tests() {
   for (int i = 0; i < 128; ++i) {
     auto old = disk;
     std::string r =
-        invoke("save", "{\"value\":\"" + std::string(512, 'a') + "\"}",
+        invoke("save", "{\"value\":\"" + std::to_string(i) + std::string(509, 'a') + "\"}",
                "large" + std::to_string(i));
     if (r.find("storage_full") != r.npos) {
       assert(old == disk && disk.size() <= FamilyStore::Capacity &&
@@ -308,6 +325,7 @@ void asynchronous() {
 int main() {
   language_tests();
   storage_tests();
+  working_memory_test();
   memory_tests();
   asynchronous();
   std::cout << "PASS Agent 3.0: 400 bilingual policy fixtures (not live model "

@@ -269,18 +269,20 @@ void run_regressions() {
       R"({"type":"session.output_transcript.delta","delta":"已经记住。","start_ms":1300,"end_ms":1900})",
       2700);
   transcripts.agent.tick(3700);
-  auto history = pikoo::parse(transcripts.store.snapshot());
-  auto turns = pikoo::field(history.get(), "history");
-  assert(cJSON_GetArraySize(turns) == 2);
-  assert(pikoo::text(cJSON_GetArrayItem(turns, 0), "text") == "请记住蓝色");
-  assert(pikoo::text(cJSON_GetArrayItem(turns, 1), "text") ==
-         "好的，已经记住。");
+  auto history = transcripts.store.history();
+  auto turns = history.get();
+  auto content_of = [](const cJSON *item) {
+    return pikoo::text(cJSON_GetArrayItem(pikoo::field(item,"content"),0),"text");
+  };
+  assert(cJSON_GetArraySize(turns)==2);
+  assert(content_of(cJSON_GetArrayItem(turns,0))=="请记住蓝色");
+  assert(content_of(cJSON_GetArrayItem(turns,1))=="好的，已经记住。");
+  assert(transcripts.store.snapshot().find("蓝色")==std::string::npos);
   transcripts.agent.receive(
       R"({"type":"session.output_transcript.delta","delta":"下一句。","start_ms":4000,"end_ms":4500})",
       3800);
   transcripts.agent.flush_context();
-  history = pikoo::parse(transcripts.store.snapshot());
-  assert(cJSON_GetArraySize(pikoo::field(history.get(), "history")) == 3);
+  assert(cJSON_GetArraySize(transcripts.store.history().get()) == 3);
   Device long_reply;
   long_reply.start(100);
   long_reply.agent.receive(Started, 101);
@@ -292,11 +294,11 @@ void run_regressions() {
           "\"}",
       200);
   long_reply.agent.flush_context();
-  history = pikoo::parse(long_reply.store.snapshot());
+  history = long_reply.store.history();
   std::string recovered;
-  for (auto turn = pikoo::field(history.get(), "history")->child; turn;
+  for (auto turn = history->child; turn;
        turn = turn->next) {
-    auto fragment = pikoo::text(turn, "text");
+    auto fragment = content_of(turn);
     assert(fragment.size() <= 512 && fragment.size() % 3 == 0);
     recovered += fragment;
   }
