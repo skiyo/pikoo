@@ -6,6 +6,8 @@ Use this board for a [reading activity](agent.md) or a voice session. K2 manages
 
 [Check wiring](hardware.md) → [Install the matching firmware](getting-started.md) → [Try a photo without sending](camera.md)
 
+[Audio Board diagnostics and acceptance](stability.md)
+
 ## Start a conversation
 
 1. [Configure Wi-Fi, Live and LLM](configuration.md) for voice tasks. Set `agent.language` to `zh-CN` for Chinese. Start at low volume. The factory gain is −6 dB before any configured limit.

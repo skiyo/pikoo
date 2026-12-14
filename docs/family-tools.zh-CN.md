@@ -31,9 +31,9 @@
 | `memory_list`<br>列出已保存的偏好。 | 只读。可选 `type` 和从 0 开始的整数 `offset`。<br>`{"type":"preference","offset":0}` | 最多五条 `entries` 及 `total`。超出范围返回空页。 |
 | `memory_update`<br>把小林的偏好更新成狗。 | 明确更正，核对 ID 并提供新正文。<br>`{"id":"mem_27","value":"狗"}` | 保留 ID，返回 `saved`。找不到目标时报 `entry_not_found`。 |
 | `memory_forget`<br>删掉这条记忆。 | 明确要求删除选定记录。<br>`{"id":"mem_27"}` | 返回 `saved` 和被删 ID，或 `entry_not_found`。 |
-| `memory_clear`<br>确认清空记忆。 | 影响全部记忆。需要明确确认清空并传入确认标记。<br>`{"confirmed":true}` | 返回 `saved`、`permission_denied` 或 `confirmation_required`。 |
+| `memory_clear`<br>清空记忆。下一轮说“确认清空记忆”。 | 影响全部记忆。需要明确确认清空并传入确认标记。<br>`{"confirmed":true}` | 返回 `saved`、`permission_denied` 或 `confirmation_required`。 |
 
-以上工具都依赖可用的板载存储。`family_list` 的 `group` 为 `shopping` 或 `todo`。`operation` 可选 `list`、`add`、`remove`、`replace`、`clear`。`entry` 和 `replacement` 分别为 1～512 个 UTF-8 字节。重复添加同一条目只保留一份。删除和替换按 `entry` 精确匹配，替换还要传 `replacement`。清空时需明确确认并传入 `confirmed:true`。替换后出现重复项会报 `replacement_exists`。
+以上工具都依赖可用的板载存储。`family_list` 的 `group` 为 `shopping` 或 `todo`。`operation` 可选 `list`、`add`、`remove`、`replace`、`clear`。`entry` 和 `replacement` 分别为 1～512 个 UTF-8 字节。重复添加同一条目只保留一份。删除和替换按 `entry` 精确匹配，替换还要传 `replacement`。清空时先单独说“清空购物清单”，在同一连接的下一轮、30 秒内说“确认清空购物清单”。记忆和待办同理。设备核对两次请求的操作对象和不同的请求 ID，模型单独传入 `confirmed:true` 无法授权。替换后出现重复项会报 `replacement_exists`。
 
 `memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。快照提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。
 

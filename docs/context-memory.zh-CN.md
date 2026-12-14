@@ -47,4 +47,8 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 
 Flash 中的 `agent_data` 包含两个家庭快照槽，`agent_secret` 保存包括网络和服务凭证在内的私有配置，普通 `nvs` 保存设备偏好及 USB 覆盖。以上数据都不在可选存储卡上。复核照片留在内存。
 
-全新存储从空数据开始。当前槽必须包含有效的 **v2** 快照。数据或槽指针损坏会停用访问，两个槽的内容都保持不变。请检查 `PIKOO_EXTENSIONS` 的 `memory`。导出文件不含凭证，仍有隐私内容。[导入](firmware.zh-CN.md)会替换目标快照。[记录实现](../firmware/core/memory.inc) · [Flash 存储](../firmware/platform/esp32/main/agent_storage.cpp)
+全新存储从空数据开始。继续读取有效的 **v2** 快照，后续写入同时保存代次、长度和校验值。第一次写入后若未能提交指针，仅在只有 A 槽、数据验证通过且符合首次写入条件时恢复。指针冲突或已提交数据损坏时不自动选旧槽。此时 `memory_mode=session_only`，有有效配置的设备仍可语音聊天，持久化工具停用，断开后清理临时上下文。
+
+先[备份完整 Flash](firmware.zh-CN.md)。正常存储可用 `export` 导出快照。仅当存储不可用时，可由设备管理员显式执行 `python tools/local-agent-usb.py --port PORT recover /absolute/private/family.json`，这会将选定的 v2 快照写入设备并切换当前槽。先检查快照中是否有后来删除的内容。看到成功回执后重启，再核对 `memory_mode=persistent`。恢复失败时保留备份，切勿自动擦除分区。
+
+导出文件不含凭证，仍有隐私内容。[导入](firmware.zh-CN.md)会替换目标快照。[记录实现](../firmware/core/memory.inc) · [Flash 存储](../firmware/platform/esp32/main/agent_storage.cpp)

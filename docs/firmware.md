@@ -2,6 +2,8 @@
 
 **English** | [简体中文](firmware.zh-CN.md) · [Documentation](README.md)
 
+[Audio Board diagnostics and acceptance](stability.md)
+
 ## Choose what needs to change
 
 - **Add a driver, change a Skill or switch boards** · Build from the matching [profile](hardware-profiles.md). Plugins and Skills are compiled into the image. For a different board, follow [first installation](getting-started.md).
@@ -118,6 +120,6 @@ Check the board, `drivers`, `interaction_preset`, `display_view`, plugin readine
 
 `tools/body.py` queries and controls the body through the shared executor. See the [user guide](usage.md) for commands and [tool contract](family-tools.md) for arguments and receipts.
 
-`device.py diagnose` supports `status`, `wake`, `stop`, `end`, `mute`, `unmute`, `tone`, volume and orientation commands. `wake` can open a paid service session and `tone` produces sound; neither belongs in a silent check. Maintenance tools use muted standby and preserve USB control-line handling. If a port changes after reboot, list devices again instead of repeatedly writing to the old name.
+`device.py diagnose` supports `status`, `session trace`, `wake test on`, `wake test off`, `wake`, `stop`, `end`, `mute`, `unmute`, `tone`, volume and orientation commands. `wake` can open a paid service session and `tone` produces sound; neither belongs in a silent check. Maintenance tools use muted standby and preserve USB control-line handling. If a port changes after reboot, list devices again instead of repeatedly writing to the old name.
 
 [Troubleshooting](troubleshooting.md) · [Context and storage](context-memory.md)

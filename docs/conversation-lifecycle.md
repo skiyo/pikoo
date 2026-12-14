@@ -11,8 +11,14 @@ The [session plugin](../firmware/plugins/interaction/) coordinates voice actions
 ```mermaid
 stateDiagram-v2
     [*] --> Standby
+    [*] --> Connecting : Eligible cold start
     Standby --> Connecting : K2 or local wake
-    Connecting --> Greeting : Live ready and cue finished
+    Connecting --> Cue : Live ready
+    Cue --> Greeting : Cue finished
+    Connecting --> Offline : Connection failure
+    Cue --> Offline : Audio failure
+    Greeting --> Offline : Failure or timeout
+    Offline --> Standby : Radio off
     Greeting --> Chat : Greeting drained
     Chat --> Chat : Interrupt current reply
     Chat --> Photo : Shutter closes microphone
@@ -34,7 +40,7 @@ Audio Board `camera_companion` has three entry points:
 
 Preview can coexist with chat. Capture suspends voice and starts the [photo review flow](camera.md). Only a new physical confirmation can send a JPEG. After analysis, a fresh Live connection can play the answer and resume listening. Hold K2 to exit to standby.
 
-Audio Board retires after 30 seconds without effective interaction, once the active utterance, playback or task settles. It stops capture, requests a Live farewell and disconnects after playback. Greeting and farewell each have a 10-second timeout. Only generated silence is sent as audio during these intervals, which still count as session time. There is no prerecorded speech on failure or timeout. Cutting power cannot trigger a farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context; ordinary standby retains bounded context.
+Audio Board retires after 30 seconds without effective interaction, once the active utterance, playback or task settles. It stops capture, requests a Live farewell and disconnects after playback. The connection cue has its own 3-second deadline. Allow 10 seconds for the first voiced greeting audio, then 10 seconds from that first audio for playback and drain. Farewell has a 10-second deadline. Only generated silence is sent as audio during these intervals, which still count as session time. There is no prerecorded speech on failure or timeout. Cutting power cannot trigger a farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context; ordinary standby retains bounded context.
 
 ## State guide
 
@@ -53,7 +59,7 @@ Stopping speech leaves the conversation open. Sleep returns to standby. Muting s
 
 ## Reconnection and errors
 
-Audio Board closes voice on disconnect or if the connection does not become ready within 15 seconds. It briefly shows the failure and enters local standby. The next wake makes a fresh connection attempt.
+See [cold-start protection and the first disconnect reason](stability.md). Audio Board closes voice on disconnect or if the connection does not become ready within 15 seconds. It briefly shows the failure and enters local standby. The next wake makes a fresh connection attempt.
 
 On DualEye, a recoverable disconnect can re-establish the configured session; old playback must not resume. Permanent credential/configuration errors require configuration repair. A brief successful connection is not proof of uninterrupted playback. Use redacted status counters for repeated failures and test both cancellation-before-write and disconnect-after-write separately.
 

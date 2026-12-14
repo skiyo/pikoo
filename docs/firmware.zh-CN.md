@@ -2,6 +2,8 @@
 
 [English](firmware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+[圆板故障追踪与实机验收](stability.zh-CN.md)
+
 ## 先确定要改什么
 
 - **加驱动、改 Skill 或更换板型**　按对应的[板型配置](hardware-profiles.zh-CN.md)重新构建。插件和 Skill 编入固件。换板时走[首装流程](getting-started.zh-CN.md)。
@@ -118,6 +120,6 @@ agent memory {"tool":"memory_list","offset":0}
 
 `tools/body.py` 通过相同执行器查询和控制身体，命令见[使用指南](usage.zh-CN.md)，参数与回执见[工具契约](family-tools.zh-CN.md)。
 
-`device.py diagnose` 支持 `status`、`wake`、`stop`、`end`、`mute`、`unmute`、`tone`、音量与方向命令。`wake` 可能打开付费服务会话，`tone` 会发声，静默测试不要使用。维护工具使用静音待机并处理 USB 控制线路。重启后端口变化时应重新查询，不要反复向旧名称发送命令。
+`device.py diagnose` 支持 `status`、`session trace`、`wake test on`、`wake test off`、`wake`、`stop`、`end`、`mute`、`unmute`、`tone`、音量与方向命令。`wake` 可能打开付费服务会话，`tone` 会发声，静默测试不要使用。维护工具使用静音待机并处理 USB 控制线路。重启后端口变化时应重新查询，不要反复向旧名称发送命令。
 
 [故障排查](troubleshooting.zh-CN.md) · [上下文与存储](context-memory.zh-CN.md)

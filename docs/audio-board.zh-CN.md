@@ -6,6 +6,8 @@
 
 [核对接线](hardware.zh-CN.md) → [安装匹配的固件](getting-started.zh-CN.md) → [试拍但不发送](camera.zh-CN.md)
 
+[圆板故障追踪与实机验收](stability.zh-CN.md)
+
 ## 开始对话
 
 1. [配置 Wi-Fi、Live 和 LLM](configuration.zh-CN.md)。中文对话设 `agent.language` 为 `zh-CN`。首次试音先调低音量，未受上限限制时新装增益为 −6 dB。

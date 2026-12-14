@@ -17,9 +17,17 @@ stateDiagram-v2
     state "照片复核与识图" as Photo
     state "道别" as Farewell
     state "静音" as Muted
+    state "接通音" as Cue
+    state "停麦并提示失败" as Offline
     [*] --> Standby
+    [*] --> Connecting : 允许自动拨号的冷开机
     Standby --> Connecting : K2 或本地唤醒
-    Connecting --> Greeting : Live 就绪并播完接通音
+    Connecting --> Cue : Live 就绪
+    Cue --> Greeting : 接通音播完
+    Connecting --> Offline : 连接失败
+    Cue --> Offline : 播放失败
+    Greeting --> Offline : 失败或超时
+    Offline --> Standby : 关闭网络
     Greeting --> Chat : 问候播放完毕
     Chat --> Chat : 插话打断当前回复
     Chat --> Photo : 拍摄并停麦
@@ -41,7 +49,7 @@ stateDiagram-v2
 
 取景可与聊天并行。拍照会暂停语音并进入[照片复核流程](camera.zh-CN.md)。只有新的实体确认可以发送 JPEG。识图后会重新连接 Live，播报答案后恢复收听。长按 K2 退出到待机。
 
-圆板连续 30 秒无有效交流，且当前用户发言、播报和任务结束后，先停麦，再由 Live 道别，播完断开。问候和道别各最多等待 10 秒，期间只向 Live 发送合成静音帧，连接时间仍计入会话。断网或超时没有本地人声兜底。直接断电无法道别。待机关闭 Wi-Fi、屏幕和灯环，唤醒音频仅在本地处理。DualEye 使用 `companion` 和 60 秒空闲超时。显式结束清理短期上下文，普通休眠保留有界上下文。
+圆板连续 30 秒无有效交流，且当前用户发言、播报和任务结束后，先停麦，再由 Live 道别，播完断开。接通音独立限时 3 秒。问候首个有效音频最多等 10 秒，从首个有效音频开始，播放和排空最多用 10 秒。道别限时 10 秒。问候和道别期间只向 Live 发送合成静音帧，连接时间仍计入会话。断网或超时没有本地人声兜底。直接断电无法道别。待机关闭 Wi-Fi、屏幕和灯环，唤醒音频仅在本地处理。DualEye 使用 `companion` 和 60 秒空闲超时。显式结束清理短期上下文，普通休眠保留有界上下文。
 
 ## 状态说明
 
@@ -60,7 +68,7 @@ stateDiagram-v2
 
 ## 重连与错误
 
-Audio Board 断线或 15 秒内连不上 Live 时关闭会话，短暂提示后回到本地待机。下一次唤醒才重新联网尝试。
+[冷开机保护和首次断线原因](stability.zh-CN.md)可帮助定位意外拨号。Audio Board 断线或 15 秒内连不上 Live 时关闭会话，短暂提示后回到本地待机。下一次唤醒才重新联网尝试。
 
 DualEye 对可恢复断线会尝试重新建立配置的会话，旧播放不能恢复。永久凭证或配置错误需要修正设置。短暂连接成功不代表音频连续；重复失败应查看脱敏计数器，分别测试“写入前取消”和“写入后断线”。
 

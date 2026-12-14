@@ -1,0 +1,73 @@
+# Audio Board diagnostics and hardware acceptance
+
+**English** | [简体中文](stability.zh-CN.md) · [Controls](audio-board.md) · [Maintenance](firmware.md)
+
+For `waveshare-audio-v1.1` with `camera_companion`. The wake detector retains its single model, three-frame mean and `679/768` threshold. Check the actual board, power source and enclosure before interpreting a field report.
+
+## Unexpected calls and missing greetings
+
+Note the time, power source and sounds. Keep power connected. Before waking again, use the two read-only commands below with the actual port. If the project monitor is open, read the receipts in its window.
+
+```sh
+python tools/device.py diagnose --port PORT --command status
+python tools/device.py diagnose --port PORT --command 'session trace'
+```
+
+`PIKOO_EXTENSIONS` reports current state and the latest session. Each `PIKOO_SESSION` line is one of up to 64 events held in RAM since boot. Events contain fixed labels, millisecond timestamps and numeric values. They exclude audio, images, conversation text, endpoints and credentials. Keep raw serial logs, family exports and full Flash backups private.
+
+| Observation | What to check |
+|---|---|
+| A different `boot_id` | Check the ESP-IDF `reset_reason` and `boot_auto_allowed`. Only `ESP_RST_POWERON` qualifies for automatic dialing. A reset code cannot identify a faulty battery or switch. |
+| New `session_id` on the same boot | Read `wake_source` for `power_on`, `keyword`, `K2`, `USB` or `photo_resume`. The photo workflow can resume voice in a fresh session. |
+| `keyword` | Check the actual three-frame `wake_score_at_trigger` and normalized block `wake_audio_rms`. RMS measures digital signal level. Check `wake_errors`, `audio_rx_errors` and recent local sounds. |
+| `K2` | Compare `button_duration_ms` with `key_bus_error`. Both keys use one register read. A failed sample or gap over 100 ms requires a fresh release. |
+| A connection cue | Live reported session startup. Inspect `last_session_phase` and `last_disconnect_reason`. The first termination reason survives cleanup until the next call. |
+| No greeting | `greeting_requested` indicates a successful control write. `greeting_audio_received` indicates voiced audio. Early speech during the cue avoids a duplicate greeting, so false / true is possible. |
+| Resource failure | `session_progress` checks recent loop progress. Decode `task_failures` with the [bit map](../firmware/platform/esp32/main/task_health.hpp). For `memory_mode=session_only`, see [family recovery](context-memory.md). |
+
+Pair the boot and session IDs. The ring resets on reboot. NVS holds an unstable-start counter and one first-fault summary per failing boot. `previous_boot_fault` can predate the previous boot. After three consecutive starts that never reach 30 seconds of stable operation, the next boot enters standby with manual and keyword wake still available. A counter write failure also suppresses automatic dialing. Software, watchdog and brownout resets default to standby.
+
+## Finding the first failure
+
+| Signal | Stage |
+|---|---|
+| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | Wi-Fi, time sync and Live share 15 seconds for setup. Trace the last completed stage. |
+| `authentication`, `rate_limit`, `tls_error`, `websocket_error`, `remote_close`, `live_protocol` | Check credentials, throttling, TLS, transport, remote termination or service events respectively. Zero for `ws_close_code` means no close code was observed. |
+| `cue_failed`, `cue_timeout`, `speaker_prepare`, `speaker_write` | The cue has 3 seconds of its own. Compare `audio_tx_errors`. A partial cue can be audible before a failure. |
+| `greeting_enqueue_failed`, `greeting_send_failed` | Check the local queue or the transport write respectively. |
+| `greeting_timeout`, `greeting_drain_timeout`, `early_audio_full` | Allow 10 seconds for voiced audio, then 10 seconds from the first voiced audio to drain. A bounded queue can hold up to about 2 seconds of early audio. |
+| `microphone_start`, `microphone_read`, `queue_overflow`, `*_stall` | Check input errors, queue number and task progress. Verify recovery with a new deliberate wake. |
+| `standby`, `muted`, `K2_exit`, `K2_cancel` | Normal return, mute, long press or cancellation. Pressing K2 before any greeting audio cancels connection. |
+
+On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. After 30 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
+
+## Optional hardware
+
+`display_health` and `camera_health` use `not_probed`, `ready`, `missing`, `fault`, `disabled` and `recovering`. Presence is a boolean only for ready or missing, otherwise null. The camera is probed on demand. A worker alone cannot establish that a sensor is present.
+
+On SKU 30499, an I²C acknowledgment from the same module's AXS5106L helps check presence. Sending also checks backlight, transfer health, current photo revision, complete render, 600 ms of review, fresh physical confirmation and another module check. Touch errors require a new release. K1 remains usable if touch data fails while the module responds. Unconfirmed modules block sending. One-way SPI cannot detect every black panel, cable or backlight fault. Cancel if the image cannot be reviewed. After a 120 ms DMA timeout, allow 250 ms for late completion, then redraw from the first row on successful completion or isolate the buffer and stop refreshing until reboot.
+
+## Physical runs
+
+Close other serial programs. Use the same full candidate build for all combinations. Record the revision, enclosure and power arrangement. Remove all power including USB before changing modules. Verify the provider and volume in a test environment first.
+
+```sh
+python tools/stability.py watch --port PORT --setup both --seconds 259220 --out quiet.jsonl
+python tools/stability.py audit quiet quiet.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 120 --out wake-test.jsonl
+python tools/stability.py audit wake-test wake-test.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 10800 --out cycles.jsonl
+python tools/stability.py audit cycles cycles.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 3600 --out both.jsonl
+python tools/stability.py audit matrix both.jsonl screen.jsonl camera.jsonl neither.jsonl
+```
+
+Use each pair separately. Times are examples. The collector sends only `status` about every 2 seconds, saving allowlisted fields to a new private file. Record physical configurations manually. Check `errors` for missing evidence.
+
+1. **Quiet standby** · Start in unmuted local wake. Both clocks must span 72 hours. No increase in wake hits, connections, ringback or uploads. A gap over 10 seconds, a restart or stalled inference fails the run. Repeat on the actual battery setup because USB affects power.
+2. **Local wake isolation** · Send `mute`, wait for muted standby, then send `wake test on` and `unmute`. Check `wake_test=true`. After the first sample speak the phrase. Require at least one hit without Wi-Fi, Live, ringback or uploads. Finish before the 5-minute expiry, then send `mute`, `wake test off` and `unmute`.
+3. **Repeated calls** · From standby, complete 200 wake, greeting, conversation and standby cycles within one boot. Keep chat and standby long enough to sample both. Check for delayed or stale sound by ear.
+4. **Hardware matrix** · Use `both`, `screen`, `camera` and `neither` for both modules, display only, camera only and neither. Run 10 cold boots, 10 K2 wakes and 10 keyword wakes per setup. Start logging before boot and allow over 30 seconds per boot. Only unique chats with greeting audio and active Live input count. A camera may still be unprobed. Verify the physical setup. Without a screen try K1 separately and require zero `camera_confirmed_requests`.
+5. **Fault runs** · In a controlled environment withhold the greeting, delay first audio or disconnect. Verify feedback, zero real `uploaded_samples` increase and return to standby. Also check input/output faults, touch failure, missing SD, K2 without a model and repeated short starts. Record household false wakes separately from adult and child wake success, using times and counts only. Check rendered images and audibility manually.
+
+[Host tests](development.md) cover deterministic simulations. Physical sign-off requires device observations. Real connections may incur provider charges.
