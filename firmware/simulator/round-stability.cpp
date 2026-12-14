@@ -94,8 +94,69 @@ void simulate(bool display, bool camera, Source trigger, unsigned latency, Case 
   policy.standby();
   assert(muted_input() && trace.latest().wake.source == trigger);
 }
+// Reuse the *same* instances. A delayed completion from the preceding
+// session must not retire a chunk in the new one, even with the same ID.
+void repeated_sessions() {
+  Policy policy;
+  Inbox inbox;
+  Trace trace;
+  Playback playback;
+  Playback::Chunk old;
+  FamilyStore store([](const std::string &) { return true; });
+  unsigned greetings = 0;
+  uint64_t t = 0;
+  LiveAgent live(store, {
+    [&](const std::string &s) {
+      if (text(parse(s).get(), "type") == "session.commentary.append") ++greetings;
+      return true;
+    }, [&](unsigned rate) {
+      assert(playback.set_sample_rate(rate));
+      assert(policy.live_ready(t + 1000) == Action::PlayConnected);
+    }, [](const std::string &) {}, [](int) { assert(false); }});
+  AgentConfig config;
+  config.live.url = "wss://fixture.invalid/live";
+  config.live.model = "fixture";
+  live.configure(config);
+  policy.standby();
+  for (uint32_t epoch = 1; epoch <= 200; ++epoch) {
+    t += 10000;
+    inbox.post({Source::Keyword, epoch - 1, t});
+    inbox.post({epoch % 2 ? Source::K2 : Source::Keyword, epoch, t});
+    auto wake = inbox.take(epoch, t + 1, false);
+    assert(wake && !inbox.pending());
+    trace.begin(wake);
+    policy.connect(t, Prompt::Ringback);
+    live.start(t + 10, false, 16000, false);
+    live.receive(start_event, t + 1000);
+    ConnectionState state{false, true, false, true, true, true, true};
+    assert(policy.tick(t + 1930, state) == Action::Greet);
+    assert(live.announce(false) && greetings == epoch);
+    assert(policy.first_speech(t + 2050));
+    int16_t pcm[160]{700};
+    assert(playback.append("local", pcm, 160));
+    Playback::Chunk current;
+    assert(playback.take(current));
+    if (epoch > 1) playback.drained(old);
+    assert(playback.in_flight() == 160);
+    assert(policy.tick(t + 2950, state) == Action::None);
+    playback.drained(current);
+    state.speech_drained = !playback.in_flight();
+    assert(policy.tick(t + 3000, state) == Action::Listen);
+    policy.listen(t + 3000);
+    assert(microphone(policy.phase(), false, true, true) == Microphone::Live);
+    assert(playback.append("local", pcm, 160) && playback.take(old));
+    trace.finish(t + 3500, "K2_exit");
+    live.reset();
+    playback.reset();
+    policy.standby();
+    assert(trace.latest().session == epoch && !playback.in_flight());
+    assert(microphone(policy.phase(), false, true, false) == Microphone::LocalWake);
+  }
+}
 } // namespace
 int main() {
+  repeated_sessions();
+  std::cout << "PASS: 200 simulated wake, chat and exit cycles with delayed completions\n";
   for (unsigned mask = 0; mask < 4; ++mask)
     for (auto source : {Source::Power, Source::Keyword, Source::K2}) {
       for (unsigned i = 0; i < 10; ++i)

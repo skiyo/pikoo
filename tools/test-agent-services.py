@@ -36,6 +36,26 @@ class Services(unittest.TestCase):
     def start(self,c=None):
         c=c or config();self.assertTrue(self.core.call('configure',config=c)['valid'])
         return self.core.call('start',id='delegation-one',history=history(),now=100)['requests'][0]
+    def test_trace_is_bounded_and_redacted(self):
+        self.core.call('configure', config=config())
+        for i in range(40):
+            self.core.call('live_start', now=100 + i*10)
+        self.core.call('receive', message=dict(type='session.started', session=dict(
+            audio=dict(format=dict(type='audio/pcm', rate=16000)))), now=491)
+        self.core.call('receive', message=dict(type='session.input_transcript.delta',
+                       event_id='private-id', delta='private-content'), now=492)
+        summary = self.core.call('status')
+        self.assertEqual(summary['session_id'], 40)
+        self.assertEqual(summary['last_session_phase'], 'live_ready')
+        trace = self.core.call('session trace')
+        events = trace.pop('events')
+        self.assertEqual(summary, trace)
+        self.assertTrue(trace['simulated'])
+        self.assertEqual(len(events), 64)
+        self.assertEqual(events[-1]['event'], 'live_ready')
+        for secret in ('snapshot', 'requests', 'private-', 'fake-voice-key'):
+            self.assertNotIn(secret, str([trace, events]))
+
     def test_catalog_matches_board_manifests_and_both_provider_formats(self):
         base = Path(__file__).resolve().parents[1] / 'firmware'
         board = os.getenv('PIKOO_SIM_BOARD', 'waveshare-audio-v1.1')

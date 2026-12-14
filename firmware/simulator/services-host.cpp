@@ -3,11 +3,14 @@
 #include "pikoo_backend.hpp"
 #include "pikoo_http.hpp"
 #include "plugin_host.hpp"
+#include "plugins/interaction/session_trace.hpp"
 #include <iostream>
 namespace {
 std::vector<pikoo::HttpRequest> requests;
 std::vector<std::string> replies, sent;
 std::string saved;
+pikoo::diagnostic::Trace history;
+uint64_t event_time = 0;
 pikoo::FamilyStore store([](const std::string &s) {
   saved = s;
   return true;
@@ -18,7 +21,12 @@ pikoo::LiveAgent
                    sent.push_back(s);
                    return true;
                  },
-                 [](unsigned) {}, [](const std::string &) {}, [](int) {},
+                 [](unsigned) { history.phase(event_time, "live_ready"); },
+                 [](const std::string &) {},
+                 [](int code) {
+                   history.finish(event_time, code == 4003 ? "authentication" :
+                                  code == 429 ? "rate_limit" : "live_protocol");
+                 },
                  [](const char *) {}, [] {}, [] {}, [] {},
                  [](const std::string &id, const std::string &history,
                     uint64_t now) { backend_ptr->start(id, history, now); },
@@ -48,11 +56,34 @@ int main() {
     auto now_field = pikoo::field(q.get(), "now");
     uint64_t now =
         cJSON_IsNumber(now_field) ? uint64_t(now_field->valuedouble) : 100;
-    pikoo::sim::PluginHost::now = now;
+    pikoo::sim::PluginHost::now = event_time = now;
     auto out = pikoo::object();
     requests.clear();
     replies.clear();
     sent.clear();
+    // Diagnostics omit ordinary service fixtures, even when a pending
+    // request or a private memory snapshot exists in this simulator.
+    if (op == "session trace" || op == "status") {
+      const auto last = history.latest();
+      cJSON_AddBoolToObject(out.get(), "simulated", true);
+      cJSON_AddNumberToObject(out.get(), "session_id", last.session);
+      cJSON_AddStringToObject(out.get(), "wake_source", name(last.wake.source));
+      cJSON_AddStringToObject(out.get(), "last_session_phase", last.phase);
+      cJSON_AddStringToObject(out.get(), "last_disconnect_reason", last.reason);
+      if (op == "session trace") {
+        auto list = cJSON_AddArrayToObject(out.get(), "events");
+        history.dump([&](const pikoo::diagnostic::Entry &e) {
+          auto item = pikoo::object();
+          cJSON_AddNumberToObject(item.get(), "session", e.session);
+          cJSON_AddNumberToObject(item.get(), "ms", double(e.at));
+          cJSON_AddStringToObject(item.get(), "event", e.event);
+          cJSON_AddNumberToObject(item.get(), "value", e.value);
+          cJSON_AddItemToArray(list, item.release());
+        });
+      }
+      std::cout << pikoo::json(out.get()) << std::endl;
+      continue;
+    }
     if (op == "configure" || op == "validate") {
       pikoo::AgentConfig c;
       std::string error;
@@ -88,9 +119,10 @@ int main() {
       live.tick(now);
     } else if (op == "live_start") {
       backend.end_session();
+      history.finish(now, "standby");
+      history.begin({pikoo::diagnostic::Source::USB, 0, now});
       live.start(now, false);
-    }
-    else if (op == "receive")
+    } else if (op == "receive")
       live.receive(pikoo::json(pikoo::field(q.get(), "message")), now);
     else if (op == "snapshot_load")
       cJSON_AddBoolToObject(out.get(), "loaded",
