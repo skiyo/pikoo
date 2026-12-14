@@ -1,0 +1,449 @@
+// SPDX-License-Identifier: Apache-2.0
+// Decode output, play prompts and isolate standby wake processing from Live input.
+
+void play_local_audio(const std::string &b64) {
+#if PIKOO_CAMERA_COMPANION
+  const bool early = round_policy.phase() == RoundPhase::Connected;
+#endif
+  if (!session.ready || !active || muted || b64.size() > 60 * 1024)
+    return;
+  std::vector<int16_t> pcm((b64.size() * 3 / 4 + 4) / 2);
+  size_t bytes = 0;
+  if (mbedtls_base64_decode(reinterpret_cast<unsigned char *>(pcm.data()),
+                            pcm.size() * 2, &bytes,
+                            reinterpret_cast<const unsigned char *>(b64.data()),
+                            b64.size()) != 0 ||
+      bytes % 2) {
+    fail_queue(4);
+    return;
+  }
+  const bool voiced =
+      std::any_of(pcm.begin(), pcm.begin() + bytes / 2,
+                  [](int16_t sample) { return sample > 100 || sample < -100; });
+  if (local_interrupt_gate) {
+    // Acknowledgment alone does not delimit played audio. Drop the old tail
+    // until the continuous stream also has a short quiet interval.
+    local_interrupt_quiet = voiced ? 0 : local_interrupt_quiet + bytes / 2;
+    if (local_interrupt_ack &&
+        local_interrupt_quiet >= agent_config.audio_rate * 120 / 1000)
+      local_interrupt_gate = false;
+    return;
+  }
+  const auto at = now();
+  ++received_audio_count;
+#if PIKOO_CAMERA_COMPANION
+  // Continuous Live output includes silence. Keep brief pauses within the
+  // answer, then let the playback queue and DAC drain before opening the mic.
+  if ((early || narration != Narration::None) && !voiced &&
+      (!local_audio_at || at >= local_audio_at + 200))
+    return;
+#endif
+  std::lock_guard<std::mutex> lock(play_mutex);
+#if PIKOO_CAMERA_COMPANION
+  if (early && playback.queued() + bytes / 2 > agent_config.audio_rate * 2u) {
+    history.finish(at, "early_audio_full");
+    fail_queue(5);
+    return;
+  }
+#endif
+  if (!playback.append(live_stream.id, pcm.data(), bytes / 2)) {
+    fail_queue(5);
+    return;
+  }
+#if PIKOO_CAMERA_COMPANION
+  if (voiced && narration != Narration::None && !local_audio_at) {
+    if (narration == Narration::Greeting) {
+      round_policy.first_speech(at);
+      history.greeting(at, true);
+      ++live_greetings;
+    }
+    else if (narration == Narration::Farewell)
+      ++live_farewells;
+  }
+#endif
+  if (voiced)
+    local_audio_at = at;
+  playback_peak_samples =
+      std::max(playback_peak_samples.load(), playback.queued());
+}
+#if PIKOO_CAMERA_COMPANION && PIKOO_HAS_AUDIO
+struct PromptClip {
+  const uint8_t *start, *end;
+};
+
+bool play_round_clip(PromptClip clip, uint32_t request, uint32_t generation) {
+  for (auto frame = clip.start; frame < clip.end;) {
+    if (prompt_request != request || !audio_enabled)
+      return false;
+    const auto samples = std::min<size_t>((clip.end - frame) / 2, 160);
+    if (!samples)
+      return false;
+    int16_t pcm[160];
+    std::memcpy(pcm, frame, samples * sizeof(int16_t));
+    if (!board::play(pcm, samples, generation))
+      return false;
+    frame += samples * sizeof(int16_t);
+  }
+  return true;
+}
+
+void play_round_prompt(uint32_t request) {
+  extern const uint8_t ringback_start[] asm("_binary_round_ringback_pcm_start");
+  extern const uint8_t ringback_end[] asm("_binary_round_ringback_pcm_end");
+  extern const uint8_t connected_start[] asm("_binary_round_connected_pcm_start");
+  extern const uint8_t connected_end[] asm("_binary_round_connected_pcm_end");
+  const PromptClip clips[]{
+      {nullptr, nullptr}, {ringback_start, ringback_end},
+      {connected_start, connected_end}};
+
+  const auto index = request & PromptMask;
+  const auto generation = board::generation();
+  bool played = false;
+  if (index < std::size(clips)) {
+    played = play_round_clip(clips[index], request, generation);
+  } else {
+    const bool shutter = index == unsigned(RoundPrompt::Shutter);
+    const bool failure = index == unsigned(RoundPrompt::Failure);
+    int16_t samples[160];
+    const int blocks = failure ? 32 : shutter ? 6 : 15;
+    played = true;
+    for (int block = 0; block < blocks && played; ++block) {
+      for (int i = 0; i < 160; ++i) {
+        const float t = (block * 160 + i) / 16000.f;
+        const float phase = failure ? (block < 16 ? 440.f : 290.f) * t :
+                            shutter ? 1450*t - 7100*t*t : 620*t - 960*t*t;
+        if (failure && block >= 13 && block < 18) {
+          samples[i] = 0;
+          continue;
+        }
+        samples[i] = 1150 * std::sin(M_PI * t / (blocks * .01f)) *
+                     std::sin(2 * M_PI * phase);
+      }
+      played = prompt_request == request && audio_enabled &&
+               board::play(samples, 160, generation);
+    }
+  }
+  board::drain();
+  if (played && board::generation() == generation && prompt_request == request) {
+    ++prompts_played[index];
+    prompt_played = request;
+  } else if (prompt_request == request && index == unsigned(RoundPrompt::Connected)) {
+    history.finish(now(), "cue_failed");
+  }
+  quiet_until = now() + 500;
+  prompt_complete = request;
+}
+#endif
+[[maybe_unused]] void playback_task(void *) {
+  pikoo::Resampler converter;
+  uint32_t current = UINT32_MAX;
+  std::string response;
+  int64_t last_block = 0;
+  unsigned logged_gaps = 0;
+  struct Pending {
+    std::string id;
+    size_t samples;
+    uint32_t epoch;
+    uint64_t due;
+  };
+  std::deque<Pending> pending;
+  while (true) {
+    health.playback.beat(now());
+    if (tone_request.exchange(false)) {
+      std::vector<int16_t> tone(1280);
+      for (int i = 0; i < 1280; i++)
+        tone[i] = 1800 * std::sin(2 * M_PI * 660 * i / 16000);
+      auto epoch = board::generation();
+      if (board::play(tone.data(), 1280, epoch)) {
+        board::drain();
+        if (epoch == board::generation())
+          tone_complete = true;
+      }
+    }
+    if (diagnostic_tone.exchange(false)) {
+      local_tone_active = true;
+      std::vector<int16_t> tone(2880);
+      auto epoch = board::generation();
+      for (int frequency : {700, 1000}) {
+        for (int i = 0; i < 2880; i++)
+          tone[i] = 1800 *
+                    std::min(1.f, std::min(i / 160.f, (2879 - i) / 160.f)) *
+                    std::sin(2 * M_PI * frequency * i / 16000);
+        if (!board::play(tone.data(), 2880, epoch))
+          break;
+        board::drain();
+        vTaskDelay(pdMS_TO_TICKS(100));
+      }
+      board::silence();
+      quiet_until = now() + 500;
+      local_tone_active = false;
+      ESP_LOGI("diag",
+               "short tone finished; mic_peak=%.5f ref_peak=%.5f "
+               "playback_stack_free=%u; human sound/heat check required",
+               board::microphone_peak(), board::reference_peak(),
+               unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+    }
+#if PIKOO_CAMERA_COMPANION && PIKOO_HAS_AUDIO
+    const auto request = prompt_request.load();
+    if ((request & PromptMask) && request != prompt_complete.load())
+      play_round_prompt(request);
+#endif
+    const bool keep_output_ready = awake.load() && !muted.load();
+    if (keep_output_ready)
+      board::prepare_playback(board::generation());
+    board::playback_idle(keep_output_ready);
+    pikoo::Playback::Chunk chunk;
+    bool have = false, started = false;
+    size_t prefetched = 0;
+    {
+      std::lock_guard<std::mutex> lock(play_mutex);
+      prefetched = playback.queued();
+#if PIKOO_CAMERA_COMPANION
+      // Hold early Live speech behind the *complete* local cue. Reuse the
+      // bounded playback queue and its existing session cancellation epoch.
+      const bool hold = round_policy.phase() == RoundPhase::Connected ||
+                        (round_policy.phase() == RoundPhase::Greeting &&
+                         narration != Narration::Greeting);
+#else
+      constexpr bool hold = false;
+#endif
+      have = !hold && playback.take(chunk, playback.initial_samples(), now(),
+                           pikoo::Playback::MaxInitialWaitMs, continuous_audio);
+      if (have)
+        started = playback.started(chunk);
+    }
+    if (have) {
+      if (current != chunk.epoch || response != chunk.id) {
+        converter.reset();
+        current = chunk.epoch;
+        response = chunk.id;
+        last_block = 0;
+        logged_gaps = 0;
+      }
+      const auto errors_before = board::playback_errors();
+      const auto generation = board::generation();
+      {
+        std::lock_guard<std::mutex> lock(play_mutex);
+        if (chunk.epoch != playback.epoch())
+          continue;
+      }
+      // Convert only 10 ms at a time. Converting a whole server chunk before
+      // feeding I2S creates a silence gap whenever it exceeds the DMA depth.
+      bool played = true;
+      const size_t block_samples = chunk.sample_rate / 100;
+      for (size_t pos = 0; pos < chunk.pcm.size(); pos += block_samples) {
+        auto entered = esp_timer_get_time();
+        if (last_block && entered - last_block > 45000) {
+          auto gap = uint32_t(entered - last_block);
+          ++playback_gaps;
+          playback_gap_max_us = std::max(playback_gap_max_us.load(), gap);
+          if (logged_gaps++ < 5)
+            ESP_LOGW("pikoo", "audio supply gap us=%lu", (unsigned long)gap);
+        }
+        auto conversion_started = esp_timer_get_time();
+        const size_t count = std::min(block_samples, chunk.pcm.size() - pos);
+        bool written;
+        if (chunk.sample_rate == 16000) {
+          written = board::play(chunk.pcm.data() + pos, count, generation);
+        } else {
+          auto output = converter.process(chunk.pcm.data() + pos, count);
+          resample_max_us =
+              std::max(resample_max_us.load(),
+                       uint32_t(esp_timer_get_time() - conversion_started));
+          written = board::play(output.data(), output.size(), generation);
+        }
+        if (!written) {
+          played = false;
+          break;
+        }
+        last_block = esp_timer_get_time();
+        if (started) {
+          ESP_LOGI("pikoo",
+                   "audio first block queued samples=%u rate=%u prefill_ms=%u",
+                   unsigned(chunk.pcm.size()), chunk.sample_rate,
+                   unsigned(prefetched * 1000 / chunk.sample_rate));
+          receipt("playback.started", chunk.id);
+          started = false;
+        }
+      }
+      if (played) {
+        pending.push_back(
+            {chunk.id, chunk.pcm.size(), chunk.epoch, now() + 50});
+      } else {
+        std::lock_guard<std::mutex> lock(play_mutex);
+        if (chunk.epoch == playback.epoch()) {
+          // The driver may increment its generation before returning an
+          // I2S failure. Retire the taken chunk even in that case.
+          playback.drained(chunk);
+          if (board::playback_errors() != errors_before ||
+              generation == board::generation()) {
+            playback.reset();
+            fail_queue(6);
+          }
+        }
+      }
+    } else
+      vTaskDelay(pdMS_TO_TICKS(5));
+    {
+      std::lock_guard<std::mutex> lock(play_mutex);
+      while (!pending.empty() && pending.front().due <= now()) {
+        auto &p = pending.front();
+        playback.drained(p.id, p.samples, p.epoch);
+        pending.pop_front();
+      }
+      for (const auto &id : playback.completed())
+        receipt("playback.ended", id);
+      if (playback.exhausted())
+        fail_queue(7);
+    }
+  }
+}
+#if PIKOO_HAS_AUDIO
+void capture_task(void *) {
+  int count = afe->get_feed_chunksize(afe_data);
+  std::vector<int16_t> pcm(count * 2);
+  LocalWakeAudio local{};
+  uint32_t sequence = 0;
+  unsigned failures = 0;
+  while (true) {
+    health.capture.beat(now());
+    const auto epoch = stream_epoch.load();
+    const bool wake_only = local_wake_capture();
+    if (board::capture(pcm.data(), count)) {
+      failures = 0;
+      captured_samples += count;
+      if (PIKOO_CAMERA_COMPANION && (epoch != stream_epoch ||
+          wake_only != local_wake_capture()))
+        continue;
+      if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading))
+        afe->feed(afe_data, pcm.data());
+      if (wake_queue && wake_only) {
+        local.epoch = epoch;
+        local.sequence = ++sequence;
+        local.count = count;
+        for (int i = 0; i < count; ++i)
+          local.pcm[i] = pcm[2 * i];
+        if (xQueueSend(wake_queue, &local, 0) != pdTRUE) {
+          ++wake_dropped;
+          xQueueReset(wake_queue);
+          xQueueSend(wake_queue, &local, 0);
+        }
+      }
+    } else {
+      if (!board::microphone_active()) failures = 0;
+      else if (++failures == 3 && uploading && epoch == stream_epoch) {
+        history.finish(now(), "microphone_read");
+        uploading = false;
+        net_down = true;
+      }
+      ++sequence; // I2S gaps break the model's recurrent history.
+      vTaskDelay(pdMS_TO_TICKS(10));
+    }
+  }
+}
+void processing_task(void *) {
+  bool was_awake = true;
+  uint32_t wake_sequence = 0, wake_epoch = UINT32_MAX;
+  LocalWakeAudio local{};
+  std::vector<int16_t> packet(upload_samples);
+  size_t used = 0;
+  uint32_t packet_epoch = 0;
+  const auto process_wake = [&](uint32_t epoch) {
+    const bool listening = wake_queue && local_wake_capture();
+    if (listening) {
+      if (was_awake) {
+        wake_reset();
+        wake_sequence = 0;
+        xQueueReset(wake_queue);
+      }
+      pikoo::pump_bounded(
+          2, [&] { return xQueueReceive(wake_queue, &local, 0) == pdTRUE; },
+          [&] {
+            if (local.epoch != epoch || !local_wake_capture())
+              return;
+            if (wake_epoch != local.epoch ||
+                (wake_sequence && local.sequence != wake_sequence + 1)) {
+              wake_reset();
+            }
+            wake_epoch = local.epoch;
+            wake_sequence = local.sequence;
+            const auto at = now();
+            const bool testing = local_wake_test();
+            if (wake_feed(local.pcm, local.count) && !testing && local_wake_capture()) {
+              float energy = 0;
+              for (unsigned i = 0; i < local.count; ++i)
+                energy += float(local.pcm[i]) * local.pcm[i];
+              post_wake({Source::Keyword, epoch, at, wake_trigger_score(),
+                         std::sqrt(energy / local.count) / 32768.f});
+            }
+          });
+    } else if (wake_queue) {
+      xQueueReset(wake_queue);
+      wake_sequence = 0;
+    }
+    was_awake = !listening;
+  };
+  while (true) {
+    health.processing.beat(now());
+#if PIKOO_CAMERA_COMPANION
+    const auto fetch_epoch = stream_epoch.load();
+    process_wake(fetch_epoch);
+    if (!uploading) {
+      used = 0;
+      // Do not spend a sixth of a 30 ms inference period sleeping on
+      // queued microphone data. Still yield to idle and the watchdog.
+      vTaskDelay(pdMS_TO_TICKS(local_wake_capture() ? 1 : 5));
+      continue;
+    }
+#endif
+    auto r = afe->fetch_with_delay(afe_data, pdMS_TO_TICKS(100));
+    if (!r || r->ret_value != ESP_OK)
+      continue;
+#if PIKOO_CAMERA_COMPANION
+    if (fetch_epoch != stream_epoch || !uploading)
+      continue;
+#endif
+    size_t samples = r->data_size / 2;
+    processed_samples += samples;
+    float power = 0;
+    for (size_t j = 0; j < samples; j++)
+      power += float(r->data[j]) * r->data[j];
+    processed_level = samples ? std::sqrt(power / samples) / 32768.f : 0;
+    const auto epoch = stream_epoch.load();
+    if (muted) {
+      used = 0;
+      continue;
+    }
+    if (!PIKOO_CAMERA_COMPANION)
+      process_wake(epoch);
+    if (uploading) {
+      if (r->vad_state == VAD_SPEECH && board::microphone_level() > .001f)
+        speech_at = now();
+      if (packet_epoch != epoch) {
+        used = 0;
+        packet_epoch = epoch;
+      }
+      size_t pos = 0;
+      while (pos < samples) {
+        size_t n = std::min<size_t>(upload_samples - used, samples - pos);
+        memcpy(packet.data() + used, r->data + pos, n * 2);
+        used += n;
+        pos += n;
+        if (used == upload_samples) {
+          Upload u{};
+          u.epoch = epoch;
+          u.count = upload_samples;
+          memcpy(u.pcm, packet.data(), upload_samples * sizeof(int16_t));
+          used = 0;
+          if (!xQueueSend(upload_queue, &u, 0))
+            fail_queue(8);
+          upload_peak_frames =
+              std::max(upload_peak_frames.load(),
+                       size_t(uxQueueMessagesWaiting(upload_queue)));
+        }
+      }
+    } else
+      used = 0;
+  }
+}
+#endif

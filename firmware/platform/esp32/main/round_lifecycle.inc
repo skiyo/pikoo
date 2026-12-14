@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+// Round-board transitions and radio policy. Only the session task changes phases.
+
+#if PIKOO_HAS_WIFI
+std::mutex wifi_policy_mutex;
+void on_network_lost() {
+#if PIKOO_CAMERA_COMPANION
+  if (!round_network)
+    return;
+#if PIKOO_HAS_CAMERA
+  if (vision_token)
+    network_lost = true;
+#endif
+  if (!awake)
+    return;
+#endif
+  history.finish(now(), "wifi_lost");
+  gate_off();
+  network_lost = true;
+  net_down = true;
+  board::silence();
+}
+void apply_wifi() {
+  std::lock_guard<std::mutex> lock(wifi_policy_mutex);
+  if (!agent_ready || agent_config.ssid.empty())
+    return;
+  bool enabled = wifi_enabled;
+#if PIKOO_CAMERA_COMPANION
+  enabled = enabled && round_network;
+#endif
+  if (!wifi_driver_ready && enabled)
+    wifi_driver_ready =
+        pikoo::wifi::configure(agent_config.ssid, agent_config.password,
+                               on_network_lost) == ESP_OK;
+  if (wifi_driver_ready && pikoo::wifi::set_enabled(enabled) != ESP_OK)
+    ESP_LOGW("pikoo", "Could not apply the Wi-Fi setting");
+}
+#endif
+#if PIKOO_CAMERA_COMPANION
+void set_round_network(bool enabled) {
+  enabled = enabled && !local_wake_test();
+  round_network = enabled;
+#if PIKOO_HAS_WIFI
+  apply_wifi();
+#endif
+}
+
+void round_standby() {
+  history.finish(now(), muted ? "muted" : "standby");
+  camera_hint_until = 0;
+  camera_button_feedback_until = 0;
+#if PIKOO_HAS_CAMERA
+  ++photo_session;
+  reset_photo();
+#endif
+  request_prompt(RoundPrompt::None);
+  end_socket();
+  interaction.reset();
+  muted ? session.mute() : session.stop();
+  next_retry = 0;
+  set_round_network(false);
+  quiet_until = now() + 500;
+  round_policy.standby();
+  sync_capture();
+}
+
+void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
+  if (local_wake_test() || muted || stop_request || voice_exit || !audio_ready)
+    return;
+  if (!cause) cause = {Source::Photo, stream_epoch, at};
+  camera_hint_until = 0;
+  screen_sleep=false;
+  round_policy.connect(at, prompt);
+  end_socket();
+  history.begin(cause);
+  close_code = 0;
+  interaction.reset();
+  session.stop();
+  session.state = State::Connecting;
+  request_prompt(audio_ready && audio_enabled ? prompt : RoundPrompt::None);
+  set_round_network(!muted && audio_enabled && !agent_config.live.url.empty());
+}
+
+void round_offline(uint64_t at) {
+#if PIKOO_HAS_CAMERA
+  ++photo_session;
+  reset_photo();
+#endif
+  history.finish(at, !audio_ready ? "audio_unavailable" :
+                 !agent_ready ? "config_unavailable" :
+                 !network_ready() ? "wifi_unavailable" :
+                 time(nullptr) < 1700000000 ? "clock_timeout" :
+                 !voice_connected ? "connect_timeout" :
+                 round_policy.phase() == RoundPhase::Connected ?
+                    (prompt_pending() ? "cue_timeout" : "cue_failed") :
+                 round_policy.phase() == RoundPhase::Greeting ?
+                     (local_audio_at ? "greeting_drain_timeout" : "greeting_timeout")
+                 : "offline", close_code);
+  journal.fault(boot_id, int(esp_reset_reason()), history.latest());
+  round_policy.offline(at);
+  request_prompt(RoundPrompt::None);
+  end_socket();
+  set_round_network(false);
+  session.stop();
+  session.state = State::Offline;
+  if (!muted && audio_enabled && audio_ready && !local_wake_test())
+    request_prompt(RoundPrompt::Failure);
+  rgb_failure();
+}
+
+void start_narration(Narration kind, uint64_t at) {
+  session.state = State::Speaking;
+  const bool early = kind == Narration::Greeting && local_audio_at;
+  local_audio_at = early ? at : 0;
+  narration_at = at;
+  history.phase(at, kind == Narration::Greeting ? "greeting" :
+                kind == Narration::Farewell ? "farewell" : "photo");
+  if (early) {
+    round_policy.first_speech(at);
+    history.greeting(at, true);
+    ++live_greetings;
+  } else if (kind != Narration::Photo) {
+    greeting_control = kind == Narration::Greeting;
+    if (!agent.announce(kind == Narration::Farewell)) {
+      history.finish(at, greeting_control ? "greeting_enqueue_failed" : "farewell_enqueue_failed");
+      net_down = true;
+    }
+    greeting_control = false;
+  }
+  narration = kind;
+}
+
+bool narration_drained(uint64_t at) {
+  if (narration == Narration::None || !local_audio_at ||
+      local_audio_at < narration_at || at < local_audio_at + 900)
+    return false;
+  std::lock_guard<std::mutex> lock(play_mutex);
+  return !playback.in_flight() && board::speaker_level() <= .003f;
+}
+
+void round_retire(uint64_t at) {
+  gate_off();
+  // The same Live stream ID carries the goodbye. Drop queued silence
+  // without blacklisting the ID as cancellation would.
+  {
+    std::lock_guard<std::mutex> lock(play_mutex);
+    board::silence();
+    playback.reset();
+  }
+  round_policy.retire(at);
+  start_narration(Narration::Farewell, at);
+}
+#endif

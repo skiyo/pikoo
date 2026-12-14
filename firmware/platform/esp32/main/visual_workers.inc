@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: Apache-2.0
+// Local display and LED feedback are independent of Live readiness.
+
+#if PIKOO_HAS_DISPLAY
+void graphics_task(void *) {
+  pikoo::eyes::Animator animator;
+  while (true) {
+    health.display.beat(now());
+    auto started = now();
+    auto state = visual_state.load();
+#if PIKOO_HAS_CAMERA
+    pikoo::camera::preview(photo_screen_ready() && board::lcd147::screen_visible() &&
+                          photo_snapshot().stage == PhotoStage::Preview &&
+                          started >= display_pause_until.load());
+#endif
+#if PIKOO_CAMERA_COMPANION
+    const bool standby = screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
+                         started >= camera_button_feedback_until.load() &&
+                         started >= camera_hint_until.load());
+#if PIKOO_DRIVER_JD9853
+    if (display_ready) {
+      board::lcd147::suspend(standby);
+      if (!board::lcd147::transfer_healthy()) display_fault();
+    }
+#else
+    if (display_ready)
+      board::display_enable(!standby && display_enabled);
+#endif
+    if (standby) {
+#if PIKOO_HAS_CAMERA
+      camera_preview = false;
+#endif
+      vTaskDelay(pdMS_TO_TICKS(50));
+      continue;
+    }
+#endif
+    // USB-only A/B diagnosis; automatically recover animation after two
+    // minutes. Does not change audio, model, volume or persistent
+    // configuration.
+    if (started < display_pause_until.load()) {
+#if PIKOO_HAS_CAMERA
+      camera_preview = false;
+#endif
+      vTaskDelay(pdMS_TO_TICKS(50));
+      continue;
+    }
+    pikoo::eyes::Input input{};
+    input.state = pikoo::eye_state(state);
+    if (!voice_connected &&
+        (state == State::Listening || state == State::Thinking ||
+         state == State::Speaking))
+      input.state = pikoo::eyes::State::Offline;
+    input.time_ms = started;
+    input.level =
+        std::min(1.f, (state == State::Speaking ? board::output_level()
+                                                : board::microphone_level()) *
+                          8);
+    const char *label = "";
+    if (!config_ready) {
+      input.state = pikoo::eyes::State::Boot;
+      label = "USB SETUP";
+    } else if (local_wake_test())
+      label = state == State::Muted ? "TEST MIC OFF" : "WAKE TEST";
+    else if (state == State::Muted)
+      label = "MIC OFF";
+    else if (state == State::Offline)
+      label = "OFFLINE";
+    else if (state == State::Connecting)
+      label = "CONNECTING";
+    else if (state == State::AuthError)
+      label = "CHECK CONFIG";
+    pikoo::eyes::Pose pose;
+    {
+      std::lock_guard<std::mutex> lock(body_mutex);
+      body.input(input, started);
+      pose = animator.update(input);
+      body.pose(pose, started);
+    }
+    if (PIKOO_VIEW_STATUS && !*label) {
+      if (!network_ready())
+        label = "OFFLINE";
+      else if (state == State::Speaking)
+        label = "SPEAKING";
+      else if (state == State::Thinking || (voice_connected && backend_scope.load() != 0))
+        label = "THINKING";
+      else if (state == State::Listening)
+        label = "LISTENING";
+      else
+        label = "READY";
+    }
+    if (display_ready && display_enabled) {
+#if PIKOO_VIEW_STATUS
+#if PIKOO_CAMERA_COMPANION
+      if (started < camera_hint_until.load())
+        label = "HOLD CAMERA KEY";
+      else if (started < camera_button_feedback_until.load())
+        label = "CAMERA NOT READY";
+      else if (round_policy.phase() == RoundPhase::Farewell)
+        label = "SEE YOU SOON";
+      else if (!strcmp(label, "READY") && !PIKOO_HAS_CAMERA)
+        label = "NO CAMERA";
+#endif
+      board::lcd147::Scene scene{agent_config.name, label, network_ready(),
+                                usb_serial_jtag_is_connected()};
+      scene.level = input.level;
+#if PIKOO_HAS_CAMERA
+      const auto photo = photo_snapshot();
+      auto image = photo.image;
+      if (photo.stage == PhotoStage::Review || photo.stage == PhotoStage::Sending) {
+        scene.screen = photo.stage == PhotoStage::Sending
+                           ? board::lcd147::Screen::Sending : board::lcd147::Screen::Review;
+        scene.status = photo.message;
+        if (photo.stage == PhotoStage::Review) {
+          scene.remaining = photo.deadline > started ? (photo.deadline - started + 999) / 1000 : 0;
+          scene.fade = photo.shown && started > photo.shown
+                         ? std::min<uint64_t>(6, (started - photo.shown) / 100) : 0;
+        }
+      } else if (photo.stage == PhotoStage::Answer) {
+        scene.screen = board::lcd147::Screen::Answer;
+        scene.answer = photo.answer;
+        scene.frame_id = photo.photo;
+      } else if (photo.stage == PhotoStage::Capture) {
+        scene.status = "CAPTURING";
+      } else if (photo.stage == PhotoStage::Preview) {
+        image = pikoo::camera::latest(started);
+        if (image)
+          scene.screen = board::lcd147::Screen::Preview;
+        else
+          scene.status = "CAMERA STARTING";
+      }
+      if (image) {
+        scene.frame = {image->pixels.get(), image->width, image->height, image->width};
+        scene.frame_id = image->at;
+      }
+      const bool displayed = board::lcd147::draw(scene);
+      static unsigned failed_frames = 0;
+      if (displayed) failed_frames = 0;
+      else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
+      const bool visible = displayed && module_seen && board::lcd147::screen_visible();
+      std::lock_guard<std::mutex> lock(photo_mutex);
+      if (photo_display.revision == photo.revision) {
+        if (!visible || !image || !scene.frame || photo.stage != PhotoStage::Review) {
+          photo_display.shown = 0;
+          photo_display.rendered = 0;
+        } else if (!photo_display.shown) {
+          photo_display.rendered = photo.photo;
+          photo_display.shown = now();
+        }
+        camera_preview = visible && scene.screen == board::lcd147::Screen::Preview;
+        preview_frame_at = camera_preview ? scene.frame_id : 0;
+      }
+#else
+      static unsigned failed_frames = 0;
+      if (board::lcd147::draw(scene)) failed_frames = 0;
+      else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
+#endif
+#else
+      board::display_frame(pose, label);
+#endif
+    }
+#if PIKOO_HAS_CAMERA
+    if (!display_ready || !display_enabled)
+      camera_preview = false;
+#endif
+    auto elapsed = now() - started;
+    vTaskDelay(pdMS_TO_TICKS(elapsed < 50 ? 50 - elapsed : 1));
+  }
+}
+#endif
+#if PIKOO_HAS_RGB
+void rgb_task(void *) {
+  TickType_t next = xTaskGetTickCount();
+  while (true) {
+    board::rgb::Snapshot state;
+    state.idle_percent=idle_percent;
+    state.enabled = rgb_enabled;
+    state.ready = rgb_ready;
+#if PIKOO_DRIVER_JD9853
+    state.screen_visible = display_ready && display_enabled &&
+                           board::lcd147::screen_visible();
+#elif PIKOO_HAS_DISPLAY
+    state.screen_visible = display_ready && display_enabled && board::brightness() > 0;
+#endif
+    state.connecting = !muted && visual_state == State::Connecting;
+    state.microphone = uploading && board::microphone_active();
+    state.speaker = board::speaker_level();
+    state.thinking = voice_connected && backend_scope.load() != 0;
+#if PIKOO_HAS_CAMERA
+    PhotoStage photo;
+    {
+      std::lock_guard<std::mutex> lock(photo_mutex);
+      photo = photo_display.stage;
+    }
+    state.preview = preview_ready(now()) && state.screen_visible && camera_enabled;
+    state.shutter_at = photo_shutter;
+    if (photo == PhotoStage::Review)
+      state.photo = board::rgb::PhotoStage::Review;
+    else if (photo == PhotoStage::Sending && vision_token)
+      state.photo = board::rgb::PhotoStage::Sending;
+#endif
+#if PIKOO_CAMERA_COMPANION
+    if (round_policy.phase() == RoundPhase::Standby)
+      state.enabled = false;
+#endif
+    board::rgb::tick(state, now());
+    vTaskDelayUntil(&next, pdMS_TO_TICKS(board::rgb::RefreshMs));
+  }
+}
+void report_rgb() {
+  const auto status = board::rgb::status();
+  auto payload = pikoo::object();
+  cJSON_AddStringToObject(payload.get(), "effect",
+                          board::rgb::name(status.effect).data());
+  cJSON_AddBoolToObject(payload.get(), "ready", rgb_ready);
+  cJSON_AddBoolToObject(payload.get(), "enabled", rgb_enabled);
+  cJSON_AddBoolToObject(payload.get(), "microphone", status.microphone);
+  cJSON_AddBoolToObject(payload.get(), "preview", status.preview);
+  cJSON_AddBoolToObject(payload.get(), "test", status.test);
+  cJSON_AddNumberToObject(payload.get(), "writes", status.writes);
+  cJSON_AddNumberToObject(payload.get(), "errors", status.errors);
+  char pixels[6 * board::rgb::Pixels + 1]{};
+  for (unsigned i = 0; i < status.frame.size(); ++i) {
+    const auto &pixel = status.frame[i];
+    std::snprintf(pixels + i * 6, 7, "%02x%02x%02x", unsigned(pixel.r),
+                  unsigned(pixel.g), unsigned(pixel.b));
+  }
+  cJSON_AddStringToObject(payload.get(), "pixels", pixels);
+  const auto wire = "PIKOO_RGB " + pikoo::json(payload.get()) + "\n";
+  std::lock_guard<std::mutex> lock(usb_output_mutex);
+  usb_serial_jtag_write_bytes(wire.data(), wire.size(), pdMS_TO_TICKS(100));
+}
+#endif

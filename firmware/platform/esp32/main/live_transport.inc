@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: Apache-2.0
+// Session and socket callbacks. Stop TX before releasing transports.
+
+std::string encode(const int16_t *p, size_t bytes) {
+  std::string result(4 * ((bytes + 2) / 3) + 1, '\0');
+  size_t n = 0;
+  mbedtls_base64_encode(reinterpret_cast<unsigned char *>(result.data()),
+                        result.size(), &n,
+                        reinterpret_cast<const unsigned char *>(p), bytes);
+  result.resize(n);
+  return result;
+}
+std::string stringify(cJSON *o) {
+  char *p = cJSON_PrintUnformatted(o);
+  std::string s = p ? p : "";
+  cJSON_free(p);
+  cJSON_Delete(o);
+  return s;
+}
+cJSON *event(const char *type) {
+  auto o = cJSON_CreateObject();
+  cJSON_AddStringToObject(o, "type", type);
+  char id[80];
+  snprintf(id, sizeof(id), "%s-%08lx-%lu", device_id.c_str(),
+           static_cast<unsigned long>(boot_id),
+           static_cast<unsigned long>(++serial));
+  cJSON_AddStringToObject(o, "event_id", id);
+  return o;
+}
+bool enqueue_control(std::string s) {
+  if (!tx_enabled)
+    return false;
+  std::lock_guard<std::mutex> lock(tx_mutex);
+  if (control_queue.size() >= 64) {
+    fail_queue(9);
+    return false;
+  }
+  control_queue.push_back({connection_epoch.load(), std::move(s), greeting_control});
+  return true; // Accepted by the bounded TX queue, not a delivery receipt.
+}
+bool send_wire(const std::string &s, uint32_t connection,
+               uint32_t audio_epoch = UINT32_MAX, int samples = 0,
+               bool synthetic_silence = false, bool greeting = false) {
+  std::lock_guard<std::mutex> lock(tx_io_mutex);
+  if (!tx_enabled || connection != connection_epoch || net_down)
+    return false;
+  if (samples && (!uploading || muted || !voice_connected || stop_request || local_wake_test() || audio_epoch != stream_epoch))
+    return false;
+#if PIKOO_CAMERA_COMPANION
+  if (synthetic_silence && (narration == Narration::None || uploading || muted ||
+                            !voice_connected || !network_ready()))
+    return false;
+#else
+  (void)synthetic_silence;
+#endif
+  if (ws && esp_websocket_client_is_connected(ws)) {
+    auto started = esp_timer_get_time();
+    int sent = esp_websocket_client_send_text(ws, s.data(), s.size(),
+                                              pdMS_TO_TICKS(2500));
+    auto elapsed = static_cast<uint32_t>(esp_timer_get_time() - started);
+    send_last_us = elapsed;
+    send_max_us = std::max(send_max_us.load(), elapsed);
+    if (sent == int(s.size())) {
+      if (greeting && connection == connection_epoch) history.greeting(now(), false);
+      if (samples) {
+        ++upload_count;
+        uploaded_samples += samples;
+      }
+      return true;
+    }
+  }
+  if (tx_enabled && connection == connection_epoch) {
+    history.finish(now(), greeting ? "greeting_send_failed" : "websocket_send");
+    net_down = true;
+  }
+  return false;
+}
+void receipt(const char *type, const std::string &id) {
+  std::lock_guard<std::mutex> lock(out_mutex);
+  auto o = cJSON_CreateObject();
+  cJSON_AddStringToObject(o, "type", type);
+  cJSON_AddStringToObject(o, "responseId", id.c_str());
+  if (outgoing.size() < 64)
+    outgoing.push_back(stringify(o));
+  else
+    fail_queue(1);
+}
+void clear_audio(bool notify) {
+  std::lock_guard<std::mutex> lock(play_mutex);
+  board::silence();
+  tone_request = false;
+  tone_complete = false;
+  for (auto &id : playback.cancel())
+    if (notify)
+      receipt("playback.cancelled", id);
+}
+void gate_off() {
+#if PIKOO_CAMERA_COMPANION
+  narration = Narration::None;
+#endif
+  wake_cancel_diagnostics();
+  uploading = false;
+  capture_active = false;
+  if (audio_ready && !sync_capture()) history.note(now(), "microphone_stop");
+  ++stream_epoch;
+  wakes.reset();
+  if (upload_queue) xQueueReset(upload_queue);
+}
+void end_socket() {
+  {
+    std::lock_guard<std::mutex> lock(body_mutex);
+    body.cancel();
+  }
+  const auto stopping_at = esp_timer_get_time();
+  tx_enabled = false;
+  ++connection_epoch;
+  {
+    std::lock_guard<std::mutex> lock(tx_mutex);
+    control_queue.clear();
+  }
+  voice_connected = false;
+  gate_off();
+  active = false;
+  awake = false;
+  continuous_audio = false;
+  live_stream.clear(live_stream.epoch + 1);
+  clear_audio(false);
+  if (ws) {
+    // close(timeout) sends its CLOSE frame with portMAX_DELAY in the pinned
+    // client. Wake blocked socket IO first, then join before freeing anything.
+    pikoo::abort_tunnel(tls_transport);
+    // Shutdown must precede this lock: the sender may be blocked in TLS IO.
+    std::lock_guard<std::mutex> lock(tx_io_mutex);
+    esp_websocket_client_stop(ws);
+    esp_websocket_client_destroy(ws);
+    ws = nullptr;
+  }
+  pikoo::release_frame_writer();
+  if (websocket_transport) {
+    esp_transport_destroy(websocket_transport);
+    websocket_transport = nullptr;
+  }
+  if (tls_transport) {
+    esp_transport_destroy(tls_transport);
+    tls_transport = nullptr;
+  }
+  mbedtls_platform_zeroize(headers.data(), headers.size());
+  headers.clear();
+  {
+    local_audio_at = 0;
+    local_interrupt_gate = local_interrupt_ack = false;
+    local_interrupt_quiet = 0;
+    backend.end_session();
+    agent.flush_context();
+    if (!family_ready) family.clear_context();
+    agent.reset();
+  }
+  net_open = false;
+  net_down = false;
+  overflow = false;
+  {
+    std::lock_guard<std::mutex> l(in_mutex);
+    incoming.clear();
+  }
+  {
+    std::lock_guard<std::mutex> l(play_mutex);
+    playback.reset();
+  }
+  {
+    std::lock_guard<std::mutex> l(out_mutex);
+    outgoing.clear();
+  }
+  transport_stop_max_us =
+      std::max(transport_stop_max_us.load(),
+               uint32_t(esp_timer_get_time() - stopping_at));
+}
+void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
+  auto e = static_cast<esp_websocket_event_data_t *>(data);
+  if (id == WEBSOCKET_EVENT_CONNECTED) {
+    int fd = esp_transport_get_socket(tls_transport), enabled = 1;
+    int result =
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled));
+    ESP_LOGI("pikoo", "low latency socket configured=%d", result == 0);
+    history.phase(now(), "websocket");
+    health.live_rx.beat(now());
+    net_open = true;
+    return;
+  }
+  if (id == WEBSOCKET_EVENT_DISCONNECTED || id == WEBSOCKET_EVENT_CLOSED) {
+    voice_connected = false;
+    if (e && e->close_status_code)
+      close_code = e->close_status_code;
+    if (tx_enabled) history.finish(now(), "remote_close", close_code);
+    net_down = true;
+    gate_off();
+    board::silence();
+    return;
+  }
+  if (id == WEBSOCKET_EVENT_ERROR) {
+    voice_connected = false;
+    if (e) {
+      int status = e->error_handle.esp_ws_handshake_status_code;
+      const int proxy_status = pikoo::tunnel_status(tls_transport);
+      if (status == 401 || status == 403 || proxy_status == 403 ||
+          proxy_status == 407)
+        close_code = 4003;
+      else if (status == 429)
+        close_code = 429;
+    }
+    if (tx_enabled)
+      history.finish(now(), close_code == 4003 ? "authentication" :
+                     close_code == 429 ? "rate_limit" :
+                     e && (e->error_handle.esp_tls_stack_err || e->error_handle.esp_tls_cert_verify_flags)
+                       ? "tls_error" : "websocket_error", close_code);
+    net_down = true;
+    return;
+  }
+  if (id != WEBSOCKET_EVENT_DATA || !e)
+    return;
+  health.live_rx.beat(now());
+  if (e->op_code == 8 && e->data_len >= 2) {
+    close_code = (uint8_t(e->data_ptr[0]) << 8) | uint8_t(e->data_ptr[1]);
+    return;
+  }
+  if (e->op_code != 1 && e->op_code != 0)
+    return;
+  if (e->op_code == 1 && e->payload_offset == 0)
+    fragment.clear();
+  if (e->data_len < 0 ||
+      fragment.size() + e->data_len > pikoo::LiveAgent::MessageLimit) {
+    fail_queue(2);
+    return;
+  }
+  fragment.append(e->data_ptr, e->data_len);
+  if (e->fin && e->payload_offset + e->data_len == e->payload_len) {
+    std::lock_guard<std::mutex> lock(in_mutex);
+    if (incoming.size() < 32)
+      incoming.push_back(std::move(fragment));
+    else
+      fail_queue(3);
+    fragment.clear();
+  }
+}
+void begin(bool replace_socket = true) {
+  if (local_wake_test())
+    return;
+  if (!audio_ready || !audio_enabled) {
+    rgb_failure();
+    return;
+  }
+  if (muted || !network_ready() || time(nullptr) < 1700000000) {
+    session.state = muted ? State::Muted : State::Offline;
+    rgb_failure();
+    return;
+  }
+  if (replace_socket)
+    end_socket();
+  if (!agent_ready || agent_config.live.url.empty()) {
+    session.state = State::AuthError;
+    rgb_failure();
+    return;
+  }
+  close_code = 0;
+  history.phase(now(), "live_setup");
+  session.wake(now());
+  active = true;
+  awake = true;
+  connecting_at = now();
+  ++reconnect_count;
+  ws_uri = agent_config.live.url;
+  headers =
+      agent_config.live.api_key.empty()
+          ? ""
+          : "Authorization: " + agent_config.live.authorization() + "\r\n";
+  // The public external-transport API exposes the owned TLS socket, allowing
+  // TCP_NODELAY. Otherwise split WS header/payload writes can stall on Nagle.
+  tls_transport = pikoo::service_transport(agent_config.network);
+  if (!tls_transport) {
+    history.finish(now(), "tls_init");
+    net_down = true;
+    return;
+  }
+  esp_transport_set_default_port(tls_transport, 443);
+  websocket_transport = esp_transport_ws_init(tls_transport);
+  if (!websocket_transport) {
+    history.finish(now(), "websocket_transport");
+    net_down = true;
+    return;
+  }
+  esp_transport_set_default_port(websocket_transport, 443);
+  auto path = pikoo::endpoint(ws_uri, "wss").path;
+  esp_transport_ws_config_t transport_config{};
+  transport_config.ws_path = path.c_str();
+  transport_config.headers = headers.c_str();
+  transport_config.propagate_control_frames = true;
+  if (esp_transport_ws_set_config(websocket_transport, &transport_config) !=
+      ESP_OK) {
+    history.finish(now(), "websocket_config");
+    net_down = true;
+    return;
+  }
+  esp_websocket_client_config_t cfg{};
+  cfg.uri = ws_uri.c_str();
+  cfg.headers = headers.c_str();
+  cfg.ext_transport = websocket_transport;
+  cfg.crt_bundle_attach = esp_crt_bundle_attach;
+  cfg.disable_auto_reconnect = true;
+  cfg.buffer_size = 8192;
+  cfg.task_stack = 12288;
+  cfg.task_core_id_set = true;
+  cfg.task_core_id = 1;
+  cfg.task_prio = 5;
+  cfg.network_timeout_ms = 10000;
+  cfg.ping_interval_sec = 20;
+  ws = esp_websocket_client_init(&cfg);
+  if (!ws) {
+    history.finish(now(), "websocket_init");
+    net_down = true;
+    return;
+  }
+  if (!pikoo::bind_frame_writer(websocket_transport, tls_transport)) {
+    history.finish(now(), "frame_writer");
+    net_down = true;
+    return;
+  }
+  tx_enabled = true;
+  if (esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, socket_event, nullptr) != ESP_OK ||
+      esp_websocket_client_start(ws) != ESP_OK) {
+    history.finish(now(), "websocket_start");
+    net_down = true;
+  }
+}
