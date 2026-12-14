@@ -4,6 +4,16 @@
 
 三种实验板型使用同一套 [Agent Core](../firmware/core/README.zh-CN.md)。孩子可以请双眼板眨眼，也可以和圆板一起读卡片。这些差异来自板型配置、[硬件插件和对应的 Skill](../firmware/plugins/README.zh-CN.md)。Live 和推理模型运行在配置的服务端，设备负责判断授权并执行动作。[项目总览](../README.zh-CN.md) · [跟踪任务](agent-execution.zh-CN.md)
 
+### 一次请求，三种保留时间
+
+“把我们试飞纸飞机的过程写下来。”同一次请求可以产生一段口头回复、一条记录最后一次调整的简短进度和一份完整报告。三者的完成条件各自独立。没有存储卡也可以继续实验。
+
+| 判断 | 负责模块 | 依据 |
+|---|---|---|
+| 模型可以看到什么 | [会话与策略](capabilities.zh-CN.md) | 本轮请求、相关上下文、可用工具和相应 Skill。私有设定来自 [USB 配置](configuration.zh-CN.md)。 |
+| 哪些内容确实播过 | [播放与记忆](context-memory.zh-CN.md) | 对应代次完成播放的内容。打断或对齐不可靠时可能少记。 |
+| 哪些内容可以再次打开 | [文件服务](storage.zh-CN.md) | 完整创作正文、本地授权和成功的写卡回执。 |
+
 ## 从接线到可调用能力
 
 ```mermaid
@@ -48,7 +58,8 @@ flowchart TD
 | 会话 | 从 Live 事件和 USB 输入组织上下文，处理插话和最终回传 | [Agent](../firmware/core/pikoo_agent.cpp) |
 | 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [插件与 Skill](../firmware/plugins/README.zh-CN.md) · [注册](../firmware/core/include/pikoo_runtime.hpp) |
 | 策略与工具 | 根据最新发言筛选工具，复查参数与可用性，再顺序执行 | [策略](../firmware/core/include/pikoo_policy.hpp) · [后端](../firmware/core/pikoo_backend.cpp) |
-| 持久化 | 清单或记忆变化后校验快照，一起提交数据和回执 | [记忆](../firmware/core/memory.inc) · [存储](../firmware/platform/esp32/main/agent_storage.cpp) |
+| 记忆 | 会话核对修改与回执，存储任务串行提交 SQLite 事务 | [策略](../firmware/core/memory/storage.inc) · [数据库](../firmware/core/pikoo_store.cpp) · [挂载与队列](../firmware/platform/esp32/main/flash_memory.cpp) |
+| 文件 | 仅接受已授权成品或复核过的照片，文件服务管理编号、验签与删除 | [文件服务](../firmware/core/pikoo_files.cpp) · [作品库](../firmware/platform/esp32/main/library.inc) |
 
 ## 调度与取消
 

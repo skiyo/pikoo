@@ -1,114 +1,104 @@
 # Pikoo
 
-**A real-time AI agent for children, built on ESP32-S3 hardware.**
+**English** · [简体中文](README.zh-CN.md) · [pikoo.lol](https://pikoo.lol/)
 
-Say “Hi, Pikoo” and ask why the Moon changes shape. With a camera, Pikoo can read a word on a card. With two round displays, it can wink back. Each **hardware plugin** comes with a **Skill** that tells the agent when to use it and how to interpret the result.
+**A real-time, general-purpose AI agent for children and families, running on ESP32-S3.**
 
-[Get started](docs/getting-started.md) · [Explore plugins](firmware/plugins/README.md) · [Run an example](examples/README.md) · [Documentation](docs/README.md) · [简体中文](README.zh-CN.md)
+Fold a paper plane together. Ask what makes it turn. The next day, ask which wing you changed. Pikoo can keep a short note about the experiment. Ask for a written flight log and an Audio Board with a card can keep the whole document, too.
+
+**Try it** · [Family activities](docs/agent.md) → [Choose a board](#experimental-boards) → [First setup](docs/getting-started.md)
+
+**Build it** · [Architecture](docs/architecture.md) → [Offline examples](examples/README.md) → [Plugin SDK](docs/plugin-sdk.md) · [All guides](docs/README.md)
+
+> **Development build · 3.0.0-dev.** These examples describe implemented paths. Physical-board, provider and child speech acceptance is pending. Existing devices need a [layout check](docs/storage.md) before an upgrade.
 
 ## What Pikoo can do
 
-| Try saying | What happens | What you need |
+Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool requests also need the reasoning service (LLM). Check the receipt before assuming a change took effect.
+
+| Try saying | What to look for | Conditions and limits |
 |---|---|---|
-| “Why does the Moon change shape?” Then “Can you explain it with a ball?” | Pikoo follows the topic across turns. [Interrupt](docs/conversation-lifecycle.md) a long answer and ask for a shorter one. | Either voice board + Live |
-| “Read this word.” After the answer, “What does it mean?” | Review the [photo](docs/camera.md) and press K1 or tap the check mark to send it. Ask about the word once Pikoo reads it. | Audio Board + camera, rear display and vision model |
-| “Remember that Lin likes planets.” Later, “What does Lin like?” | The [shared preference](docs/context-memory.md) survives a restart. Use a name because Pikoo cannot identify speakers. | Writable storage |
-| “Add cardboard to my shopping list.” Then “What's on my list?” | Pikoo [reads the list back](docs/usage.md) before a craft project. Ask to remove the exact item when finished. | Writable storage |
-| “Will it rain in Shanghai tomorrow?” | Pikoo checks the local date and looks up a forecast for the city. Review the source before planning a walk. | Synced clock + Search |
-| “How many moons does Mars have? Find a NASA source.” | Pikoo [searches the web](docs/usage.md#time-weather-and-search) and returns links you can check together. | Search |
-| “Blink your left eye.” Then “Look right.” | The [animated eyes](docs/dualeye.md) blink and turn. Left and right are from the viewer's perspective. | DualEye |
-| “A bit louder, then turn off the screen.” | Pikoo raises the volume within its limit and checks the screen separately. A failed second step leaves the first change in place. | Volume + display |
-| “Don't open the camera.” | The [permission check](docs/capabilities.md) blocks an open action. A photo upload also requires physical confirmation. | Audio Board |
+| “Why does the Moon change shape? Can you show me with a ball?” | [Follow up](docs/conversation-lifecycle.md) or interrupt. | Wait for the greeting on Audio Board. If it fails, check the connection. |
+| “Any sky events coming up?” | Ask for the observing location, date and [sources](docs/usage.md). | LLM + Search. Check the source if results disagree. |
+| “Write a poem about the Moon.” | Look for the title in [My Works](docs/storage.md). | LLM, Audio Board and authorized card. An incomplete work has no successful save receipt. |
+| “Where did we leave off with our plane?” | Resume from a [confirmed step](docs/context-memory.md). | Needs a saved note. Give a title if several projects fit. |
+| “What could we do today?” | Pikoo may suggest continuing once and wait for a reply. | Only with a suitable note. Decline to stop suggestions this session. |
+| “Tell me a story I haven't heard.” | Recent summaries help avoid familiar plots. | Limited by what was recorded. A summary cannot reproduce every word. |
+| “Remember that I don't eat spicy food.” | [Save a preference](docs/usage.md) and check it later. | LLM + writable memory. Name the person on a shared device. |
+| “Don't remember this.” | Cancel pending learning. Name an existing record separately to delete it. | Ambiguous targets need clarification. Bulk clearing needs confirmation. |
+| “Take a photo of our model car.” | [Review it locally](docs/camera.md) and tap Save to keep a copy. | Audio Board, camera, working review screen and authorized card. No voice-only save. |
+| “What does this word mean?” | Confirm sending just the reviewed picture, then ask about the answer. | Same camera and screen, vision LLM. No card required. Cancel before sending. |
+| “Turn it down and switch off the screen.” | [Check each action](docs/agent-execution.md) separately. | LLM + available plugins. A later failure can leave the new volume in effect. |
 
-For spoken tasks, set up Wi-Fi and a compatible live voice service. Tasks that call tools also use a reasoning model. Adults choose the [services](docs/configuration.md) and can try [local USB memory](docs/usage.md#try-the-local-tools) before connecting any of them.
+## How Pikoo works
 
-## Hardware plugins and Skills
+<a id="what-runs-in-agent-core"></a>
 
-A **plugin** connects a device capability to the agent. Its **Skill** is a short set of instructions for the model. A **tool** is a function the agent can call. Several plugins share a tool, and some only report state.
-
-| Plugin | What it adds |
-|---|---|
-| [`audio`](firmware/plugins/audio/) | Microphone input and speaker playback for live conversation. |
-| [`wake`](firmware/plugins/wake/) | On-device detection of “Hi, Pikoo” in unmuted standby. |
-| [`volume`](firmware/plugins/volume/) | Adjust speaker gain within a configured ceiling and report whether the setting was saved. |
-| [`button`](firmware/plugins/button/) | Map BOOT or K1/K2 to physical actions for the selected board. |
-| [`session`](firmware/plugins/interaction/) | Stop speaking, end a conversation or mute the microphone. |
-| [`display`](firmware/plugins/display/) | Set brightness from 5% to 100% or temporarily switch the screen off. |
-| [`eyes`](firmware/plugins/eyes/) | Draw blinks, gaze and expressions on two round screens. |
-| [`camera`](firmware/plugins/camera/) | Open a local viewfinder, capture a still and wait for review before sharing. |
-| [`touch`](firmware/plugins/touch/) | Handle local screen input, including photo confirmation. |
-| [`rgb`](firmware/plugins/rgb/) | Adjust idle lighting while active microphone and camera indicators take priority. |
-| [`sd`](firmware/plugins/sd/) | [Shared activities and local files](docs/storage.md). Opt in to keep reviewed photos and documents. Memory works without the card. |
-| [`wifi`](firmware/plugins/wifi/) | Connect to configured services and report network state. |
-| [`body`](firmware/plugins/body/) | Read current settings and route supported gestures and session actions. |
-
-[Browse every manifest, Skill and implementation](firmware/plugins/README.md) · [Build a plugin](docs/plugin-sdk.md)
-
-## What runs in Agent Core
-
-[Agent Core](firmware/core/README.md) runs on every board. It manages conversations, selects the Skills and tools available for each turn, checks the latest request and executes calls in order. It can cancel pending work and report which steps actually took effect.
+The board owns the conversation, permissions, hardware actions and storage. Configured providers supply voice, reasoning, vision and web results. [Walk through a request](docs/agent-execution.md) · [System design](docs/architecture.md)
 
 ```mermaid
 flowchart TD
-    V["Speech"] --> L["Live voice service"]
-    L <--> A["Agent Core on ESP32-S3"]
-    U["USB or physical controls"] --> A
-    C["Available plugins and Skills"] --> A
-    A --> R["Reasoning service proposes tools"]
-    R --> P["Check intent, arguments and readiness"]
-    P --> T["Run authorized calls in order"]
-    T --> H["Hardware plugins"]
-    T --> S["Core services"]
-    H --> E["Result or error"]
-    S --> E
-    E --> A
+    U["Speech · buttons · touch · USB"] --> S
+    subgraph Board["ESP32-S3"]
+      S["Session"] <--> A["Agent Core"]
+      N["Private settings · AGENT.md"] --> A
+      A --> P["Check intent and readiness"] --> T["Tools and Skills"] --> H["Hardware plugins"]
+      A <--> M["Memory"]
+      M <--> R["RAM · recent context"]
+      M <--> D["Flash · SQLite"]
+      A --> W["Finished work"] --> F["File service"]
+      H --> F
+    end
+    F <--> C["Optional microSD"]
+    S <--> L["Live"]
+    A <--> Q["LLM"]
+    T <--> E["Search"]
 ```
 
-| Core service | What it does |
-|---|---|
-| [`device`](firmware/core/device/) | Discover capabilities and read live state, such as whether the microphone is active. |
-| [`memory`](firmware/core/memory/) | Save, find, correct and delete shared records. Manage shopping and to-do lists. |
-| [`clock`](firmware/core/clock/) | Read synchronized local time and resolve dates such as “tomorrow”. |
-| [`search`](firmware/core/search/) | Search the web, check forecasts and read public pages when extraction is configured. |
+## Memory
 
-There are [20 tools](docs/family-tools.md) across the full catalog. The model sees a smaller selection when hardware, configuration or permission is missing. [Follow one request](docs/agent-execution.md)
+Ask Pikoo to remember a fact, or return to an experiment without dictating a note. A shared activity can keep its own goal, title and last confirmed step. Short-lived conversation text stays in RAM. Compact records and lists live in onboard SQLite. The adult who sets up the device can supply a private, read-only household profile through `AGENT.md`. [How recall works](docs/context-memory.md) · [Storage and backups](docs/storage.md)
 
-## Hi Pikoo wake model
+## Files & creations
 
-The two voice boards listen locally for **“Hi, Pikoo”** in unmuted standby. Say it as one phrase. The detector accepts “Piku” and “Piko”. It signals a wake event. Live handles speech once connected.
-
-| Detector | Details |
-|---|---|
-| Model | [Streaming INT8 TFLite](models/hi-pikoo/README.md) · 516,016 bytes · 16 kHz mono |
-| Decision | Run inference every 30 ms. Trigger when the mean of the last three scores reaches `679/768`. |
-| Evidence | On a reused host test set, all 60 synthetic targets triggered and 2 of 300 negatives triggered. Both false positives sounded similar to the wake phrase. |
-
-**Child speech validation is still pending.** Pauses, timing and similar words affect detection. [Model card](models/hi-pikoo/MODEL_CARD.md) · [Training and evaluation](training/README.md)
+A poem can have a short memory and a complete Markdown file. The [Audio Board library](docs/storage.md) keeps selected JPEG photos and finished writing on optional microSD. Browsing works locally. Reading a work aloud sends its text to Live after physical confirmation. Forgetting a memory leaves the file intact.
 
 ## Experimental boards
 
-All three profiles target ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB. Choose a starting point by the interaction you want.
+All three use ESP32-S3, 16 MiB Flash, 8 MiB octal PSRAM, USB, Agent Core and SQLite. [Board profiles](docs/hardware-profiles.md) · [Wiring](docs/hardware.md)
 
-| Board | Best first experiment | Profile |
-|---|---|---|
-| [Waveshare Audio Board v1.1](docs/audio-board.md) | Chat with K2. Hold K1 for a local preview with the OV5640 camera and SKU 30499 rear touch display. | [`waveshare-audio-v1.1`](firmware/boards/waveshare-audio-v1.1.json) |
-| [Waveshare DualEye 1.28](docs/dualeye.md) | Start a voice session with BOOT and ask the two round screens to blink. Use the non-touch board. | [`waveshare-dualeye-1.28`](firmware/boards/waveshare-dualeye-1.28.json) |
-| [ESP32-S3 Core](docs/local-agent.md) | Use USB to save a memory and read it after reboot. Add `--wifi` for online text tasks. | [`esp32s3-core`](firmware/boards/esp32s3-core.json) |
+| Profile | Voice and wake | Display and input | Files |
+|---|---|---|---|
+| [Audio Board v1.1](docs/audio-board.md) | Yes | K1/K2, light ring, optional rear touch display and camera | microSD, off by default |
+| [DualEye 1.28](docs/dualeye.md) | Yes | BOOT and two round eye displays, no camera | None |
+| [ESP32-S3 Core](docs/local-agent.md) | Off | USB, optional Wi-Fi for text | None |
+
+## Hardware plugins and Skills
+
+Four [core capabilities](firmware/core/README.md) cover device state, memory, time and search. The [13 plugins](firmware/plugins/README.md) cover hardware and interaction. A Skill guides the model. The device selects from [20 tools](docs/family-tools.md) across the catalog and checks each action again before running it.
+
+### Hi Pikoo wake model
+
+Both voice boards detect “Hi, Pikoo” locally in unmuted standby when wake is enabled. Similar sounds can trigger the detector. [Model card and limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
 
 ## Try it yourself
 
-**Without a board**, prepare [C++17 and cJSON](examples/README.md) and run the two bundled examples from the repository root. They simulate a speaker and a viewfinder without service keys.
+Without a board, [prepare the host dependencies](examples/README.md) and run the speaker and viewfinder simulations from the repository root. No keys required.
 
 ```sh
 bash tools/test-local-agent.sh --examples
 ```
 
-**With a board**, [check the wiring](docs/hardware.md), [build and install](docs/getting-started.md) with ESP-IDF 5.5.5, then [test memory over USB](docs/usage.md#try-the-local-tools). Configure online services when ready. To use your own hardware, start with a [board profile](docs/hardware-profiles.md) and the [plugin SDK](sdk/plugin/README.md).
+With a board, [install on a new device](docs/getting-started.md) and [verify a USB record](docs/usage.md) before setting up [services](docs/configuration.md). Developers can [add a plugin](sdk/plugin/README.md) or [run the tests](docs/development.md).
 
-## Open source and privacy
+## Privacy & control
 
-Pikoo is a development project for adults to build and explore with children. Standby wake audio stays on the device. Active conversations can send speech, relevant memories and search terms to the providers you choose. Review photos together before sending. [Data flow and privacy](SECURITY.md)
+<a id="open-source-and-privacy"></a>
 
-- **Source** · Original code is [Apache-2.0](LICENSE). [Third-party notices](THIRD_PARTY.md) apply to other components.
-- **Weights** · The [Hi Pikoo weights](models/hi-pikoo/LICENSE.md) are available for non-commercial use. The repository includes [training and evaluation code](training/README.md). Recordings and a matching training checkpoint are not included.
-- **Builds** · Agent 3.0 uses [`3.0.0-dev`](VERSION) firmware for new installations. CI checks all three boards and publishes only the model-free Core package. [Build and verification](docs/release.md) · [Contribute](CONTRIBUTING.md)
+Review [what leaves the device](SECURITY.md) together. Active speech, relevant context and limited summary excerpts may reach providers. Anyone with the card can read its files. Adults control the private configuration, automatic memory and file consent. [USB controls](docs/firmware.md)
+
+## Project status
+
+[Development firmware](VERSION) · [Hardware acceptance](docs/stability.md) · [Build and distribution](docs/release.md) · [Contributing](CONTRIBUTING.md)
+
+CI builds three profiles and distributes only the model-free Core package. Original code is [Apache-2.0](LICENSE). The [wake weights](models/hi-pikoo/LICENSE.md) have separate non-commercial terms. [Third-party notices](THIRD_PARTY.md)

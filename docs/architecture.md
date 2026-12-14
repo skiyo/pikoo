@@ -4,6 +4,16 @@
 
 The same [Agent Core](../firmware/core/README.md) runs the three experimental boards. A child can ask for a wink on DualEye or read a card with Audio Board. The difference starts with a board profile, then a [hardware plugin and its Skill](../firmware/plugins/README.md). Live and the reasoning model run at configured endpoints. The board owns permission checks and hardware execution. [System overview](../README.md) · [Trace a task](agent-execution.md)
 
+### One request, three lifetimes
+
+“Write up our paper plane trials.” A turn can produce a spoken reply, a short record of the last confirmed adjustment and a complete report. Each has its own completion condition. The flight log remains a valid project with or without a card.
+
+| Decision | Owner | Evidence |
+|---|---|---|
+| What may the model see? | [Session and policy](capabilities.md) | Current request, selected context, enabled tools and relevant Skills. Private settings come from [USB configuration](configuration.md). |
+| What was actually heard? | [Playback and memory](context-memory.md) | Completed playback in the matching generation. Interrupted or uncertain text can be omitted. |
+| What can be reopened? | [File service](storage.md) | Complete authored text, local opt-in and a successful card write receipt. |
+
 ## From wiring to a callable capability
 
 ```mermaid
@@ -48,7 +58,8 @@ The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and nativ
 | Session | Live events and USB requests → task context, interruption and final delivery | [Agent](../firmware/core/pikoo_agent.cpp) |
 | Capabilities | Compiled plugins and probes → connection snapshot, permission labels and available Skills | [Plugins and Skills](../firmware/plugins/README.md) · [Registration](../firmware/core/include/pikoo_runtime.hpp) |
 | Policy and tools | Latest user text → eligible schemas → argument and availability checks → ordered execution | [Policy](../firmware/core/include/pikoo_policy.hpp) · [Backend](../firmware/core/pikoo_backend.cpp) |
-| Persistence | List or memory change → validate snapshot, commit data and receipt together | [Memory](../firmware/core/memory.inc) · [Storage](../firmware/platform/esp32/main/agent_storage.cpp) |
+| Memory | The session validates the change and receipt. A storage worker serializes SQLite transactions. | [Policy](../firmware/core/memory/storage.inc) · [Database](../firmware/core/pikoo_store.cpp) · [Mount and queue](../firmware/platform/esp32/main/flash_memory.cpp) |
+| Files | The file service accepts authorized work and reviewed photos, assigns IDs and verifies files before use. | [File service](../firmware/core/pikoo_files.cpp) · [Library](../firmware/platform/esp32/main/library.inc) |
 
 ## Scheduling and cancellation
 

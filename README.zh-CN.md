@@ -1,114 +1,104 @@
 # Pikoo
 
-**Pikoo 是为儿童设计的实时硬件 AI Agent，运行在 ESP32-S3 上。**
+[English](README.md) · **简体中文** · [pikoo.lol](https://pikoo.lol/)
 
-说一声“Hi, Pikoo”，问问月亮为什么会变弯。接上相机和屏幕，Pikoo 就能陪孩子读一个生词。换成两块圆屏，它还能朝你眨眨眼。每个硬件插件都带有一份 **Skill**，告诉模型什么时候能用这项能力、怎样判断操作是否成功。
+**Pikoo 是运行在 ESP32-S3 上的通用实时 AI Agent，供孩子和家人一起探索。**
 
-[快速开始](docs/getting-started.zh-CN.md) · [浏览插件](firmware/plugins/README.zh-CN.md) · [运行样例](examples/README.zh-CN.md) · [全部文档](docs/README.zh-CN.md) · [English](README.md)
+和孩子折一架纸飞机，问问它为什么总往左拐。第二天再问“昨天我们折了哪边的机翼？”Pikoo 可以留下简短的实验进度。如果还想留一份完整的试飞记录，可以请它写出来，保存在圆板的存储卡上。
+
+**一起体验** · [亲子实验](docs/agent.zh-CN.md) → [选择板型](#实验板型) → [首次搭建](docs/getting-started.zh-CN.md)
+
+**参与开发** · [系统架构](docs/architecture.zh-CN.md) → [离线示例](examples/README.zh-CN.md) → [插件 SDK](docs/plugin-sdk.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
+
+> **开发版 · 3.0.0-dev。** 以下示例说明代码已实现的交互路径，板上体验、真实服务和儿童语音仍待验收。已有设备升级前先[核对分区布局](docs/storage.zh-CN.md)。
 
 ## Pikoo 能做什么
 
-| 试着这样说 | 接下来会发生什么 | 需要什么 |
+语音示例需要语音板、Wi-Fi 和兼容的 Live 服务。调用工具还需配置推理服务（LLM）。涉及写入或控制时，以设备回执为准。
+
+| 试着这样说 | 接下来观察什么 | 条件和限制 |
 |---|---|---|
-| “月亮为什么会变弯？”接着问“能用皮球给我讲讲吗？” | 在[同一次对话](docs/conversation-lifecycle.zh-CN.md)中接着追问。回答太长时，可以插话，请它讲得简单一点。 | 任一语音板和 Live |
-| “读一下这个词。”听到答案后再问“它是什么意思？” | 先在屏幕上[复核照片](docs/camera.zh-CN.md)，按 K1 或点对勾确认发送。读完后可以围绕同一页追问。 | 圆板、相机、背屏和视觉模型 |
-| “记住小林喜欢行星。”过几天再问“小林喜欢什么？” | [偏好](docs/context-memory.zh-CN.md)存在板上，重启后仍可查找。家庭成员共享记忆，Pikoo 不识别说话人，要说清是谁的偏好。 | 可写的板载存储 |
-| “把硬纸板加入购物清单。”再问“清单上有什么？” | 做手工前[核对材料](docs/usage.zh-CN.md)，买到后可以指明条目，请它从清单中移除。 | 可写的板载存储 |
-| “明天上海会下雨吗？” | 根据本地日期和城市查天气，出门前一起核对预报来源。 | 已校时并启用 Search |
-| “火星有几颗卫星？帮我找一下 NASA 的资料。” | [检索公开网页](docs/usage.zh-CN.md#时间天气和搜索)，返回来源链接，方便大人和孩子一起查证。 | Search |
-| “眨一下左眼。”再说“向右看。” | [两块圆屏](docs/dualeye.zh-CN.md)按面对设备的人的左右方向做出表情。眼睛由屏幕绘制。 | 双眼板 |
-| “声音大一点，再关掉屏幕。” | 先在音量上限内调节，再检查屏幕是否熄灭。即使第二步失败，第一步已经生效的设置也会保留。 | 音量和显示插件 |
-| “不要打开相机。” | [授权检查](docs/capabilities.zh-CN.md)会拒绝打开相机。即使说“发送”，也不能代替本机确认。 | 圆板 |
+| “月亮为什么有时是弯的？能用皮球讲讲吗？” | [接着追问](docs/conversation-lifecycle.zh-CN.md)，也可以插话。 | 圆板等问候结束再说。没听到问候时先检查连接。 |
+| “帮我查查最近有什么天文现象。” | 补充观测地点，和孩子核对日期和[来源](docs/usage.zh-CN.md)。 | 需要 LLM 和 Search。结果冲突时查看原始资料。 |
+| “帮我写一首关于月亮的诗。” | 到[我的作品](docs/storage.zh-CN.md)里找标题。 | 需要 LLM、圆板和已授权的卡。正文不完整时不能算保存成功。 |
+| “我们上次那个纸飞机改到哪一步了？” | 从[已确认的进度](docs/context-memory.zh-CN.md)继续。 | 需要已保存的记录。找出好几架时补充名字。 |
+| “今天我们做什么？” | 有合适的记录时，Pikoo 可以提议接着做一次，等你同意。 | 拒绝后本次会话不再推荐。 |
+| “给我讲一个以前没讲过的故事。” | 参考最近的摘要避开熟悉的情节。 | 取决于已保留的记录。摘要无法逐字复述。 |
+| “记住我不吃辣。” | [保存偏好](docs/usage.zh-CN.md)，稍后再查。 | 需要 LLM 和可写记忆。多人使用时说清是谁。 |
+| “别记住这件事。” | 取消待整理内容。要遗忘以前保存的记录，需另行指明。 | 目标含糊时先澄清，批量清空需要再次确认。 |
+| “拍一张我们做的小汽车。” | [本机复核](docs/camera.zh-CN.md)，想留底再点保存。 | 需要圆板、相机、可靠的复核屏和已授权的卡。语音不能代替保存手势。 |
+| “这个英文单词是什么意思？” | 单独确认发送当前照片，听完解释再追问。 | 圆板相机、复核屏和视觉 LLM。无需卡，发送前可取消。 |
+| “声音小一点，再把屏幕关掉。” | [分别核对两步结果](docs/agent-execution.zh-CN.md)。 | 需要 LLM 和对应插件。关屏失败时音量可能已经改变。 |
 
-语音交互需要 Wi-Fi 和兼容的实时语音服务 Live。需要调用工具的任务还会使用推理模型。家长可以先通过 [USB 验证本地记忆](docs/usage.zh-CN.md#尝试本地工具)，再决定接入哪些[在线服务](docs/configuration.zh-CN.md)。
+## Pikoo 如何工作
 
-## 硬件插件与 Skill
+<a id="agent-core-负责什么"></a>
 
-**插件**把设备能力接入 Agent，**Skill** 是给模型的使用说明，**工具**是 Agent 可以调用的函数。多个插件可以共用一个工具，也有些插件只报告状态。
-
-| 插件 | 能做什么 |
-|---|---|
-| [`audio`](firmware/plugins/audio/) | 用麦克风收音，通过扬声器播放实时对话。 |
-| [`wake`](firmware/plugins/wake/) | 在未静音的待机状态下，本地检测“Hi, Pikoo”。 |
-| [`volume`](firmware/plugins/volume/) | 在设定上限内调节音量，分别报告是否生效、是否保存。 |
-| [`button`](firmware/plugins/button/) | 按板型处理 BOOT 或 K1、K2 的实体按键操作。 |
-| [`session`](firmware/plugins/interaction/) | 打断播报、结束对话或关闭麦克风。 |
-| [`display`](firmware/plugins/display/) | 在 5% 到 100% 之间调节亮度，或临时熄屏。 |
-| [`eyes`](firmware/plugins/eyes/) | 在两块圆屏上绘制眨眼、视线和表情。 |
-| [`camera`](firmware/plugins/camera/) | 本地取景、拍照，等待用户复核后决定是否发送。 |
-| [`touch`](firmware/plugins/touch/) | 处理屏幕触控，包括对照片发送的确认。 |
-| [`rgb`](firmware/plugins/rgb/) | 调节待机灯效。麦克风和相机工作时，状态指示优先。 |
-| [`sd`](firmware/plugins/sd/) | [任务记忆和本机文件](docs/storage.zh-CN.md)。授权后可保存照片和完整作品，拔卡仍可使用板载记忆。 |
-| [`wifi`](firmware/plugins/wifi/) | 连接配置好的在线服务并报告网络状态。 |
-| [`body`](firmware/plugins/body/) | 读取设备设置，把表情和会话动作交给对应的执行器。 |
-
-[查看全部插件声明、Skill 与实现](firmware/plugins/README.zh-CN.md) · [开发自己的插件](docs/plugin-sdk.zh-CN.md)
-
-## Agent Core 负责什么
-
-每块板都运行同一套 [Agent Core](firmware/core/README.zh-CN.md)。它管理对话，逐轮选择可用的 Skill 和工具，核对用户刚刚提出的要求，依次执行动作。用户打断时，它会取消尚未完成的任务，并依据回执判断哪些步骤已经生效。
+设备负责会话、权限、硬件执行和本地存储。语音、推理、视觉和网页检索由配置的服务提供。[跟踪一次请求](docs/agent-execution.zh-CN.md) · [系统设计](docs/architecture.zh-CN.md)
 
 ```mermaid
 flowchart TD
-    V["语音"] --> L["Live 实时语音服务"]
-    L <--> A["ESP32-S3 上的 Agent Core"]
-    U["USB 或实体操作"] --> A
-    C["当前可用的插件与 Skill"] --> A
-    A --> R["推理服务提出工具调用"]
-    R --> P["核对意图、参数和就绪状态"]
-    P --> T["按顺序执行已授权的调用"]
-    T --> H["硬件插件"]
-    T --> S["核心服务"]
-    H --> E["执行结果或错误"]
-    S --> E
-    E --> A
+    U["语音 · 按键 · 触控 · USB"] --> S
+    subgraph Board["ESP32-S3"]
+      S["会话控制"] <--> A["Agent Core"]
+      N["私有配置 · AGENT.md"] --> A
+      A --> P["核对意图与就绪状态"] --> T["工具与 Skill"] --> H["硬件插件"]
+      A <--> M["记忆管理"]
+      M <--> R["RAM · 近期上下文"]
+      M <--> D["Flash · SQLite"]
+      A --> W["完整作品"] --> F["文件服务"]
+      H --> F
+    end
+    F <--> C["可选 microSD"]
+    S <--> L["Live"]
+    A <--> Q["LLM"]
+    T <--> E["Search"]
 ```
 
-| 核心服务 | 能做什么 |
-|---|---|
-| [`device`](firmware/core/device/) | 发现当前设备有哪些能力，读取麦克风是否工作等实时状态。 |
-| [`memory`](firmware/core/memory/) | 保存、检索、更正和删除共享记忆，管理购物清单与待办。 |
-| [`clock`](firmware/core/clock/) | 读取同步后的本地时间，为“明天”这样的相对日期提供依据。 |
-| [`search`](firmware/core/search/) | 联网检索、查天气，配置网页提取服务后还能读取公开网页。 |
+## 记忆
 
-完整目录有 [20 个工具](docs/family-tools.zh-CN.md)。硬件、配置或授权条件不足时，模型能选择的工具会相应减少。[跟踪一次任务](docs/agent-execution.zh-CN.md)
+可以明确要求记住一件事，也可以在实验有进展后自然接续。每段共同经历都有自己的目标、标题和已确认进度。对话原文短时留在 RAM，精简记忆和清单写入板载 SQLite。配置设备的大人可以通过私有 `AGENT.md` 提供只读家庭资料。[记忆如何接续](docs/context-memory.zh-CN.md) · [存储与备份](docs/storage.zh-CN.md)
 
-## Hi Pikoo 唤醒模型
+## 文件与创作
 
-两块语音板在未静音的待机状态下本地检测 **“Hi, Pikoo”**。请连贯地说完整句，支持 Piku 和 Piko 两种读音。检测器负责发出唤醒信号，连上 Live 后才开始实时语音交互。
-
-| 项目 | 说明 |
-|---|---|
-| 模型 | [流式 INT8 TFLite](models/hi-pikoo/README.zh-CN.md)，516,016 字节，16 kHz 单声道 |
-| 触发 | 每 30 ms 推理一次，最近三次得分的平均值达到 `679/768` 时唤醒。 |
-| 测试 | 在复用的主机回归集上，60 条合成目标语音全部命中，300 条负样本中有 2 条近音误触发。 |
-
-**儿童真实语音验收尚未完成。** 停顿、发音节奏和近音词都会影响检测。[模型卡](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练与评估](training/README.zh-CN.md)
+一首诗可以留下一段简短记忆，也可以成为一份完整的 Markdown 文件。[圆板作品库](docs/storage.zh-CN.md)把主动保存的 JPEG 照片和创作成品写入可选 microSD。浏览在本地进行，确认朗读后正文才发给 Live。遗忘记忆不会删除文件。
 
 ## 实验板型
 
-三种板型均使用 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB。可以按想试的交互方式选板。
+三种板型共用 ESP32-S3、16 MiB Flash、8 MiB 八线 PSRAM、USB、Agent Core 和 SQLite。[板型配置](docs/hardware-profiles.zh-CN.md) · [接线](docs/hardware.zh-CN.md)
 
-| 板型 | 第一个实验 | 板型配置 |
-|---|---|---|
-| [微雪 Audio Board v1.1 圆板](docs/audio-board.zh-CN.md) | 按 K2 开始对话。装上 OV5640 和 SKU 30499 背部触屏后，长按 K1 本地取景。 | [`waveshare-audio-v1.1`](firmware/boards/waveshare-audio-v1.1.json) |
-| [微雪 DualEye 1.28 双眼板](docs/dualeye.zh-CN.md) | 选非触摸版，按 BOOT 开始对话，请它在两块圆屏上眨眨眼。 | [`waveshare-dualeye-1.28`](firmware/boards/waveshare-dualeye-1.28.json) |
-| [ESP32-S3 Core 最小板](docs/local-agent.zh-CN.md) | 用 USB 保存一条记忆，重启后读回。构建时加 `--wifi` 可接入在线文本任务。 | [`esp32s3-core`](firmware/boards/esp32s3-core.json) |
+| 板型 | 语音与唤醒 | 画面与操作 | 文件 |
+|---|---|---|---|
+| [Audio Board v1.1](docs/audio-board.zh-CN.md) | 支持 | K1/K2、灯环、可选背部触屏和相机 | microSD，默认关闭 |
+| [DualEye 1.28](docs/dualeye.zh-CN.md) | 支持 | BOOT 和双圆屏表情，无相机 | 无 |
+| [ESP32-S3 Core](docs/local-agent.zh-CN.md) | 默认关闭 | USB，可加 Wi-Fi 做文本实验 | 无 |
+
+## 硬件插件与 Skill
+
+[四项核心能力](firmware/core/README.zh-CN.md)负责设备状态、记忆、时钟和搜索。[13 个插件](firmware/plugins/README.zh-CN.md)接入硬件和交互。Skill 告诉模型如何使用能力。设备从全目录的 [20 个工具](docs/family-tools.zh-CN.md)中筛选可用项，执行前再次检查权限和状态。
+
+### Hi Pikoo 唤醒模型
+
+两块语音板启用唤醒后，在未静音的待机状态下本地检测“Hi, Pikoo”。近音可能误触。[模型卡与限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
 
 ## 动手试试
 
-**手边没有开发板**，先按[样例说明](examples/README.zh-CN.md)准备 C++17 和 cJSON，在仓库根目录运行下面的命令。两个样例分别模拟扬声器和取景器，无需服务密钥。
+没有开发板时，先[准备主机依赖](examples/README.zh-CN.md)，再从仓库根目录运行扬声器和取景器模拟，无需密钥。
 
 ```sh
 bash tools/test-local-agent.sh --examples
 ```
 
-**已经有开发板**，先[核对接线](docs/hardware.zh-CN.md)，用 ESP-IDF 5.5.5 [构建并首装](docs/getting-started.zh-CN.md)，再通过 [USB 验证记忆](docs/usage.zh-CN.md#尝试本地工具)。按需配置在线服务。接入自有硬件可以从[板型配置](docs/hardware-profiles.zh-CN.md)和[插件 SDK](sdk/plugin/README.md)开始。
+有开发板时，先[首装新设备](docs/getting-started.zh-CN.md)，用 [USB 验证记忆](docs/usage.zh-CN.md)，再[接入服务](docs/configuration.zh-CN.md)。开发者可以[添加插件](sdk/plugin/README.md)或[运行测试](docs/development.zh-CN.md)。
 
-## 开源与隐私
+## 隐私与控制
 
-Pikoo 处于开发阶段，供家长和开发者搭建后与孩子一起探索。待机唤醒音频留在本机。对话期间，语音、相关记忆和搜索词可能会发给你选择的服务。发送照片前请一起检查画面。[数据流向与隐私](SECURITY.zh-CN.md)
+<a id="开源与隐私"></a>
 
-- **源码**　原创代码采用 [Apache-2.0](LICENSE)，其他组件见[第三方声明](THIRD_PARTY.zh-CN.md)。
-- **权重**　[Hi Pikoo 权重](models/hi-pikoo/LICENSE.md)仅供非商业使用。仓库提供[训练和评估代码](training/README.zh-CN.md)，不含录音语料和对应的训练检查点。
-- **构建**　Agent 3.0 目前提供面向新装的 [`3.0.0-dev`](VERSION) 开发固件。CI 校验三块板，只提供不含模型的 Core 包。[构建与验证](docs/release.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+一起查看[数据去向](SECURITY.zh-CN.md)。对话语音、相关上下文和有限的摘要整理片段可能发给服务商。持卡人能读取文件。大人可以管理私有配置、自动记忆和文件授权。[USB 控制](docs/firmware.zh-CN.md)
+
+## 项目状态
+
+[开发版固件](VERSION) · [实机验收](docs/stability.zh-CN.md) · [构建与分发](docs/release.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+
+CI 构建三种板型，仅分发不含模型的 Core 包。原创代码采用 [Apache-2.0](LICENSE)，[唤醒权重](models/hi-pikoo/LICENSE.md)另有非商业使用条款。[第三方声明](THIRD_PARTY.zh-CN.md)
