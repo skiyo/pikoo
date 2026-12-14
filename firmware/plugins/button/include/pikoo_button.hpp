@@ -5,6 +5,7 @@ class Button {
  public:
   enum Action { None, Press, Double, Hold };
   explicit Button(bool release_click = false) : release_click_(release_click) {}
+  uint32_t duration() const { return uint32_t(changed_ - pressed_); }
   Action update(bool down, uint64_t now) {
     if (release_click_)
       return update_release(down, now);
@@ -54,6 +55,7 @@ struct KeyEvents {
   bool camera_down = false, camera_up = false, voice_down = false, voice_up = false;
   Button::Action camera = Button::None, voice = Button::None;
   bool chord = false;
+  uint32_t duration = 0;
 };
 
 class KeyPair {
@@ -83,6 +85,7 @@ class KeyPair {
     voice_ = voice;
     e.camera = shutter_.update(camera, at);
     e.voice = talk_.update(voice, at);
+    if (e.voice == Button::Press) e.duration = talk_.duration();
     if (overlap_) {
       e.chord = true;
       e.camera = Button::None;

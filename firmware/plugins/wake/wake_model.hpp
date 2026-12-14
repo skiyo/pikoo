@@ -7,6 +7,7 @@ void wake_reset();
 uint32_t wake_max_inference_us();
 uint32_t wake_inference_count();
 float wake_score();
+float wake_trigger_score();
 float wake_peak_score();
 float wake_raw_peak_score();
 uint32_t wake_detection_count();

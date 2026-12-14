@@ -29,3 +29,7 @@ done
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
   -Ifirmware/plugins/display firmware/tests/lcd147_test.cpp -o firmware/build-host/lcd147-test
 firmware/build-host/lcd147-test
+
+"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+  firmware/simulator/session-trace.cpp -o firmware/build-host/session-trace
+firmware/build-host/session-trace

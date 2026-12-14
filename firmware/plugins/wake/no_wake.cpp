@@ -5,6 +5,7 @@ bool wake_feed(const int16_t *, size_t, bool) { return false; }
 void wake_reset() {}
 uint32_t wake_max_inference_us() { return 0; }
 uint32_t wake_inference_count() { return 0; }
+float wake_trigger_score() { return 0; }
 float wake_score() { return 0; }
 float wake_peak_score() { return 0; }
 float wake_raw_peak_score() { return 0; }

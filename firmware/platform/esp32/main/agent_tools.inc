@@ -153,7 +153,7 @@ void tick_device_action(uint64_t at) {
     return done(nullptr, "preview");
   if (!op.stable)
     op.stable = at;
-  if (at - op.stable < 250 || voice_exit || voice_click)
+  if (at - op.stable < 250 || voice_exit || wakes.pending())
     return;
   // The shutter terminates Live and invalidates the originating backend scope.
   // The JPEG receipt is the real review transition, never a speculative reply.

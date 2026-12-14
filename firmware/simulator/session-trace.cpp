@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hardware-free replay uses the firmware mailbox and trace, including wraparound.
+#include "../plugins/interaction/session_trace.hpp"
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+using namespace pikoo::diagnostic;
+int main() {
+  Trace trace;
+  Inbox inbox;
+  inbox.post({Source::Keyword, 1, 100});
+  assert(!inbox.take(2, 150, false));
+  inbox.post({Source::Keyword, 2, 100});
+  assert(!inbox.take(2, 120, true));
+  assert(!inbox.take(2, 130, false));
+  inbox.post({Source::USB, 3, 100});
+  assert(!inbox.take(3, 851, false));
+  for (unsigned i = 1; i <= 200; ++i) {
+    const uint64_t t = i * 1000;
+    inbox.post({Source::Keyword, i, t, .92f, .02f});
+    inbox.post({Source::K2, i, t + 5, 0, 0, 120});
+    auto w = inbox.take(i, t + 10, false);
+    assert(w.source == Source::K2 && w.duration == 120 && !inbox.pending());
+    trace.begin(w);
+    trace.phase(t + 20, "connected_cue");
+    trace.finish(t + 30, "speaker_write", 0);
+    trace.finish(t + 40, "remote_close", 1000);
+    auto last = trace.latest();
+    assert(last.session == i && !strcmp(last.reason, "speaker_write") && !last.close);
+  }
+  unsigned n = 0;
+  uint64_t previous = 0;
+  trace.dump([&](const Entry &e) {
+    assert(e.at > previous);
+    previous = e.at;
+    ++n;
+  });
+  assert(n == 64);
+  puts("PASS: 200 event races, first failure, expiry and 64-entry trace");
+}

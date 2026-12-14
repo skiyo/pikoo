@@ -38,6 +38,8 @@ static void peak(std::atomic<float> &target,float value) {
   auto before=target.load();
   while(before<value&&!target.compare_exchange_weak(before,value)){}
 }
+static std::atomic<float> trigger_score{0};
+float wake_trigger_score(){return trigger_score.load();}
 float wake_score(){return latest_score.load();}
 float wake_peak_score(){return interval_peak.exchange(0);}
 float wake_raw_peak_score(){return raw_interval_peak.exchange(0);}
@@ -214,6 +216,7 @@ bool wake_feed(const int16_t *pcm, size_t count,bool count_detection) {
     peak(raw_interval_peak,p);
     latest_score=decision.score();
     peak(interval_peak,decision.score());
+    if (hit && !detected) trigger_score = decision.score();
     detected |= hit;
   }
   // An explicit private diagnostic must never open a cloud voice session.
