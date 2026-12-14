@@ -157,8 +157,7 @@ std::shared_ptr<Image> capture(uint32_t id) {
 void run(void *) {
   close(); // Assert PWDN before the first use after a cold boot.
   uint32_t previous_shot = 0;
-  uint64_t next_preview = 0;
-  unsigned failures = 0;
+  PreviewSchedule preview_timing;
   while (true) {
     heartbeat = uint32_t(now());
     const auto id = shot.load();
@@ -172,10 +171,10 @@ void run(void *) {
           ++photos;
         completed = {id, std::move(image)};
       }
-    } else if (preview_requested && !id && failures < 3 && now() >= next_preview) {
+    } else if (preview_requested && !id && preview_timing.due(now())) {
       const auto at = now();
       if (mode != Mode::Preview && !open(Mode::Preview, FRAMESIZE_QVGA)) {
-        next_preview = now() + (400u << failures++);
+        preview_timing.failed(now());
       } else {
         std::shared_ptr<Image> image;
         {
@@ -186,23 +185,21 @@ void run(void *) {
           sensor_ok = false;
           last_error = "preview_frame";
           close();
-        }
-        if (image && preview_requested && !shot) {
-          last_error = "none";
-          ++previews;
+          preview_timing.failed(now());
+        } else {
+          preview_timing.decoded(at);
           std::lock_guard<std::mutex> lock(frames);
-          preview_image = std::move(image);
+          if (preview_requested && !shot) {
+            last_error = "none";
+            ++previews;
+            preview_image = std::move(image);
+          }
         }
-        if (image) {
-          failures = 0;
-          next_preview = at + 200;
-        } else
-          next_preview = now() + (400u << failures++);
       }
     } else if ((!preview_requested || id) && mode == Mode::Preview) {
       close();
     }
-    if (!preview_requested) failures = 0;
+    if (!preview_requested) preview_timing.idle();
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(25));
   }
 }

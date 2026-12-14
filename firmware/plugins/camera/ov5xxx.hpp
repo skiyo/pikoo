@@ -16,6 +16,23 @@ struct Image {
   uint64_t at = 0;
 };
 
+// Owned by the camera worker. Only failures count toward the per-preview
+// retry limit. Mark success before moving the decoded image to the UI.
+class PreviewSchedule {
+  uint64_t next_ = 0;
+  unsigned failures_ = 0;
+public:
+  bool due(uint64_t at) const { return failures_ < 3 && at >= next_; }
+  void failed(uint64_t at) {
+    if (failures_ < 3) next_ = at + (400u << failures_++);
+  }
+  void decoded(uint64_t at) {
+    failures_ = 0;
+    next_ = at + 200;
+  }
+  void idle() { failures_ = 0; next_ = 0; }
+};
+
 struct Capture {
   uint32_t id = 0;
   std::shared_ptr<const Image> image;

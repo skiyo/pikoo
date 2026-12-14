@@ -1,6 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "camera_companion.hpp"
 #include "camera_plugin.hpp"
+#include "ov5xxx.hpp"
 #include "photo_flow.hpp"
 #include "hardware_profile.hpp"
 #include "pikoo_button.hpp"
@@ -29,6 +30,20 @@ void simulate_photo() {
   static_assert(camera_action(PhotoStage::Sending, false, false) == PhotoAction::Cancel);
   static_assert(camera_action(PhotoStage::Answer, false, false) == PhotoAction::Open);
   static_assert(camera_action(PhotoStage::Answer, true, false) == PhotoAction::Cancel);
+  pikoo::camera::PreviewSchedule preview;
+  for (uint64_t at = 0; at < 30000; at += 200) {
+    assert(preview.due(at));
+    preview.decoded(at);
+    assert(!preview.due(at + 199));
+  }
+  preview.failed(30000);
+  assert(!preview.due(30399) && preview.due(30400));
+  preview.failed(30400);
+  assert(!preview.due(31199) && preview.due(31200));
+  preview.failed(31200);
+  assert(!preview.due(1000000));
+  preview.idle();
+  assert(preview.due(32000));
   assert(!confirmation_ready(0, 1000));
   for (unsigned mask = 0; mask < 16; ++mask)
     assert(review_evidence(mask & 1, mask & 2, mask & 4, 15, mask & 8 ? 15 : 16) ==
