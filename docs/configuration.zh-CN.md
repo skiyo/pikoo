@@ -20,6 +20,11 @@
 
 ```sh
 python tools/configure.py --config /absolute/private/device.json --dry-run
+```
+
+**仅在校验通过后执行。** 以下命令替换私有配置并重启，联网前先核对服务地址。
+
+```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json
 ```
 
@@ -39,10 +44,15 @@ Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的�
 
 ```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md --dry-run
+```
+
+**仅在校验通过后执行。** 以下命令替换私有配置并重启，联网前先核对服务地址。
+
+```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md
 ```
 
-第一行只验证，第二行会写完整配置。以后重新配置时也要传入该文件，或在私有 JSON 中保留对应字段。角色指令每次连接都会提供给服务商。家庭资料按姓名或家庭成员查询提供。避免把个人信息放到角色段落。语音、工具、自动学习无法修改开发者配置。[记忆开关和额外用量](context-memory.zh-CN.md)
+以后重新配置时也要传入该文件，或在私有 JSON 中保留对应字段。角色指令每次连接都会提供给服务商。家庭资料按姓名或家庭成员查询提供。避免把个人信息放到角色段落。语音、工具、自动学习无法修改开发者配置。[记忆开关和额外用量](context-memory.zh-CN.md)
 
 ## 按任务选择服务
 

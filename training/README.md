@@ -1,6 +1,8 @@
 # Train and evaluate Hi Pikoo
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) · [Documentation](../docs/README.md)
+
+Start from the [model card](../models/hi-pikoo/MODEL_CARD.md). Record dataset splits, detector revision, threshold and false triggers per hour separately from missed wakes. A call can also originate from power or a button. Check the [session trace](../docs/stability.md) before assigning an incident to the model. Keep recordings and personal labels private.
 
 ## Choose the experiment
 

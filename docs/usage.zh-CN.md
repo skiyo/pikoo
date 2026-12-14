@@ -24,10 +24,15 @@
 ```sh
 python tools/device.py diagnose --port PORT --command mute
 python tools/device.py diagnose --port PORT --command status
+```
+
+等待静音待机。下一条会写入共享记忆，使用稍后能认出的虚构值。
+
+```sh
 python tools/device.py diagnose --port PORT --command 'agent memory {"tool":"memory_save","type":"fact","value":"bench-check-01"}'
 ```
 
-等设备进入静音待机再保存。在 `PIKOO_AGENT_MEMORY` 中找 `"saved":true` 并记下本次返回的 `id`，例如 `mem_27`。没看到回执先搜索，避免重复写入。
+在 `PIKOO_AGENT_MEMORY` 中找 `"saved":true` 并记下本次返回的 `id`，例如 `mem_27`。没看到回执先搜索，避免重复写入。
 
 ```sh
 python tools/local-agent-usb.py --port PORT reboot
@@ -47,6 +52,8 @@ python tools/device.py diagnose --port PORT --command 'agent memory {"tool":"mem
 ## 清单与偏好
 
 配置 Wi-Fi、校时和 [LLM 服务](configuration.zh-CN.md)后，在静音待机使用 `agent ask`。最小板需要 `--wifi` 构建。语音操作还需配置 Live 并解除静音。
+
+**在线示例。** 请求会发给推理服务，可能产生费用并写入共享购物清单。核对回执，清理时仅移除测试项。
 
 ```sh
 python tools/device.py diagnose --port PORT --command 'agent ask 在购物清单里加上苹果'

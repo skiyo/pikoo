@@ -48,12 +48,27 @@ Use `pikoo-board.json` and `status` to cross-check board and plugin selection. [
 
 ## Upgrade and configuration update
 
-Export useful data before an upgrade, then:
+Export family data first. Check the **same layout** and the board in the local preflight.
 
 ```sh
 python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye --dry-run
+```
+
+**The next line writes the application.** Continue only if the build and running device match. A reset can interrupt a call.
+
+```sh
 python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye
+```
+
+**Optional configuration change.** This replaces private settings, reboots and can enable paid online services. Keep a private copy first. Skip this step to keep current settings.
+
+```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json
+```
+
+After reboot, check the port again and read the current state.
+
+```sh
 python tools/device.py diagnose --port PORT --command status
 ```
 
@@ -65,19 +80,26 @@ Export to a new private file. The device remains muted. Restoration replaces the
 
 ## Remove credentials or recover a board
 
+**Remove credentials only if intended.** Save a private copy of Wi-Fi and provider settings first. The device loses access to those services until reconfigured.
+
 ```sh
 python tools/local-agent-usb.py --port PORT forget
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-This removes Wi-Fi, service settings and plugin startup settings from the private configuration. Family data and USB-persisted extension overrides stay in their respective partitions. Re-provision to use cloud services again. For full same-board recovery:
+This removes Wi-Fi, service settings and plugin startup settings from the private configuration. Family data and USB-persisted extension overrides stay in their respective partitions. Re-provision to use cloud services again. Check the full image locally before recovery on this board.
 
 ```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup --dry-run
+```
+
+**This overwrites all 16 MiB, including credentials and family data.** Changes since backup will be lost. Deleted information can return. Use only a verified image of this device.
+
+```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup
 ```
 
-Restore overwrites the whole Flash, including credentials and family data. Only restore a verified backup from this device. Reset if the board stays in download mode.
+Reset if the board stays in download mode. Verify the boot result and storage layout before enabling services.
 
 ## Diagnostic commands
 

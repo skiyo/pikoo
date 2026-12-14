@@ -59,7 +59,7 @@ flowchart LR
 
 ## 迁移与恢复
 
-**在备用硬件完成断电验证前，仅运行预检。** `--dry-run` 只检查本地构建，无法验证真实设备。现有布局升级必须使用 `migrate-layout`。以下示例中替换端口、构建目录和 Git 外的新备份路径。
+**在备用硬件完成断电验证前，仅运行预检。** `--dry-run` 只检查本地构建，无法验证真实设备。仅旧布局升级需要 `migrate-layout`，相同布局使用 `upgrade`。以下示例中替换端口、构建目录和 Git 外的新备份路径。
 
 ```sh
 python tools/device.py migrate-layout --port PORT --board waveshare-audio-v1.1 --build firmware/build-audio --backup /absolute/private/layout1 --dry-run

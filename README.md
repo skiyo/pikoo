@@ -1,6 +1,6 @@
 # Pikoo
 
-**English** · [简体中文](README.zh-CN.md) · [pikoo.lol](https://pikoo.lol/)
+**English** · [简体中文](README.zh-CN.md) · [pikoo.lol](https://pikoo.lol/) · [Documentation](docs/README.md)
 
 **A real-time, general-purpose AI agent for children and families, running on ESP32-S3.**
 

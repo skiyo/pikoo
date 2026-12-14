@@ -1,6 +1,6 @@
 # Optional enclosure for DualEye 1.28
 
-**English** | [简体中文](README.zh-CN.md) · [Project](../../README.md) · [Website](https://pikoo.lol/)
+**English** | [简体中文](README.zh-CN.md) · [Project](../../README.md) · [Website](https://pikoo.lol/) · [Documentation](../../docs/README.md)
 
 This cat-shaped case is one way to house the [DualEye experiment](../../docs/dualeye.md). Test both screens and the BOOT button on the bare board first. Use the [concept image](../../docs/images/pikoo-enclosure.webp) for appearance and the [assembly guide](guide.html) for part orientation and fit.
 

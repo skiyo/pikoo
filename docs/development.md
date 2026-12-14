@@ -65,7 +65,7 @@ python tools/generate-body-voice.py --cases testdata/body_voice_cases.json --out
 python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.json --audio-dir /tmp/pikoo-voice-fixtures --out /absolute/private/voice-results.json
 ```
 
-Tingting and Samantha voices, unmuted system output and clear microphone pickup are required. Verification checks actual results, write counts and receipts. Negative/quoted cases additionally require decision evidence and no unintended session closure. Normal batches retain the session; opt-in `--snapshot-every N` separately stresses mute/export/unmute reconnection and defaults off. Keep episode notes and test data private. Check that new exports have empty `history`.
+Tingting and Samantha voices, unmuted system output and clear microphone pickup are required. Verification checks actual results, write counts and receipts. Negative/quoted cases additionally require decision evidence and no unintended session closure. Normal batches retain the session; opt-in `--snapshot-every N` separately stresses mute/export/unmute reconnection and defaults off. Keep episode notes and test data private. Verify that native backups omit transcripts and legacy exports have empty `history`.
 
 Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focused change, create a private fixture file containing only affected cases, generate its matching speech files, then run it. Optional `tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` uses the paid reasoning service to check tool selection through the shared C++ executor without operating hardware. It does not establish real microphone, acoustic or endurance acceptance. See [verification and publishing](release.md) for evidence scope and records.
 
@@ -106,3 +106,12 @@ Build the affected [profiles](hardware-profiles.md) using `tools/build-device.sh
 To include training tests, [prepare the training environment](../training/README.md), then run `PIKOO_CHECK_TRAINING=1 bash tools/check.sh` with that Python interpreter. Check for skips. Downloading corpora or generating paid audio requires a separate workflow.
 
 [Architecture](architecture.md) · [Build verification](release.md) · [Contributing](../CONTRIBUTING.md)
+
+## Storage acceptance on a spare board
+
+**Hold migrations on devices with family data.** A development host experiment using an ESP-IDF 5.5.5 simulated partition, FatFS, safe 512-byte sectors and 4096-byte clusters found one mismatched readback page in each of six layouts with unaligned reads. Splitting reads at 4 KiB boundaries or aligning the data region removed the mismatch in that experiment. Splitting writes alone did not. This observation needs independent reproduction on ESP32-S3. The ordinary [host suite](../tools/test-storage.sh) exercises desktop SQLite and cannot close this issue.
+
+1. Record board, build revision, partition map, filesystem settings and alignment. With synthetic bytes compare sequential and unaligned reads spanning one or more pages against the source. Repeat after remount and reboot. Preserve offsets and checksums on any mismatch.
+2. Exercise real transactions, search, update, forget, backup and restore. Compare IDs, revisions, counts and payloads with an independent commit log. Interrupt 100 writes at randomized points on expendable hardware. Require the last acknowledged changes to survive and transactions to remain atomic. Stop on any discrepancy.
+3. With the same query set report cold and warm p50/p95/p99 read times at the current 32 KiB cache target. Measure free heap, audio drops and task progress during saves and card removal. Larger caches, PSRAM search text and compression remain experiments. Keep the baseline unchanged for comparison.
+4. Attach the [physical matrix](stability.md), a private backup verification result and [migration preflight](storage.md). Run the complete [file workflow](files.md) with no card, a full card and a changed card. Test independent local save and online sharing with fake content.

@@ -1,6 +1,6 @@
 # Pikoo 示例
 
-[English](README.md) | **简体中文** · [插件开发指南](../docs/plugin-sdk.zh-CN.md) · [正式插件和 Skill](../firmware/plugins/README.zh-CN.md)
+[English](README.md) | **简体中文** · [插件开发指南](../docs/plugin-sdk.zh-CN.md) · [正式插件和 Skill](../firmware/plugins/README.zh-CN.md) · [文档目录](../docs/README.zh-CN.md)
 
 [虚构的 AGENT.md](AGENT.example.md) 演示只读家庭设定。个人副本放在仓库外，写入前先[离线检查](../docs/configuration.zh-CN.md)。两个插件示例均不需要凭证。
 

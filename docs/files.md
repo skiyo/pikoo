@@ -24,7 +24,7 @@ With no card, [analysis](camera.md) still works if configured. Without reliable 
 
 ## Create and reopen a work
 
-Try “Write a short poem about our paper plane” during a voice session with reasoning enabled. After opt-in, a complete work can be saved automatically. The device expects one title (up to 96 UTF-8 bytes, one line) and a non-empty Markdown body (up to 8,192 UTF-8 bytes). The saved document can be longer than the spoken summary. Check the result in the library. USB text tests, incidental answers, transcripts and search results do not produce automatic files.
+Try “Write a short poem about our paper plane” during a voice session with reasoning enabled. After opt-in, a complete work can be saved automatically. The device expects one title (up to 96 UTF-8 bytes, one line) and a non-empty Markdown body (up to 8,192 UTF-8 bytes, or 8 KiB). The saved document can be longer than the spoken summary. Check the result in the library. USB text tests, incidental answers, transcripts and search results do not produce automatic files.
 
 ```mermaid
 flowchart TD

@@ -2,7 +2,9 @@
 
 **English** | [简体中文](release.zh-CN.md) · [Documentation](README.md)
 
-[VERSION](../VERSION) supplies the default firmware version `3.0.0-dev`. Build from the same commit as the installer. These development builds target new installations with Agent 3.0, device configuration v1, plugin SDK v1 and family storage v2.
+[VERSION](../VERSION) sets `3.0.0-dev`. Build and install from the same commit. The development build uses Agent 3.0, device configuration v1, plugin SDK v1 and Flash SQLite schema v3. Use family `restore` for native backups. Legacy v2 snapshots support migration and limited interchange.
+
+**Keep layout migration in preflight until physical acceptance.** Record [software tests](development.md), three application sizes, [readback and power-loss results](development.md#storage-acceptance-on-a-spare-board) and [session and peripheral evidence](stability.md) separately. Keep development status while device results are missing. Check [distribution rights](public-audit.md) before publishing.
 
 ## Check a build
 

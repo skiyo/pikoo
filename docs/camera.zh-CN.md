@@ -18,6 +18,7 @@ stateDiagram-v2
     state "取景" as Preview
     state "拍摄" as Capture
     state "复核" as Review
+    state "本地保存中" as Saving
     state "发送中" as Sending
     state "识图结果" as Answer
     [*] --> Idle

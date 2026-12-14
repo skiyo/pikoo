@@ -66,6 +66,7 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 |---|---|---|
 | `extension ID on` · `extension ID off` · `extension ID default` | All, maintenance, compiled and switchable IDs only | Check `PIKOO_EXTENSIONS`. Default removes the override. Hardware and dependencies can still block use. |
 | `volume -24` · `volume low` · `volume normal` · `volume higher` · `volume louder` · `volume full` | Voice boards, enabled volume. Numeric request −50…0 dB. | Start low. Inspect actual `gain_db`, `at_limit` and `saved`. |
+| `tx hold` | Voice boards during upload, fault tests only | Existing call may incur charges. Pause the sender for 1500 ms. Audio can drop. Check `tx_holds`. |
 | `tone` | Idle voice board, enabled audio, over 5 s between tests | Audible local test. Check speaker readiness on silence. |
 | `rotate 90` · `rotate 270` · `rotate 0` · `rotate 180` | Both displays support 90/270, only Audio Board supports 0/180 | Verify orientation and touch mapping after restart. |
 | `button check` · `button check off` | Idle Audio Board | Temporary key test. Expect `PIKOO_BUTTON check=armed duration_ms=15000`. |

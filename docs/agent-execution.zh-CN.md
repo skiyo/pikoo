@@ -43,7 +43,7 @@ sequenceDiagram
     participant A as Agent Core
     participant M as SQLite
     participant R as LLM
-    participant F as File service
+    participant F as 文件服务
     L->>A: 本轮请求
     A->>M: 检索可引用的经历
     M-->>A: 相关目标和进度

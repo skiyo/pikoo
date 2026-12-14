@@ -1,6 +1,6 @@
 # Security and privacy
 
-**English** | [简体中文](SECURITY.zh-CN.md)
+**English** | [简体中文](SECURITY.zh-CN.md) · [Documentation](docs/README.md)
 
 ## Before the first family conversation
 

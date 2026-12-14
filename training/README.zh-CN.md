@@ -1,6 +1,8 @@
 # 训练与评估 Hi Pikoo
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** · [文档目录](../docs/README.zh-CN.md)
+
+从[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)核对基线，分别记录数据划分、检测器版本、阈值、每小时误唤醒和漏唤醒率。上电和按键也会触发连接，先核实[会话来源](../docs/stability.zh-CN.md)再判断模型是否误触。录音和个人标签仅在私有环境使用。
 
 ## 先确定实验目标
 

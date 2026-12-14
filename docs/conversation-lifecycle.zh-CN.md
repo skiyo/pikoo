@@ -17,6 +17,8 @@ stateDiagram-v2
     state "照片复核与识图" as Photo
     state "道别" as Farewell
     state "静音" as Muted
+    state "问候播放排空" as Drain
+    state "提示音保护期" as Cooldown
     state "接通音" as Cue
     state "停麦并提示失败" as Offline
     [*] --> Standby

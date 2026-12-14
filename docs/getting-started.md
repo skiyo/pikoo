@@ -4,7 +4,7 @@
 
 > **For new test devices only.** Installation writes a bootloader, partition table and application. Existing Pikoo owners should first [identify the layout and back up](storage.md). A normal application upgrade cannot create the memory partition. Never experiment on your only copy of family data.
 
-An adult can start with an offline experiment, then choose whether to connect a voice or image service. No board yet? Run the [speaker and viewfinder examples](../examples/README.md) with simulated responses. For a physical device, start below with a new installation.
+An adult can start with an offline experiment, then choose whether to connect a voice or image service. No board yet? Run the [speaker and viewfinder examples](../examples/README.md) with simulated responses. Follow these steps with a new board.
 
 ## 1. Select the target
 
@@ -77,6 +77,11 @@ CONFIG="$HOME/.config/pikoo/device-offline.json"
 
 python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
   --backup "$HOME/.config/pikoo/board-backup" --config "$CONFIG" --dry-run
+```
+
+**Write only after the local check passes.** The next command writes the bootloader, partition table, application and private configuration. Verify the port and the backup from this exact board. Stop if either differs.
+
+```sh
 python tools/device.py install --port PORT --board "$BOARD" --build "$BUILD" \
   --backup "$HOME/.config/pikoo/board-backup" --config "$CONFIG"
 ```
@@ -94,7 +99,7 @@ On any profile, [save, reboot, read back and remove a test record](usage.md#try-
 Copy the [public example](../examples/device.example.json) and replace endpoints, models and credentials, or use the setup helper to create a private `device.json`. Omit services you do not use.
 
 ```sh
-python tools/configure.py --init "$HOME/.config/pikoo/device.json"
+python tools/configure.py --init "$HOME/.config/pikoo/device.json" --language en
 python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 ```
 

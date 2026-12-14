@@ -1,6 +1,8 @@
 # Hi Pikoo · on-device wake detection
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) · [Documentation](../../docs/README.md)
+
+For a call you did not request, capture [session evidence](../../docs/stability.md) before changing the threshold. A keyword event identifies the detector path. Local diagnostics, recorded playback and on-device child speech tests each cover different conditions. Check the [model card](MODEL_CARD.md) before interpreting a result.
 
 Say **“Hi, Pikoo”** as a single phrase, pronounced “Hi, Piku” or “Hi, Piko”. The [wake plugin](../../firmware/plugins/wake/) detects it locally during unmuted standby on [Audio Board](../../docs/audio-board.md) and [DualEye](../../docs/dualeye.md). The minimal Core profile omits the model.
 

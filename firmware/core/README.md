@@ -1,6 +1,6 @@
 # Agent Core on ESP32-S3
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) · [Documentation](../../docs/README.md)
 
 **Agent Core** is the C++ runtime on every Pikoo board. [ESP32-S3 Core](../../docs/local-agent.md) is the smallest board profile. It lets you test the same storage and USB paths without a microphone, camera or display.
 

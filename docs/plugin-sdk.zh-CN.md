@@ -1,6 +1,6 @@
 # Agent 3.0 插件开发
 
-[English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.zh-CN.md) · [可运行样例](../examples/README.zh-CN.md)
+[English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.zh-CN.md) · [可运行样例](../examples/README.zh-CN.md) · [文档目录](README.zh-CN.md)
 
 ## 注册与交付
 

@@ -24,10 +24,15 @@ Choose [Audio Board](audio-board.md) for K1, K2 and the touch display or [DualEy
 ```sh
 python tools/device.py diagnose --port PORT --command mute
 python tools/device.py diagnose --port PORT --command status
+```
+
+Wait for muted standby. The next line writes one shared test fact. Use a fictional value you can identify later.
+
+```sh
 python tools/device.py diagnose --port PORT --command 'agent memory {"tool":"memory_save","type":"fact","value":"bench-check-01"}'
 ```
 
-Wait for muted standby before saving. In `PIKOO_AGENT_MEMORY` look for `"saved":true` and copy the returned `id`, for example `mem_27`. If the receipt is missing, search first to avoid a second write.
+In `PIKOO_AGENT_MEMORY` look for `"saved":true` and copy the returned `id`, for example `mem_27`. If the receipt is missing, search first to avoid a second write.
 
 ```sh
 python tools/local-agent-usb.py --port PORT reboot
@@ -47,6 +52,8 @@ The ID should be absent. Search ranks approximate matches, so other results are 
 ## Lists and preferences
 
 With Wi-Fi, a synced clock and the [LLM service](configuration.md), use `agent ask` in muted standby. Core needs a build with `--wifi`. For speech, also configure Live and unmute.
+
+**Online example.** The LLM receives the request and may charge for it. This can add an item to the shared shopping list. Check the receipt and remove only the test entry.
 
 ```sh
 python tools/device.py diagnose --port PORT --command 'agent ask Add apples to the shopping list'

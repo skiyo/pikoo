@@ -2,6 +2,8 @@
 
 [English](public-audit.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+文档改动先把新增页面加入 Git 索引，在仓库根目录运行 `python tools/check_docs.py`。它离线读取受跟踪的 Markdown、本地声明、分区表和命令定义，不会执行文档中的命令。另行核对警告位置、翻译和 Mermaid 实际渲染。截图和示例回执使用虚构数据。
+
 推送前审查所有跟踪变更，特别是生成文件和二进制资源。按[开发环境](development.zh-CN.md)准备依赖，在仓库根目录运行。
 
 ```sh

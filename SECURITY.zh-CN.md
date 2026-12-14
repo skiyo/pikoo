@@ -1,6 +1,6 @@
 # 安全与隐私
 
-[English](SECURITY.md) | **简体中文**
+[English](SECURITY.md) | **简体中文** · [文档目录](docs/README.zh-CN.md)
 
 ## 第一次家庭对话前
 

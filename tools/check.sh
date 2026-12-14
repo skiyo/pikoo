@@ -10,6 +10,7 @@ if [ ! -d firmware/simulator/node_modules/ws ]; then
   echo 'Install dependencies first: (cd firmware/simulator && npm ci --ignore-scripts)'; exit 1
 fi
 "$python_bin" tools/check-public-repo.py
+"$python_bin" tools/check_docs.py
 echo 'Checking native audio/session core and eyes'
 bash tools/test-body.sh
 bash tools/test-storage.sh

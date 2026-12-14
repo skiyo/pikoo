@@ -1,6 +1,6 @@
 # Agent 3.0 plugin development
 
-**English** | [简体中文](plugin-sdk.zh-CN.md) · [Capabilities and Skills](../firmware/plugins/README.md) · [Runnable examples](../examples/README.md)
+**English** | [简体中文](plugin-sdk.zh-CN.md) · [Capabilities and Skills](../firmware/plugins/README.md) · [Runnable examples](../examples/README.md) · [Documentation](README.md)
 
 ## Registration and delivery
 

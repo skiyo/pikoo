@@ -2,6 +2,8 @@
 
 **English** | [简体中文](public-audit.zh-CN.md) · [Documentation](README.md)
 
+For documentation changes run `python tools/check_docs.py` from the checkout after staging new pages. It reads tracked Markdown, local manifests, the partition map and command definitions offline. It never executes a pasted command. Review warning placement, translations and actual Mermaid rendering separately. Keep screenshots and diagnostic samples free of household data.
+
 Before pushing, inspect all tracked changes, including generated and binary files. Use the [contributor setup](development.md) and run from the repository root.
 
 ```sh

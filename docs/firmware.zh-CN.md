@@ -48,12 +48,27 @@
 
 ## 升级和更新配置
 
-升级前先导出重要数据，然后执行：
+先导出家庭数据，再在本地预检中核对板型和**同一布局**。
 
 ```sh
 python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye --dry-run
+```
+
+**下一条会写入应用。** 构建与运行设备匹配后才继续。复位会中断通话。
+
+```sh
 python tools/device.py upgrade --port PORT --board waveshare-dualeye-1.28 --build firmware/build-dualeye
+```
+
+**仅在需要更换配置时执行。** 此操作替换私有配置并重启，可能启用付费在线服务。先保留私有副本。保留现有设置时跳过这一步。
+
+```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json
+```
+
+重启后重新确认串口，再读取当前状态。
+
+```sh
 python tools/device.py diagnose --port PORT --command status
 ```
 
@@ -65,19 +80,26 @@ python tools/device.py diagnose --port PORT --command status
 
 ## 删除凭证与恢复设备
 
+**仅在需要删除凭证时执行。** 先私下备份 Wi-Fi 与服务配置。删除后须重新配置才能联网使用这些服务。
+
 ```sh
 python tools/local-agent-usb.py --port PORT forget
 python tools/local-agent-usb.py --port PORT reboot
 ```
 
-该操作移除私有配置中的 Wi-Fi、服务配置和插件启动设置。家庭数据和 USB 持久覆盖各自保留在原分区。再次使用云端服务前需重新配置。完整同板恢复使用：
+该操作移除私有配置中的 Wi-Fi、服务配置和插件启动设置。家庭数据和 USB 持久覆盖各自保留在原分区。再次使用云端服务前需重新配置。整机恢复前，先在本地检查本机镜像。
 
 ```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup --dry-run
+```
+
+**此操作覆盖全部 16 MiB，包括凭证和家庭数据。** 备份后的改动会丢失，已删记录可能重新出现。只使用这台设备经过校验的镜像。
+
+```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup
 ```
 
-恢复将覆盖整片 Flash，包括凭证和家庭数据。只使用这台设备已经校验过的备份。若仍处于下载模式，请复位。
+若仍处于下载模式，请复位。启用服务前先核对启动结果和存储布局。
 
 ## 诊断命令
 

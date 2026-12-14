@@ -1,6 +1,6 @@
 # 硬件插件与 Skill
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** · [文档目录](../../docs/README.zh-CN.md)
 
 [Agent Core](../core/README.zh-CN.md) · [开发插件](../../docs/plugin-sdk.zh-CN.md) · [离线样例](../../examples/README.zh-CN.md)
 

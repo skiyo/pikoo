@@ -1,6 +1,6 @@
 # Hardware plugins and Skills
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) · [Documentation](../../docs/README.md)
 
 [Agent Core](../core/README.md) · [Write a plugin](../../docs/plugin-sdk.md) · [Offline examples](../../examples/README.md)
 

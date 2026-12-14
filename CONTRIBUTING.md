@@ -1,6 +1,8 @@
 # Contributing
 
-**English** | [简体中文](CONTRIBUTING.zh-CN.md)
+**English** | [简体中文](CONTRIBUTING.zh-CN.md) · [Documentation](docs/README.md)
+
+Keep the English and Simplified Chinese manuals in the same change. Match a new goal to an existing request flow before adding a tool. Update both [documentation indexes](docs/README.md), keep stable links and run `python tools/check_docs.py`. Record separate results for host fixtures, board builds and physical tests. See the [release gate](docs/release.md).
 
 Pikoo is a real-time hardware agent for children. Start a change with something a family can try and a builder can reproduce. For example, “blink left” needs a DualEye display, a permitted gesture and a visible response. The same build should explain why this action is unavailable on a single status panel.
 

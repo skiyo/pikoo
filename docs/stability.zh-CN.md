@@ -1,6 +1,6 @@
 # 圆板故障追踪与实机验收
 
-[English](stability.md) | **简体中文** · [圆板操作](audio-board.zh-CN.md) · [固件维护](firmware.zh-CN.md)
+[English](stability.md) | **简体中文** · [圆板操作](audio-board.zh-CN.md) · [固件维护](firmware.zh-CN.md) · [文档目录](README.zh-CN.md)
 
 适用于 `waveshare-audio-v1.1` 和 `camera_companion`。保留单模型、三帧均分和 `679/768` 阈值。下列行为需要在实际使用的板子、供电方式和外壳上验证。
 

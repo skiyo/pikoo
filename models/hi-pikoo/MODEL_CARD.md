@@ -1,6 +1,6 @@
 # Hi Pikoo model card
 
-**English** | [简体中文](MODEL_CARD.zh-CN.md)
+**English** | [简体中文](MODEL_CARD.zh-CN.md) · [Documentation](../../docs/README.md)
 
 ## Intended use
 

@@ -20,6 +20,11 @@ Copy the [complete example](../examples/device.example.json) or use `tools/confi
 
 ```sh
 python tools/configure.py --config /absolute/private/device.json --dry-run
+```
+
+**After validation only.** This replaces the private configuration and reboots. Check the service destinations before enabling network access.
+
+```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json
 ```
 
@@ -39,10 +44,15 @@ Copy the [fictional example](../examples/AGENT.example.md) outside Git and name 
 
 ```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md --dry-run
+```
+
+**After validation only.** This replaces the private configuration and reboots. Check the service destinations before enabling network access.
+
+```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md
 ```
 
-The first line validates locally. The second provisions a complete configuration. Include the file on subsequent configuration updates or keep the corresponding fields in the private JSON. Role instructions go to providers every session. Put private facts in the profile so they can be selected for family and named queries. Voice, tools and automatic notes cannot modify developer settings. [Automatic notes and additional usage](context-memory.md)
+Include the file on subsequent configuration updates or keep the corresponding fields in the private JSON. Role instructions go to providers every session. Put private facts in the profile so they can be selected for family and named queries. Voice, tools and automatic notes cannot modify developer settings. [Automatic notes and additional usage](context-memory.md)
 
 ## Pick the services for a task
 

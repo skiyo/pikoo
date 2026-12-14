@@ -1,6 +1,6 @@
 # DualEye 1.28 可选打印外壳
 
-[English](README.md) | **简体中文** · [项目首页](../../README.zh-CN.md) · [官网](https://pikoo.lol/)
+[English](README.md) | **简体中文** · [项目首页](../../README.zh-CN.md) · [官网](https://pikoo.lol/) · [文档目录](../../docs/README.zh-CN.md)
 
 这套猫形外壳是[双眼板实验](../../docs/dualeye.zh-CN.md)的一种装配选择。先在裸板上检查两块屏幕和 BOOT 键。[概念图](../../docs/images/pikoo-enclosure.webp)仅供了解外观，零件方向和装配配合以[装配指南](guide.html)为准。
 

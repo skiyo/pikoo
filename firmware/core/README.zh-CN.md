@@ -1,6 +1,6 @@
 # ESP32-S3 上的 Agent Core
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** · [文档目录](../../docs/README.zh-CN.md)
 
 **Agent Core** 是每块 Pikoo 板卡共用的 C++ 运行时。[ESP32-S3 Core 最小板](../../docs/local-agent.zh-CN.md)是一种板型，适合在不接麦克风、相机或屏幕的情况下验证同一套存储和 USB 接口。
 

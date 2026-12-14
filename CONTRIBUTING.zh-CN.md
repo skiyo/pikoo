@@ -1,6 +1,8 @@
 # 贡献指南
 
-[English](CONTRIBUTING.md) | **简体中文**
+[English](CONTRIBUTING.md) | **简体中文** · [文档目录](docs/README.zh-CN.md)
+
+中英文手册放在同一项改动里。新增工具前先检查现有请求流程能否满足新目标。同步更新两种语言的[文档目录](docs/README.zh-CN.md)，保留原有链接并运行 `python tools/check_docs.py`。分别记录主机模拟、板型构建和实机结果。参见[发布条件](docs/release.zh-CN.md)。
 
 Pikoo 是为儿童设计的实时硬件 Agent。请从一个家庭可以体验、开发者能够复现的场景出发。例如，“眨一下左眼”需要双眼屏、获准的动作和能看见的结果。换成单块状态屏时，也要能说明为什么无法完成这个动作。
 

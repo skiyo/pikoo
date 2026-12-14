@@ -1,6 +1,8 @@
 # Hi Pikoo · 本地唤醒
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** · [文档目录](../../docs/README.zh-CN.md)
+
+遇到意外拨号时先保留[会话证据](../../docs/stability.zh-CN.md)，再评估是否调整阈值。关键词事件只能标明检测路径。本地诊断、回放试验和儿童实机测试覆盖的条件不同。解释结果前请阅读[模型卡](MODEL_CARD.zh-CN.md)。
 
 请连贯地说 **“Hi, Pikoo”**，支持 Piku 和 Piko 两种读音。[圆板](../../docs/audio-board.zh-CN.md)和[双眼板](../../docs/dualeye.zh-CN.md)在未静音待机时，通过[唤醒插件](../../firmware/plugins/wake/)在本地检测。最小板不编入模型。
 

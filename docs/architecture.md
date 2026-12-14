@@ -4,7 +4,7 @@
 
 The same [Agent Core](../firmware/core/README.md) runs the three experimental boards. A child can ask for a wink on DualEye or read a card with Audio Board. The difference starts with a board profile, then a [hardware plugin and its Skill](../firmware/plugins/README.md). Live and the reasoning model run at configured endpoints. The board owns permission checks and hardware execution. [System overview](../README.md) · [Trace a task](agent-execution.md)
 
-### One request, three lifetimes
+## One request, three lifetimes
 
 “Write up our paper plane trials.” A turn can produce a spoken reply, a short record of the last confirmed adjustment and a complete report. Each has its own completion condition. The flight log remains a valid project with or without a card.
 

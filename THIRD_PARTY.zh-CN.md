@@ -1,6 +1,6 @@
 # 第三方来源与许可
 
-[English and dependency inventory](THIRD_PARTY.md) | **简体中文**
+[English and dependency inventory](THIRD_PARTY.md) | **简体中文** · [文档目录](docs/README.zh-CN.md)
 
 ## 不同构建包含什么
 

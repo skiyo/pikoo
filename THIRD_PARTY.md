@@ -1,6 +1,6 @@
 # Third-party sources and licenses
 
-**English** | [简体中文](THIRD_PARTY.zh-CN.md)
+**English** | [简体中文](THIRD_PARTY.zh-CN.md) · [Documentation](docs/README.md)
 
 ## What ships with each build
 

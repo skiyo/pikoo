@@ -1,6 +1,6 @@
 # Pikoo Agent 3.0 plugin SDK · 插件开发
 
-[English guide](../../docs/plugin-sdk.md) · [中文指南](../../docs/plugin-sdk.zh-CN.md) · [Examples](../../examples/README.md) · [可运行样例](../../examples/README.zh-CN.md)
+[Documentation](../../docs/README.md) · [文档目录](../../docs/README.zh-CN.md) · [English guide](../../docs/plugin-sdk.md) · [中文指南](../../docs/plugin-sdk.zh-CN.md) · [Examples](../../examples/README.md) · [可运行样例](../../examples/README.zh-CN.md)
 
 [Agent Core](../../firmware/core/README.md) accepts a board probe, a manifest and a Skill for each hardware capability. Start with [a speaker](../../examples/plugins/volume/) for an immediate result or [a viewfinder](../../examples/plugins/camera/) for a result delivered later.
 

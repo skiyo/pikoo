@@ -1,6 +1,6 @@
 # Pikoo
 
-[English](README.md) · **简体中文** · [pikoo.lol](https://pikoo.lol/)
+[English](README.md) · **简体中文** · [pikoo.lol](https://pikoo.lol/) · [文档目录](docs/README.zh-CN.md)
 
 **Pikoo 是运行在 ESP32-S3 上的通用实时 AI Agent，供孩子和家人一起探索。**
 

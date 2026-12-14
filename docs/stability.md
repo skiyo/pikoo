@@ -1,6 +1,6 @@
 # Audio Board diagnostics and hardware acceptance
 
-**English** | [简体中文](stability.zh-CN.md) · [Controls](audio-board.md) · [Maintenance](firmware.md)
+**English** | [简体中文](stability.zh-CN.md) · [Controls](audio-board.md) · [Maintenance](firmware.md) · [Documentation](README.md)
 
 For `waveshare-audio-v1.1` with `camera_companion`. The wake detector retains its single model, three-frame mean and `679/768` threshold. Check the actual board, power source and enclosure before interpreting a field report.
 

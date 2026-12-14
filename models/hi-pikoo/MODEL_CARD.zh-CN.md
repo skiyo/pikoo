@@ -1,6 +1,6 @@
 # Hi Pikoo 模型卡
 
-[English](MODEL_CARD.md) | **简体中文**
+[English](MODEL_CARD.md) | **简体中文** · [文档目录](../../docs/README.zh-CN.md)
 
 ## 使用场景
 

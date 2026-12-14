@@ -66,6 +66,7 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 |---|---|---|
 | `extension ID on` · `extension ID off` · `extension ID default` | 全部，静音维护，仅限已编入且可切换的插件 | 读 `PIKOO_EXTENSIONS`。default 移除覆盖，实际可用性还取决于硬件和依赖。 |
 | `volume -24` · `volume low` · `volume normal` · `volume higher` · `volume louder` · `volume full` | 语音板，已启用音量控制，数字范围 −50…0 dB | 从低音量开始。核对实际 `gain_db`、`at_limit` 和 `saved`。 |
+| `tx hold` | 语音板上传期间，仅限故障测试 | 当前连接继续计费。暂停发送任务 1500 ms，可能导致掉音。核对 `tx_holds`。 |
 | `tone` | 音频就绪的空闲语音板，间隔超过 5 秒 | 本地发声，无声时检查扬声器状态。 |
 | `rotate 90` · `rotate 270` · `rotate 0` · `rotate 180` | 两种屏幕均支持 90/270，仅圆板支持 0/180 | 重启后核对方向和触控映射。 |
 | `button check` · `button check off` | 圆板待机 | 临时按键测试。检查 `PIKOO_BUTTON check=armed duration_ms=15000`。 |

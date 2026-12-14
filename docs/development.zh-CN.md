@@ -65,7 +65,7 @@ python tools/generate-body-voice.py --cases testdata/body_voice_cases.json --out
 python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.json --audio-dir /tmp/pikoo-voice-fixtures --out /absolute/private/voice-results.json
 ```
 
-需要 Tingting、Samantha 系统语音、已解除静音的系统输出和清晰收音。判定检查实际结果、写入次数与回执；否定/引用用例还要求识别判定证据及会话未被误关闭。正常批次保持会话；`--snapshot-every N` 单独用于静音/导出/恢复的重连压力测试，默认关闭。经历和测试数据必须留在私有目录，检查新版导出中的 `history` 为空。
+需要 Tingting、Samantha 系统语音、已解除静音的系统输出和清晰收音。判定检查实际结果、写入次数与回执；否定/引用用例还要求识别判定证据及会话未被误关闭。正常批次保持会话；`--snapshot-every N` 单独用于静音/导出/恢复的重连压力测试，默认关闭。经历和测试数据必须留在私有目录，检查原生备份未包含转写，兼容导出的 `history` 为空。
 
 组合用例使用 `testdata/body_voice_compound_cases.json`。可按改动创建仅包含相关条目的私有用例文件，先生成对应语音再执行。`tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` 可用真实付费推理服务验证工具选择和共享 C++ 执行器，不操作设备；结果不能替代真实麦克风、声学或长稳验收。证据范围与实际记录见[验证与发布](release.zh-CN.md)。
 
@@ -106,3 +106,12 @@ bash tools/test-core.sh
 如要包含训练测试，请先[准备训练环境并设置两个上游源码路径](../training/README.zh-CN.md)，再使用该 Python 解释器运行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。检查是否有跳过项。语料下载和付费音频生成需要单独执行。
 
 [架构](architecture.zh-CN.md) · [构建验证](release.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)
+
+## 备用板存储验收
+
+**保留有家庭数据的设备现状。** 开发阶段在主机模拟分区上使用 ESP-IDF 5.5.5、FatFS、安全模式 512 字节扇区和 4096 字节簇。六种布局的非对齐读回各出现一个不一致页。按 4 KiB 边界拆读或对齐数据区后，该次实验中读回一致。仅拆写仍有差异。需在 ESP32-S3 上独立复现。[主机回归](../tools/test-storage.sh)使用桌面 SQLite，无法验证这条 Flash 路径。
+
+1. 记录板型、构建提交、分区表、文件系统参数和对齐方式。用合成数据逐字节比较顺序读及跨一页或多页的非对齐读。重新挂载、重启后复测。出现差异立即保留偏移和校验值。
+2. 在真实库执行写入、检索、更新、遗忘、备份和恢复。用独立提交日志核对 ID、修订号、条数和内容。在专用测试板的 100 次写入中随机断电。已确认提交必须保留，每笔事务必须完整。发现差异即停止。
+3. 在当前 32 KiB 缓存目标下，用同组查询报告冷读和热读延迟的 p50、p95、p99。写入及移卡时记录剩余堆、音频丢帧与任务进度。更大缓存、PSRAM 搜索文本和压缩仍待评估，保留当前参数作对照。
+4. 附[实机矩阵](stability.zh-CN.md)、私有备份校验结果及[迁移预检](storage.zh-CN.md)。用无卡、满卡和换卡场景跑完[文件流程](files.zh-CN.md)。使用虚构内容分别测试本地保存和在线分享。

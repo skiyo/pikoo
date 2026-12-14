@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Negative documentation fixtures. Only in-memory copies are edited."""
+import unittest
+
+import check_docs
+
+
+class ManualChecks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.docs = check_docs.tracked()
+
+    def reject(self, path, old, new, reason):
+        docs = self.docs.copy()
+        if old is None:
+            del docs[path]
+        else:
+            self.assertIn(old, docs[path])
+            docs[path] = docs[path].replace(old, new, 1)
+        issues, _ = check_docs.audit(docs)
+        self.assertTrue(any(reason in issue for issue in issues), issues)
+
+    def test_missing_translation(self):
+        self.reject("docs/usb.zh-CN.md", None, "", "missing translation")
+
+    def test_wrong_chinese_anchor(self):
+        self.reject("docs/usb.zh-CN.md", "(README.zh-CN.md)", "(README.zh-CN.md#不存在)", "missing anchor")
+
+    def test_broken_image(self):
+        self.reject("docs/usb.md", "# USB", "![error](nonexistent-fixture.jpg)\n# USB", "missing local file")
+
+    def test_stale_action_and_option(self):
+        self.reject("docs/storage.md", "device.py migrate-layout", "device.py old-layout", "unknown operation")
+        self.reject("docs/storage.md", "--build ", "--old-build ", "unknown flags")
+
+    def test_stale_usb_command(self):
+        self.reject("docs/usb.md", "`memory check`", "`memory verify`", "unknown USB command")
+
+    def test_dry_run_and_warning(self):
+        self.reject("docs/storage.md", "--dry-run\n", "\n", "must use --dry-run")
+        self.reject("docs/usb.zh-CN.md", "覆盖数据", "", "missing prior warning")
+
+    def test_block_parser(self):
+        errors = []
+        ids, links, _ = check_docs.markdown(
+            "doc.md", "# A\n# A\n## 测试\n```mermaid\n[hidden](bad.md)\n", errors)
+        self.assertEqual(ids, {"a", "a-1", "测试"})
+        self.assertFalse(links)
+        self.assertIn("unclosed mermaid", errors[0])
+
+    def test_source_drift(self):
+        self.reject("docs/storage.md", "`page_size=4096`", "`page_size=8192`", "SQLite setting")
+        self.reject("docs/storage.zh-CN.md", "`agent_memory` |", "`agent_db` |", "partition details")
+        self.reject("firmware/plugins/README.md", "`memory_save`", "`fake_tool`", "tool ownership")
+
+    def test_typo_in_board(self):
+        self.reject("docs/storage.md", "--board waveshare-audio-v1.1", "--board wave-audio", "unknown board")
+
+    def test_parity(self):
+        self.reject("docs/usb.md", "`volume -24`", "`volume -27`", "command tables differ")
+
+
+if __name__ == "__main__":
+    unittest.main()
