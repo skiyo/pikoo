@@ -50,6 +50,12 @@ esp_err_t configure(const std::string &ssid, const std::string &password,
       return ESP_ERR_NO_MEM;
   }
   wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+  // Keep enough static RX buffers for the full block-ack window. The S3
+  // default window is six. Four extra buffers tie up ~6 KiB of DMA memory
+  // for the lifetime of the driver, even while the radio is stopped.
+  constexpr int rx_floor = 6;
+  if (init.static_rx_buf_num > rx_floor && init.rx_ba_win <= rx_floor)
+    init.static_rx_buf_num = rx_floor;
   ESP_RETURN_ON_ERROR(esp_wifi_init(&init), Tag, "initialize station");
   wifi_config_t config{};
   memcpy(config.sta.ssid, ssid.data(), ssid.size());

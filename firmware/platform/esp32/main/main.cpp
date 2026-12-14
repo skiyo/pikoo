@@ -670,8 +670,10 @@ void publish_state() { visual_state = session.state; }
 #include "audio_startup.inc"
 } // namespace
 extern "C" void app_main() {
-  // Keep decoded audio and graphics allocations out of scarce internal RAM.
-  heap_caps_malloc_extmem_enable(512);
+  // Small default allocations add up during the proxy and service TLS
+  // handshakes. Prefer PSRAM above 32 bytes so the AES driver can still
+  // allocate DMA buffers while the Flash worker owns its internal stack.
+  heap_caps_malloc_extmem_enable(32);
   // cJSON nodes are smaller than the general external-allocation threshold.
   // Keep backend response trees out of the internal heap needed by Wi-Fi,
   // TLS and audio DMA. Install once, before any application task starts;
