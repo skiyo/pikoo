@@ -157,6 +157,7 @@ void run(void *) {
   close(); // Assert PWDN before the first use after a cold boot.
   uint32_t previous_shot = 0;
   uint64_t next_preview = 0;
+  unsigned failures = 0;
   while (true) {
     const auto id = shot.load();
     if (id && id != previous_shot) {
@@ -169,10 +170,10 @@ void run(void *) {
           ++photos;
         completed = {id, std::move(image)};
       }
-    } else if (preview_requested && !id && now() >= next_preview) {
+    } else if (preview_requested && !id && failures < 3 && now() >= next_preview) {
       const auto at = now();
       if (mode != Mode::Preview && !open(Mode::Preview, FRAMESIZE_QVGA)) {
-        next_preview = now() + 3000;
+        next_preview = now() + (400u << failures++);
       } else {
         std::shared_ptr<Image> image;
         {
@@ -180,6 +181,7 @@ void run(void *) {
           image = decode(frame.value, false);
         }
         if (!image) {
+          sensor_ok = false;
           last_error = "preview_frame";
           close();
         }
@@ -189,11 +191,16 @@ void run(void *) {
           std::lock_guard<std::mutex> lock(frames);
           preview_image = std::move(image);
         }
-        next_preview = at + 200;
+        if (image) {
+          failures = 0;
+          next_preview = at + 200;
+        } else
+          next_preview = now() + (400u << failures++);
       }
     } else if ((!preview_requested || id) && mode == Mode::Preview) {
       close();
     }
+    if (!preview_requested) failures = 0;
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(25));
   }
 }

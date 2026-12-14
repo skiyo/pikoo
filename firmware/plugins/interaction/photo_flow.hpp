@@ -7,6 +7,13 @@ namespace pikoo::camera_companion {
 enum class PhotoStage { Idle, Preview, Capture, Review, Sending, Answer };
 enum class PhotoAction { None, Hint, Open, Shutter, Retake, Send, Cancel };
 
+// A display write on a one-way SPI bus alone is insufficient. The
+// 30499 module has a companion I2C controller on the same assembly.
+constexpr bool review_evidence(bool acknowledged, bool transferred, bool lit,
+                               uint32_t rendered, uint32_t requested) {
+  return acknowledged && transferred && lit && requested && rendered == requested;
+}
+
 constexpr bool confirmation_ready(uint64_t shown, uint64_t now) {
   return shown && now >= shown && now - shown >= 600;
 }

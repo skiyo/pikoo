@@ -5,5 +5,7 @@
 
 namespace board {
 esp_err_t touch_init();
-bool touch_read(uint16_t &x, uint16_t &y);
+enum class TouchSample { Error, Released, Down };
+bool module_ack();
+TouchSample touch_read(uint16_t &x, uint16_t &y);
 }

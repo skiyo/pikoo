@@ -33,6 +33,7 @@ constexpr auto mode = LEDC_LOW_SPEED_MODE;
 constexpr auto channel = LEDC_CHANNEL_0;
 esp_lcd_panel_io_handle_t io;
 SemaphoreHandle_t sent;
+std::atomic<bool> quarantined{false}, panel_fault{false};
 uint16_t *strip;
 std::atomic<int> level{70}, angle{Screen.rotation};
 std::atomic<bool> saved{false}, backlight_visible{false};
@@ -156,7 +157,9 @@ esp_err_t display_init() {
 }
 
 namespace lcd147 {
+bool transfer_healthy() { return !quarantined && !panel_fault; }
 void suspend(bool sleeping) {
+  if (!transfer_healthy()) return;
   if (suspended == sleeping)
     return;
   // Both drawing and LCD sleep commands run on the graphics task.
@@ -167,16 +170,23 @@ void suspend(bool sleeping) {
       suspended = true;
       backlight(0);
     }
-    esp_lcd_panel_io_tx_param(io, 0x28, nullptr, 0);
-    esp_lcd_panel_io_tx_param(io, 0x10, nullptr, 0);
+    if (esp_lcd_panel_io_tx_param(io, 0x28, nullptr, 0) != ESP_OK ||
+        esp_lcd_panel_io_tx_param(io, 0x10, nullptr, 0) != ESP_OK)
+      panel_fault = true;
     sleep_at = esp_timer_get_time();
   } else {
     const auto elapsed_ms = (esp_timer_get_time() - sleep_at) / 1000;
     if (elapsed_ms < 120)
       vTaskDelay(pdMS_TO_TICKS(120 - elapsed_ms));
-    esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0);
+    if (esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0) != ESP_OK) {
+      panel_fault = true;
+      return;
+    }
     vTaskDelay(pdMS_TO_TICKS(120));
-    esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
+    if (esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0) != ESP_OK) {
+      panel_fault = true;
+      return;
+    }
     previous.reset();
     std::lock_guard<std::mutex> lock(light_mutex);
     suspended = false;
@@ -185,6 +195,7 @@ void suspend(bool sleeping) {
 }
 
 bool draw(const Scene &scene) {
+  if (!transfer_healthy()) return false;
   const auto started = esp_timer_get_time();
   const auto demo_screen = demo();
   const bool sample = demo_screen != Screen::Status && scene.screen == Screen::Status &&
@@ -238,7 +249,15 @@ bool draw(const Scene &scene) {
       return false;
     }
     // Do not reuse the DMA buffer before its transaction completes.
-    xSemaphoreTake(sent, portMAX_DELAY);
+    if (xSemaphoreTake(sent, pdMS_TO_TICKS(120)) != pdTRUE) {
+      // DMA may still own strip. No more SPI calls or writes to strip
+      // until the original transaction actually signals completion.
+      quarantined = true;
+      previous.reset();
+      if (xSemaphoreTake(sent, pdMS_TO_TICKS(250)) == pdTRUE)
+        quarantined = false; // repaint from row zero on the next frame
+      return false;
+    }
   }
   // A frame producer may overwrite the same buffer with its next image.
   previous = view;
@@ -246,9 +265,7 @@ bool draw(const Scene &scene) {
   render_us = rendering;
   transfer_us = esp_timer_get_time() - started;
   std::lock_guard<std::mutex> lock(light_mutex);
-  if (enabled)
-    backlight(level);
-  return true;
+  return enabled && backlight(level) == ESP_OK;
 }
 
 void show_demo(Screen screen) {
@@ -261,7 +278,7 @@ Screen demo() {
 }
 
 int rotation() { return angle; }
-bool screen_visible() { return backlight_visible; }
+bool screen_visible() { return transfer_healthy() && backlight_visible; }
 } // namespace lcd147
 
 void display_frame(const pikoo::eyes::Pose &, const char *status) {

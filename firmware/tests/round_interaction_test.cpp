@@ -30,6 +30,9 @@ void simulate_photo() {
   static_assert(camera_action(PhotoStage::Answer, false, false) == PhotoAction::Open);
   static_assert(camera_action(PhotoStage::Answer, true, false) == PhotoAction::Cancel);
   assert(!confirmation_ready(0, 1000));
+  for (unsigned mask = 0; mask < 16; ++mask)
+    assert(review_evidence(mask & 1, mask & 2, mask & 4, 15, mask & 8 ? 15 : 16) ==
+           (mask == 15));
   for (unsigned i = 0; i < 100; ++i) {
     pikoo::KeyPair keys;
     keys.update(false, false, 30);

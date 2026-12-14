@@ -122,6 +122,7 @@ constexpr Rect fit(Rect window, Frame frame) {
 }
 
 bool draw(const Scene &scene);
+bool transfer_healthy();
 void show_demo(Screen mode);
 Screen demo();
 int rotation();

@@ -184,6 +184,22 @@ bool network_ready() {
 }
 using pikoo::PluginState;
 std::atomic<bool> camera_enabled{PIKOO_HAS_CAMERA};
+enum class Health { Unprobed, Ready, Missing, Fault, Disabled, Recovering };
+const char *health_name(Health h) {
+  constexpr const char *names[] = {"not_probed", "ready", "missing", "fault", "disabled", "recovering"};
+  return names[unsigned(h)];
+}
+std::atomic<Health> panel_health{Health::Unprobed};
+std::atomic<bool> module_seen{false};
+#if PIKOO_DRIVER_JD9853
+void display_fault() {
+  panel_health = Health::Fault;
+  display_ready = false;
+  module_seen = false;
+  touch_ready = false;
+  board::display_enable(false);
+}
+#endif
 #if PIKOO_HAS_CAMERA
 using pikoo::camera_companion::PhotoAction;
 using pikoo::camera_companion::PhotoStage;
@@ -196,6 +212,7 @@ struct PhotoDisplay {
   std::string answer;
   uint32_t revision = 0;
   uint64_t shown = 0, deadline = 0;
+  uint32_t rendered = 0;
 };
 struct PhotoEvent { PhotoAction action; uint32_t revision; };
 std::mutex photo_mutex;
@@ -1523,7 +1540,8 @@ void reset_photo() {
 }
 
 bool photo_screen_ready() {
-  return !screen_sleep && camera_enabled && camera_worker && display_ready && display_enabled &&
+  return module_seen && board::lcd147::transfer_healthy() && !screen_sleep &&
+         camera_enabled && camera_worker && display_ready && display_enabled &&
          board::brightness() > 0;
 }
 
@@ -1607,10 +1625,22 @@ void photo_error(uint64_t at, const char *message) {
   publish_photo(photo_snapshot().image, message);
 }
 
-void send_photo(uint32_t displayed, uint64_t at) {
+bool confirm_module() {
+#if PIKOO_HAS_TOUCH
+  if (module_seen && board::module_ack()) return true;
+  display_fault();
+#endif
+  return false;
+}
+void send_photo(uint32_t revision, uint64_t at) {
+  const auto displayed = photo_flow.photo();
   const auto current = photo_snapshot();
-  if (!current.image || keys_block_send || !photo_screen_ready() ||
-      !board::lcd147::screen_visible() || !photo_flow.send(displayed, current.shown, at))
+  if (current.revision != revision || current.stage != PhotoStage::Review ||
+      !current.image || keys_block_send || !photo_screen_ready() ||
+      !pikoo::camera_companion::review_evidence(confirm_module(),
+          board::lcd147::transfer_healthy(), board::lcd147::screen_visible(),
+          current.rendered, displayed) ||
+      !photo_flow.send(displayed, current.shown, at))
     return;
   if (!network_ready() || time(nullptr) < 1700000000) {
     photo_error(at, "OFFLINE");
@@ -1633,7 +1663,11 @@ void send_photo(uint32_t displayed, uint64_t at) {
   auto request = pikoo::vision_request(agent_config, photo_flow.request(),
       at + 25000, photo_question, std::string_view(b64.data(), length));
   mbedtls_platform_zeroize(b64.data(), b64.size());
-  if (!request.token || request.body.empty()) {
+  if (!request.token || request.body.empty() || !photo_screen_ready() ||
+      stop_request || voice_exit || !board::lcd147::screen_visible() ||
+      photo_snapshot().revision != revision || !confirm_module()) {
+    mbedtls_platform_zeroize(request.body.data(), request.body.size());
+    mbedtls_platform_zeroize(request.authorization.data(), request.authorization.size());
     photo_error(at, "VISION UNAVAILABLE");
     return;
   }
@@ -1650,7 +1684,7 @@ void send_photo(uint32_t displayed, uint64_t at) {
 }
 
 void tick_photo(uint64_t at, bool disconnected) {
-  if (!photo_screen_ready() && photo_flow.stage() != PhotoStage::Idle) {
+  if ((!photo_screen_ready() || local_wake_test()) && photo_flow.stage() != PhotoStage::Idle) {
     resume_after_photo(at);
     return;
   }
@@ -1660,7 +1694,7 @@ void tick_photo(uint64_t at, bool disconnected) {
     events.swap(photo_events);
   }
   for (const auto &event : events) {
-    if (event.revision != photo_snapshot().revision || photo_flow.expired(at))
+    if (local_wake_test() || event.revision != photo_snapshot().revision || photo_flow.expired(at))
       continue;
     switch (event.action) {
     case PhotoAction::Hint:
@@ -1674,10 +1708,10 @@ void tick_photo(uint64_t at, bool disconnected) {
       take_photo(at);
       break;
     case PhotoAction::Send:
-      send_photo(photo_flow.photo(), at);
+      send_photo(event.revision, at);
       break;
     case PhotoAction::Cancel:
-      resume_after_photo(at);
+      if (photo_flow.stage() != PhotoStage::Idle) resume_after_photo(at);
       break;
     default: break;
     }
@@ -1791,8 +1825,10 @@ void graphics_task(void *) {
                          started >= camera_button_feedback_until.load() &&
                          started >= camera_hint_until.load());
 #if PIKOO_DRIVER_JD9853
-    if (display_ready)
+    if (display_ready) {
       board::lcd147::suspend(standby);
+      if (!board::lcd147::transfer_healthy()) display_fault();
+    }
 #else
     if (display_ready)
       board::display_enable(!standby && display_enabled);
@@ -1904,18 +1940,26 @@ void graphics_task(void *) {
         scene.frame_id = image->at;
       }
       const bool displayed = board::lcd147::draw(scene);
-      const bool visible = displayed && board::lcd147::screen_visible();
+      static unsigned failed_frames = 0;
+      if (displayed) failed_frames = 0;
+      else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
+      const bool visible = displayed && module_seen && board::lcd147::screen_visible();
       std::lock_guard<std::mutex> lock(photo_mutex);
       if (photo_display.revision == photo.revision) {
-        if (!visible)
+        if (!visible || !image || !scene.frame || photo.stage != PhotoStage::Review) {
           photo_display.shown = 0;
-        else if (photo.stage == PhotoStage::Review && !photo_display.shown)
+          photo_display.rendered = 0;
+        } else if (!photo_display.shown) {
+          photo_display.rendered = photo.photo;
           photo_display.shown = now();
+        }
         camera_preview = visible && scene.screen == board::lcd147::Screen::Preview;
         preview_frame_at = camera_preview ? scene.frame_id : 0;
       }
 #else
-      board::lcd147::draw(scene);
+      static unsigned failed_frames = 0;
+      if (board::lcd147::draw(scene)) failed_frames = 0;
+      else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
 #endif
 #else
       board::display_frame(pose, label);
@@ -2137,7 +2181,7 @@ const pikoo::Plugin extensions[] = {
     volume_plugin,
     {"camera", bool(PIKOO_HAS_CAMERA), camera_enabled,
 #if PIKOO_HAS_CAMERA
-     [] { return readiness(camera_worker && pikoo::camera::detected()); }
+     [] { return readiness(module_seen && camera_worker && pikoo::camera::detected()); }
 #else
      [] { return PluginState::Unavailable; }
 #endif
@@ -2301,6 +2345,26 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "connected_cues",
                          prompts_played[unsigned(RoundPrompt::Connected)].load());
 #endif
+  const auto panel_state = display_enabled ? panel_health.load() : Health::Disabled;
+  auto camera_state = camera_enabled ? Health::Unprobed : Health::Disabled;
+#if PIKOO_HAS_CAMERA
+  if (camera_enabled) {
+    const auto error = pikoo::camera::error();
+    camera_state = !module_seen ? Health::Unprobed : !camera_worker ? Health::Fault :
+        pikoo::camera::detected() ? Health::Ready :
+        !strcmp(error, "not_probed") ? Health::Unprobed :
+        !strcmp(error, "ESP_ERR_NOT_FOUND") ? Health::Missing : Health::Fault;
+  }
+#endif
+  cJSON_AddStringToObject(status.get(), "display_health", health_name(panel_state));
+  cJSON_AddStringToObject(status.get(), "camera_health", health_name(camera_state));
+  auto presence = [&](const char *key, Health h) {
+    if (h == Health::Ready || h == Health::Missing)
+      cJSON_AddBoolToObject(status.get(), key, h == Health::Ready);
+    else cJSON_AddNullToObject(status.get(), key);
+  };
+  presence("display_present", panel_state);
+  presence("camera_present", camera_state);
   cJSON_AddBoolToObject(status.get(), "memory", family_ready);
   cJSON_AddBoolToObject(status.get(), "live_configured",
                         agent_ready && !agent_config.live.url.empty());
@@ -2393,6 +2457,8 @@ void controls_task(void *) {
   bool too_long = false, command_overflow = false;
 #if PIKOO_HAS_CAMERA
   [[maybe_unused]] bool camera_touch_down = true;
+  [[maybe_unused]] uint64_t touch_retry = 0;
+  [[maybe_unused]] unsigned touch_errors = 0;
 #if PIKOO_HAS_BUTTON
   uint32_t held_revision = 0;
   PhotoStage held_stage = PhotoStage::Idle;
@@ -2501,11 +2567,20 @@ void controls_task(void *) {
 #if PIKOO_HAS_CAMERA
     const auto displayed = photo_snapshot();
     const bool preview = displayed.stage == PhotoStage::Preview && preview_ready(now());
-    if (display_enabled && touch_enabled && touch_ready &&
+    if (display_enabled && touch_enabled && touch_ready && now() >= touch_retry &&
         board::lcd147::screen_visible() &&
         (preview || displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending)) {
       uint16_t x, y;
-      const bool down = board::touch_read(x, y);
+      const auto sample = board::touch_read(x, y);
+      const bool down = sample == board::TouchSample::Down;
+      if (sample == board::TouchSample::Error) {
+        camera_touch_down = true; // require a real release after an error
+        touch_retry = now() + (100u << std::min(4u, touch_errors++));
+        if (touch_errors >= 3) {
+          touch_ready = false;
+          if (!board::module_ack()) display_fault();
+        }
+      } else touch_errors = 0;
       if (down && !camera_touch_down && !keys_block_send) {
         const auto angle = board::lcd147::rotation();
         const auto point = board::lcd147::map_touch(angle, x, y);
@@ -2527,13 +2602,13 @@ void controls_task(void *) {
           }
         }
       }
-      camera_touch_down = down;
+      camera_touch_down = sample != board::TouchSample::Released;
     } else
       camera_touch_down = true;
 #endif
     if (watch_touch && display_enabled && touch_enabled && touch_ready) {
       uint16_t x, y;
-      if (board::touch_read(x, y)) {
+      if (board::touch_read(x, y) == board::TouchSample::Down) {
         char line[112]{};
         int count = snprintf(line, sizeof(line), "PIKOO_TOUCH %u %u\n", x, y);
         const auto rotation = board::lcd147::rotation();
@@ -3371,9 +3446,6 @@ extern "C" void app_main() {
   family_ready = pikoo::init_family_store(family);
   agent_ready = family_ready && pikoo::load_agent_config(agent_config);
   load_extensions();
-#if PIKOO_HAS_CAMERA
-  camera_worker = pikoo::camera::start();
-#endif
 #if PIKOO_HAS_BUTTON
   button_ready = board::user_button_init() == ESP_OK;
 #if PIKOO_CAMERA_COMPANION
@@ -3383,7 +3455,21 @@ extern "C" void app_main() {
 #endif
 #endif
 #if PIKOO_HAS_DISPLAY
+#if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
+  for (unsigned attempt = 0; attempt < 3 && !touch_ready; ++attempt) {
+    if (attempt) vTaskDelay(pdMS_TO_TICKS(40u << attempt));
+    panel_health = Health::Recovering;
+    touch_ready = board::touch_init() == ESP_OK;
+  }
+  module_seen = touch_ready.load();
+  display_ready = module_seen && board::display_init() == ESP_OK;
+  panel_health = !module_seen ? Health::Missing : display_ready ? Health::Ready : Health::Fault;
+  if (!display_ready) touch_ready = false;
+#else
   display_ready = board::display_init() == ESP_OK;
+  panel_health = !display_ready ? Health::Fault :
+                 PIKOO_DRIVER_JD9853 ? Health::Unprobed : Health::Ready;
+#endif
   if (display_ready) {
     if (!display_enabled)
       board::display_enable(false);
@@ -3398,8 +3484,11 @@ extern "C" void app_main() {
                             1);
   }
 #endif
-#if PIKOO_HAS_TOUCH
+#if PIKOO_HAS_TOUCH && !PIKOO_DRIVER_JD9853
   touch_ready = display_ready && board::touch_init() == ESP_OK;
+#endif
+#if PIKOO_HAS_CAMERA
+  if (display_ready && module_seen) camera_worker = pikoo::camera::start();
 #endif
   esp_log_level_set("transport_ws", ESP_LOG_NONE);
   esp_log_level_set("websocket_client", ESP_LOG_NONE);

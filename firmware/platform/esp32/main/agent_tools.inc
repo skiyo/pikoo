@@ -3,7 +3,7 @@
 
 bool screen_lit() {
 #if PIKOO_DRIVER_JD9853
-  return display_enabled && display_ready && board::lcd147::screen_visible();
+  return module_seen && display_enabled && display_ready && board::lcd147::screen_visible();
 #else
   return display_enabled && display_ready && !screen_sleep &&
          board::brightness() > 0;
@@ -181,14 +181,14 @@ pikoo::PluginRuntime plugin_runtime{
      now, device_status, execute_body, [](int v) { idle_percent = v; },
      [] {
 #if PIKOO_HAS_CAMERA
-       return camera_worker && !strcmp(pikoo::camera::error(), "not_probed");
+       return module_seen && camera_worker && !strcmp(pikoo::camera::error(), "not_probed");
 #else
        return false;
 #endif
      },
      [] {
 #if PIKOO_HAS_CAMERA
-       return camera_worker && !muted && voice_connected;
+       return module_seen && camera_worker && !muted && voice_connected;
 #else
        return false;
 #endif

@@ -24,17 +24,23 @@ esp_err_t touch_init() {
   status = i2c_bus(TouchBus, bus);
   return status == ESP_OK ? i2c::connect(bus, TouchAddress, touch) : status;
 }
-bool touch_read(uint16_t &x, uint16_t &y) {
+bool module_ack() {
+  i2c_master_bus_handle_t bus;
+  return touch && i2c_bus(TouchBus, bus) == ESP_OK &&
+         i2c_master_probe(bus, TouchAddress, 15) == ESP_OK;
+}
+TouchSample touch_read(uint16_t &x, uint16_t &y) {
   constexpr uint8_t touch_points = 0x01;
   uint8_t data[14];
   // The AXS5106L example selects the register with a STOP before reading.
   if (!touch ||
       i2c_master_transmit(touch, &touch_points, 1, 15) != ESP_OK ||
       i2c_master_receive(touch, data, sizeof(data), 15) != ESP_OK ||
-      !(data[1] & 0x0f))
-    return false;
+      (data[1] & 0x0f) > 1)
+    return TouchSample::Error;
+  if (!(data[1] & 0x0f)) return TouchSample::Released;
   x = (uint16_t(data[2] & 0x0f) << 8) | data[3];
   y = (uint16_t(data[4] & 0x0f) << 8) | data[5];
-  return true;
+  return TouchSample::Down;
 }
 } // namespace board
