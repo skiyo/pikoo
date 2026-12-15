@@ -51,7 +51,7 @@
 | `camera_control`<br>打开摄像头。 | 圆板对话中、未静音，相机与显示可用。<br>`{"action":"open"}` | 取景须 `frame_ready:true`。若报 `unavailable`、`busy`、`timeout`，先查询状态。 |
 
 - **增益。** 提供一个整数 `value` 和 `mode`。模式可选 `gain_db`（−50～0）、`delta_db`（−50～50）、`percent`（0～100）。百分比通过 `lround(-50 + value / 2.0)` 映射，再应用 `agent.max_volume_db`。
-- **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。熄屏停止本地取景，保留对话。
+- **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。圆板相机开启时要求熄屏会返回 `busy`。请先关闭相机，通话可继续。
 - **会话。** `stop_speaking` 打断播报，`sleep` 结束聊天，`mute_microphone` 还会停止本地唤醒。通过 USB 或双眼板 BOOT 键恢复采音。
 - **双眼板。** `happy`、`curious`、`drowsy`、`neutral` 默认 3000 毫秒。`look_left`、`look_right`、`look_front` 默认 2000 毫秒。可选 `duration_ms` 为 1～10000。`blink`、`blink_left`、`blink_right` 固定 350 毫秒。
 - **相机。** `status` 查询状态，`open` 和 `close` 控制本地取景。`capture` 需要拍照或视觉请求，拍摄时保留 Live 连接。复核画面证明已拍摄。只有[实体确认](camera.zh-CN.md)才会发送照片。

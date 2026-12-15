@@ -69,11 +69,15 @@ Only the session task mutates family state. Workers return results with tokens. 
 
 ## Transport and memory
 
-All service connections verify TLS certificates. Direct networking is the default. Optional HTTPS CONNECT adds a separately authenticated outer connection; service TLS remains end-to-end. Redirects are not followed. Within one delegation, a fully consumed HTTP connection may be reused only for the same origin and proxy settings. Cancellation, incomplete responses, `Connection: close`, a new task or 15 seconds idle discard it. A transport failure before a complete inference response permits one same-request retry within the original deadline. Cancellation, HTTP errors and expiry are not retried; tools execute only after a complete response.
+Service connections verify TLS certificates. Direct networking is the default. Optional HTTPS CONNECT authenticates the outer connection independently and keeps the service TLS connection end-to-end. API redirects are disabled.
+
+During a text delegation the worker can reuse a fully consumed HTTP connection for the same origin and proxy settings. Cancellation, an incomplete response, `Connection: close`, a new task or 15 seconds of inactivity discard it. A transport failure before a complete inference response permits one retry within the original deadline. HTTP errors, cancellation and expiry stop the task. Tools run only after a complete response. **Photo uploads have no automatic retry.**
 
 cJSON allocations prefer PSRAM on ESP32-S3, reserving internal memory for Wi-Fi, TLS and DMA. PCM16 mono supports 16/24 kHz with a 900 ms prebuffer and bounded PSRAM queue. USB status exposes internal-heap low water, largest free block, backend stack headroom and queue peaks. These are board metrics, distinct from host RSS.
 
 ## Concurrent vision on Audio Board
+
+[Compare both call sequences](parallel-vision.md) · [Data sent to each service](../SECURITY.md) · [Measure camera and voice together](stability.md)
 
 The [photo controller](../firmware/platform/esp32/main/photo_controller.inc) owns the preview, review and answer. Its Wi-Fi request begins at physical confirmation. The voice controller holds a separate request. Either one can release its own request without taking the network away from the other.
 

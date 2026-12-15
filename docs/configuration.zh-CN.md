@@ -36,7 +36,9 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 
 Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的服务段。给 Wi-Fi 插件提供网络凭证时填写 `wifi` 段。详细操作见[快速开始](getting-started.zh-CN.md)。
 
-圆板的拍照识图复用 `llm`，发送需使用 `openai_responses` 和支持图片输入的模型。相机启动开关可设 `"plugins":{"camera":{"enabled":false}}`。
+圆板识图需要支持图片输入的 `openai_responses` 模型。相机启动开关可设 `"plugins":{"camera":{"enabled":false}}`。
+
+推理和识图共用 `llm` 地址和凭证。请核对网关是否接受图片。通过 `openai_chat_completions` 发出文字请求，只能验证文字推理。搜索和 SD 卡可单独使用。[分别排查连接、识图和语音故障](troubleshooting.zh-CN.md#照片和语音分别排查)
 
 ## 导入私有 AGENT.md
 
@@ -62,7 +64,9 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 | USB 文本或时间 | Wi-Fi、校时、`llm` | `agent ask 今天星期几` |
 | 语音任务 | 语音板上再配 `live` | 问候结束后询问设备设置 |
 | 天气与检索 | 在 LLM 基础上增加 `search` | 指定城市和日期，核对引用 |
-| 发送已复核的照片 | Wi-Fi 和支持图片的 `openai_responses` LLM | [在设备上确认](camera.zh-CN.md)。播报还需要 Live。 |
+| 本机取景、拍摄和复核 | 圆板、可用的摄像头和能确认状态的屏幕 | 从待机用 K1 操作，无需在线服务或存储卡。 |
+| 识别一张已复核的照片 | Wi-Fi、校时和支持图片的 `openai_responses` LLM | [实体确认](camera.zh-CN.md)后才发送。仅看文字无需 Live。两项在线服务都可能计费。 |
+| 听答案并追问 | 在上述条件上再配 `openai_live` 和可用的音频设备 | [复用通话或与识图并行准备](parallel-vision.zh-CN.md)。独立自动播报跳过问候。 |
 
 提供 `agent` 时，必须同时提供 `name` 和 `language`。下面的离线示例设置了音量上限和固定时区。联网设备请先合并到私有配置，单独写入会替换全部服务设置。
 
@@ -128,6 +132,8 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 | 角色 | 协议 | 必须支持的行为 |
 |---|---|---|
 | 语音 | `openai_live` | WSS、客户端委派、输入输出转写、单声道 PCM16、Decisions 交互事件 |
+| 识图播报 | `openai_live` | `session.commentary.append`、带匹配 `client_event_id` 的 `session.commentary.appended`，以及可播放的语音 |
+| 照片识别 | `openai_responses` | `input_text`、携带 JPEG 数据 URL 的 `input_image`，返回 `status=completed` 和消息文字 |
 | 推理 | `openai_responses` | Responses 请求、函数调用、完成输出、工具结果 |
 | 推理 | `openai_chat_completions` | 非流式 Chat Completions、函数工具、工具结果消息 |
 | 搜索 | `openai_responses` | 支持托管 `web_search` 的 Responses 和可用引用 |

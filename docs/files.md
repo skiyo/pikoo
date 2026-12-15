@@ -17,8 +17,10 @@ Exit the library. Hold K1 for preview. After the first frame, press K1 to captur
 | Action in review | Local result | Online effect |
 |---|---|---|
 | Tap Save | Write the reviewed JPEG and check the receipt. You can still choose analysis. | No image upload |
-| Tap the green check or press K1 again | No automatic save | Sends this JPEG to the configured vision service. May incur charges. |
+| Tap the green check or press K1 again | No automatic save | Send this JPEG for analysis. Live can reuse the call or start in parallel. Both services may charge. |
 | Retake or discard | Release the pending image. An earlier saved copy remains. | No new submission. An existing chat continues. |
+
+**Want both a copy and an answer?** Save first. Wait for `SAVED` on the review screen. `NOT SAVED` and `NO CARD` mean there is no confirmed copy. After the image is redrawn, wait another 600 ms and confirm analysis separately. Successful analysis releases the temporary picture. A spoken answer or text on screen cannot confirm a file write. [Voice during review](parallel-vision.md)
 
 With no card, [analysis](camera.md) still works if configured. Without reliable review, both save and upload are blocked.
 

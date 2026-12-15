@@ -34,6 +34,36 @@ diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
 PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 ```
 
+## 相机与语音诊断
+
+在编入相机的圆板上，比较同一 `boot_id` 下两次 `status`，并在 64 条事件被覆盖前查看 `session trace`。以下是**虚构的节选**，省略了其他字段。第一行表示通话中正在复核，其余行展示另行实体确认后可能收到的记录。
+
+```text
+PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"vision_confirm","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94010,"event":"vision_queued","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","value":3300}
+PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":99500,"event":"vision_audio_ms","value":5500}
+PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":0}
+```
+
+| 想确认什么 | 对照字段 | 如何判断 |
+|---|---|---|
+| 屏幕停在哪一步 | `photo_stage`、`camera_preview`、`confirmation_ready` | 依次可能是 `idle`、`preview`、`capturing`、`review`、`sending`、`answer`。取景要有新帧。等满 600 毫秒仍需人确认。 |
+| 真实声音是否上传 | `interaction`、`microphone_mode`、`uploading`、`uploaded_samples`、`photo_silence_frames` | 看采样数增量。`preparing` 阶段 Live 已连接，也可能只在传合成静音。 |
+| 拍照是否触发建连 | `session_id`、`live_attempts`、`vision_reuse`、`vision_preconnects` | 复用计数表示已连接聊天中确认识图的次数。预连接计数表示拍照触发的建连尝试。即使从待机进入，来源也标记为 `photo_resume`。 |
+| 请求有没有推进 | `vision_worker`、`vision_stage`、`camera_confirmed_requests`、`camera_http_status` | 任务标志表示创建成功。确认计数在上传前增加。状态码 0 表示尚未记录 HTTP 状态。 |
+| 多久开始播报 | `vision_result_ms`、`vision_audio_ms` | 均从确认开始。前者计到视觉任务完成，后者计到观察到首次有效语音写入。0 可能表示尚在等待。接收回执不能证明已经出声。 |
+| 为什么慢 | `active_transports`、`http_deferred`、`internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` | 统计已建立的 Live 连接和正在交换数据的 HTTP 连接，排除空闲 HTTP 客户端。延后次数反映资源压力。堆和栈以字节计。 |
+| 音画是否卡顿 | `camera_first_frame_ms`、`camera_preview_fps`、`camera_display_frames`、`playback_gaps`、`playback_gap_max_us`、`audio_queue_errors` | 比较实际传屏帧数和间断计数的变化。最大间断时长以微秒计。 |
+| 旧结果有没有被拦截 | `vision_cancelled`、`vision_stale` | 取消时可能还没有回包，两项计数不必相等。 |
+
+`vision_stage` 按 `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result` 推进，结束时为 `completed`、`failed` 或 `cancelled`。`idle` 表示当前没有任务。编码与上传交错进行，这些状态没有各自独立的时限。轮询也可能漏掉短暂变化。
+
+独立拍照时，确认可能早于新的 Live 会话编号。请在同一次启动内，按 `vision_confirm`、`vision_queued`、`vision_offered`、`vision_accepted` 的请求编号串联事件。两项 `_ms` 事件的值是耗时。[排查结果缺失](troubleshooting.zh-CN.md#照片和语音分别排查) · [采样验收](stability.zh-CN.md#同板相机与语音验收)
+
 ## 记忆和文件
 
 **更改记录前先备份。** USB 删除会直接作用于传入的 ID。本地维护有直接操作权限，语音确认规则无法保护开放的串口。持卡人可以读取卡片。

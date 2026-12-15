@@ -79,7 +79,9 @@ First follow the [User guide](usage.md#try-the-local-tools) to write, read back 
 
 - **Core:** verify USB and offline memory. A `--wifi` build can test USB text search after networking, device time, reasoning and search are ready. Check its source links.
 - **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
-- **Audio Board:** compare `uploaded_samples` across two standby status reads and check `microphone_mode: local_wake` and `live_open: false`. Verify cold-start audio, local wake, K2 conversation and K1 preview, voice with the display disabled, and disconnect recovery. Run the panel and touch demos while the screen is active. Use a test card for mount, unmount, recovery and missing-card errors.
+- **Audio Board** — With wake enabled and the camera closed, compare two standby samples. Expect `microphone_mode: local_wake`, `live_open: false` and unchanged `uploaded_samples`. Test power-on greeting, wake, K2 conversation and disconnect recovery. Close the camera before testing speech with the display off. Run touch and display demos with the panel on. Use a test card to verify mount, unmount, recovery and missing-card errors.
+  - With the camera fitted, check [K1 from standby and during a call](parallel-vision.md). Expect a local preview with no new connection in the first case, and the original voice session in the second.
+  - With the display absent or review unverifiable, check that neither save nor image submission succeeds. Verify voice independently. Record the [hardware setup for each run](stability.md).
 
 Include PCB revision, plugin selection, firmware version and source or binary digest with each [validation result](release.md).
 

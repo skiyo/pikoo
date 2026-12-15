@@ -38,7 +38,8 @@ flowchart TD
 
 - `absent` 表示未编入，`disabled` 可能是自身开关或依赖被停用。先查[开关优先级](configuration.zh-CN.md#插件开关的生效顺序)，再决定是否重新构建。
 - `needs_config`、`connecting`、`unavailable` 对应不同阶段。即使为 `ready`，也不能证明服务鉴权或实际接线已通过验证。缺少音量字段不等于音量为零。`card_mounted:false` 也不能证明没插卡。
-- 相机 `not_probed` 允许尝试打开。实际帧上屏才能确认取景。`camera_control` 没有发送动作。[确认图片](camera.zh-CN.md)需要独立的实体操作。
+- 相机 `not_probed` 允许尝试打开。真实帧显示后才能确认取景。`camera_control` 拍摄成功可到达 `review`，此时尚未授权在线识图。
+- 让 Pikoo “帮我看看”时，先[检查整张照片并实体确认](camera.zh-CN.md)。设备还会复查当前照片。模型没有直接发送 JPEG 的工具。已经确认的请求可以在语音挂断后继续。[文字怎样交给 Live](parallel-vision.zh-CN.md)
 
 ## 对照正反指令
 

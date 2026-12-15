@@ -48,6 +48,25 @@ bash tools/test-local-agent.sh 28800
 
 按[双眼板指南](dualeye.zh-CN.md#启动预览)离线生成单帧。修改绘制器后，可在安装 Pillow 的环境中运行 `python3 tools/render-eyes.py`，重新生成 `docs/images/dualeye` 下的静态图。提交前核对图片变化。
 
+### 相机和语音的静默回归
+
+局部修改可以从下列命令中选取相关检查。上面的完整套件已包含这些项目。夹具使用模拟时间、合成数据和本地测试传输，无需开发板、音频设备、服务密钥或真实照片。
+
+```sh
+bash tools/test-body.sh
+bash tools/test-body-http.sh
+bash tools/test-core.sh
+python3 -m unittest discover -s tools -p 'test_stability.py'
+```
+
+| 验证依据 | 能验证什么 |
+|---|---|
+| [会话控制器](../firmware/tests/parallel_vision_test.cpp) | 模拟取景和复核各 30 分钟、同一通话中拍摄 100 次、取消后收到 100 次迟到结果、两种返回顺序、实体确认和挂断 |
+| [HTTP 传输](../firmware/tests/body_http_test.cpp) | 普通推理与最大尺寸合成 JPEG 并发请求 100 轮，含 50 次取消 |
+| 核心与[采样审计测试](../tools/test_stability.py) | 按键和显示行为、样本有效性、计数器变化和异常轨迹拒绝 |
+
+实际帧率、板上双层 TLS 内存需求、听感和服务端延迟需要按[同板验收流程](stability.zh-CN.md)另行记录。
+
 ## 定向验证与真实语音
 
 `bash tools/test-body.sh` 同时运行身体控制器和 [Agent 3.0 测试](../firmware/tests/agent_v3_test.cpp)。400 条用例由 25 组意图 × 2 种语言 × 8 种表达组成，使用已给定的参数检查授权。该测试还覆盖快照转换、存储写满、任务取消和天气来源缺失。模型选择工具、语音识别和实机动作需要独立验证。

@@ -14,11 +14,12 @@ Choose a short activity with a result you can see or hear. An adult sets up the 
 
 On [Audio Board](audio-board.md), fit the OV5640 and the rear touch display. Configure Live and an image-capable Responses model. Use a card with one word, such as “orbit”.
 
-1. Ask “Read this word.” Wait until the photo fills the review screen.
+1. Start a conversation. Point the camera at the card and ask “Read this word.” Wait for the whole picture to appear.
 2. Check the entire picture together. Retake it if anything private is visible. To finish without sending, cancel the review.
-3. To share the chosen picture, press K1 or tap the check mark. Wait for the answer. Then ask “What does it mean?” or “Can you use it in a sentence?”
+3. Wait 600 ms after the full image appears. Make a new K1 press or tap the check mark to send this image.
+4. Keep chatting while you wait. Try “How does the moon move?” Once Pikoo has read the word, ask “Can you use it in a sentence?”
 
-If the picture stays on screen without an answer, check [preview, review and submission](camera.md). The shutter gives visual feedback. Check for a separate analysis result.
+The red mic means voice upload is still active. Hold K2 to end the call and keep the screen open. A result can arrive as text even when speech is unavailable. [Check the two paths](parallel-vision.md) · [Retake or discard](camera.md)
 
 ## Make a face, then change the rules
 

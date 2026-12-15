@@ -38,7 +38,8 @@ flowchart TD
 
 - `absent` means omitted from this build. `disabled` can reflect a switch or dependency. Check [precedence](configuration.md#plugin-switch-precedence) before rebuilding.
 - `needs_config`, `connecting` and `unavailable` describe different stages. Even `ready` does not verify service credentials or physical wiring. A missing volume field or `card_mounted:false` is insufficient to infer a zero setting or an empty slot.
-- Camera `not_probed` allows an open attempt. Only a displayed frame establishes preview. `camera_control` has no send action. [Confirming an image](camera.md) requires a separate physical event.
+- Camera `not_probed` permits an open attempt. A displayed frame establishes preview. A `camera_control` capture can reach `review` without authorizing any external service.
+- To “look at this”, [inspect the full photo and confirm physically](camera.md). The device checks the current image again. There is no model tool to send a JPEG. A confirmed request can continue after voice hangup. [How text reaches Live](parallel-vision.md)
 
 ## Try opposite requests
 

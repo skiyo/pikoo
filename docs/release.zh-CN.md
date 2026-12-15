@@ -35,6 +35,10 @@ python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build "$BUI
 
 最小板可从成功的[主干工作流](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain)下载，解开外层产物和内部 ZIP 后在其中运行 `shasum -a 256 -c SHA256SUMS`。用 `release-manifest.json` 中的 `source_commit` 匹配安装工具源码，用 `board` 核对硬件。该清单仅用于识别 CI 构建。正式分发需要单独审查。[权重授权](../models/hi-pikoo/PERMISSION.md) · [依赖](../THIRD_PARTY.zh-CN.md)
 
+### 相机和语音验收记录
+
+圆板候选版本要记录实际刷入的固件提交与二进制哈希，文档修订另记。分开保存[主机夹具](development.zh-CN.md#相机和语音的静默回归)、三板构建和[同板测量](stability.zh-CN.md)结果。对照基线比较首帧、传屏帧率中位数、语音连续性、识图与播报时延和内存余量。记录 Live 采用了复用还是预连接。未测组合标为待验证，对外仅分享脱敏计数。
+
 ## 验证范围
 
 - [软件测试](development.zh-CN.md)覆盖 400 条双语授权用例、模拟服务、100 轮本地网络和加速 PCM，验证受控输入下的软件行为。

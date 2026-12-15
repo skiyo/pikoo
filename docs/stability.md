@@ -33,8 +33,8 @@ Collect the trace before muting for [memory and card diagnostics](usb.md). Mute 
 | `keyword` | Check the actual three-frame `wake_score_at_trigger` and normalized block `wake_audio_rms`. RMS measures digital signal level. Check `wake_errors`, `audio_rx_errors` and recent local sounds. |
 | `K2` | Compare `button_duration_ms` with `key_bus_error`. Both keys use one register read. A failed sample or gap over 100 ms requires a fresh release. |
 | A connection cue | Live reported session startup. Inspect `last_session_phase` and `last_disconnect_reason`. The first termination reason survives cleanup until the next call. |
-| No greeting | `greeting_requested` indicates a successful control write. `greeting_audio_received` indicates voiced audio. Early speech during the cue avoids a duplicate greeting, so false / true is possible. |
-| A call lingers at the proxy | On the Audio Board, capture and the TX queue stop first. For an open socket the session task allows up to 400 ms for a normal WebSocket close, interrupts blocked I/O and leaves 120 ms for TCP before turning Wi-Fi off. Verify closure at the proxy if needed. Local standby alone cannot confirm a remote close. |
+| No greeting | Check `wake_source` first. Standalone photo narration skips the greeting. For ordinary calls `greeting_requested` means a successful control write and `greeting_audio_received` means voiced audio. Audio arriving during the cue avoids a duplicate request, so false / true is possible. |
+| A connection lingers at the proxy | Check `live_open` and `vision_stage` separately. The Audio Board stops real mic upload and gates the send queue first. On a connected socket it allows up to 400 ms for WebSocket close, interrupts blocking I/O and, if the network is still ready, leaves TCP another 120 ms. [Wi-Fi can stay on for an outstanding image request](../firmware/platform/esp32/main/round_lifecycle.inc). Check remote closure at the proxy. |
 | TLS errors with peripherals attached | Compare `dma_free` and `dma_largest` (bytes) during connection. A rise in the per-boot `dma_alloc_failures` counter indicates a failed DMA allocation. Correlate it with the component log and session phase before assigning a cause. A CONNECT 200 only covers the proxy handshake. |
 | Resource failure | `session_progress` checks recent loop progress. Decode `task_failures` with the [bit map](../firmware/platform/esp32/main/task_health.hpp). For `memory_mode=session_only`, see [family recovery](context-memory.md). |
 
@@ -100,9 +100,23 @@ python tools/stability.py watch --port PORT --setup both --seconds 1800 --out ca
 python tools/stability.py audit camera-chat camera-chat.jsonl
 ```
 
-1. From standby, open preview without voice. Keep a usable image in view for 30 minutes. For the next run, take one photo, wait for the review guard, then keep it on screen for 30 minutes. Require no radio, Live attempts or confirmed uploads. Compare `camera_first_frame_ms` and median displayed fps under identical light and exposure against the previous firmware. Accept at most a 10% median fps drop.
+### Read the audit before judging the result
+
+The [collector](../tools/stability.py) requests a sample every two seconds. Check `passed` and `errors`. Missing fields, gaps over ten seconds, a reboot or failed tasks invalidate the run. Use a fresh log after correcting the cause.
+
+| Audit | Required evidence | Check in person |
+|---|---|---|
+| `preview` | At least 30 minutes on both clocks, radio off, display frame count advancing | Continuous motion on screen, no freeze or wake |
+| `review` | At least 30 minutes on both clocks, radio off, `confirmation_ready` true and shot count unchanged | The same reviewed image remains visible |
+| `camera-chat` | At least 100 additional `camera_photos`, same active call, rising `uploaded_samples` and unchanged connection, preconnect and error counters | Listen in both directions and check the mic indicator |
+
+### Compare two builds on one board
+
+1. Use the same board, lighting, exposure and scene. With no call, time K1 to the first visible frame on both builds. Also record `camera_first_frame_ms` where available. The audit computes `median_fps` from changes in `camera_display_frames` divided by elapsed device time. Compare equal sampling windows. Require at least 90% of the reference median. If the reference times out or lacks counters, compare identical short runs using an independent frame count and report the method. Keep the full 30-minute checks for the candidate. In both local modes, require zero new Live attempts, confirmations and uploaded samples.
 2. During one established call, log 100 successful captures with K1 and retake between shots. Stay connected for the entire log. Check that speech remains intelligible both ways and the microphone indicator stays visible. The audit checks sampled upload progress, unchanged connection counters, queue errors and playback gaps. Close the camera, wait silently and check the 45-second idle farewell separately.
 3. With a test image, confirm vision while asking an unrelated question. Repeat from standby with Live faster and slower than vision. Check `active_transports`, `vision_reuse`, `vision_preconnects`, `vision_result_ms` and `vision_audio_ms`. Use `session trace` to distinguish `vision_accepted`, first audio and `vision_drained`. In standalone mode `uploaded_samples` must not advance before drain. Hold K2 during analysis and check for text only, without redial.
 4. Cancel and retake 100 times. Check `vision_cancelled` and `vision_stale` and listen for any old answer. Disconnect Live independently, test failed vision with a working call and verify fresh consent on every retry. With a 256 KiB JPEG and concurrent reasoning, record `internal_min`, `internal_largest`, `psram_peak`, `vision_stack_free` and `http_deferred`. Compare voice and image latency with the baseline. No resets, stalls or unconfirmed uploads are acceptable.
+
+Use retake in the 100-shot call test. You can run it without submitting a single image. Keep online analysis trials separate. Before testing, agree on the number of uploads and use a non-sensitive subject. **Cancellation cannot retract bytes already sent.** [Follow delivery events](usb.md#camera-and-voice-diagnostics) · [Silent host checks](development.md#silent-camera-and-voice-checks)
 
 Sampling cannot certify what was heard or exclude brief events between polls. Review the trace and the actual screen and audio as well. [Controls](camera.md) · [Worker boundaries](architecture.md)

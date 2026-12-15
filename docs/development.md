@@ -48,6 +48,25 @@ bash tools/test-local-agent.sh 28800
 
 Follow the [DualEye guide](dualeye.md#run-the-preview) to render a frame offline. After a renderer change, run `python3 tools/render-eyes.py` with Pillow installed to regenerate the reference images in `docs/images/dualeye`. Review the image changes before committing.
 
+### Silent camera and voice checks
+
+For a focused change, choose the relevant commands below. The full suite above includes them. These fixtures use simulated time, synthetic bytes and local test transports. No board, audio device, service key or real image is required.
+
+```sh
+bash tools/test-body.sh
+bash tools/test-body-http.sh
+bash tools/test-core.sh
+python3 -m unittest discover -s tools -p 'test_stability.py'
+```
+
+| Evidence | What it checks |
+|---|---|
+| [Session controllers](../firmware/tests/parallel_vision_test.cpp) | Two simulated 30-minute holds, 100 shots on an existing call, 100 cancelled requests with late replies, both response orders, consent and hangup |
+| [HTTP transport](../firmware/tests/body_http_test.cpp) | Concurrent reasoning and maximum-size synthetic JPEG requests over 100 iterations, including 50 cancellations |
+| Core and [audit tests](../tools/test_stability.py) | Button and display behavior, sample validation, counter changes and rejected traces |
+
+These tests cannot measure frame rate, dual TLS memory demand on a board, audible gaps or provider latency. Record those separately in the [same-board procedure](stability.md).
+
 ## Targeted checks and real speech
 
 `bash tools/test-body.sh` runs both the body controller and [Agent 3.0 tests](../firmware/tests/agent_v3_test.cpp). The 400 cases supply arguments for 25 intents × 2 languages × 8 forms. They exercise policy decisions. The same binary tests snapshot conversion, full storage, ordered task cancellation and missing weather sources. Model tool selection, speech recognition and hardware actions need independent evidence.

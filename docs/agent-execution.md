@@ -25,6 +25,8 @@ sequenceDiagram
     T->>H: Start timed task
     alt Current task and screen off
         H-->>A: applied true
+    else Camera active on Audio Board
+        H-->>A: busy, camera and call continue
     else Deadline reached
         H-->>A: timeout
     end
@@ -32,6 +34,10 @@ sequenceDiagram
     R-->>A: Summary
     A-->>V: Final answer with receipts
 ```
+
+If screen-off returns `busy`, report the volume change and explain why the screen stayed on. Do not roll back or repeat the first action. To turn the screen off, close the camera first.
+
+A request to read a label also has distinct outcomes. The [camera tool](plugin-sdk.md#4-asynchronous-camera) can report that the picture is ready for review. Only a new physical gesture can authorize sending it. The [vision worker and Live](parallel-vision.md) then report text and speech separately.
 
 ## From spoken request to finished work
 

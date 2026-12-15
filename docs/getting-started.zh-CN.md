@@ -115,4 +115,4 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 
 ## 第一次和孩子一起用
 
-先示范怎样打断回答。练习静音时，[双眼板](dualeye.zh-CN.md)长按 BOOT，[圆板](audio-board.zh-CN.md)可用 USB 静音命令。有相机时，先练习[丢弃一张测试照片](camera.zh-CN.md)，再决定要不要分享图片。从[Pikoo 能做什么](../README.zh-CN.md#pikoo-能做什么)中选一个活动。
+先示范怎样打断回答。练习静音时，[双眼板](dualeye.zh-CN.md)长按 BOOT，[圆板](audio-board.zh-CN.md)可用 USB 静音命令。装有相机时，先结束开机通话，长按 K1 对准空白卡片，短按 K1 拍照，点 × [丢弃测试照片](camera.zh-CN.md)。要特别提醒孩子，复核时再短按 K1 可能会把图片发到网上。从[Pikoo 能做什么](../README.zh-CN.md#pikoo-能做什么)中选一个活动。

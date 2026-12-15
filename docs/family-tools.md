@@ -51,7 +51,7 @@ For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 by
 | `camera_control`<br>Open the camera. | Audio Board, active chat, unmuted, camera and display available.<br>`{"action":"open"}` | Preview needs `frame_ready:true`. `unavailable`, `busy` and `timeout` require a state check. |
 
 - **Gain.** Send one integer `value` and a `mode` of `gain_db` (−50…0), `delta_db` (−50…50) or `percent` (0…100). Percent maps to `lround(-50 + value / 2.0)`, then the device applies `agent.max_volume_db`.
-- **Display.** `percent` accepts 0…100 and `delta_percent` accepts −100…100. Device brightness clamps to 5–100%. Use `display_power` for temporary sleep. Screen sleep stops local preview and leaves chat open.
+- **Display.** `percent` accepts 0…100 and `delta_percent` accepts −100…100. Device brightness clamps to 5–100%. Use `display_power` for temporary sleep. On Audio Board, requesting sleep while the camera is active returns `busy`. Close the camera first. Chat can continue.
 - **Session.** `stop_speaking` interrupts, `sleep` ends chat and `mute_microphone` also stops local wake. Restore capture via USB or the DualEye BOOT button.
 - **DualEye.** `happy`, `curious`, `drowsy` and `neutral` default to 3000 ms. `look_left`, `look_right` and `look_front` default to 2000 ms. Optional `duration_ms` is 1–10000. `blink`, `blink_left` and `blink_right` last 350 ms.
 - **Camera.** `status` reads state, `open` and `close` change local preview. `capture` needs a photo or visual request and keeps Live open. The review screen confirms capture. Only [physical confirmation](camera.md) sends the photo.

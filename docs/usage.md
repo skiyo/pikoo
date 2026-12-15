@@ -78,7 +78,7 @@ For “How many moons does Mars have? Find a NASA source.”, check the links in
 | “A bit louder” / “much quieter” | +3 / −6 dB, subject to the configured ceiling and hardware range |
 | “Set volume to half” | 50% corresponds to −25 dB before applying the ceiling |
 | “Make the screen brighter” | +10 percentage points within 5–100% |
-| “Turn off the screen” | Temporary sleep stops preview while chat continues |
+| “Turn off the screen” | Chat continues. Close the camera first on Audio Board or the screen stays on (`busy`). |
 | “Stop talking” / “go to sleep” / “mute microphone” | Interrupt playback / end the session / stop capture including local wake |
 
 The codec range is −50 to 0 dB. Zero is the highest gain. A fresh Audio Board starts at −6 dB and DualEye at −24 dB, limited by `agent.max_volume_db`. Existing saved gains survive upgrades. The scale does not measure acoustic loudness. [Session controls](conversation-lifecycle.md) · [Tool receipts](family-tools.md)
@@ -113,4 +113,6 @@ python tools/device.py diagnose --port PORT --command 'extension volume on'
 
 ## Camera
 
-[Open the local viewfinder, retake or send a photo](camera.md). Voice can request capture. Only a fresh K1 press or a tap on the confirmation control can send the reviewed image.
+From standby, hold K1 to frame your shot, then press briefly to take it. Try discarding one with ×. To send a different shot, check the background, wait 600 ms after the full picture appears, then make a new press on K1 or tap the check mark. You can also save to a card before sending. [Camera controls](camera.md)
+
+If you are already talking, keep asking questions while the picture is analyzed. Hold K2 to hang up and keep the picture. To stop analysis, briefly press K1 while sending. Closing the camera restarts the 45-second idle timer on an active call. [Voice and camera together](parallel-vision.md)

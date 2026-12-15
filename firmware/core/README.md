@@ -28,6 +28,12 @@ Speech and reasoning run through configured providers. The device owns the sessi
 
 The [generated catalog](../../tools/plugin_catalog.py) binds 13 service tools and 7 hardware tools across all profiles. The [plugin registry](pikoo_plugin.cpp) reads probes and tracks asynchronous work. A board may expose fewer tools. Compare [Volume and Camera](../../examples/README.md) with the [hardware catalog](../plugins/README.md) before [adding a capability](../../docs/plugin-sdk.md).
 
+## Follow an observation into Live
+
+A photo request has its own identity and deadline. [`vision_request`](pikoo_backend.cpp) prepares a Responses request. The platform streams the [JPEG body](include/pikoo_vision.hpp) on a dedicated transport. `vision_answer` accepts text from a completed response.
+
+After the controller verifies the current shot, [`LiveAgent::submit_observation`](pikoo_agent.cpp) sends a quoted observation without a tool delegation. The prompt and escaped data together fit in 500 bytes. A shortened observation carries `partial`. Check the matching event receipt separately from actual playback. [Platform handoff and failure cases](../../docs/parallel-vision.md)
+
 ## Follow a result to storage
 
 [Recall and maintenance](memory/recall.inc) select records and build replies. [SQLite](pikoo_store.cpp) owns the schema and transactions. The [Flash worker](../platform/esp32/main/flash_memory.cpp) serializes operations. Check the activity revision before accepting a late summary and check the commit receipt before reporting success. [Completed works](../../docs/files.md) have a separate SD queue and confirmation rules. A file failure leaves the memory path available.

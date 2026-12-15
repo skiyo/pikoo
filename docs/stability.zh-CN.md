@@ -33,8 +33,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `keyword` | 对照命中的三帧均分 `wake_score_at_trigger` 和触发音频块的归一化 `wake_audio_rms`。后者表示数字信号电平，不能代表室内声压。检查 `wake_errors`、`audio_rx_errors` 和附近的设备提示音。 |
 | `K2` | 查看 `button_duration_ms` 和 `key_bus_error`。K1、K2 共用一次寄存器读取。读取失败或采样间隔超过 100 ms 后需先确认松键。 |
 | 响过接通音 | 查看 `last_session_phase` 和 `last_disconnect_reason`。接通音只表明 Live 已报告启动。第一项结束原因保留到下次会话，清理动作不会覆盖它。 |
-| 问候异常 | 对照 `greeting_requested` 和 `greeting_audio_received`。前者表示问候指令写入成功，后者表示收到有效语音。接通音期间已收到有效语音时不会再发一条问候，可能出现 false / true。 |
-| 代理端仍有连接 | 圆板先停麦并停止发送队列。对已连接的会话，最多给 WebSocket 400 毫秒正常关闭时间，随后中断阻塞的收发，给 TCP 留出 120 毫秒再关闭 Wi-Fi。需要时在代理端核对连接是否已释放，设备待机不能证明远端已断开。 |
+| 没有问候 | 先看 `wake_source`，独立拍照播报会跳过问候。普通通话中 `greeting_requested` 表示问候指令写入成功，`greeting_audio_received` 表示收到有效语音。接通音期间提前收到语音时不会重复请求，可能出现 false / true。 |
+| 代理端仍有连接 | 分别看 `live_open` 和 `vision_stage`。圆板先停止真实麦克风上传并阻止继续发送。已连接的 WebSocket 最多等 400 毫秒正常关闭，随后中断阻塞的收发。网络仍可用时再给 TCP 留出 120 毫秒。[未完成的识图仍可使用 Wi-Fi](../firmware/platform/esp32/main/round_lifecycle.inc)。远端是否关闭要在代理端核对。 |
 | 接入外设后 TLS 出错 | 对比建连时片内 DMA 可用字节数 `dma_free` 和最大连续块 `dma_largest`。同次启动中 `dma_alloc_failures` 增加表示有 DMA 分配失败，需结合组件日志和会话阶段定位。CONNECT 200 只说明代理接受了隧道请求。 |
 | 任务或存储异常 | `session_progress` 表示会话循环近期有进展。`task_failures` 是[故障位图](../firmware/platform/esp32/main/task_health.hpp)。`memory_mode=session_only` 时参考[家庭数据恢复](context-memory.zh-CN.md)。 |
 
@@ -100,9 +100,23 @@ python tools/stability.py watch --port PORT --setup both --seconds 1800 --out ca
 python tools/stability.py audit camera-chat camera-chat.jsonl
 ```
 
-1. 从待机进入独立取景，在有效画面下保持 30 分钟。下一组拍一张照片，等复核保护期结束后保留 30 分钟。要求无线网络未开启、Live 尝试和确认为零增量。同光照、同曝光对比上版 `camera_first_frame_ms` 和实际传屏帧率中位数。帧率中位数降幅最多 10%。
+### 先判读采样结果
+
+[采集器](../tools/stability.py)每两秒请求一次状态。检查 `passed` 和 `errors`。缺字段、间隔超过 10 秒、重启或任务失败都会使本组验收无效。排除原因后用新文件重新采集。
+
+| 审计 | 日志需要证明什么 | 现场另看什么 |
+|---|---|---|
+| `preview` | 电脑和设备两边都达到 30 分钟，无线网络关闭，传屏帧数持续增长 | 画面连续变化，没有定格或唤醒 |
+| `review` | 两边都达到 30 分钟，无线网络关闭，`confirmation_ready` 保持为真，拍摄数不变 | 屏幕一直显示同一张复核照片 |
+| `camera-chat` | `camera_photos` 至少新增 100，同一通话持续有效，`uploaded_samples` 增长，连接、预连接和错误计数不变 | 双向听感和麦克风指示是否正常 |
+
+### 用同一块板对比两个版本
+
+1. 使用同一块板、相同光照、曝光和场景。在没有通话的条件下，分别计时从操作 K1 到看到首帧的耗时。固件提供 `camera_first_frame_ms` 时也一并记录。审计按 `camera_display_frames` 增量和设备经过的时间计算各段帧率，取中位数 `median_fps`。使用等长采样窗口，新版中位数至少达到基线的 90%。若旧版会自动关闭或缺少计数器，另取相同短时段独立计帧，注明方法。新版仍需完成两组各 30 分钟检查。两种本地模式都要求 Live 尝试、识图确认和音频上传样本为零增量。
 2. 在同一通已建立的对话中用 K1 完成 100 次拍摄，每次之间重拍。采集期间保持通话。确认双向语音清楚、麦克风标志可见。工具检查采样间的上传进度、连接计数、队列异常和播放间断。另行关闭相机，保持安静，核对 45 秒空闲道别。
 3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K2，检查只显示文字，不重新拨号。
 4. 连续取消和重拍 100 次，核对 `vision_cancelled`、`vision_stale` 并听辨是否混入旧答案。分别断开 Live、在正常通话中模拟识图失败，确认重试都要新手势。用 256 KiB JPEG 同时执行普通推理，记录 `internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` 和 `http_deferred`，对比旧版语音与识图时延。要求无复位、卡死和未经确认的上传。
+
+通话内拍摄 100 次这组使用重拍即可完成，全程可以不发送照片。在线识图另做一组，事先确认发送次数，选取不含隐私的拍摄对象。**取消无法撤回已发送的数据。** [追踪交付事件](usb.zh-CN.md#相机与语音诊断) · [主机静默检查](development.zh-CN.md#相机和语音的静默回归)
 
 定时采样无法证明实际播报内容，也可能漏掉两次采样间的短暂变化。请同时检查事件轨迹、屏幕和实际听感。[操作](camera.zh-CN.md) · [任务协作](architecture.zh-CN.md)

@@ -30,6 +30,14 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 | “What does this word mean?” | Confirm sending just the reviewed picture, then ask about the answer. | Same camera and screen, vision LLM. No card required. Cancel before sending. |
 | “Turn it down and switch off the screen.” | [Check each action](docs/agent-execution.md) separately. | LLM + available plugins. A later failure can leave the new volume in effect. |
 
+### Take a picture without leaving the conversation
+
+On [Audio Board](docs/audio-board.md), hold K1 and frame a leaf. Press K1 once for a still. You can keep looking at the picture until you decide what to do. Save it to a card, share it with the vision service, or discard it. Saving and sharing each need their own gesture.
+
+**Already talking?** The call and microphone stay on during review. Ask another question while the image is processed. The answer can appear on screen first and be spoken during a pause. The idle timer pauses with the camera open. Hold K2 to hang up without losing the picture.
+
+**Starting in standby?** Local preview keeps the radio and microphone off. Confirming analysis can start both vision and Live, with potential charges. [Try the controls](docs/camera.md) · [See how the services cooperate](docs/parallel-vision.md)
+
 ## How Pikoo works
 
 <a id="what-runs-in-agent-core"></a>
@@ -40,19 +48,22 @@ The board owns the conversation, permissions, hardware actions and storage. Conf
 flowchart TD
     U["Speech · buttons · touch · USB"] --> S
     subgraph Board["ESP32-S3"]
-      S["Session"] <--> A["Agent Core"]
+      S["Session controller"] <--> A["Agent Core"]
       N["Private settings · AGENT.md"] --> A
       A --> P["Check intent and readiness"] --> T["Tools and Skills"] --> H["Hardware plugins"]
-      A <--> M["Memory"]
-      M <--> R["RAM · recent context"]
-      M <--> D["Flash · SQLite"]
-      A --> W["Finished work"] --> F["File service"]
-      H --> F
+      H --> C["Local preview and review"]
+      C -->|Confirm analysis| V["Vision worker"]
+      V -->|Observation text| S
+      C -->|Confirm save| F["File service"]
+      A -->|Finished work| F
+      A <--> M["RAM context · Flash SQLite"]
+      A <--> B["Reasoning worker"]
     end
-    F <--> C["Optional microSD"]
-    S <--> L["Live"]
-    A <--> Q["LLM"]
-    T <--> E["Search"]
+    F <--> D["Optional microSD"]
+    S <--> L["Live voice"]
+    V <-->|One JPEG and question| Q["Configured LLM service"]
+    B <--> Q
+    B <--> E["Search"]
 ```
 
 ## Memory
@@ -79,7 +90,7 @@ Four [core capabilities](firmware/core/README.md) cover device state, memory, ti
 
 ### Hi Pikoo wake model
 
-Both voice boards detect “Hi, Pikoo” locally in unmuted standby when wake is enabled. Similar sounds can trigger the detector. [Model card and limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
+Both voice boards detect “Hi, Pikoo” locally in ordinary unmuted standby when wake is enabled. Use K2 while the standalone camera is open. Similar sounds can trigger the detector. [Model card and limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
 
 ## Try it yourself
 

@@ -36,7 +36,9 @@ The device reboots after writing settings. Validation checks structure and limit
 
 Live, LLM and Search each use a configured URL, model and credential. Omit unused service sections. Supply the `wifi` section when configuring the Wi-Fi plugin. See [Quick start](getting-started.md).
 
-Audio Board uses the existing `llm` settings for photo analysis. Sending requires `openai_responses` and an image-capable model. Use `"plugins":{"camera":{"enabled":false}}` to disable the built-in camera at startup.
+For photo analysis on Audio Board, select an image-capable `openai_responses` model. Use `"plugins":{"camera":{"enabled":false}}` to disable the built-in camera at startup.
+
+Use the same `llm` endpoint and credential for reasoning and images. Verify that the gateway accepts image input. A successful text request through `openai_chat_completions` only tests text. Search and SD access are independent. [Separate connection, analysis and speech failures](troubleshooting.md#photo-or-voice)
 
 ## Import a private AGENT.md
 
@@ -62,7 +64,9 @@ Include the file on subsequent configuration updates or keep the corresponding f
 | USB text or time | Wi-Fi, synced clock, `llm` | `agent ask What day is it?` |
 | Spoken tasks | Add `live` on a voice board | Wait for the greeting, ask about a setting |
 | Weather and web | Add `search` to LLM access | Ask for a named city and date, check sources |
-| Send a reviewed photo | Wi-Fi and an image-capable `openai_responses` LLM | [Confirm on the device](camera.md). Live adds spoken playback. |
+| Frame, capture and review locally | Audio Board with a working camera and verifiable display | From standby use K1. No online service or card is required. |
+| Analyze one reviewed photo | Wi-Fi, time sync and an image-capable `openai_responses` LLM | [Confirm physically](camera.md). Live is optional for text on screen. Both services can incur charges. |
+| Hear the answer and ask more | The above plus `openai_live` and working audio | [Reuse the call or prepare one alongside analysis](parallel-vision.md). Standalone automatic narration skips the greeting. |
 
 If you include `agent`, supply both `name` and `language`. This standalone offline example sets a ceiling and a fixed time zone. Merge it into your private config before provisioning an online device. Writing it alone replaces all service settings.
 
@@ -128,6 +132,8 @@ In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `dis
 | Role | Protocol | Required behavior |
 |---|---|---|
 | Voice | `openai_live` | WSS, client delegation, input/output transcripts, PCM16 mono, Decisions interaction events |
+| Spoken photo result | `openai_live` | `session.commentary.append`, matching `session.commentary.appended` with `client_event_id`, then playable speech |
+| Photo analysis | `openai_responses` | `input_text` and `input_image` with a JPEG data URL, followed by `status=completed` and message text |
 | Reasoning | `openai_responses` | Responses requests, function calls, completed output and tool results |
 | Reasoning | `openai_chat_completions` | Non-streamed Chat Completions, function tools and tool-result messages |
 | Search | `openai_responses` | Responses with hosted `web_search` capability and available citations |

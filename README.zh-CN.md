@@ -30,6 +30,14 @@
 | “这个英文单词是什么意思？” | 单独确认发送当前照片，听完解释再追问。 | 圆板相机、复核屏和视觉 LLM。无需卡，发送前可取消。 |
 | “声音小一点，再把屏幕关掉。” | [分别核对两步结果](docs/agent-execution.zh-CN.md)。 | 需要 LLM 和对应插件。关屏失败时音量可能已经改变。 |
 
+### 拍照时还可以接着聊
+
+在[圆板](docs/audio-board.zh-CN.md)上长按 K1，对准一片树叶，短按 K1 拍下照片。可以慢慢看，再决定存到卡上、发给视觉服务，或者丢弃。保存和发送分别确认。
+
+**已经在聊天？** 复核时通话和收音继续，等识图时可以先问别的。答案可以先显示在屏幕上，等对话有空隙再播报。相机打开期间暂停空闲挂断。长按 K2 结束通话，照片还在。
+
+**从待机开始？** 本地取景不启动无线网络和麦克风。确认识图后，视觉和 Live 两项服务可能同时启动并计费。[动手试试](docs/camera.zh-CN.md) · [看两项服务如何配合](docs/parallel-vision.zh-CN.md)
+
 ## Pikoo 如何工作
 
 <a id="agent-core-负责什么"></a>
@@ -42,17 +50,20 @@ flowchart TD
     subgraph Board["ESP32-S3"]
       S["会话控制"] <--> A["Agent Core"]
       N["私有配置 · AGENT.md"] --> A
-      A --> P["核对意图与就绪状态"] --> T["工具与 Skill"] --> H["硬件插件"]
-      A <--> M["记忆管理"]
-      M <--> R["RAM · 近期上下文"]
-      M <--> D["Flash · SQLite"]
-      A --> W["完整作品"] --> F["文件服务"]
-      H --> F
+      A --> P["核对意图和能力"] --> T["工具与 Skill"] --> H["硬件插件"]
+      H --> C["取景与本机复核"]
+      C -->|确认发送| V["视觉任务"]
+      V -->|文字观察| S
+      C -->|确认保存| F["文件服务"]
+      A -->|完整作品| F
+      A <--> M["RAM 工作记忆 · Flash SQLite"]
+      A <--> B["普通推理任务"]
     end
-    F <--> C["可选 microSD"]
-    S <--> L["Live"]
-    A <--> Q["LLM"]
-    T <--> E["Search"]
+    F <--> D["可选 microSD"]
+    S <--> L["Live 实时语音"]
+    V <-->|单张 JPEG 和问题| Q["配置的 LLM 服务"]
+    B <--> Q
+    B <--> E["Search"]
 ```
 
 ## 记忆
@@ -79,7 +90,7 @@ flowchart TD
 
 ### Hi Pikoo 唤醒模型
 
-两块语音板启用唤醒后，在未静音的待机状态下本地检测“Hi, Pikoo”。近音可能误触。[模型卡与限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
+两块语音板启用唤醒后，在未静音的普通待机状态下本地检测“Hi, Pikoo”。独立取景时用 K2 开启语音。近音可能误触。[模型卡与限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
 
 ## 动手试试
 

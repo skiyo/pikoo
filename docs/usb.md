@@ -34,6 +34,36 @@ diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
 PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 ```
 
+## Camera and voice diagnostics
+
+On an Audio Board with the camera compiled in, compare two `status` snapshots from the same `boot_id`. Inspect `session trace` before its 64 events roll over. The following **illustrative excerpts** omit other fields. The first is a review during chat. The second shows what can happen after a separate physical confirmation.
+
+```text
+PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"vision_confirm","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94010,"event":"vision_queued","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","value":3300}
+PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":99500,"event":"vision_audio_ms","value":5500}
+PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":0}
+```
+
+| Question | Fields to compare | Interpretation |
+|---|---|---|
+| What is on screen? | `photo_stage`, `camera_preview`, `confirmation_ready` | `idle`, `preview`, `capturing`, `review`, `sending` or `answer`. Preview needs a fresh frame. The 600 ms guard alone grants no consent. |
+| Is real audio leaving? | `interaction`, `microphone_mode`, `uploading`, `uploaded_samples`, `photo_silence_frames` | Check sample deltas. An open Live session in `preparing` can be sending synthetic silence only. |
+| Did shooting start a call? | `session_id`, `live_attempts`, `vision_reuse`, `vision_preconnects` | Reuse counts confirmations during connected chat. Preconnects count photo-initiated attempts. `photo_resume` labels this entry, even from standby. |
+| Is a request moving? | `vision_worker`, `vision_stage`, `camera_confirmed_requests`, `camera_http_status` | The worker flag reports creation. The counter records eligible confirmations before upload. Status 0 means no HTTP status was recorded. |
+| When was it heard? | `vision_result_ms`, `vision_audio_ms` | Both start at confirmation. The first ends at worker completion. The second ends when a voiced speaker write is observed. Zero can mean pending. An acknowledgment alone proves no playback. |
+| Why was it slow? | `active_transports`, `http_deferred`, `internal_min`, `internal_largest`, `psram_peak`, `vision_stack_free` | Active Live socket plus HTTP exchanges, excluding idle HTTP clients. Deferrals indicate pressure. Heap and stack figures are bytes. |
+| Did audio or video stall? | `camera_first_frame_ms`, `camera_preview_fps`, `camera_display_frames`, `playback_gaps`, `playback_gap_max_us`, `audio_queue_errors` | Compare frame deltas and gap counters. The maximum gap is in microseconds. |
+| Was an old result rejected? | `vision_cancelled`, `vision_stale` | A cancellation can finish before a reply exists. These counters need not match. |
+
+`vision_stage` follows `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result`. Terminal values are `completed`, `failed` and `cancelled`. `idle` means no active workflow. Encoding streams during upload, so the intermediate states are not independent timers. A poll can miss a short transition.
+
+In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. The two `_ms` events carry elapsed time instead. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
+
 ## Memory and files
 
 **Back up before changing records.** USB deletion targets the supplied ID immediately. USB maintenance has direct local privileges. Voice confirmation rules do not protect an unlocked serial port. A card is readable by whoever holds it.

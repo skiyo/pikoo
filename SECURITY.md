@@ -26,7 +26,9 @@ flowchart TD
     A -->|Voice and selected context| L["Live"]
     A -->|Tasks and optional summaries| M["LLM"]
     A -->|Query| S["Search"]
-    J["Photo under review"] -->|Confirm vision| M
+    J["Photo under review"] -->|Confirmed JPEG and question| M
+    M -->|Observation text| A
+    A -->|Quoted result for narration| L
     J -->|Tap Save| C["Card · readable files"]
     A -->|Authorized finished work| C
     C -->|Pick one work and confirm reading| L
@@ -39,7 +41,9 @@ flowchart TD
 | Active speech and recent text | Transient audio, up to 24 text fragments in RAM, up to 5 min of ordinary standby | Live and relevant task context for reasoning | End or mute to clear recent context. Online text requests remain possible while muted. |
 | Instructions, household profile, credentials | Private configuration in Flash | Role instructions and relevant profile lines may enter requests. Credentials authenticate configured endpoints. | Replace the complete private configuration through USB. Voice cannot rewrite it. |
 | Saved facts, progress and lists | Shared SQLite records | Selected context to Live or reasoning. A selected city or query can go to Search. | Check ID and scope before forgetting. Disabling new notes keeps existing ones. |
-| JPEG and authored text | Pending photo in RAM, selected files on card | Vision sees a confirmed JPEG. Creation uses the LLM. Confirmed reading sends that work to Live. | Save and analyze separately. Delete a file with physical confirmation. |
+| Camera image | Pending JPEG in RAM. Only Save creates a card copy. | Configured `llm` receives one confirmed JPEG and the relevant question over HTTPS. | Review the whole frame. Save and analyze independently. |
+| Visual observation | Temporary text for display and follow-up | Live may receive quoted text from analysis. The JPEG stays out of Live. | Hold K2 to hang up. Cancel a pending image separately. |
+| Authored work | Finished file on an authorized card | The LLM creates text. Reading a selected work sends it to Live after confirmation. | Confirm reading and deletion separately. |
 | Backups | Private files on the host | Anyone with access to a copy | Protect or retire copies independently. A full restore can revive deleted records. |
 
 Local deletion cannot withdraw past requests. Check each provider's retention policy. A board may still contain a read-only legacy migration source. [Controls by operation](docs/usb.md) · [Backup boundaries](docs/storage.md)
@@ -52,7 +56,18 @@ Explicit memory, activity notes and family lists live in onboard Flash. USB loca
 
 `agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON and `AGENT.md` outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, explicit memories and episode notes. Legacy backups may retain transcripts. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.
 
-USB `status` exposes `drivers`, `interaction_preset`, `display_view` and readiness for diagnosis. Share the board, image identity and relevant fields after removing network details, personal content and identifying device data. A configuration update writes the complete private JSON. An application upgrade preserves private partitions, while a full restore writes the flash backup. During a call Audio Board continues sending microphone audio through capture and review. Hold K2 to end voice. Standalone preview stays offline. Confirmed standalone analysis can open Live with generated silence until playback drains. An unsaved JPEG lives in RAM. Separate confirmation sends the reviewed JPEG and relevant question to the configured `llm` HTTPS endpoint. Live receives the answer text. Cancellation stops further processing. Bytes already sent cannot be recalled. Photos and their conversational context are excluded from device memory unless the user explicitly asks Pikoo to remember text. [USB maintenance](docs/firmware.md)
+### Camera and microphone controls on Audio Board
+
+- **Local only.** End any call first. From standby, K1 can open the camera and take a photo without activating Wi-Fi. Touch Save for a readable card copy. To share the picture, wait 600 ms after full display and make a separate confirmation with K1 or the check mark.
+- **During a call.** The mic can keep sending sound through capture, review and analysis. The camera pauses idle hangup. Hold K2 to end the call. This leaves an already confirmed image request running. To stop that request, briefly press K1 or tap × while sending. Already transmitted bytes cannot be withdrawn.
+- **After standalone confirmation.** The device can open Live while the image is processed. It sends generated silence until the answer has played and drained. Pressing K2 can start a conversation sooner. Both services may charge. [Compare the two paths](docs/parallel-vision.md)
+- **After the answer.** Follow-ups use text. A new photo needs its own confirmation. To keep a written conclusion, ask explicitly and check the memory receipt. Deleting a note leaves any card copy intact. [Manage files](docs/files.md)
+
+### Diagnostics and backups
+
+For USB `status` and `session trace` share only relevant fields, such as `drivers`, `interaction_preset`, `display_view`, readiness and timing counters. Remove network details, personal content and identifying device data. [Redacted examples](docs/usb.md#camera-and-voice-diagnostics)
+
+Configuration updates replace the complete private JSON. An application upgrade preserves private partitions. A full restore writes the contents of the Flash backup. [USB maintenance](docs/firmware.md)
 
 ## Network and tool boundaries
 

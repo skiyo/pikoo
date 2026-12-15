@@ -35,6 +35,10 @@ The source tree contains [Agent Core](../firmware/core/README.md), [hardware plu
 
 For Core, choose a successful [main workflow](https://github.com/skiyo/pikoo/actions/workflows/checks.yml?query=branch%3Amain), extract the artifact and inner ZIP and run `shasum -a 256 -c SHA256SUMS` inside. Match `release-manifest.json` → `source_commit` to the installer checkout and `board` to the hardware. The manifest identifies a CI build. Firmware publication requires separate review. [Weight permission](../models/hi-pikoo/PERMISSION.md) · [Dependencies](../THIRD_PARTY.md)
 
+### Camera and voice evidence
+
+For an Audio Board candidate, record the flashed firmware commit and binary hash independently of documentation revisions. Keep [host fixtures](development.md#silent-camera-and-voice-checks), three board build results and [same-board measurements](stability.md) separate. Compare first frame, median display rate, voice continuity, image and speech latency, and memory headroom with the reference. Record whether Live was reused or prepared. Leave unmeasured cases pending. Share redacted counters only.
+
 ## Validation scope
 
 - [Software tests](development.md) exercise 400 bilingual policy cases, mock services, 100 local network cycles and accelerated PCM. They measure software behavior under controlled inputs.

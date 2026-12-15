@@ -61,6 +61,12 @@
 
 [记忆策略](../firmware/core/memory/SKILL.md) · [提炼实现](../firmware/core/memory/manager.inc) · [数据流向](../SECURITY.zh-CN.md)
 
+### 明天还能继续聊这张照片吗？
+
+JPEG 暂存在 RAM，只有主动[存卡](files.zh-CN.md)才会留下文件。SQLite 不保存图片。本次对话可以根据文字观察结果追问。缺少细节时，需要重拍并重新确认，设备不会自动再发一次。
+
+[LiveAgent](../firmware/core/pikoo_agent.cpp) 持有识图结果时会跳过转写的自动学习。希望明天接着做，可以明确说“记住我们明天要量一量这片叶子”，再核对保存回执。忘记这条文字约定和删除卡上照片是两次独立操作。[Live 能看到什么](parallel-vision.zh-CN.md)
+
 ## 写入与检索
 
 ```mermaid

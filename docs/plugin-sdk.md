@@ -66,6 +66,10 @@ The [production plugin](../firmware/plugins/camera/plugin.hpp) registers `camera
 2. The [board adapter](../firmware/platform/esp32/main/agent_tools.inc) waits for a real frame before reporting open. Voice capture requires at least 250 ms of stability. Capture keeps Live open. Report success after the reviewed JPEG renders. Only a physical key or touch can confirm sending. [Photo flow](camera.md)
 3. Use `complete_tool` once for normal completion or `cancel_tool` for cancellation. Stale session results are discarded. An active but expired ticket yields `timeout`.
 
+Read the [adapter's receipt](../firmware/platform/esp32/main/agent_tools.inc) before choosing the next action. For `open`, look for `state=preview` and `frame_ready=true`. A successful `capture` reports `state=review` once the matching image is rendered. At that point `frame_ready=false` refers to live preview. The picture is still local. [From confirmation to speech](parallel-vision.md)
+
+The [display Skill](../firmware/plugins/display/SKILL.md) still describes screen-off ending preview. The current Audio Board adapter returns `busy` while the camera is active. Use the receipt. Updating a bundled Skill changes the model input and requires a firmware regression test.
+
 ## 5. Verify
 
 ```sh

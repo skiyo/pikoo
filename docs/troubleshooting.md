@@ -8,7 +8,7 @@
 |---|---|
 | A child tries “Hi, Pikoo” and gets no greeting | Try BOOT on DualEye or K2 on Audio Board. If that works, check mute and the [wake detector](../models/hi-pikoo/README.md). A missed wake and a failed service connection need different checks. |
 | Pikoo talks but cannot wink | Check for DualEye, a ready display and `eyes` in [capabilities](capabilities.md). Audio Board has a status panel. |
-| A photo is visible but there is no answer | [Review](camera.md) waits for a new physical confirmation. Discard the photo if you did not intend to send it. |
+| I see a photo but hear no answer | Read `photo_stage`. [Separate review, transfer and playback](#photo-or-voice) before deciding whether to retry. |
 | A tool is missing from the model request | Compare the [manifest and Skill](../firmware/plugins/README.md), board settings and latest request. Rebuild after changing a Skill. |
 
 Start with USB `status`. Check board and build, plugin readiness, network and time, service authentication, then tool receipts. Change one layer at a time.
@@ -22,6 +22,24 @@ Start with USB `status`. Check board and build, plugin readiness, network and ti
 | A saved detail seems missing | In [USB maintenance](usb.md), check `memory status`, then `memory search TERM` with a distinctive word. Compare ID and write receipt. A missed recall can coexist with a committed row. |
 | Failed SQLite check or interrupted migration | Stop changes. Preserve the full image and verified pre-migration export. Check [storage recovery](storage.md) before retrying. Avoid replaying an older slot. |
 | Missing file or interrupted reading | Use `files status`. Check consent, free space and the original card. Copy a rejected file privately on a computer. Never bypass verification. For reading, check Live and confirm again in the [library](files.md). |
+
+## Photo or voice?
+
+Use [read-only USB diagnostics](usb.md#camera-and-voice-diagnostics) first. Each new analysis can send a picture and incur charges. Keep the camera open if you want to retain an unsaved result.
+
+| Symptom | What to check | Next action |
+|---|---|---|
+| Preview disappears near 30 seconds | Check the actual flashed revision. The new controller has no viewing timer. A missing frame for 6 seconds or a display fault can still close it. | Check `camera_error`, `camera_preview`, panel health and the first frame. Reopen after the worker recovers. |
+| Voice ends but the picture remains | Look for K2, mute, a network error or a provider limit. A 45-second idle farewell should be paused. | Use K2 if you want voice again. A new K1 press in review would request analysis. |
+| `review` and no transfer | Was the picture fully visible for 600 ms? Check `confirmation_ready` and module presence. A press begun too early is invalid. | Release both keys and the screen. If the picture is clear and you want to send, make a new gesture. |
+| `VISION UNAVAILABLE` or `NO VISION` | Check `vision_worker`, the camera build, and [image support](configuration.md#pick-the-services-for-a-task). | Use an image-capable Responses endpoint. Text chat alone does not test this path. |
+| `OFFLINE` or `VISION NETWORK` | Check Wi-Fi and clock first, then TLS and proxy reachability. A Live failure can leave vision working. | Keep the photo in review while diagnosing. No automatic image retry occurs. |
+| `NO MEMORY` or `SEND TIMEOUT` | Compare `http_deferred`, internal heap, largest block and audio queue errors. The 25 s budget includes queueing. | Let other work settle before explicitly trying again. |
+| `CHECK AUTH`, `VISION BUSY` or `VISION FAILED` | Check `camera_http_status`. 401/403 concern image service authorization, 429 means throttling. A 2xx response can still lack usable text. | Check the LLM endpoint and response format privately. Avoid repeated confirmations. |
+| Text appears before sound | Check for an active reply, K2 hangup or failed preconnection. Compare `vision_offered` → `vision_accepted` → `vision_audio_ms` → `vision_drained`. | Wait for a pause. `vision_speech_failed` can mean rejection or the 15 s speech deadline. If the answer is visible, read it locally without another upload. |
+| The screen will not sleep | The speaker can continue while `display_power` returns `busy` during camera use. | [Close the camera](camera.md#controls-and-time-limits) first, then request sleep. |
+
+A locally saved file does not prove a vision submission. A vision answer does not prove the SD write. [Verify a saved file](files.md).
 
 ## Collect a safe status snapshot
 
@@ -74,7 +92,7 @@ The transfer utility requires muted standby with upload disabled. It requests th
 
 ## Wake and audio diagnosis
 
-Check the board ID and `PIKOO_EXTENSIONS` in `status`. For Audio Board, verify audio and wake readiness, then cold-start it on battery or say “Hi, Pikoo” in standby. Wait for Live. After a disconnect the next wake retries the connection. At idle, run `button check` over USB and press K1 and K2 separately within 15 seconds. `PIKOO_BUTTON` reports conversation and camera transitions (1 for short, 3 for hold) without executing the gestures. Inspect `conversation_key_ready`, `camera_key_ready`, `last_key_action`, `photo_stage` and `confirmation_ready` in status. Use `button check off` to exit early. When USB-C is connected, the battery ON/OFF switch only changes whether the battery is connected. For screen/touch issues, check SKU 30499, orientation and `touch check`. The SPI panel can report ready with the display unplugged. The following wake check is for DualEye.
+Check the board ID and `PIKOO_EXTENSIONS` in `status`. For Audio Board, verify audio and wake readiness, then cold-start it on battery or say “Hi, Pikoo” in standby. Wait for Live. A dropped call leaves local camera controls available. For another call with the camera open, press K2. Close the camera to resume local wake detection. At idle, run `button check` over USB and press K1 and K2 separately within 15 seconds. `PIKOO_BUTTON` reports conversation and camera transitions (1 for short, 3 for hold) without executing the gestures. Inspect `conversation_key_ready`, `camera_key_ready`, `last_key_action`, `photo_stage` and `confirmation_ready` in status. Use `button check off` to exit early. When USB-C is connected, the battery ON/OFF switch only changes whether the battery is connected. For screen/touch issues, check SKU 30499, orientation and `touch check`. The SPI panel can report ready with the display unplugged. The following wake check is for DualEye.
 
 Test the complete “Hi, Pikoo” phrase in a quiet setting at a natural distance. A short press can distinguish a wake-detection issue from a network/conversation issue. Repeatedly shouting the phrase, changing thresholds blindly or playing synthetic clips does not establish natural wake reliability. Check microphone openings, speaker wiring and final-enclosure acoustics. Sound tests should be explicitly planned; normal desktop checks are silent.
 

@@ -17,7 +17,7 @@
 | [`volume`](../plugins/volume/plugin.json) · [Skill](../plugins/volume/SKILL.md) · [C++](../plugins/volume/plugin.hpp) | 按增益或百分比调节，限幅并报告保存结果。 | 两块语音板 | `body_set_audio` |
 | [`button`](../plugins/button/plugin.json) · [Skill](../plugins/button/SKILL.md) | 用 BOOT 或 K1、K2 处理实体按键手势。模型不能代替按键。 | 两块语音板 | — |
 | [`session`](../plugins/interaction/plugin.json) · [Skill](../plugins/interaction/SKILL.md) · [C++](../plugins/interaction/plugin.hpp) | 通过 `body_perform` 结束对话、打断或静音。 | 两块语音板 | — |
-| [`display`](../plugins/display/plugin.json) · [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | 调节背光或开关屏幕。熄屏会结束取景。 | 两块语音板 | `display_power` · `body_set_display` |
+| [`display`](../plugins/display/plugin.json) · [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | 调节背光或开关屏幕。圆板相机开启时，熄屏请求返回 `busy`。 | 两块语音板 | `display_power` · `body_set_display` |
 | [`eyes`](../plugins/eyes/plugin.json) · [Skill](../plugins/eyes/SKILL.md) · [C++](../plugins/eyes/plugin.hpp) | 通过 `body_perform` 眨眼、改变视线和表情。 | DualEye | — |
 | [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | 取景、拍摄、查询或关闭。发送必须由用户在本机确认。 | 圆板 | `camera_control` |
 | [`touch`](../plugins/touch/plugin.json) · [Skill](../plugins/touch/SKILL.md) | 接收背屏触控，包括照片复核操作。 | 圆板 | — |

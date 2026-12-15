@@ -34,6 +34,14 @@ Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `st
 
 No. Speech can start local preview or capture. After the photo has been fully displayed for 600 ms, confirm with K1 or the touch control. Failed submissions need a fresh confirmation. [Camera workflow](camera.md)
 
+### Will the camera or call close on its own?
+
+There is no viewing timer on preview, review or the answer. While the camera is open, an existing call can keep uploading audio and incur charges. Hold K2 to hang up. To close the camera, use × in preview or review, or hold K1 on the answer. The 45-second voice idle timer starts over when you close the camera.
+
+### I can see the answer. Why is it silent?
+
+The photo can finish after a hangup or failed voice connection. A busy conversation can also delay the announcement. Check [voice delivery](troubleshooting.md#photo-or-voice) before sending another image. To start a new conversation, press K2.
+
 ### Why did only the first action work?
 
 Each action gets its own readiness and permission checks. A failed second call leaves the first applied. Read the current state before repeating a relative change. [Follow a task](agent-execution.md)
@@ -95,7 +103,7 @@ No. Update the complete private JSON and provision it over USB. Configuration is
 The transfer utility deliberately mutes the device before maintenance. Export leaves it muted. Run `device.py diagnose --port PORT --command unmute` when ready; do not reflash just to remove MIC OFF.
 
 ### Does idle audio leave the device?
-DualEye and Audio Board perform standby wake locally. Active voice and task data are sent to the configured services. Explicit mute stops capture and the session.
+Standby wake detection runs locally on DualEye and Audio Board. Active voice and task data go to the configured services. On Audio Board, a normal call usually starts uploading speech after the greeting. Automatic photo narration waits for the answer to finish. An explicit K2 press can take over earlier. Taking a picture during a call keeps voice active. Mute stops capture and closes the session. [Data and controls](../SECURITY.md)
 
 ### Are keys encrypted? Is a family export safe to publish?
 The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes lists, explicit records and episode notes, so it is still private data.

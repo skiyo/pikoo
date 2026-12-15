@@ -61,6 +61,12 @@ For a scoped clear, specify a literal goal or title and repeat the same target i
 
 [Memory policy](../firmware/core/memory/SKILL.md) · [Extractor](../firmware/core/memory/manager.inc) · [Data flow](../SECURITY.md)
 
+### Can we pick up a photo discussion tomorrow?
+
+The JPEG stays in RAM unless you [save it to a card](files.md). SQLite receives no image. In the current conversation, a quoted description can support a follow-up. If a detail is missing, take and confirm a fresh picture. There is no automatic second upload.
+
+While [LiveAgent](../firmware/core/pikoo_agent.cpp) holds a photo observation, it skips automatic transcript learning. Ask explicitly to remember a text conclusion, for example “Remember that we will measure the leaf tomorrow.” Verify the receipt. Forgetting the note and deleting the card file are separate actions. [What goes to Live](parallel-vision.md)
+
 ## Write and retrieve a record
 
 ```mermaid

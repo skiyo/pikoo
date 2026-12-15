@@ -66,6 +66,10 @@ ID 用小写字母开头，共 1 至 15 位，可含数字、下划线和连字�
 2. [设备适配](../firmware/platform/esp32/main/agent_tools.inc)要等到真实帧才返回打开成功。语音拍摄还需稳定至少 250 ms。拍摄保留 Live 连接，复核 JPEG 上屏后才返回成功。只有实体键或触控能确认发送。[照片流程](camera.zh-CN.md)
 3. 常规完成调用一次 `complete_tool`，取消使用 `cancel_tool`。旧会话回执丢弃。仍有效但已到期的票据返回 `timeout`。
 
+根据[设备回执](../firmware/platform/esp32/main/agent_tools.inc)决定下一步。`open` 成功时应看到 `state=preview` 和 `frame_ready=true`。`capture` 在对应照片渲染完成后返回 `state=review`，此时 `frame_ready=false` 指实时取景已结束。图片仍在本机。[从实体确认到语音交付](parallel-vision.zh-CN.md)
+
+[显示 Skill](../firmware/plugins/display/SKILL.md) 仍写着熄屏会结束取景。当前圆板适配器在相机打开时会返回 `busy`，请以回执为准。修改打包进固件的 Skill 会改变模型输入，需要另做固件回归。
+
 ## 5. 验证
 
 ```sh

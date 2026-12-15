@@ -25,6 +25,8 @@ With the camera closed, 45 seconds of inactivity and no pending work can trigger
 
 ## Buttons change with the screen
 
+In standalone camera mode, local wake detection pauses. Press K2 briefly if you want to speak. During automatic voice preparation for a photo, this can start listening before the result is read. Hold K2 to end voice only. [When the microphone opens](parallel-vision.md)
+
 | State | K1 | K2 | Touch |
 |---|---|---|---|
 | Standby | Short opens files when SD and touch are enabled. Hold for preview. | Short starts a call when unmuted. | Check the displayed page first. |

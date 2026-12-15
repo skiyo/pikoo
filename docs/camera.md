@@ -2,16 +2,24 @@
 
 **English** | [简体中文](camera.zh-CN.md) · [Documentation](README.md)
 
-**Practice discarding a photo first.** Choose a card with one word and no personal details. From standby, hold K1 until the preview moves. Press K1 to capture, review the whole picture together and tap × to discard. Opening the viewfinder from standby starts neither Wi-Fi nor a voice call. [Hardware requirements](audio-board.md)
+**Try a local photo first.** Start in ordinary standby after any startup call ends. Hold K1 for about one second and wait for a moving picture. Aim at a card without personal details. Press K1 briefly to take a photo. Inspect the whole frame and tap × to discard it. This exercise needs no Wi-Fi, Live or SD card.
 
-For voice questions, set up Live and a [vision-capable Responses endpoint](configuration.md#pick-the-services-for-a-task). The [camera Skill](../firmware/plugins/camera/SKILL.md) guides preview and capture. The on-device review controls decide whether a picture leaves the board.
+[Hardware requirements](audio-board.md) · [Service setup](configuration.md#pick-the-services-for-a-task) · [How voice and vision cooperate](parallel-vision.md)
 
 ## From a question to an answer
 
-1. During chat say “open the camera” to preview, or “read this page” to request capture. A voice shutter waits for a visible, stable frame. **An existing call keeps its microphone active** through capture, review and analysis. Watch for the red microphone on the camera screen. The shutter uses visual feedback.
-2. Inspect the exact image. After the image has been fully visible for 600 ms, press K1 again or tap the green check. **Voice, model calls and USB cannot confirm upload.**
-3. Keep talking during analysis. The vision model gets the confirmed JPEG and the relevant question. The answer appears on screen. Pikoo waits for a break in the conversation to pass a short observation to Live for speech and follow-up. Ask for another photo if a detail is missing.
-4. From standalone preview, confirming analysis can start **two billable services**. After Wi-Fi and clock setup, vision runs alongside Live setup. There is no greeting. Live gets generated silence until the answer plays and drains. If Live fails, read the answer on screen. If analysis fails, the new voice connection closes and the photo stays available for a fresh confirmation.
+1. **Frame the picture.** Use K1 to open the camera. During chat, say “Open the camera” for a preview or “Read this page” for capture. A voice shutter waits for a stable frame. The shutter gives visual feedback. The photo stays on the board.
+2. **Review it together.** Check the whole picture, especially the background. Wait 600 ms after the image finishes drawing. Release the keys and screen before making a choice below. Voice, model calls and USB cannot confirm for you.
+3. **Decide whether to go online.** Analysis sends one JPEG and the related question to the vision service. Live gets the observation text. Both services may charge. You can ask follow-ups after analysis. Save first if you want the original picture.
+
+| Goal | On the review screen | What happens |
+|---|---|---|
+| Discard | Tap × | Close the camera. A current call and earlier saved copies survive. |
+| Retake | Tap the curved arrow or hold K1 | Return to preview without sending this shot. |
+| Keep it locally | Tap Save | Requires an [authorized card](files.md). Wait for `SAVED`. The picture stays in review. Saving never submits it for analysis. |
+| Ask about the photo | Tap the green check or press K1 again | Authorize one online request. No automatic card write. |
+
+**How you started determines when the mic opens.** During a call, the red microphone icon means real mic audio is still being uploaded. Keep asking other questions while you wait. Confirming from standalone review can open Live in parallel, without ringback, connection cue or greeting. The automatic path waits for the answer to play and drain before opening the mic. Press K2 to take over voice earlier, or hold K2 to hang up and leave an outstanding result on screen only.
 
 ```mermaid
 stateDiagram-v2
@@ -34,31 +42,33 @@ stateDiagram-v2
 
 ## Controls and time limits
 
-Hold for one second. A short press acts on release. **Hold K2 to end voice only.** The camera stays open. A pending result can still appear on screen. Start voice yourself to allow speech again.
+A short press acts on release. Hold for about one second. Pressing both keys together cannot send. On the 1.47-inch landscape screen the picture is on the left and the controls occupy the rightmost 92 pixels. Touching the picture cannot confirm. See the [Audio Board controls](audio-board.md#buttons-change-with-the-screen) for file browsing and reading.
 
-| State | Press K1 | Hold K1 | Press K2 |
+| Screen | Press K1 | Hold K1 | Tap × |
 |---|---|---|---|
-| Standby or chat | Open library in standby with SD enabled, otherwise show camera hint | Open preview | Wake, cancel connection, interrupt playback or refresh the listening timer |
-| Preview | Capture after the first displayed frame | Close preview | Start or interrupt voice |
-| Review | Confirm send | Return to preview | Start or interrupt voice |
-| Analyzing | Stop and return to review (or tap ×) | Close camera | Start or interrupt voice |
-| Answer | Return to preview | Close camera and keep chat | Start or interrupt voice |
+| Standby or chat | Open files in standby when available, otherwise show a hint | Open preview | Unavailable |
+| Preview | Capture after the first frame, or tap the white shutter | Close camera | Close camera |
+| Review | Confirm sending after the guard | Return to preview | Discard and close |
+| Analyzing | Stop and return to review | Stop and close camera | Stop and return to review |
+| Answer | Continue in preview | Close camera | Use K1 |
 
-The top right of the 1.47-inch landscape display shows the agent name, network and USB data connection. A centered waveform follows the audio level while listening or speaking. The viewfinder and review keep the picture on the left and the controls in the rightmost 92 pixels. Touching the picture does nothing. Answers appear below the status area.
+**Preview, review and answers have no viewing timer.** Close the camera manually when finished. The 45-second idle farewell pauses while the camera is open. A Live call can keep incurring charges. Closing the camera restarts the timer. Provider limits and network failures can still end a call. Hold K2 to stop voice alone. Use K1 or × to stop analysis.
 
-Tap the white shutter on the right to capture or the cross to close. During review, tap the cross to cancel, the arrow to retake, save to keep a local copy, or the green check to send. Saving and sending each need a fresh gesture after the 600 ms review guard. A chord cannot send.
+| Fault check | Budget |
+|---|---|
+| No usable preview | 6 seconds |
+| Still capture | 18 seconds |
+| Standalone Wi-Fi and clock setup after confirmation | 20 seconds |
+| Live setup and vision once the network is ready | 20 and 25 seconds respectively, potentially in parallel. Vision includes queueing. |
+| Speech submission through playback drain | 15 seconds |
 
-**Preview, review and the answer have no viewing timer.** Close the camera manually. While it is open the 45-second idle farewell is paused, so Live charges can continue. Closing the camera starts a fresh idle interval. A network failure or provider limit can still end voice.
-
-Fault limits are 6 seconds without a usable preview, 18 seconds for capture, 20 seconds for Wi-Fi and clock setup, 20 seconds for Live setup and 25 seconds for vision after dispatch. A speech attempt has 15 seconds to play and drain. These independent limits overlap. A failed or stopped send requires a new confirmation. The device never automatically resends a JPEG.
-
-Preview targets up to 15 fps at 320 × 240. The display refreshes just the picture while the controls stay unchanged. Actual speed depends on exposure, decoding and panel transfers. Capture tries 1024 × 768 first and can fall back to 640 × 480 before review. The reviewed JPEG is the exact file sent and it is limited to 256 KiB. Unsaved photos stay in RAM. Analysis works without a card. The firmware uses a recent question about the image if one was recognized before capture. Otherwise it asks the model for a short description. Wi-Fi and an image-capable Responses model in `llm` are needed for Send.
-
-The device probes the camera on first capture or preview. Use USB `status` to inspect `photo_stage`, `camera_error`, and capture and confirmation counters. During steady preview, divide the change in `camera_display_frames` by the elapsed seconds for the LCD update rate. Compare with `camera_preview_frames` (decoded), `camera_decode_us` (last decode in microseconds) and `camera_preview_latency_ms` (decode completion to display transfer completion in milliseconds). Use `extension camera off` to disable the built-in camera. `default` restores the configured startup choice. [Lifecycle](conversation-lifecycle.md)
+Preview targets up to 15 fps at 320 × 240. Capture tries 1024 × 768 and can fall back to 640 × 480 before review. The reviewed JPEG is the file sent, up to 256 KiB. A relevant question recognized during preview or review can stay with this shot until you send it. Without one, the model is asked for a short description.
 
 ## If something goes wrong
 
-`not_probed` means the device can attempt to open the camera. Confirm a visible frame before calling preview successful. A fully displayed review confirms capture. A service receipt alone cannot prove playback. A failed send requires another physical confirmation. Cancel stops further processing but cannot recall bytes already transmitted.
+- Analysis works without a card. If you cannot see the photo clearly or the module cannot be verified, skip saving and sending. `not_probed` means the camera has yet to be probed. Open it and look for a real frame.
+- A stopped or failed request requires fresh confirmation. Pikoo never automatically resends the photo. Cancellation cannot recall bytes already sent.
+- For text without sound, check [voice and vision diagnostics](usb.md#camera-and-voice-diagnostics) before uploading again. Even if Live fails, you can read the screen. During USB maintenance, `extension camera off` disables the compiled camera and `extension camera default` restores the startup setting.
 
 [Diagnose the display or camera](troubleshooting.md) · [Photo state machine](../firmware/plugins/interaction/photo_flow.hpp) · [Data flow](../SECURITY.md)
 
