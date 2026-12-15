@@ -59,6 +59,7 @@ struct DeviceAction {
   std::string capability, action;
   uint64_t stable = 0;
   bool started = false;
+  uint32_t shot = 0;
 } pending_action;
 
 void tick_device_action(uint64_t at) {
@@ -84,11 +85,7 @@ void tick_device_action(uint64_t at) {
   };
   if (!op.ticket.active(backend) || at >= op.ticket.deadline || stop_request ||
       !display_ready || !display_enabled || !network_ready()) {
-#if PIKOO_HAS_CAMERA
-    if (op.capability == "camera" && op.started &&
-        photo_flow.stage() == PhotoStage::Preview)
-      reset_photo();
-#endif
+    // Losing a delegation or the network cannot close local media.
     return done(at >= op.ticket.deadline ? "timeout" : "cancelled");
   }
   if (op.capability == "display") {
@@ -97,11 +94,7 @@ void tick_device_action(uint64_t at) {
     const bool on = op.action == "on";
     if (!op.started) {
 #if PIKOO_HAS_CAMERA
-      if (photo_flow.stage() != PhotoStage::Idle &&
-          photo_flow.stage() != PhotoStage::Preview)
-        return done("busy");
-      if (!on && photo_flow.stage() == PhotoStage::Preview)
-        reset_photo();
+      if (!on && camera_active) return done("busy");
 #endif
       screen_sleep = !on;
 #if !PIKOO_CAMERA_COMPANION
@@ -124,6 +117,14 @@ void tick_device_action(uint64_t at) {
       round_policy.phase() != RoundPhase::Chat || voice_exit)
     return done("unavailable");
   auto stage = photo_flow.stage();
+  if (op.action == "capture" && op.started && op.shot) {
+    if (!photo_flow.matches(op.shot)) return done("cancelled");
+    if (stage == PhotoStage::Capture) return;
+    if (stage == PhotoStage::Review && photo_snapshot().rendered == op.shot)
+      return done(nullptr, "review");
+    if (stage == PhotoStage::Review) return;
+    return done("cancelled");
+  }
   if (stage != PhotoStage::Idle && stage != PhotoStage::Preview)
     return done("busy");
   if (op.action == "close") {
@@ -155,10 +156,12 @@ void tick_device_action(uint64_t at) {
     op.stable = at;
   if (at - op.stable < 250 || voice_exit || wakes.pending())
     return;
-  // The shutter terminates Live and invalidates the originating backend scope.
-  // The JPEG receipt is the real review transition, never a speculative reply.
-  op = {};
+  // Complete this tool only after the matching JPEG reaches the panel.
+  // Further consent is local and never blocks an Agent delegation.
   take_photo(at);
+  op.shot = photo_flow.photo();
+  if (!op.shot) return done("unavailable");
+  op.ticket.deadline = std::min(backend.deadline(), photo_flow.deadline() + 500);
 #else
   done("unavailable");
 #endif

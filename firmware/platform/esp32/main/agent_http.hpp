@@ -1,12 +1,36 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #pragma once
-#include "pikoo_backend.hpp"
+#include "pikoo_vision.hpp"
+#include "esp_transport.h"
 #include <atomic>
 namespace pikoo {
-HttpResult service_request(const HttpRequest &request,
-                           const NetworkConfig &network,
-                           const std::atomic<uint64_t> &current,
-                           const std::atomic<uint64_t> &scope);
-// Called only by the single backend worker. Cancelled/idle connections expire.
-void service_request_idle(const std::atomic<uint64_t> &current);
-}
+// A single worker owns the transport, including idle eviction and teardown.
+class HttpClient {
+public:
+  HttpClient() = default;
+  HttpClient(const HttpClient &) = delete;
+  HttpClient &operator=(const HttpClient &) = delete;
+  void idle(const std::atomic<uint64_t> &scope);
+  void close() { connection.reset(); }
+  bool connected() const { return connection.transport != nullptr; }
+  // Established connections serving an exchange, excluding idle keep-alives.
+  static unsigned active() { return active_.load(); }
+  using Notify = void (*)(uint64_t token, bool reading);
+  HttpResult request(const HttpRequest &, const NetworkConfig &,
+                     const std::atomic<uint64_t> &current,
+                     const std::atomic<uint64_t> &scope,
+                     JpegBody image = {}, Notify progress = nullptr);
+private:
+  inline static std::atomic<unsigned> active_{0};
+  struct Connection {
+    esp_transport_handle_t transport = nullptr;
+    std::string origin, proxy_url, proxy_basic;
+    uint64_t scope = 0, expires = 0;
+    void reset();
+    ~Connection() { reset(); }
+  } connection;
+  HttpResult once(const HttpRequest &, const NetworkConfig &,
+                  const std::atomic<uint64_t> &current,
+                  const std::atomic<uint64_t> &scope, JpegBody, Notify);
+};
+} // namespace pikoo

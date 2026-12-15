@@ -116,7 +116,11 @@ int main() {
     for (Screen state : {Screen::Preview, Screen::Review, Screen::Sending,
                          Screen::Answer, Screen::Status}) {
       View view{angle, state, name("EXTRA LONG NAME"), {}, true, true, false};
-      std::snprintf(view.countdown.data(), view.countdown.size(), "30");
+      View silent = view;
+      view.microphone = true;
+      assert(!view.same_layout(silent));
+      assert(header({size.width == 320 ? 240 : 97, size.width == 320 ? 34 : 24}, size, view)
+             == 0xF9E8);
       std::snprintf(view.title.data(), view.title.size(), "VISION UNAVAILABLE");
       int save = 0, send = 0, shutter = 0, cancel = 0, retake = 0;
       for (int u = 0; u < 172; ++u) {

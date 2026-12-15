@@ -19,6 +19,10 @@ done
 "${cxx[@]}" -Ifirmware/plugins/eyes/include -Ifirmware/plugins/body/include \
   firmware/tests/body_test.cpp "${objects[@]}" -o "$out/test-body"
 "$out/test-body"
+"${cxx[@]}" -Ifirmware/platform/esp32/main -Ifirmware/plugins/camera \
+  -Ifirmware/plugins/interaction firmware/tests/parallel_vision_test.cpp \
+  "${objects[@]}" -o "$out/test-parallel-vision"
+"$out/test-parallel-vision"
 "${cxx[@]}" -Ifirmware/tests/http_stubs -Ifirmware/platform/esp32/main \
   firmware/platform/esp32/main/agent_storage.cpp firmware/tests/agent_v3_test.cpp \
   "${objects[@]}" -o "$out/test-v3"

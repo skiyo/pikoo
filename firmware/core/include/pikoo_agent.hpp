@@ -140,6 +140,15 @@ private:
   Episode draft_;
 };
 
+// Only the coordinator can offer a completed observation to Live. Images,
+// credentials and the HTTP envelope never cross this boundary.
+struct VisionResult {
+  uint32_t camera_session = 0, photo_id = 0, request_id = 0;
+  std::string question, observation;
+  int http_status = 0;
+  uint32_t elapsed_ms = 0;
+};
+
 class LiveAgent {
 public:
   struct Output {
@@ -166,8 +175,16 @@ public:
     store_.set_timezone(config.timezone);
   }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
-             bool photo_controls = false, const std::string &photo_answer = {},
-             bool reader = false);
+             bool photo_controls = false, bool reader = false);
+  bool submit_observation(const VisionResult &result, bool speak = true);
+  void clear_observation();
+  bool observation_accepted() const { return observation_accepted_; }
+  bool observation_failed() const { return observation_failed_; }
+  bool can_announce(uint64_t at) const {
+    return ready_ && !reader_ && !farewell_at_ && interrupt_event_.empty() &&
+           !working() && !recent_input(at) &&
+           (!last_text_at_ || at >= last_text_at_ + 900);
+  }
   bool read_page(const std::string &);
   void result(const std::string &id, const std::string &content);
   std::string task_history() const;
@@ -212,7 +229,10 @@ private:
     bool stop_phrase;
   };
   std::vector<Input> inputs_;
-  std::string last_utterance_, photo_observation_;
+  std::string last_utterance_, photo_observation_, observation_event_;
+  uint32_t observation_session_ = 0, observation_request_ = 0;
+  bool observation_accepted_ = false, observation_failed_ = false;
+  bool observation_spoken_ = false;
   uint64_t utterance_at_ = 0;
   std::string input_window_;
   std::string interrupt_event_;

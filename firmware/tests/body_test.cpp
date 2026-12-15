@@ -105,8 +105,13 @@ int main() {
   {
     const auto visual = visual_question("帮我读一下这页");
     assert(!visual.empty() && visual_question("What time is it?").empty());
-    auto photo = vision_request(config, 7, 25000, visual, "/9j/2Q==");
+    auto photo = vision_request(config, 7, 25000, visual);
     assert(photo.token == 7 && !photo.retry_transport);
+    const uint8_t jpeg[] = {255, 216, 255, 217};
+    JpegBody payload{jpeg, sizeof(jpeg)};
+    auto prefix = photo.body.size();
+    assert(payload.write([&](std::string_view s) { photo.body += s; return true; }));
+    assert(photo.body.size() == prefix + payload.extra_bytes());
     auto wire = parse(photo.body);
     assert(wire && cJSON_IsFalse(field(wire.get(), "store")));
     auto user = cJSON_GetArrayItem(field(wire.get(), "input"), 0);
@@ -123,7 +128,7 @@ int main() {
     assert(vision_answer({7, 401, ok.body}).empty());
     assert(vision_answer({7, 200, R"({"status":"incomplete","output":[]})"}).empty());
     config.llm.protocol = "openai_chat_completions";
-    assert(!vision_request(config, 8, 25000, visual, "/9j/2Q==").token);
+    assert(!vision_request(config, 8, 25000, visual).token);
     config.llm.protocol = "openai_responses";
 
     FamilyStore temporary([](const std::string &) { return true; });
@@ -133,13 +138,32 @@ int main() {
       return true;
     }, [](unsigned) {}, [](const std::string &) {}, [](int) {}});
     live.configure(config);
-    live.start(1, false, LiveAgent::Rate, true, "这是一只猫。");
+    live.start(1, false, LiveAgent::Rate, true);
     assert(sent.find("session.start") != std::string::npos);
-    assert(sent.find(R"("role":"developer")") != std::string::npos);
+    assert(sent.find("这是一只猫。") == std::string::npos);
+    VisionResult seen{1, 2, 3, visual, "这是一只猫。", 200, 25};
+    assert(!live.submit_observation(seen));
+    live.receive(R"({"type":"session.started"})", 2);
+    assert(live.submit_observation(seen) && !live.submit_observation(seen));
+    auto update = parse(sent);
+    assert(text(update.get(), "type") == "session.commentary.append");
+    assert(cJSON_IsNull(field(update.get(), "delegation_id")));
     assert(sent.find("这是一只猫。") != std::string::npos);
     assert(sent.find("input_image") == std::string::npos);
-    live.receive(R"({"type":"session.started"})", 2);
+    const auto tag = text(update.get(), "event_id");
+    live.receive(R"({"type":"session.commentary.appended","client_event_id":"old"})", 2);
+    assert(!live.observation_accepted());
+    live.receive(R"({"type":"session.thinking.appended","client_event_id":")" + tag + "\"}", 2);
+    assert(!live.observation_accepted());
+    live.receive(R"({"type":"session.commentary.appended","client_event_id":")" + tag + "\"}", 3);
+    assert(live.observation_accepted());
+    assert(live.task_history().find("这是一只猫。") == std::string::npos);
     live.receive(R"({"type":"session.output_transcript.delta","delta":"这是一只猫。" })", 3);
+    seen.request_id++;
+    assert(live.submit_observation(seen, false));
+    assert(sent.find("session.thinking.append") != std::string::npos);
+    assert(!live.observation_accepted());
+    live.clear_observation();
     live.flush_context();
     assert(temporary.snapshot().find("这是一只猫。") == std::string::npos);
   }

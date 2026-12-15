@@ -27,7 +27,8 @@ void simulate_photo() {
   static_assert(camera_action(PhotoStage::Idle, false, false) == PhotoAction::Hint);
   static_assert(camera_action(PhotoStage::Review, true, true) == PhotoAction::Retake);
   static_assert(camera_action(PhotoStage::Preview, false, false) == PhotoAction::None);
-  static_assert(camera_action(PhotoStage::Sending, false, false) == PhotoAction::Cancel);
+  static_assert(camera_action(PhotoStage::Sending, false, false) == PhotoAction::StopSending);
+  static_assert(camera_action(PhotoStage::Sending, true, false) == PhotoAction::Cancel);
   static_assert(camera_action(PhotoStage::Answer, false, false) == PhotoAction::Open);
   static_assert(camera_action(PhotoStage::Answer, true, false) == PhotoAction::Cancel);
   pikoo::camera::PreviewSchedule preview;
@@ -103,7 +104,14 @@ void simulate_photo() {
   PhotoFlow flow;
   assert(!flow.capture(0, 100));
   flow.preview(100);
-  assert(!flow.capture(0, 30100));
+  assert(!flow.preview_stalled(6099, false));
+  assert(flow.preview_stalled(6100, false));
+  for (uint64_t ms = 6101; ms < 1806101; ms += 100)
+    assert(!flow.preview_stalled(ms, true) && !flow.expired(ms));
+  assert(flow.capture(0, 1806101));
+  assert(flow.review(flow.photo(), 1806102));
+  assert(flow.send(flow.photo(), 1806102, 3606102));
+  assert(flow.expired(3626102) && !flow.dispatch(3626102));
   flow.preview(30200);
   assert(flow.capture(0, 30300));
   const auto first = flow.photo();
@@ -123,11 +131,12 @@ void simulate_photo() {
   assert(flow.complete(failed, false, 32100));
   assert(!flow.send(current, 32110, 32709));
   assert(flow.send(current, 32110, 32710));
+  assert(flow.dispatch(32710) && !flow.dispatch(32711));
   assert(!flow.complete(failed, true, 32711));
   assert(flow.expired(57710));
   assert(flow.complete(flow.request(), true, 57710));
   assert(flow.stage() == PhotoStage::Review);
-  assert(!flow.send(current, 57750, 87710));
+  assert(flow.send(current, 57750, 87710));
   flow.preview(88000);
   assert(flow.capture(0, 88001) && flow.review(flow.photo(), 88002));
   assert(flow.send(flow.photo(), 88003, 88603));
@@ -137,7 +146,7 @@ void simulate_photo() {
   flow.preview(89000);
   assert(flow.capture(0, 89001) && flow.review(flow.photo(), 89002));
   assert(flow.send(flow.photo(), 89003, 89603));
-  assert(flow.complete(flow.request(), true, 89604));
+  assert(flow.dispatch(89603) && flow.complete(flow.request(), true, 89604));
   assert(flow.stage() == PhotoStage::Answer);
   std::cout << "PASS: 100 button gestures, chords, preview, review guard, timeout and stale results\n";
 }

@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: Apache-2.0
+// Drive the shipping camera/voice controllers with fake time and peripherals.
+// This test never opens an audio device, camera, serial port or network socket.
+#include "camera_companion.hpp"
+#include "parallel_vision.hpp"
+#include "photo_flow.hpp"
+#include "session_trace.hpp"
+#include "ov5xxx.hpp"
+#include "pikoo_vision.hpp"
+#include "pikoo_core.hpp"
+#include "pikoo_interaction.hpp"
+#include <cassert>
+#include <cstring>
+#include <ctime>
+#include <iostream>
+#include <mutex>
+#include <optional>
+#include <utility>
+
+#define PIKOO_CAMERA_COMPANION 1
+#define PIKOO_HAS_CAMERA 1
+#define PIKOO_HAS_TOUCH 1
+#define ESP_LOGI(...) ((void)0)
+using TaskHandle_t = void *;
+using namespace pikoo::camera_companion;
+using RoundPhase = Phase;
+using RoundPrompt = Prompt;
+using pikoo::diagnostic::Wake;
+using pikoo::diagnostic::Source;
+using State = pikoo::Session::State;
+namespace pikoo::camera {
+Capture still;
+void cancel() { still = {}; }
+void snap(uint32_t id) {
+  auto image = std::make_shared<Image>();
+  image->bytes = 4;
+  image->jpeg.reset(new uint8_t[4]{255, 216, 255, 217}, std::default_delete<uint8_t[]>());
+  still = {id, image};
+}
+Capture take() { return std::exchange(still, {}); }
+}
+namespace board {
+namespace lcd147 {
+enum class Screen { Status };
+void show_demo(Screen) {}
+bool transfer_healthy() { return true; }
+bool screen_visible() { return true; }
+}
+bool present = true;
+bool module_ack() { return present; }
+void silence() {}
+int brightness() { return 50; }
+float speaker_level() { return 0; }
+}
+
+#include "photo_state.inc"
+uint64_t clock_ms = 100, quiet_until = 0, next_retry = 0;
+uint64_t local_audio_at = 0, narration_at = 0;
+std::atomic<uint64_t> speech_at{0}, camera_button_feedback_until{0}, camera_hint_until{0};
+uint32_t stream_epoch = 1, connection_epoch = 1, boot_id = 1;
+unsigned closes = 0, uploads = 0, opens = 0;
+bool muted = false, wifi_enabled = true, stop_request = false, voice_exit = false;
+bool audio_ready = true, audio_enabled = true, agent_ready = true, camera_enabled = true;
+bool voice_connected = false, net_down = false, overflow = false, keys_block_send = false;
+bool screen_sleep = false, module_seen = true, display_enabled = true, display_ready = true;
+bool greeting_control = false, local_interrupt_gate = false, round_network = false;
+bool online = true, uploading = false;
+std::mutex play_mutex;
+pikoo::Playback playback;
+pikoo::Session session;
+pikoo::Interaction interaction;
+pikoo::diagnostic::Trace history;
+pikoo::diagnostic::Inbox wakes;
+Policy round_policy;
+pikoo::AgentConfig agent_config;
+enum class Narration { None, WaitingPhoto, Photo, Greeting, Farewell };
+Narration narration = Narration::None;
+struct { bool running = false; bool busy() { return running; } } backend;
+struct { void fault(uint32_t, int, pikoo::diagnostic::Summary) {} } journal;
+int esp_reset_reason() { return 0; }
+void display_fault() { display_ready = false; }
+bool local_wake_test() { return false; }
+void rgb_failure() {}
+void cancel_summary() {}
+uint64_t now() { return clock_ms; }
+bool network_ready() { return round_network && online; }
+void sync_capture() {}
+void xTaskNotifyGive(TaskHandle_t h) { assert(h); ++uploads; }
+bool prompt_pending() { return false; }
+void request_prompt(Prompt) {}
+std::vector<std::string> sent;
+pikoo::FamilyStore store([](const auto &) { return true; });
+pikoo::LiveAgent agent(store, {[](const std::string &event) {
+  sent.push_back(event);
+  return true;
+}, [](unsigned) {}, [](const std::string &) {}, [](int) { assert(false); }});
+int close_code = 0;
+void gate_off() { uploading = false; }
+void end_socket() {
+  if (voice_connected) ++closes;
+  ++connection_epoch;
+  voice_connected = uploading = false;
+  narration = Narration::None;
+  local_audio_at = 0;
+  agent.reset();
+}
+void start_listening() {
+  assert(voice_connected);
+  uploading = true;
+  narration = Narration::None;
+  round_policy.listen(now());
+}
+#include "round_lifecycle.inc"
+#include "photo_controller.inc"
+#include "conversation_controls.inc"
+
+void ready() {
+  ++opens;
+  voice_connected = true;
+  agent.start(now(), false, 16000, true);
+  agent.receive(R"({"type":"session.started"})", now());
+}
+void cold_ready() {
+  assert(round_policy.phase() == Phase::Connecting);
+  assert(round_policy.live_ready(++clock_ms) == Action::Listen);
+  ready();
+  assert(speak_photo_on_ready());
+  assert(!uploading && narration == Narration::WaitingPhoto);
+}
+void compose() {
+  open_viewfinder(++clock_ms);
+  assert(photo_flow.stage() == PhotoStage::Preview);
+  for (int i = 0; i < 1800; ++i) {
+    clock_ms += 1000;
+    camera_preview = true;
+    preview_frame_at = clock_ms;
+    tick_photo(clock_ms, false);
+  }
+  take_photo(++clock_ms);
+  tick_photo(++clock_ms, false);
+  assert(photo_flow.stage() == PhotoStage::Review);
+  photo_display.shown = clock_ms;
+  photo_display.rendered = photo_display.photo;
+  auto before = uploads;
+  send_photo(photo_display.revision, clock_ms + 599);
+  assert(uploads == before && photo_flow.stage() == PhotoStage::Review);
+  clock_ms += 1800000;
+  tick_photo(clock_ms, false);
+  assert(photo_flow.stage() == PhotoStage::Review);
+}
+void confirm() {
+  auto before = uploads;
+  send_photo(photo_display.revision, ++clock_ms);
+  assert(round_network);
+  tick_photo(++clock_ms, false);
+  if (online) assert(uploads == before + 1 && vision_pending);
+}
+void finish(int status = 200) {
+  assert(vision_pending);
+  auto response = vision_pending->result;
+  vision_pending.reset();
+  response.http_status = status;
+  if (status == 200) response.observation = "A leaf.";
+  vision_completed = response;
+  tick_photo(++clock_ms, false);
+}
+void offer_and_play(bool cold) {
+  const auto n = sent.size();
+  tick_photo_voice(++clock_ms, false);
+  tick_photo_voice(++clock_ms, false);
+  assert(sent.size() == n+1);
+  auto message = pikoo::parse(sent.back());
+  assert(pikoo::text(message.get(), "type") == "session.commentary.append");
+  auto tag = pikoo::text(message.get(), "event_id");
+  assert(!photo_voice.observe(clock_ms, connection_epoch, agent.observation_accepted()));
+  agent.receive(R"({"type":"session.commentary.appended","client_event_id":")" +
+                tag + "\"}", ++clock_ms);
+  assert(agent.observation_accepted() && uploading != cold);
+  assert(!photo_voice.observe(clock_ms, connection_epoch + 1, true));
+  local_audio_at = ++clock_ms;
+  tick_photo_voice(clock_ms, false);
+  assert(vision_first_voice == 0 && !photo_voice.first_voice);
+  // Exercise the real PCM queue and generation tags with a synthetic block.
+  // The simulated speaker acknowledges its write but has not drained yet.
+  int16_t samples[160] = {350};
+  assert(playback.append("stream", samples, 160, photo_answer->request_id));
+  pikoo::Playback::Chunk chunk;
+  assert(playback.take(chunk) && chunk.observation == photo_answer->request_id);
+  observation_played = chunk.observation;
+  tick_photo_voice(clock_ms, true);
+  assert(vision_first_voice != 0 && photo_voice.first_voice);
+  clock_ms += 900;
+  tick_photo_voice(clock_ms, true);
+  assert(uploading != cold);
+  playback.drained(chunk);
+  tick_photo_voice(++clock_ms, false);
+  assert(uploading && !photo_voice.submitted && round_policy.phase() == Phase::Chat);
+  assert(photo_flow.stage() == PhotoStage::Answer && !photo_display.image);
+}
+
+int main() {
+  vision_handle = &uploads;
+  camera_worker = true;
+  agent_config.ssid = "synthetic";
+  agent_config.live.url = "wss://fixture.invalid";
+  agent_config.llm = {"openai_responses", "https://fixture.invalid", "", "fixture"};
+  agent.configure(agent_config);
+  for (bool live_first : {false, true}) {
+    round_standby();
+    compose();
+    assert(!round_network && !uploading && !voice_connected);
+    confirm();
+    if (live_first) cold_ready();
+    finish();
+    if (!live_first) cold_ready();
+    offer_and_play(true);
+    reset_photo();
+    assert(round_network && uploading);
+    assert(!round_policy.idle_due(clock_ms + 44999, 0, false, false, false));
+    assert(round_policy.idle_due(clock_ms + 45000, 0, false, false, false));
+  }
+
+  auto before = closes;
+  agent.receive(R"({"type":"session.input_transcript.delta","event_id":"question","delta":"这是什么树？"})", ++clock_ms);
+  agent.receive(R"({"type":"decision.event","source_event_id":"question","source_event_type":"session.input_transcript.delta","event":{"type":"decision.completed","decision":{"answers":[{"name":"interaction","choice":"addressed"}]}}})", ++clock_ms);
+  for (int i = 0; i < 100; ++i) {
+    compose();
+    assert(uploading && voice_connected);
+    if (!i) {
+      assert(agent.recent_visual_question(clock_ms).empty());
+      agent.receive(R"({"type":"session.input_transcript.delta","event_id":"other","delta":"秋天的树叶为什么会变黄？"})", ++clock_ms);
+      agent.receive(R"({"type":"decision.event","source_event_id":"other","source_event_type":"session.input_transcript.delta","event":{"type":"decision.completed","decision":{"answers":[{"name":"interaction","choice":"addressed"}]}}})", ++clock_ms);
+      tick_photo(++clock_ms, false);
+      clock_ms += 2500;
+    }
+    confirm();
+    assert(vision_pending->result.question == (!i ? "这是什么树？" : ""));
+    assert(uploading && voice_connected && round_policy.phase() == Phase::Chat);
+    finish();
+    auto n = sent.size();
+    tick_photo_voice(++clock_ms, true);
+    backend.running = true;
+    tick_photo_voice(++clock_ms, false);
+    backend.running = false;
+    speech_at = clock_ms;
+    tick_photo_voice(++clock_ms, false);
+    assert(sent.size() == n && uploading);
+    clock_ms += 800;
+    offer_and_play(false);
+    reset_photo();
+    assert(closes == before && uploading);
+  }
+  assert(vision_reuse == 100 && opens == 2);
+  for (int i = 0; i < 100; ++i) {
+    compose();
+    confirm();
+    auto stale = vision_pending->result;
+    stale.observation = "Never say this";
+    local_photo_action(PhotoAction::StopSending, photo_display.revision);
+    tick_photo(++clock_ms, false);
+    assert(photo_flow.stage() == PhotoStage::Review && uploading);
+    local_photo_action(PhotoAction::Retake, photo_display.revision);
+    tick_photo(++clock_ms, false);
+    assert(photo_flow.stage() == PhotoStage::Preview && uploading);
+    camera_preview = true;
+    preview_frame_at = ++clock_ms;
+    take_photo(++clock_ms);
+    tick_photo(++clock_ms, false);
+    assert(photo_flow.stage() == PhotoStage::Review && photo_display.photo != stale.photo_id);
+    photo_display.shown = clock_ms;
+    photo_display.rendered = photo_display.photo;
+    clock_ms += 601;
+    confirm();
+    vision_completed = stale;
+    tick_photo(++clock_ms, false);
+    assert(!photo_answer && photo_flow.stage() == PhotoStage::Sending);
+    reset_photo();
+  }
+  assert(vision_stale == 100);
+  compose();
+  confirm();
+  round_standby(); // same exit path as long K2
+  assert(vision_radio && round_network && !uploading);
+  finish();
+  tick_photo_voice(++clock_ms, false);
+  assert(photo_answer && !voice_connected && !round_network && !uploading);
+  assert(!photo_voice.offered && photo_voice.blocked);
+  const auto messages = sent.size();
+  clock_ms += 1800000;
+  tick_photo(clock_ms, false);
+  tick_photo_voice(clock_ms, false);
+  assert(photo_answer && !voice_connected && !round_network && sent.size() == messages);
+  conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+  ready();
+  start_listening();
+  offer_and_play(false);
+  reset_photo();
+  round_standby();
+  compose();
+  confirm();
+  cold_ready();
+  finish(429);
+  assert(!uploading && !voice_connected && photo_display.image);
+  assert(photo_flow.stage() == PhotoStage::Review);
+  reset_photo();
+
+  // An analysis error only releases its own cold connection. A fresh
+  // confirmation retries the same JPEG without an implicit resubmission.
+  compose();
+  confirm();
+  cold_ready();
+  finish(401);
+  assert(!photo_voice.blocked && !voice_connected);
+  photo_display.shown = clock_ms;
+  photo_display.rendered = photo_display.photo;
+  clock_ms += 601;
+  confirm();
+  cold_ready();
+  finish();
+  tick_photo_voice(++clock_ms, false);
+  assert(!uploading);
+  clock_ms += 15001;
+  tick_photo_voice(clock_ms, false);
+  assert(!uploading && !voice_connected && photo_answer);
+  reset_photo();
+
+  // Interrupted delivery with no audio or ACK must not strand preconnection.
+  compose();
+  confirm();
+  cold_ready();
+  finish();
+  tick_photo_voice(++clock_ms, false);
+  assert(photo_voice.submitted && !uploading);
+  observation_allowed = 0;
+  photo_voice.submitted = 0;
+  tick_photo_voice(++clock_ms, false);
+  assert(!voice_connected && !uploading && !round_network && photo_answer);
+  reset_photo();
+
+  // A dropped Live session is not a lost Wi-Fi link.
+  compose();
+  confirm();
+  cold_ready();
+  round_offline(++clock_ms);
+  assert(network_ready() && !voice_connected);
+  finish();
+  assert(photo_answer && !round_network && !uploading);
+  reset_photo();
+  round_standby();
+
+  // K2 starts voice without closing review. An unrelated confirmed vision
+  // failure cannot close a session that the user started.
+  compose();
+  ++clock_ms;
+  conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+  assert(photo_flow.stage() == PhotoStage::Review && photo_display.image);
+  ready();
+  start_listening();
+  confirm();
+  finish(429);
+  assert(uploading && voice_connected && photo_display.image);
+  reset_photo();
+  round_standby();
+
+  online = false;
+  compose();
+  confirm();
+  clock_ms += 20000;
+  tick_photo(clock_ms, false);
+  assert(photo_display.image && !round_network && !voice_connected);
+  online = true;
+  board::present = false;
+  photo_display.shown = clock_ms;
+  photo_display.rendered = photo_display.photo;
+  clock_ms += 601;
+  auto count = uploads;
+  send_photo(photo_display.revision, clock_ms);
+  assert(count == uploads && !round_network);
+
+  Resources r{64000, 16000, 900000, 0, 80};
+  assert(r.admit(true));
+  r.queued = 25;
+  assert(!r.admit(true) && r.admit(false));
+  r.largest = 3000;
+  assert(!r.admit(false));
+  std::cout << "PASS: simulated 30-minute preview/review, both cold-start orders, "
+               "100 live shots, 100 stale replies, hangup, failure, consent and pressure\n";
+}

@@ -4,6 +4,10 @@
 void play_local_audio(const std::string &b64) {
 #if PIKOO_CAMERA_COMPANION
   const bool early = round_policy.phase() == RoundPhase::Connected;
+#if PIKOO_HAS_CAMERA
+  if (narration == Narration::WaitingPhoto ||
+      (narration == Narration::Photo && !agent.observation_accepted())) return;
+#endif
 #endif
   if (!session.ready || !active || muted || b64.size() > 60 * 1024)
     return;
@@ -46,7 +50,12 @@ void play_local_audio(const std::string &b64) {
     return;
   }
 #endif
-  if (!playback.append(live_stream.id, pcm.data(), bytes / 2)) {
+  uint32_t observation = 0;
+#if PIKOO_HAS_CAMERA
+  if (voiced && photo_voice.submitted && agent.observation_accepted())
+    observation = observation_allowed;
+#endif
+  if (!playback.append(live_stream.id, pcm.data(), bytes / 2, observation)) {
     fail_queue(5);
     return;
   }
@@ -260,6 +269,13 @@ void play_round_prompt(uint32_t request) {
           played = false;
           break;
         }
+#if PIKOO_HAS_CAMERA
+        if (chunk.observation && chunk.observation == observation_allowed &&
+            observation_played != chunk.observation &&
+            std::any_of(chunk.pcm.begin() + pos, chunk.pcm.begin() + pos + count,
+                        [](int16_t sample) { return sample > 100 || sample < -100; }))
+          observation_played = chunk.observation;
+#endif
         last_block = esp_timer_get_time();
         if (started) {
           ESP_LOGI("pikoo",

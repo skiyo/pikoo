@@ -8,8 +8,7 @@ void on_network_lost() {
   if (!round_network)
     return;
 #if PIKOO_HAS_CAMERA
-  if (vision_token)
-    network_lost = true;
+  if (camera_active) network_lost = true;
 #endif
   if (!awake)
     return;
@@ -38,7 +37,12 @@ void apply_wifi() {
 #endif
 #if PIKOO_CAMERA_COMPANION
 void set_round_network(bool enabled) {
+#if PIKOO_HAS_CAMERA
+  session_radio = enabled;
+  enabled = enabled || vision_radio;
+#endif
   enabled = enabled && !local_wake_test();
+  if (enabled == round_network) return;
   round_network = enabled;
 #if PIKOO_HAS_WIFI
   apply_wifi();
@@ -53,8 +57,7 @@ void round_standby() {
   camera_hint_until = 0;
   camera_button_feedback_until = 0;
 #if PIKOO_HAS_CAMERA
-  ++photo_session;
-  reset_photo();
+  if (camera_active) photo_voice.hangup();
 #endif
   request_prompt(RoundPrompt::None);
   end_socket();
@@ -90,8 +93,7 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
 
 void round_offline(uint64_t at) {
 #if PIKOO_HAS_CAMERA
-  ++photo_session;
-  reset_photo();
+  if (camera_active) photo_voice.hangup();
 #endif
   history.finish(at, !audio_ready ? "audio_unavailable" :
                  !agent_ready ? "config_unavailable" :

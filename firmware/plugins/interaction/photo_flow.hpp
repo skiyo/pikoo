@@ -13,6 +13,7 @@ enum class PhotoAction {
   Retake,
   Send,
   Cancel,
+  StopSending,
   Save
 };
 
@@ -36,7 +37,7 @@ constexpr PhotoAction camera_action(PhotoStage stage, bool hold, bool ready) {
     return hold ? PhotoAction::Cancel : ready ? PhotoAction::Shutter : PhotoAction::None;
   case PhotoStage::Review:
     return hold ? PhotoAction::Retake : ready ? PhotoAction::Send : PhotoAction::None;
-  case PhotoStage::Sending: return PhotoAction::Cancel;
+  case PhotoStage::Sending: return hold ? PhotoAction::Cancel : PhotoAction::StopSending;
   case PhotoStage::Answer: return hold ? PhotoAction::Cancel : PhotoAction::Open;
   case PhotoStage::Capture: return PhotoAction::None;
   }
@@ -55,7 +56,12 @@ public:
   void preview(uint64_t at) {
     clear();
     stage_ = PhotoStage::Preview;
-    deadline_ = at + 30000;
+    preview_progress_ = at;
+  }
+  // No user deadline. Only a missing or stalled camera can time out.
+  bool preview_stalled(uint64_t at, bool fresh) {
+    if (fresh) preview_progress_ = at;
+    return stage_ == PhotoStage::Preview && at >= preview_progress_ + 6000;
   }
   uint64_t deadline() const { return deadline_; }
   bool capture(uint32_t displayed, uint64_t at) {
@@ -68,7 +74,7 @@ public:
   }
 
   bool review(uint32_t id, uint64_t at) {
-    if (stage_ != PhotoStage::Capture || !matches(id))
+    if (stage_ != PhotoStage::Capture || !matches(id) || expired(at))
       return false;
     review_for(at);
     return true;
@@ -80,14 +86,22 @@ public:
       return false;
     request_ = next();
     stage_ = PhotoStage::Sending;
-    deadline_ = at + 25000;
+    deadline_ = at + 20000; // Wi-Fi and clock only.
+    dispatched_ = false;
+    return true;
+  }
+
+  bool dispatch(uint64_t at) {
+    if (stage_ != PhotoStage::Sending || dispatched_ || expired(at)) return false;
+    dispatched_ = true;
+    deadline_ = at + 25000; // includes admission, upload and response
     return true;
   }
 
   bool complete(uint32_t id, bool success, uint64_t at) {
     if (stage_ != PhotoStage::Sending || !id || id != request_)
       return false;
-    if (success && !expired(at)) {
+    if (success && dispatched_ && !expired(at)) {
       stage_ = PhotoStage::Answer;
       deadline_ = 0;
       request_ = 0;
@@ -111,14 +125,15 @@ private:
     return sequence_;
   }
 
-  void review_for(uint64_t at) {
+  void review_for(uint64_t) {
     stage_ = PhotoStage::Review;
     request_ = 0;
-    deadline_ = at + 30000;
+    deadline_ = 0;
   }
 
   PhotoStage stage_ = PhotoStage::Idle;
   uint32_t photo_ = 0, request_ = 0, sequence_ = 0;
-  uint64_t deadline_ = 0;
+  uint64_t deadline_ = 0, preview_progress_ = 0;
+  bool dispatched_ = false;
 };
 } // namespace pikoo::camera_companion

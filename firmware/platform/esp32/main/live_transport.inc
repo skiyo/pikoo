@@ -35,16 +35,24 @@ bool enqueue_control(std::string s) {
     fail_queue(9);
     return false;
   }
-  control_queue.push_back({connection_epoch.load(), std::move(s), greeting_control, start_control});
+  ControlMessage control{connection_epoch.load(), std::move(s), greeting_control, start_control};
+#if PIKOO_HAS_CAMERA
+  if (observation_control) control.observation = observation_allowed.load();
+#endif
+  control_queue.push_back(std::move(control));
   return true; // Accepted by the bounded TX queue, not a delivery receipt.
 }
 bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
                bool synthetic_silence = false, bool greeting = false,
-               bool start = false) {
+               bool start = false, [[maybe_unused]] uint32_t observation = 0) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
   if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
+#if PIKOO_HAS_CAMERA
+  if (observation && (observation != observation_allowed || voice_exit || stop_request || muted))
+    return false;
+#endif
   if (samples && (!uploading || muted || !voice_connected || stop_request || local_wake_test() || audio_epoch != stream_epoch))
     return false;
 #if PIKOO_CAMERA_COMPANION
@@ -124,6 +132,10 @@ void end_socket() {
   }
   const auto stopping_at = esp_timer_get_time();
   tx_enabled = false;
+  ws_established = false;
+#if PIKOO_HAS_CAMERA
+  observation_allowed = 0;
+#endif
   ++connection_epoch;
   {
     std::lock_guard<std::mutex> lock(tx_mutex);
@@ -183,6 +195,7 @@ void end_socket() {
     else family.standby(now());
     agent.reset();
   }
+  ws_established = false;
   net_open_at = 0;
   net_down = false;
   overflow = false;
@@ -209,6 +222,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   static bool first_message = false;
   if (id == WEBSOCKET_EVENT_CONNECTED) {
     pikoo::set_setup_deadline(tls_transport, 0);
+    ws_established = true;
     first_message = true;
     int fd = esp_transport_get_socket(tls_transport), enabled = 1;
     int result =
@@ -221,6 +235,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
     return;
   }
   if (id == WEBSOCKET_EVENT_DISCONNECTED || id == WEBSOCKET_EVENT_CLOSED) {
+    ws_established = false;
     voice_connected = false;
     const int status = e ? e->close_status_code : 0;
     if (status) close_code = status;
@@ -231,6 +246,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
     return;
   }
   if (id == WEBSOCKET_EVENT_ERROR) {
+    ws_established = false;
     voice_connected = false;
     // The pinned WS client emits ERROR before classifying a failed connect.
     // Its TLS fields may be uninitialised. TLS belongs to our custom tunnel.

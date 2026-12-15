@@ -362,7 +362,7 @@ void task_test(const S &dir) {
   LiveAgent live(f, out);
   f.remember_turn("user", "NEVER_FORWARD_HISTORY");
   assert(!live.read_page("unconfirmed"));
-  live.start(1, true, 16000, false, "", true);
+  live.start(1, true, 16000, false, true);
   assert(sent.size() == 1 && sent[0].find("NEVER_FORWARD_HISTORY") == S::npos &&
          sent[0].find("delegation") == S::npos &&
          sent[0].find("triggers") == S::npos);

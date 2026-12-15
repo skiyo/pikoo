@@ -29,7 +29,8 @@ struct Scene {
   Frame frame{};
   uint64_t frame_id = 0;
   std::string_view answer{};
-  unsigned remaining = 0, fade = 6;
+  unsigned fade = 6;
+  bool microphone = false;
   float level = 0;
   bool save_ready = false;
   std::string_view buttons{};

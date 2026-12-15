@@ -50,13 +50,13 @@
         control_queue.pop_front();
       }
       send_wire(message.json, message.connection, UINT32_MAX, 0, false,
-                message.greeting, message.start);
+                message.greeting, message.start, message.observation);
     }
 #if PIKOO_CAMERA_COMPANION
     if (narration != Narration::None && !uploading && now() >= next_silence) {
       if (send_wire(silent_audio, connection_epoch.load(), UINT32_MAX, 0, true)) {
 #if PIKOO_HAS_CAMERA
-        if (narration == Narration::Photo)
+        if (narration == Narration::Photo || narration == Narration::WaitingPhoto)
           ++photo_silence_frames;
 #endif
       }

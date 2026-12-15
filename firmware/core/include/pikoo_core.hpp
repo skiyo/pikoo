@@ -36,6 +36,7 @@ public:
     std::vector<int16_t> pcm;
     uint32_t epoch;
     unsigned sample_rate = 24000;
+    uint32_t observation = 0; // nonzero only for voiced photo playback
   };
   explicit Playback(size_t max_samples = MaxQueuedSamples) : limit_(max_samples) {}
   bool set_sample_rate(unsigned rate) {
@@ -53,7 +54,8 @@ public:
     if (!id.empty() && id.size() <= 128)
       rejected_.insert(id);
   }
-  bool append(const std::string &id, const int16_t *data, size_t count) {
+  bool append(const std::string &id, const int16_t *data, size_t count,
+              uint32_t observation = 0) {
     append_error_=AppendError::None;
     if (id.empty() || id.size() > 128 || !count) {
       append_error_=AppendError::Invalid;return false;
@@ -68,7 +70,7 @@ public:
       append_error_=AppendError::Metadata;return false;
     }
     responses_[id].remaining += count;
-    queue_.push_back({id, {data, data + count}, epoch_, rate_});
+    queue_.push_back({id, {data, data + count}, epoch_, rate_, observation});
     queued_ += count;
     return true;
   }

@@ -1,61 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Single writer for session transitions, Agent dispatch and error handling.
 
-#if PIKOO_CAMERA_COMPANION
-void conversation_press(uint64_t at, Wake cause) {
-#if PIKOO_HAS_CAMERA
-  const auto stage = photo_flow.stage();
-  if (stage == PhotoStage::Review || stage == PhotoStage::Sending ||
-      stage == PhotoStage::Capture) {
-    resume_after_photo(at);
-    return;
-  }
-  if (stage == PhotoStage::Preview && round_policy.phase() == RoundPhase::Photo) {
-    if (!muted && audio_enabled && agent_ready) {
-      photo_cold_start = false;
-      round_connect(RoundPrompt::Ringback, at, cause);
-    }
-    return;
-  }
-  if (stage == PhotoStage::Answer && voice_connected)
-    reset_photo();
-#endif
-  switch (round_policy.phase()) {
-  case RoundPhase::Standby:
-  case RoundPhase::Offline:
-    if (!muted && audio_enabled && agent_ready)
-      round_connect(RoundPrompt::Ringback, at, cause);
-    else
-      rgb_failure();
-    break;
-  case RoundPhase::Connecting:
-  case RoundPhase::Connected:
-    history.finish(at, "K2_cancel");
-    round_standby();
-    break;
-  case RoundPhase::Chat:
-  case RoundPhase::Photo:
-  case RoundPhase::Greeting:
-  case RoundPhase::Farewell:
-    if (voice_connected && !muted && !net_down && !overflow) {
-      if (round_policy.phase() == RoundPhase::Greeting && !round_policy.received()) {
-        history.finish(at, "K2_cancel");
-        round_standby();
-        break;
-      }
-      if (round_policy.phase() != RoundPhase::Chat || session.state == State::Speaking ||
-          (local_audio_at && at >= local_audio_at && at - local_audio_at < 900) ||
-          board::speaker_level() > .003f || backend.busy() || agent.working())
-        agent.interrupt(at);
-      start_listening();
-    }
-    break;
-  default: break;
-  }
-}
-#endif
+#include "conversation_controls.inc"
 void session_task(void *) {
   uint32_t usb_memory_counter = 0;
+#if PIKOO_HAS_CAMERA
+  bool camera_stalled = false;
+#endif
 #if PIKOO_CAMERA_COMPANION
   std::string deferred_usb_ask;
   uint64_t usb_join_until = 0;
@@ -94,9 +45,18 @@ void session_task(void *) {
     }
 #endif
 #if PIKOO_HAS_CAMERA
-    if (camera_worker && (photo_flow.stage() == PhotoStage::Capture ||
-                          photo_flow.stage() == PhotoStage::Preview) &&
+    // The sensor loop blocks while acquiring a still. Honor the dedicated
+    // 18 s deadline instead of disabling an otherwise healthy worker at 8 s.
+    if (camera_stalled && pikoo::camera::progressing(check_at)) {
+      camera_worker = true;
+      camera_stalled = false;
+      history.note(check_at, "camera_recovered");
+    }
+    if (camera_worker && (photo_flow.stage() == PhotoStage::Preview ||
+                          (photo_flow.stage() == PhotoStage::Capture &&
+                           photo_flow.expired(check_at))) &&
         !pikoo::camera::progressing(check_at)) {
+      camera_stalled = true;
       camera_worker = false;
       health.fail(TaskHealth::Camera);
       history.note(check_at, "camera_stall");
@@ -134,6 +94,10 @@ void session_task(void *) {
         printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
       deferred_usb_ask.clear();
       usb_link = false;
+#if PIKOO_HAS_CAMERA
+      if (photo_flow.stage() == PhotoStage::Sending && muted)
+        photo_error(now(), "CANCELLED");
+#endif
       round_standby();
 #else
       end_socket();
@@ -169,7 +133,7 @@ void session_task(void *) {
         round_standby();
       } else
 #endif
-          if (wake.source == Source::K2)
+      if (wake.source == Source::K2)
         conversation_press(now(), wake);
       else if (round_policy.phase() == RoundPhase::Standby &&
                (wake.source != Source::Keyword || local_wake_capture()))
@@ -245,16 +209,8 @@ void session_task(void *) {
       start_control = true;
       agent.start(now(), interaction.greeting_pending(),
                   agent_config.audio_rate, photo_controls
-#if PIKOO_HAS_CAMERA
-                  ,
-                  photo_snapshot().answer
-#else
-                  ,
-                  {}
-#endif
 #if PIKOO_LIBRARY
-                  ,
-                  reader_pending()
+                  , reader_pending()
 #endif
       );
       start_control = false;
@@ -331,11 +287,7 @@ void session_task(void *) {
         receipts.swap(outgoing);
       }
       for (auto &s : receipts) {
-        auto r = cJSON_Parse(s.c_str());
-        if (r) {
-          cJSON_Delete(r);
-          session.last_activity = now();
-        }
+        if (pikoo::parse(s)) session.last_activity = now();
       }
     }
     session.last_activity = std::max(session.last_activity, speech_at.load());
@@ -465,14 +417,17 @@ void session_task(void *) {
       observe_playback(now());
       agent.tick(now());
       memory_tick(now());
+#if PIKOO_HAS_CAMERA
+      tick_photo_voice(now(), playing);
+#endif
 #if PIKOO_CAMERA_COMPANION
       if (round_policy.phase() == RoundPhase::Chat) {
         const auto at = now();
         if (agent.farewell_due(at, playing))
           round_standby();
 #if PIKOO_HAS_CAMERA
-        else if (photo_flow.stage() == PhotoStage::Preview)
-          round_policy.listen(at);
+        else if (camera_active)
+          round_policy.camera_activity(at);
 #endif
         else if (round_policy.idle_due(at, agent.last_addressed_at(), playing,
                                       backend.busy() || agent.working(),

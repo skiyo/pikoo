@@ -23,6 +23,7 @@
 #if PIKOO_HAS_CAMERA
 #include "ov5xxx.hpp"
 #include "photo_flow.hpp"
+#include "parallel_vision.hpp"
 #include "pikoo_vision.hpp"
 #endif
 #if PIKOO_HAS_BUTTON
@@ -156,11 +157,12 @@ struct ControlMessage {
   uint32_t connection;
   std::string json;
   bool greeting = false, start = false;
+  uint32_t observation = 0;
 };
 std::deque<ControlMessage> control_queue;
 bool start_control = false; // session task only
 bool greeting_control = false; // session task only
-std::atomic<bool> tx_enabled{false};
+std::atomic<bool> tx_enabled{false}, ws_established{false};
 // Published by the WebSocket callback, consumed once by the session task.
 std::atomic<uint64_t> net_open_at{0};
 std::atomic<uint32_t> connection_epoch{0};
@@ -193,7 +195,7 @@ std::atomic<const char *> last_key_action{"none"};
 std::atomic<uint64_t> camera_hint_until{0};
 // Live needs a clock even before opening the microphone. Only generated
 // zero frames are permitted during greetings, farewells and photo answers.
-enum class Narration { None, Greeting, Farewell, Photo, Reading };
+enum class Narration { None, Greeting, Farewell, WaitingPhoto, Photo, Reading };
 #if PIKOO_LIBRARY
 std::atomic<bool> shelf_open{false};
 bool reader_pending();
@@ -244,60 +246,7 @@ void display_fault() {
 }
 #endif
 #if PIKOO_HAS_CAMERA
-using pikoo::camera_companion::PhotoAction;
-using pikoo::camera_companion::PhotoStage;
-pikoo::camera_companion::PhotoFlow photo_flow;
-struct PhotoDisplay {
-  PhotoStage stage = PhotoStage::Idle;
-  uint32_t photo = 0;
-  std::shared_ptr<const pikoo::camera::Image> image;
-  const char *message = "";
-  std::string answer;
-  uint32_t revision = 0;
-  uint64_t shown = 0, deadline = 0;
-  uint32_t rendered = 0;
-};
-struct PhotoEvent { PhotoAction action; uint32_t revision; };
-std::mutex photo_mutex;
-PhotoDisplay photo_display;
-std::deque<PhotoEvent> photo_events;
-std::atomic<bool> camera_worker{false}, camera_preview{false};
-std::atomic<uint32_t> photo_sends{0};
-std::atomic<uint64_t> preview_frame_at{0};
-std::atomic<uint32_t> preview_displayed{0}, preview_latency_ms{0};
-std::atomic<int> photo_http_status{0};
-std::atomic<uint64_t> photo_shutter{0};
-std::atomic<uint32_t> photo_silence_frames{0};
-std::string photo_question;
-uint64_t photo_speech_at = 0;
-uint32_t photo_session = 1;
-bool photo_cold_start = false;
-PhotoDisplay photo_snapshot() {
-  std::lock_guard<std::mutex> lock(photo_mutex);
-  return photo_display;
-}
-bool preview_ready(uint64_t at) {
-  const auto frame = preview_frame_at.load();
-  return camera_preview && frame && at >= frame && at - frame < 1000;
-}
-void publish_photo(std::shared_ptr<const pikoo::camera::Image> image = {},
-                   const char *message = "", std::string answer = {}) {
-  std::lock_guard<std::mutex> lock(photo_mutex);
-  camera_preview = false;
-  preview_frame_at = 0;
-  photo_display = {photo_flow.stage(), photo_flow.photo(), std::move(image),
-                   message, std::move(answer), photo_display.revision + 1,
-                   0, photo_flow.deadline()};
-  photo_events.clear();
-}
-void local_photo_action(PhotoAction action, uint32_t revision) {
-  std::lock_guard<std::mutex> lock(photo_mutex);
-  if (action != PhotoAction::None && revision == photo_display.revision &&
-      photo_events.size() < 4)
-    photo_events.push_back({action, revision});
-}
-bool speak_photo_on_ready();
-void reset_photo();
+#include "photo_state.inc"
 #endif
 PluginState readiness(bool ready) {
   return ready ? PluginState::Ready : PluginState::Unavailable;
@@ -310,6 +259,9 @@ std::atomic<uint64_t> quiet_until{0};
 std::atomic<bool> local_tone_active{false};
 
 bool local_wake_capture() {
+#if PIKOO_HAS_CAMERA
+  if (camera_active) return false;
+#endif
 #if PIKOO_LIBRARY
   if (shelf_open)
     return false;
@@ -334,7 +286,11 @@ bool sync_capture() {
 #endif
 #if PIKOO_CAMERA_COMPANION
     const auto mode = pikoo::camera_companion::microphone(
-        round_policy.phase(), muted || !audio_enabled, wake_ready && wake_enabled,
+        round_policy.phase(), muted || !audio_enabled, wake_ready && wake_enabled
+#if PIKOO_HAS_CAMERA
+            && !camera_active
+#endif
+        ,
         capture_active && network_ready());
     return board::capture_enabled(mode != pikoo::camera_companion::Microphone::Off);
 #else
@@ -355,7 +311,9 @@ using pikoo::diagnostic::Wake;
 pikoo::diagnostic::Trace history;
 pikoo::diagnostic::Inbox wakes;
 uint64_t now();
+std::atomic<uint32_t> audio_queue_errors{0};
 void fail_queue(int reason) {
+  if (reason == 5 || reason == 8) ++audio_queue_errors;
   history.finish(now(), reason == 6 ? "speaker_write" : reason == 4 ?
                  "audio_format" : reason == 9 ? "control_queue" : "queue_overflow");
   history.note(now(), "queue", reason);
@@ -512,6 +470,10 @@ pikoo::LiveAgent
 #endif
                    },
                    [] {
+#if PIKOO_HAS_CAMERA
+                     observation_allowed = 0;
+                     photo_voice.submitted = 0;
+#endif
                      local_interrupt_gate = true;
                      local_interrupt_ack = false;
                      local_interrupt_quiet = 0;
@@ -541,16 +503,6 @@ std::atomic<uint64_t> summary_token{0}, summary_scope{0};
 std::optional<pikoo::HttpRequest> summary_pending;
 std::optional<pikoo::HttpResult> summary_completed;
 void cancel_summary();
-#if PIKOO_HAS_CAMERA
-std::atomic<uint64_t> vision_token{0}, vision_scope{0};
-struct VisionTicket {
-  uint32_t session = 0, photo = 0, request = 0;
-};
-struct VisionRequest { VisionTicket ticket; pikoo::HttpRequest http; };
-struct VisionResult { VisionTicket ticket; pikoo::HttpResult http; };
-std::optional<VisionRequest> vision_pending;
-std::optional<VisionResult> vision_completed;
-#endif
 std::atomic<size_t> playback_peak_samples{0};
 std::atomic<size_t> upload_peak_frames{0};
 pikoo::BackendAgent backend(
@@ -665,6 +617,7 @@ std::string execute_body(const std::string &id, const std::string &name,
 // The following implementation units share this board's private state.
 // Include them once here, not as independent translation units. Pure policy,
 // diagnostics and liveness checks are also compiled by the host tests.
+#include "vision_worker.inc"
 #include "backend_worker.inc"
 // Keep isolation until the session task invalidates all pre-expiry events.
 bool local_wake_test() { return wake_test_until_ms.load() != 0; }
@@ -842,6 +795,22 @@ extern "C" void app_main() {
   }
   config_ready = agent_ready;
   if (agent_ready) {
+#if PIKOO_HAS_CAMERA
+    if (camera_worker && !agent_config.llm.url.empty()) {
+#if CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+      const auto started = xTaskCreatePinnedToCoreWithCaps(
+          vision_task, "vision", 16384, nullptr, 3, &vision_handle, 1,
+          MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+      const auto started = xTaskCreatePinnedToCore(
+          vision_task, "vision", 16384, nullptr, 3, &vision_handle, 1);
+#endif
+      if (started != pdPASS) {
+        vision_handle = nullptr;
+        health.fail(TaskHealth::Vision);
+      }
+    }
+#endif
     if (xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
                                 &backend_handle, 1) != pdPASS) {
       backend_handle = nullptr;

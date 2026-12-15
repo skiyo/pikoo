@@ -214,8 +214,7 @@ bool draw(const Scene &scene) {
   std::copy_n(scene.buttons.begin(),
               std::min(scene.buttons.size(), view.buttons.size() - 1),
               view.buttons.begin());
-  if (scene.remaining)
-    std::snprintf(view.countdown.data(), view.countdown.size(), "%u", scene.remaining % 100);
+  view.microphone = scene.microphone;
   static VoiceWave wave;
   wave.update(view, scene.level, started);
   // Repaint just the moving band when the status and connection icons are unchanged.

@@ -663,6 +663,9 @@ std::string visual_question(const std::string &transcript) {
                          "这一页",
                          "这张",
                          "这是什么",
+                         "帮我看看这",
+                         "照片里",
+                         "图片里",
                          "这上面",
                          "看看这个",
                          "看看这",
@@ -688,11 +691,9 @@ std::string visual_question(const std::string &transcript) {
 }
 
 HttpRequest vision_request(const AgentConfig &config, uint32_t id,
-                           uint64_t deadline, const std::string &question,
-                           std::string_view jpeg_base64) {
+                           uint64_t deadline, const std::string &question) {
   if (!id || config.llm.protocol != "openai_responses" ||
-      config.llm.url.empty() || config.llm.model.empty() ||
-      jpeg_base64.empty() || jpeg_base64.size() > 349528)
+      config.llm.url.empty() || config.llm.model.empty() || question.size() > 1024)
     return {};
   auto body = object();
   cJSON_AddStringToObject(body.get(), "model", config.llm.model.c_str());
@@ -721,19 +722,14 @@ HttpRequest vision_request(const AgentConfig &config, uint32_t id,
   cJSON_AddItemToArray(content, image);
   cJSON_AddStringToObject(image, "type", "input_image");
   cJSON_AddStringToObject(image, "detail", "high");
-  // Place the validated base64 directly in the JSON string. Avoid another
-  // image-sized allocation in cJSON or a second copy in the HTTP writer.
+  // The HTTP worker streams the JPEG and closing JSON after this prefix.
   auto wire = json(body.get());
   constexpr std::string_view suffix = "}]}]}";
   if (wire.size() < suffix.size() ||
       wire.compare(wire.size() - suffix.size(), suffix.size(), suffix) != 0)
     return {};
   wire.resize(wire.size() - suffix.size());
-  wire.reserve(wire.size() + jpeg_base64.size() + 48);
   wire += ",\"image_url\":\"data:image/jpeg;base64,";
-  wire += jpeg_base64;
-  wire += '"';
-  wire += suffix;
   const uint64_t scope = (uint64_t{1} << 63) | id;
   return {id,
           deadline,

@@ -4,6 +4,10 @@
 #include <cstring>
 #include <iostream>
 #include <vector>
+#include <thread>
+#include <condition_variable>
+#include <mutex>
+#include <chrono>
 struct MockTransport {
   int attempt;
   const char *pending = nullptr;
@@ -11,6 +15,9 @@ struct MockTransport {
   bool waited = false;
 };
 namespace {
+std::mutex mock_mutex;
+std::condition_variable overlap;
+bool image_waiting = false, ordinary_done = false;
 int attempts = 0, mode = 0;
 int64_t clock_us = 1000000;
 std::atomic<uint64_t> token{1}, scope{1};
@@ -42,10 +49,19 @@ int esp_transport_write(esp_transport_handle_t t, const char *p, int n, int time
     t->pending = nullptr;
     n = 1024;
   }
+  std::lock_guard<std::mutex> guard(mock_mutex);
   wires[t->attempt - 1].append(p, n);
   return n;
 }
 int esp_transport_read(esp_transport_handle_t t, char *p, int n, int) {
+  if (mode == 8 && t->attempt == 2)
+    assert(pikoo::HttpClient::active() == 2);
+  if (mode == 8 && t->attempt == 1) {
+    std::unique_lock<std::mutex> lock(mock_mutex);
+    image_waiting = true;
+    overlap.notify_one();
+    assert(overlap.wait_for(lock, std::chrono::seconds(5), [] { return ordinary_done; }));
+  }
   if (mode == 2) {
     ++token;
     return -1;
@@ -66,12 +82,14 @@ int esp_transport_read(esp_transport_handle_t t, char *p, int n, int) {
 }
 namespace pikoo {
 esp_transport_handle_t service_transport(const NetworkConfig &) {
+  std::lock_guard<std::mutex> lock(mock_mutex);
   wires.emplace_back();
   return new MockTransport{++attempts};
 }
 int tunnel_status(esp_transport_handle_t) { return 0; }
 } // namespace pikoo
 int main() {
+  pikoo::HttpClient client;
   pikoo::HttpRequest r{
       1,    30000, "https://model.example.com/v1/responses", "Bearer TEST_ONLY",
       "{}", 1};
@@ -83,7 +101,7 @@ int main() {
     r.scope = scope;
     r.retry_transport = mode < 5;
     r.body = mode >= 5 ? std::string(60 * 1024, 'x') : "{}";
-    auto result = pikoo::service_request(r, {}, token, scope);
+    auto result = client.request(r, {}, token, scope);
     if (mode == 0) {
       assert(result.status == 200 && attempts == 2);
       assert(wires.size() == 2 && wires[0] == wires[1]);
@@ -102,8 +120,66 @@ int main() {
     if (mode == 6 || mode == 7)
       assert(result.status == 0 && attempts == 1);
     ++scope;
-    pikoo::service_request_idle(scope);
+    client.idle(scope);
   }
+  // Synthetic maximum JPEG, WANT_WRITE and no automatic image replay.
+  std::vector<uint8_t> raw(pikoo::JpegBody::MaxBytes, 0xff);
+  pikoo::JpegBody jpeg{raw.data(), raw.size()};
+  r.body = "prefix";
+  r.scope = scope;
+  r.retry_transport = true;
+  for (int m : {5, 6}) {
+    mode = m;
+    attempts = 0;
+    wires.clear();
+    clock_us = 1000000;
+    auto result = client.request(r, {}, token, scope, jpeg);
+    assert(attempts == 1 && result.status == (mode == 5 ? 200 : 0));
+    auto begin = wires.front().find("\r\n\r\n") + 4;
+    assert(wires.front().size() - begin == r.body.size() + jpeg.extra_bytes());
+    assert(wires.front().find("Content-Length: " + std::to_string(wires.front().size() - begin)
+                              + "\r\n") != std::string::npos);
+    assert(wires.front().substr(begin) == r.body + std::string(349525, '/') + "w==\"}]}]}");
+    assert(!client.connected());
+  }
+  jpeg.size++;
+  assert(!client.request(r, {}, token, scope, jpeg).status && attempts == 1);
+  // Hold vision in read while an unrelated inference completes. Cancelling
+  // vision must leave the backend token, response and wire untouched.
+  mode = 8;
+  jpeg.size = raw.size();
+  for (int i = 0; i < 100; ++i) {
+    attempts = 0;
+    image_waiting = ordinary_done = false;
+    wires.clear();
+    std::atomic<uint64_t> vision{1}, vision_scope{123};
+    auto picture = r;
+    picture.scope = vision_scope;
+    auto ordinary = r;
+    ordinary.body = "ordinary";
+    pikoo::HttpResult result;
+    std::thread worker([&] {
+      pikoo::HttpClient isolated;
+      result = isolated.request(picture, {}, vision, vision_scope, jpeg);
+    });
+    {
+      std::unique_lock<std::mutex> lock(mock_mutex);
+      assert(overlap.wait_for(lock, std::chrono::seconds(5), [] { return image_waiting; }));
+    }
+    if (i % 2) vision = 0;
+    assert(client.request(ordinary, {}, token, scope).status == 200);
+    {
+      std::lock_guard<std::mutex> lock(mock_mutex);
+      ordinary_done = true;
+    }
+    overlap.notify_one();
+    worker.join();
+    assert(!pikoo::HttpClient::active());
+    assert(result.status == (i % 2 ? 0 : 200));
+    assert(attempts == 2 && wires[0].find("ordinary") == std::string::npos);
+    assert(wires[1].substr(wires[1].find("\r\n\r\n") + 4) == "ordinary");
+  }
+  std::cout << "PASS: 100 overlapping maximum JPEG / reasoning requests with 50 cancellations\n";
   std::cout << "Inference transport retry, same request, cancellation, "
                "deadline and HTTP error checks passed\n";
 }

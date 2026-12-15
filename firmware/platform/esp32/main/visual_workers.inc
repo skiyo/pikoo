@@ -18,6 +18,9 @@ void graphics_task(void *) {
         screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
                          started >= camera_button_feedback_until.load() &&
                          started >= camera_hint_until.load()
+#if PIKOO_HAS_CAMERA
+                         && !camera_active
+#endif
 #if PIKOO_LIBRARY
                          && !shelf_open
 #endif
@@ -108,6 +111,7 @@ void graphics_task(void *) {
       board::lcd147::Scene scene{agent_config.name, label, network_ready(),
                                 usb_serial_jtag_is_connected()};
       scene.level = input.level;
+      scene.microphone = uploading && board::microphone_active();
 #if PIKOO_LIBRARY
       if (shelf_open) {
         auto page = shelf_copy();
@@ -142,7 +146,6 @@ void graphics_task(void *) {
                              strcmp(photo.message, "SAVING") &&
                              strcmp(photo.message, "SAVED");
 #endif
-          scene.remaining = photo.deadline > started ? (photo.deadline - started + 999) / 1000 : 0;
           scene.fade = photo.shown && started > photo.shown
                          ? std::min<uint64_t>(6, (started - photo.shown) / 100) : 0;
         }
@@ -180,6 +183,17 @@ void graphics_task(void *) {
         camera_preview = visible && scene.screen == board::lcd147::Screen::Preview;
         if (camera_preview && scene.frame_id != preview_frame_at.load()) {
           ++preview_displayed;
+          static uint64_t start = 0;
+          static uint32_t frames = 0;
+          if (!start || !preview_frame_at) {
+            start = started;
+            frames = 0;
+            preview_fps_x10 = 0;
+          } else if (++frames && started >= start + 1000) {
+            preview_fps_x10 = uint32_t(frames * 10000ULL / (started - start));
+            frames = 0;
+            start = started;
+          }
           preview_latency_ms = uint32_t(now() - scene.frame_id);
         }
         preview_frame_at = camera_preview ? scene.frame_id : 0;
@@ -240,8 +254,11 @@ void rgb_task(void *) {
       state.photo = board::rgb::PhotoStage::Sending;
 #endif
 #if PIKOO_CAMERA_COMPANION
-    if (round_policy.phase() == RoundPhase::Standby)
-      state.enabled = false;
+    if (round_policy.phase() == RoundPhase::Standby
+#if PIKOO_HAS_CAMERA
+        && !camera_active
+#endif
+    ) state.enabled = false;
 #endif
     board::rgb::tick(state, now());
     vTaskDelayUntil(&next, pdMS_TO_TICKS(board::rgb::RefreshMs));

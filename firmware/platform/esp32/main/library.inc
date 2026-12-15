@@ -194,7 +194,7 @@ bool read_chunk() {
 bool start_reader() {
   if (!reader_pending())
     return false;
-  round_policy.pause_for_photo();
+  round_policy.reading();
   if (!read_chunk())
     net_down = true;
   return true;
@@ -275,6 +275,9 @@ void library_result(MediaJob &job) {
 }
 void library_tick(uint64_t at) {
   if (shelf_request.exchange(false) && !shelf_open && !local_wake_test() &&
+#if PIKOO_HAS_CAMERA
+      photo_flow.stage() == PhotoStage::Idle &&
+#endif
       sd_enabled && round_policy.phase() == RoundPhase::Standby && !active &&
       module_seen && display_enabled && touch_ready) {
     screen_sleep = false;

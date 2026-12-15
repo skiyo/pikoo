@@ -19,7 +19,7 @@ struct TaskHealth {
   enum Failure : uint32_t {
     Audio = 1, UploadQueue = 2, WakeQueue = 4, Backend = 8, Session = 16,
     Display = 32, Camera = 64, Controls = 128, Usb = 256, Storage = 512,
-    Sd = 1024, Rgb = 2048
+    Sd = 1024, Rgb = 2048, Vision = 4096
   };
   void fail(Failure f) { failures.fetch_or(f); }
   const char *voice_stall(uint64_t at) const {

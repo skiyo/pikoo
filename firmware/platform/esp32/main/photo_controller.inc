@@ -2,33 +2,62 @@
 // Session-side photo lifecycle. Neither USB nor Agent calls can confirm a send.
 
 #if PIKOO_HAS_CAMERA
-void stop_vision() {
-  vision_token = 0;
-  vision_scope = 0;
+void stop_vision(VisionStage outcome) {
   {
-    std::lock_guard<std::mutex> lock(backend_mutex);
-    if (vision_pending) {
-      auto &pending = vision_pending->http;
-      mbedtls_platform_zeroize(pending.body.data(), pending.body.size());
-      mbedtls_platform_zeroize(pending.authorization.data(),
-                               pending.authorization.size());
-    }
+    std::lock_guard<std::mutex> lock(vision_mutex);
+    if (vision_completed && outcome != VisionStage::Completed) ++vision_stale;
+    vision_token = vision_scope = 0;
+    vision_stage = outcome;
     vision_pending.reset();
     vision_completed.reset();
   }
+  vision_radio = false;
+  set_round_network(session_radio);
+}
+
+// Only a connection created for this shot belongs to the photo controller.
+// An already open conversation is never torn down by a camera transition.
+void cancel_preparation() {
+  if (!photo_voice.preparing) return;
+  photo_voice.preparing = false;
+  if (round_policy.phase() == RoundPhase::Preparing ||
+      round_policy.phase() == RoundPhase::Connecting) {
+    round_standby();
+    // This was a failed or cancelled preparation, not a user hangup.
+    photo_voice.blocked = false;
+  }
+}
+
+void clear_photo_speech(uint64_t at) {
+  observation_allowed = 0;
+  if (photo_voice.submitted && voice_connected && !net_down && !voice_exit &&
+      !agent.recent_input(at) && !backend.busy() && !agent.working())
+    agent.interrupt(at);
+  agent.clear_observation();
 }
 
 void reset_photo() {
-  if (narration == Narration::Photo)
-    narration = Narration::None;
-  stop_vision();
+  if (photo_flow.stage() == PhotoStage::Sending) {
+    ++vision_cancels;
+    stop_vision(VisionStage::Cancelled);
+  } else {
+    vision_stage = VisionStage::Idle;
+  }
+  cancel_preparation();
+  clear_photo_speech(now());
+  photo_voice = {};
+  photo_answer.reset();
+  ++photo_session;
   pikoo::camera::cancel();
   photo_flow.clear();
-  photo_cold_start = false;
   photo_question.clear();
-  photo_speech_at = 0;
   photo_shutter = 0;
   publish_photo();
+  round_policy.camera_activity(now());
+  if (round_policy.phase() == RoundPhase::Standby) {
+    quiet_until = now() + 500;
+    sync_capture();
+  }
 }
 
 bool photo_screen_ready() {
@@ -37,20 +66,8 @@ bool photo_screen_ready() {
          board::brightness() > 0;
 }
 
-void resume_after_photo(uint64_t at) {
-  const bool resume = !photo_cold_start && !muted && audio_enabled &&
-                      agent_ready && !agent_config.live.url.empty();
+void fail_photo_capture() {
   reset_photo();
-  if (!resume)
-    round_standby();
-  else if (round_policy.phase() == RoundPhase::Chat && voice_connected)
-    round_policy.listen(at);
-  else
-    round_connect(RoundPrompt::None, at);
-}
-
-void fail_photo_capture(uint64_t at) {
-  resume_after_photo(at);
   camera_button_feedback_until = now() + 2200;
   rgb_failure();
 }
@@ -65,45 +82,48 @@ void open_viewfinder(uint64_t at) {
     return;
   }
   const auto stage = photo_flow.stage();
+#if PIKOO_LIBRARY
+  if (shelf_open) return;
+#endif
+  if (stage != PhotoStage::Idle && stage != PhotoStage::Review &&
+      stage != PhotoStage::Answer) return;
   if (stage == PhotoStage::Idle) {
-    const auto phase = round_policy.phase();
-    if (phase != RoundPhase::Standby && phase != RoundPhase::Chat &&
-        phase != RoundPhase::Offline)
-      return;
-    photo_cold_start = phase != RoundPhase::Chat;
-    if (photo_cold_start) {
-      round_policy.pause_for_photo();
-      gate_off();
-      set_round_network(agent_ready && wifi_enabled);
+    // Bind an addressed question when opening, then retain it even through a
+    // long composition. Only newer visual questions can replace it.
+    photo_question = agent.recent_visual_question(at);
+    question_since = agent.last_addressed_at();
+    photo_voice = {};
+  } else {
+    cancel_preparation();
+    clear_photo_speech(at);
+    if (stage == PhotoStage::Answer) {
+      photo_question.clear();
+      question_since = agent.last_addressed_at();
     }
-  } else if (stage == PhotoStage::Answer) {
-    photo_cold_start = false;
-    round_policy.pause_for_photo();
-    end_socket();
-    session.stop();
-    photo_speech_at = 0;
-    photo_question.clear();
+    photo_answer.reset();
+    photo_voice.confirm(false);
+    ++photo_session;
   }
+  vision_stage = VisionStage::Idle;
   pikoo::camera::cancel();
   board::lcd147::show_demo(board::lcd147::Screen::Status);
+  preview_opened_at = at;
+  preview_first_ms = 0;
   photo_flow.preview(at);
   publish_photo();
+  if (round_policy.phase() == RoundPhase::Standby) {
+    ++stream_epoch;
+    wakes.reset();
+    sync_capture();
+  }
+  history.note(at, "camera_preview");
 }
 
 void take_photo(uint64_t at) {
   if (!preview_ready(at) || !board::lcd147::screen_visible() ||
-      !photo_flow.capture(0, at))
-    return;
-  if (round_policy.phase() == RoundPhase::Chat)
-    photo_question = agent.recent_visual_question(at);
-  round_policy.pause_for_photo();
-  request_prompt(RoundPrompt::None);
-  gate_off();
-  board::silence();
+      !photo_flow.capture(0, at)) return;
   publish_photo();
-  end_socket();
-  session.stop();
-  set_round_network(agent_ready && wifi_enabled);
+  history.note(at, "camera_capture", photo_flow.photo());
   pikoo::camera::snap(photo_flow.photo());
 }
 
@@ -111,8 +131,12 @@ void photo_error(uint64_t at, const char *message) {
   const auto request = photo_flow.request();
   if (!photo_flow.complete(request, false, at))
     return;
-  stop_vision();
-  rgb_failure();
+  const bool cancelled = !strcmp(message, "CANCELLED");
+  if (cancelled) ++vision_cancels;
+  stop_vision(cancelled ? VisionStage::Cancelled : VisionStage::Failed);
+  history.note(at, cancelled ? "vision_cancel" : "vision_failed", photo_http_status);
+  cancel_preparation();
+  if (!cancelled) rgb_failure();
   // Change the overlay without replacing the reviewed JPEG.
   publish_photo(photo_snapshot().image, message);
 }
@@ -159,51 +183,143 @@ void send_photo(uint32_t revision, uint64_t at) {
           current.rendered, displayed) ||
       !photo_flow.send(displayed, current.shown, at))
     return;
-  if (!network_ready() || time(nullptr) < 1700000000) {
+  photo_http_status = 0;
+  vision_latency = vision_first_voice = 0;
+  if (!vision_handle || agent_config.llm.protocol != "openai_responses" ||
+      agent_config.llm.url.empty() || agent_config.llm.model.empty() ||
+      !current.image->jpeg || !current.image->bytes ||
+      current.image->bytes > pikoo::JpegBody::MaxBytes) {
+    photo_error(at, "VISION UNAVAILABLE");
+    return;
+  }
+  if (!wifi_enabled || !agent_ready || agent_config.ssid.empty() ||
+      local_wake_test() || stop_request) {
     photo_error(at, "OFFLINE");
     return;
   }
-  if (!backend_handle || agent_config.llm.protocol != "openai_responses" ||
-      agent_config.llm.url.empty()) {
-    photo_error(at, "VISION UNAVAILABLE");
-    return;
-  }
-  const auto &image = *current.image;
-  const auto capacity = 4 * ((image.bytes + 2) / 3) + 1;
-  std::string b64(capacity, '\0');
-  size_t length = 0;
-  if (mbedtls_base64_encode(reinterpret_cast<unsigned char *>(b64.data()),
-                            b64.size(), &length, image.jpeg.get(), image.bytes)) {
+  ++photo_sends;
+  photo_confirmed_at = at;
+  vision_stage = VisionStage::WaitingNetwork;
+  cancel_summary();
+  vision_radio = true;
+  const auto phase = round_policy.phase();
+  photo_voice.confirm((phase == RoundPhase::Standby || phase == RoundPhase::Offline) &&
+                      !muted && !voice_exit && audio_enabled && audio_ready &&
+                      !agent_config.live.url.empty());
+  if (phase == RoundPhase::Chat && voice_connected) ++vision_reuse;
+  publish_photo(current.image);
+  history.note(at, "vision_confirm", photo_flow.request());
+  set_round_network(session_radio);
+}
+
+void dispatch_vision(uint64_t at) {
+  const auto current = photo_snapshot();
+  if (!current.image || !photo_flow.matches(current.photo) || stop_request ||
+      !photo_screen_ready() || !board::lcd147::screen_visible() || !confirm_module() ||
+      !photo_flow.dispatch(at)) {
     photo_error(at, "SEND FAILED");
     return;
   }
-  auto request = pikoo::vision_request(agent_config, photo_flow.request(),
-      at + 25000, photo_question, std::string_view(b64.data(), length));
-  mbedtls_platform_zeroize(b64.data(), b64.size());
-  if (!request.token || request.body.empty() || !photo_screen_ready() ||
-      stop_request || voice_exit || !board::lcd147::screen_visible() ||
-      photo_snapshot().revision != revision || !confirm_module()) {
-    mbedtls_platform_zeroize(request.body.data(), request.body.size());
-    mbedtls_platform_zeroize(request.authorization.data(), request.authorization.size());
-    photo_error(at, "VISION UNAVAILABLE");
+  if (photo_voice.preparing && !voice_exit && !muted) {
+    ++vision_connects;
+    round_connect(RoundPrompt::None, at);
+  }
+  const auto id = photo_flow.request();
+  {
+    std::lock_guard<std::mutex> lock(vision_mutex);
+    vision_scope = (uint64_t{1} << 63) | id;
+    vision_token = id;
+    vision_stage = VisionStage::Queued;
+    vision_pending = VisionRequest{{photo_session, current.photo, id, photo_question, {}},
+                                   current.image, photo_confirmed_at, photo_flow.deadline()};
+  }
+  history.note(at, "vision_queued", id);
+  xTaskNotifyGive(vision_handle);
+}
+
+// Cold start always uses a generated silence clock. Neither a successful
+// handshake nor an accepted text update permits microphone upload.
+bool speak_photo_on_ready() {
+  if (!photo_voice.preparing) return false;
+  round_policy.prepare_photo();
+  narration = Narration::WaitingPhoto;
+  session.state = State::Thinking;
+  history.phase(now(), "photo_wait");
+  return true;
+}
+
+void tick_photo_voice(uint64_t at, bool playing) {
+  if (!photo_answer || photo_voice.blocked || !voice_connected || muted ||
+      net_down || voice_exit || stop_request || overflow) return;
+  const bool cold = photo_voice.preparing;
+  if (round_policy.phase() != (cold ? RoundPhase::Preparing : RoundPhase::Chat)) return;
+  const auto speech = speech_at.load();
+  const bool idle = !playing && !prompt_pending() && !backend.busy() &&
+      !local_interrupt_gate && (!speech || at >= speech + 750) &&
+      (!local_audio_at || at >= local_audio_at + 900) && agent.can_announce(at);
+  if (photo_voice.can_offer(voice_connected, idle)) {
+    if (cold) start_narration(Narration::Photo, at);
+    ack_logged = false;
+    observation_played = 0;
+    observation_allowed = photo_answer->request_id;
+    observation_control = true;
+    const bool sent = agent.submit_observation(*photo_answer);
+    observation_control = false;
+    if (!sent) {
+      observation_allowed = 0;
+      history.note(at, "vision_enqueue_failed");
+      photo_voice.offered = true;
+      cancel_preparation();
+      return;
+    }
+    photo_voice.offer(at, connection_epoch);
+    history.note(at, "vision_offered", photo_answer->request_id);
+  }
+  if (!photo_voice.submitted) {
+    // A local or provider interruption can invalidate an offered observation
+    // before playback. A silent preconnection must never be stranded here.
+    if (cold && photo_voice.offered) {
+      history.note(at, "vision_interrupted");
+      cancel_preparation();
+    }
     return;
   }
-  {
-    std::lock_guard<std::mutex> lock(backend_mutex);
-    vision_scope = request.scope;
-    vision_token = request.token;
-    vision_pending = VisionRequest{{photo_session, displayed, photo_flow.request()},
-                                   std::move(request)};
+  if (agent.observation_accepted() && !ack_logged) {
+    history.note(at, "vision_accepted", photo_answer->request_id);
+    ack_logged = true;
   }
-  ++photo_sends;
-  photo_http_status = 0;
-  publish_photo(current.image);
+  if (observation_played == photo_answer->request_id &&
+      photo_voice.observe(at, connection_epoch, agent.observation_accepted())) {
+    vision_first_voice = uint32_t(at - photo_confirmed_at);
+    history.note(at, "vision_audio_ms", vision_first_voice);
+  }
+  if (photo_voice.drained(connection_epoch, cold ? narration_drained(at) :
+                          (!playing && at >= local_audio_at + 900))) {
+    observation_allowed = 0;
+    history.note(at, "vision_drained");
+    photo_voice.submitted = 0;
+    photo_voice.preparing = false;
+    if (cold) start_listening();
+  } else if (photo_voice.timed_out(at) || agent.observation_failed()) {
+    observation_allowed = 0;
+    history.note(at, "vision_speech_failed");
+    photo_voice.submitted = 0;
+    cancel_preparation();
+  }
 }
 
 void tick_photo(uint64_t at, bool disconnected) {
   if ((!photo_screen_ready() || local_wake_test()) && photo_flow.stage() != PhotoStage::Idle) {
-    resume_after_photo(at);
+    reset_photo();
     return;
+  }
+  if ((photo_flow.stage() == PhotoStage::Preview || photo_flow.stage() == PhotoStage::Review) &&
+      agent.last_addressed_at() > question_since) {
+    auto question = agent.recent_visual_question(at);
+    if (!question.empty()) {
+      photo_question = std::move(question);
+      question_since = agent.last_addressed_at();
+    }
   }
   std::deque<PhotoEvent> events;
   {
@@ -233,7 +349,10 @@ void tick_photo(uint64_t at, bool disconnected) {
       send_photo(event.revision, at);
       break;
     case PhotoAction::Cancel:
-      if (photo_flow.stage() != PhotoStage::Idle) resume_after_photo(at);
+      if (photo_flow.stage() != PhotoStage::Idle) reset_photo();
+      break;
+    case PhotoAction::StopSending:
+      if (photo_flow.stage() == PhotoStage::Sending) photo_error(at, "CANCELLED");
       break;
     default: break;
     }
@@ -241,19 +360,21 @@ void tick_photo(uint64_t at, bool disconnected) {
 
   switch (photo_flow.stage()) {
   case PhotoStage::Preview:
-    if (photo_flow.expired(at))
-      resume_after_photo(at);
-    else if (!camera_preview && photo_flow.deadline() <= at + 24000)
-      fail_photo_capture(at);
+    if (preview_opened_at && preview_ready(at)) {
+      preview_first_ms = uint32_t(at - preview_opened_at);
+      preview_opened_at = 0;
+      history.note(at, "camera_first_ms", preview_first_ms);
+    }
+    if (photo_flow.preview_stalled(at, preview_ready(at))) fail_photo_capture();
     break;
   case PhotoStage::Capture: {
     auto result = pikoo::camera::take();
+    if (result.id && !photo_flow.matches(result.id)) break;
     if (photo_flow.expired(at) || (result.id && !result.image)) {
-      fail_photo_capture(at);
+      fail_photo_capture();
     } else if (result.image && photo_flow.review(result.id, at)) {
       photo_shutter = at;
-      if (audio_ready && audio_enabled && !muted)
-        request_prompt(RoundPrompt::Shutter);
+      history.note(at, "camera_review", result.id);
       ESP_LOGI("camera", "photo_ready id=%lu width=%u height=%u bytes=%u",
                (unsigned long)result.id, result.image->jpeg_width,
                result.image->jpeg_height, unsigned(result.image->bytes));
@@ -261,72 +382,51 @@ void tick_photo(uint64_t at, bool disconnected) {
     }
     break;
   }
-  case PhotoStage::Review:
-    if (photo_flow.expired(at))
-      resume_after_photo(at);
-    break;
   case PhotoStage::Sending: {
-    if (disconnected || !network_ready() || photo_flow.expired(at)) {
-      photo_error(at, disconnected || !network_ready() ? "OFFLINE" : "SEND TIMEOUT");
+    const bool waiting = vision_stage == VisionStage::WaitingNetwork;
+    if (disconnected || !wifi_enabled || (!waiting && !network_ready())) {
+      photo_error(at, "OFFLINE");
       break;
     }
-    std::optional<VisionResult> result;
+    if (photo_flow.expired(at)) {
+      photo_error(at, waiting ? "OFFLINE" :
+                      vision_stage == VisionStage::Queued ? "NO MEMORY" : "SEND TIMEOUT");
+      break;
+    }
+    if (waiting) {
+      if (network_ready() && time(nullptr) >= 1700000000) dispatch_vision(at);
+      break;
+    }
+    std::optional<pikoo::VisionResult> result;
     {
-      std::lock_guard<std::mutex> lock(backend_mutex);
+      std::lock_guard<std::mutex> lock(vision_mutex);
       result.swap(vision_completed);
     }
-    if (!result || result->ticket.session != photo_session ||
-        !photo_flow.matches(result->ticket.photo) ||
-        result->ticket.request != photo_flow.request() ||
-        result->http.token != result->ticket.request)
+    if (!result) break;
+    if (result->camera_session != photo_session || !photo_flow.matches(result->photo_id) ||
+        result->request_id != photo_flow.request() || vision_token != result->request_id) {
+      ++vision_stale;
       break;
-    photo_http_status = result->http.status;
-    auto answer = pikoo::vision_answer(result->http);
-    if (answer.empty()) {
-      const int status = result->http.status;
+    }
+    photo_http_status = result->http_status;
+    vision_latency = result->elapsed_ms;
+    if (result->observation.empty()) {
+      const auto status = result->http_status;
       photo_error(at, status == 0 ? "VISION NETWORK" :
                       status == 401 || status == 403 ? "CHECK VISION AUTH" :
                       status == 429 ? "VISION BUSY" : "VISION FAILED");
-    } else if (photo_flow.complete(result->ticket.request, true, at)) {
-      stop_vision();
-      photo_cold_start = false;
-      publish_photo({}, "", std::move(answer));
-      // Keep the answer visible while reconnecting with the capture gate shut.
-      if (muted || !audio_enabled || agent_config.live.url.empty())
-        photo_speech_at = at;
-      else
-        round_connect(RoundPrompt::None, at);
+    } else if (photo_flow.complete(result->request_id, true, at)) {
+      history.note(at, "vision_result_ms", result->elapsed_ms);
+      stop_vision(VisionStage::Completed);
+      photo_answer = std::move(result);
+      publish_photo({}, "", photo_answer->observation);
     }
     break;
   }
   case PhotoStage::Answer:
-    if (photo_speech_at) {
-      bool queued;
-      {
-        std::lock_guard<std::mutex> lock(play_mutex);
-        queued = playback.queued() != 0;
-      }
-      if (narration_drained(at) && voice_connected) {
-        reset_photo();
-        start_listening();
-      } else if (at >= photo_speech_at + 15000 && !queued) {
-        // Without a complete playback, do not silently open the microphone.
-        reset_photo();
-        round_offline(at);
-      }
-    }
-    break;
+  case PhotoStage::Review:
   case PhotoStage::Idle:
     break;
   }
-}
-
-bool speak_photo_on_ready() {
-  if (photo_flow.stage() != PhotoStage::Answer)
-    return false;
-  round_policy.pause_for_photo();
-  photo_speech_at = now();
-  start_narration(Narration::Photo, photo_speech_at);
-  return true;
 }
 #endif

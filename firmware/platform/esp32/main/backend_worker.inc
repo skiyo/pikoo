@@ -15,6 +15,12 @@ void cancel_summary() {
   agent.memory.cancel(old);
 }
 void memory_tick(uint64_t at) {
+#if PIKOO_HAS_CAMERA
+  if (vision_radio || vision_busy) {
+    cancel_summary();
+    return;
+  }
+#endif
   auto token = summary_token.load();
   if (token && (!active || muted || !network_ready() || backend.busy() ||
                 !agent.memory.active(token))) {
@@ -84,23 +90,16 @@ void enqueue_backend(const std::string &id, const std::string &history,
   backend.start(id, history, at);
 }
 void backend_task(void *) {
+  pikoo::HttpClient client;
   while (true) {
+#if PIKOO_HAS_CAMERA
+    if (drop_idle_http.exchange(false)) client.close();
+#endif
     pikoo::HttpRequest request;
     bool have = false, summary = false;
-#if PIKOO_HAS_CAMERA
-    VisionTicket ticket;
-#endif
     {
       std::lock_guard<std::mutex> lock(backend_mutex);
-#if PIKOO_HAS_CAMERA
-      if (vision_pending) {
-        ticket = vision_pending->ticket;
-        request = std::move(vision_pending->http);
-        vision_pending.reset();
-        have = true;
-      } else
-#endif
-          if (!backend_requests.empty()) {
+      if (!backend_requests.empty()) {
         request = std::move(backend_requests.front());
         backend_requests.pop_front();
         have = true;
@@ -112,8 +111,10 @@ void backend_task(void *) {
     }
     if (have) {
       if (summary) {
-        auto result = pikoo::service_request(request, agent_config.network,
-                                             summary_token, summary_scope);
+        backend_http = true;
+        auto result = client.request(request, agent_config.network,
+                                     summary_token, summary_scope);
+        backend_http = false;
         mbedtls_platform_zeroize(request.authorization.data(),
                                  request.authorization.size());
         mbedtls_platform_zeroize(request.body.data(), request.body.size());
@@ -123,21 +124,20 @@ void backend_task(void *) {
         continue;
       }
 #if PIKOO_HAS_CAMERA
-      if (!request.retry_transport) {
-        auto result = pikoo::service_request(request, agent_config.network,
-                                             vision_token, vision_scope);
-        mbedtls_platform_zeroize(request.authorization.data(),
-                                 request.authorization.size());
-        mbedtls_platform_zeroize(request.body.data(), request.body.size());
+      if (!acquire_http(false, request.deadline, backend_token, request.token, client)) {
+        mbedtls_platform_zeroize(request.authorization.data(), request.authorization.size());
         std::lock_guard<std::mutex> lock(backend_mutex);
-        if (vision_token == result.token)
-          vision_completed = VisionResult{ticket, std::move(result)};
+        if (backend_token == request.token && backend_results.size() < 2)
+          backend_results.push_back({request.token, 0, {}});
         continue;
       }
+#else
+      backend_http = true;
 #endif
       const auto started = now();
-      auto result = pikoo::service_request(request, agent_config.network,
-                                           backend_token, backend_scope);
+      auto result = client.request(request, agent_config.network,
+                                   backend_token, backend_scope);
+      backend_http = false;
       ESP_LOGI("pikoo",
                "backend http_status=%d duration_ms=%llu internal_min=%u "
                "largest=%u cancelled=%d",
@@ -151,7 +151,7 @@ void backend_task(void *) {
       if (backend_results.size() < 2)
         backend_results.push_back(std::move(result));
     } else {
-      pikoo::service_request_idle(backend_scope);
+      client.idle(backend_scope);
       vTaskDelay(pdMS_TO_TICKS(10));
     }
   }

@@ -7,37 +7,27 @@
 #include "pikoo_http.hpp"
 #include <algorithm>
 namespace pikoo {
-namespace {
-// One connection, scoped to a delegation and exact HTTPS/proxy origins.
-// Authorization is always rebuilt from the current request; it is not cached.
-struct Connection {
-  esp_transport_handle_t transport = nullptr;
-  std::string origin, proxy_url, proxy_basic;
-  uint64_t scope = 0, expires = 0;
-  void reset() {
-    if (transport)
-      esp_transport_destroy(transport);
-    transport = nullptr;
-    origin.clear();
-    proxy_url.clear();
-    mbedtls_platform_zeroize(proxy_basic.data(), proxy_basic.size());
-    proxy_basic.clear();
-    scope = expires = 0;
-  }
-  ~Connection() { reset(); }
-} connection;
-} // namespace
-void service_request_idle(const std::atomic<uint64_t> &current) {
+void HttpClient::Connection::reset() {
+  if (transport) esp_transport_destroy(transport);
+  transport = nullptr;
+  origin.clear();
+  proxy_url.clear();
+  mbedtls_platform_zeroize(proxy_basic.data(), proxy_basic.size());
+  proxy_basic.clear();
+  scope = expires = 0;
+}
+void HttpClient::idle(const std::atomic<uint64_t> &current) {
   if (connection.transport &&
       (connection.scope != current ||
        uint64_t(esp_timer_get_time() / 1000) >= connection.expires))
     connection.reset();
 }
-static HttpResult service_request_once(const HttpRequest &r,
-                                       const NetworkConfig &network,
-                                       const std::atomic<uint64_t> &current,
-                                       const std::atomic<uint64_t> &scope) {
+HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
+                            const std::atomic<uint64_t> &current,
+                            const std::atomic<uint64_t> &scope,
+                            JpegBody image, Notify progress) {
   HttpResult result{r.token, 0, {}};
+  if (!r.token || current != r.token) return result;
   auto url = endpoint(r.url, "https");
   if (!url.valid)
     return result;
@@ -51,7 +41,7 @@ static HttpResult service_request_once(const HttpRequest &r,
       url.host.find(':') == std::string::npos ? url.host : "[" + url.host + "]";
   if (url.port != 443)
     host += ":" + std::to_string(url.port);
-  service_request_idle(scope);
+  idle(scope);
   if (connection.transport &&
       (connection.scope != r.scope || connection.origin != host ||
        connection.proxy_url != network.proxy_url ||
@@ -74,15 +64,16 @@ static HttpResult service_request_once(const HttpRequest &r,
       "keep-alive\r\n" +
       (r.authorization.empty() ? ""
                                : "Authorization: " + r.authorization + "\r\n") +
-      "Content-Length: " + std::to_string(r.body.size()) + "\r\n\r\n";
+      "Content-Length: " + std::to_string(r.body.size() + (image.data ? image.extra_bytes() : 0)) + "\r\n\r\n";
   auto now = uint64_t(esp_timer_get_time() / 1000);
   int timeout =
       now < r.deadline ? int(std::min<uint64_t>(r.deadline - now, 15000)) : 0;
   if (current == r.token && timeout &&
       (reused || (transport_code = esp_transport_connect(
                        transport, url.host.c_str(), url.port, timeout)) == 0)) {
+    ++active_;
     stage = "write";
-    const auto send = [&](const std::string &part) {
+    const auto send = [&](std::string_view part) {
       size_t sent = 0;
       while (sent < part.size()) {
         const int budget = remaining();
@@ -103,7 +94,9 @@ static HttpResult service_request_once(const HttpRequest &r,
       }
       return true;
     };
-    if (send(wire) && send(r.body)) {
+    if (progress) progress(r.token, false);
+    if (send(wire) && send(r.body) && (!image.data || image.write(send))) {
+      if (progress) progress(r.token, true);
       stage = "read";
       HttpResponse response;
       char buffer[2048];
@@ -133,6 +126,7 @@ static HttpResult service_request_once(const HttpRequest &r,
         reusable = response.reusable();
       }
     }
+    --active_;
   }
   if (!result.status && current == r.token)
     ESP_LOGW("pikoo", "backend transport stage=%s sent=%u code=%d "
@@ -140,7 +134,7 @@ static HttpResult service_request_once(const HttpRequest &r,
              stage, unsigned(sent_bytes), transport_code,
              tunnel_status(transport), header_status);
   mbedtls_platform_zeroize(wire.data(), wire.size());
-  if (reusable && current == r.token) {
+  if (reusable && !image.data && current == r.token) {
     connection.transport = transport;
     connection.origin = host;
     connection.proxy_url = network.proxy_url;
@@ -154,19 +148,21 @@ static HttpResult service_request_once(const HttpRequest &r,
   }
   return result;
 }
-HttpResult service_request(const HttpRequest &r, const NetworkConfig &network,
-                           const std::atomic<uint64_t> &current,
-                           const std::atomic<uint64_t> &scope) {
-  auto result = service_request_once(r, network, current, scope);
+HttpResult HttpClient::request(const HttpRequest &r, const NetworkConfig &network,
+                               const std::atomic<uint64_t> &current,
+                               const std::atomic<uint64_t> &scope,
+                               JpegBody image, Notify progress) {
+  if ((image.data || image.size) && !image.valid()) return {r.token, 0, {}};
+  auto result = once(r, network, current, scope, image, progress);
   const auto now = uint64_t(esp_timer_get_time() / 1000);
   // No complete inference response has been delivered and no tool from this
   // response has executed. Retry transport failure once using the same request.
   // Never retry a cancellation, an HTTP error, or an expired task.
-  if (r.retry_transport && result.status == 0 && current == r.token && now < r.deadline &&
+  if (!image.data && r.retry_transport && result.status == 0 && current == r.token && now < r.deadline &&
       r.deadline - now > 1500) {
     ESP_LOGW("pikoo", "backend transport retry=1");
     connection.reset();
-    result = service_request_once(r, network, current, scope);
+    result = once(r, network, current, scope, {}, progress);
   }
   return result;
 }

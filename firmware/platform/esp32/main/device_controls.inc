@@ -71,12 +71,38 @@ void report_extensions() {
   cJSON_AddStringToObject(status.get(), "photo_stage", stages[unsigned(photo.stage)]);
   cJSON_AddNumberToObject(status.get(), "camera_preview_frames", pikoo::camera::preview_frames());
   cJSON_AddNumberToObject(status.get(), "camera_display_frames", preview_displayed);
+  cJSON_AddNumberToObject(status.get(), "camera_first_frame_ms", preview_first_ms);
   cJSON_AddNumberToObject(status.get(), "camera_preview_latency_ms", preview_latency_ms);
   cJSON_AddNumberToObject(status.get(), "camera_decode_us", pikoo::camera::preview_decode_us());
   cJSON_AddNumberToObject(status.get(), "camera_photos", pikoo::camera::captured_frames());
   cJSON_AddNumberToObject(status.get(), "camera_confirmed_requests", photo_sends);
   cJSON_AddNumberToObject(status.get(), "camera_http_status", photo_http_status);
   cJSON_AddNumberToObject(status.get(), "photo_silence_frames", photo_silence_frames);
+  cJSON_AddStringToObject(status.get(), "vision_stage", name(vision_stage.load()));
+  cJSON_AddBoolToObject(status.get(), "vision_worker", vision_handle != nullptr);
+  cJSON_AddNumberToObject(status.get(), "vision_stack_free",
+                         vision_handle ? uxTaskGetStackHighWaterMark(vision_handle) : 0);
+  cJSON_AddNumberToObject(status.get(), "vision_result_ms", vision_latency);
+  cJSON_AddNumberToObject(status.get(), "vision_audio_ms", vision_first_voice);
+  cJSON_AddNumberToObject(status.get(), "vision_reuse", vision_reuse);
+  cJSON_AddNumberToObject(status.get(), "vision_preconnects", vision_connects);
+  cJSON_AddNumberToObject(status.get(), "vision_cancelled", vision_cancels);
+  cJSON_AddNumberToObject(status.get(), "vision_stale", vision_stale);
+  cJSON_AddNumberToObject(status.get(), "http_deferred", vision_deferred);
+  cJSON_AddNumberToObject(status.get(), "active_transports",
+                          unsigned(ws_established) + pikoo::HttpClient::active());
+  cJSON_AddNumberToObject(status.get(), "camera_preview_fps",
+                          preview_ready(now()) ? preview_fps_x10.load() / 10. : 0.);
+  cJSON_AddNumberToObject(status.get(), "internal_largest",
+                         heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  cJSON_AddNumberToObject(status.get(), "internal_min",
+                         heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+  cJSON_AddNumberToObject(status.get(), "psram_peak",
+                         heap_caps_get_total_size(MALLOC_CAP_SPIRAM) -
+                         heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
+  cJSON_AddNumberToObject(status.get(), "playback_gaps", playback_gaps);
+  cJSON_AddNumberToObject(status.get(), "playback_gap_max_us", playback_gap_max_us);
+  cJSON_AddNumberToObject(status.get(), "audio_queue_errors", audio_queue_errors);
   cJSON_AddStringToObject(status.get(), "camera_error", pikoo::camera::error());
 #else
   cJSON_AddNumberToObject(status.get(), "camera_confirmed_requests", 0);
@@ -317,6 +343,9 @@ void controls_task(void *) {
               else if (hold)
                 shelf_post(shelf_held, 'x');
             } else if (!hold && sd_enabled && touch_ready && touch_enabled &&
+#if PIKOO_HAS_CAMERA
+                       held_stage == PhotoStage::Idle &&
+#endif
                        display_ready && display_enabled && module_seen &&
                        round_policy.phase() == RoundPhase::Standby) {
               shelf_request = true;
@@ -397,7 +426,9 @@ void controls_task(void *) {
           if (action == board::lcd147::Action::Shutter)
             local_photo_action(PhotoAction::Shutter, displayed.revision);
           else if (action == board::lcd147::Action::Cancel)
-            local_photo_action(PhotoAction::Cancel, displayed.revision);
+            local_photo_action(displayed.stage == PhotoStage::Sending
+                                   ? PhotoAction::StopSending : PhotoAction::Cancel,
+                               displayed.revision);
           else if (displayed.stage == PhotoStage::Review &&
                    pikoo::camera_companion::confirmation_ready(displayed.shown, now())) {
             if (action == board::lcd147::Action::Retake)

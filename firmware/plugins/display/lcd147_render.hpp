@@ -19,7 +19,7 @@ struct View {
   std::array<uint16_t, 17> colors{};
   bool animated() const { return colors[0] != 0; }
   unsigned fade = 6;
-  std::array<char, 6> countdown{};
+  bool microphone = false;
 
   bool save_ready = false;
   std::array<char, 7> buttons{};
@@ -28,7 +28,7 @@ struct View {
            rotation == other.rotation && screen == other.screen &&
            agent == other.agent && title == other.title && wifi == other.wifi &&
            usb_host == other.usb_host && sample == other.sample &&
-           countdown == other.countdown && fade == other.fade;
+           microphone == other.microphone && fade == other.fade;
   }
   bool operator==(const View &other) const {
     return same_layout(other) && colors == other.colors && bars == other.bars;
@@ -125,6 +125,13 @@ inline uint16_t header(Point p, Panel size, const View &view) {
   if (text_at(p, agent, center + 1 - int(agent.size()) * 6, wide ? 6 : 17, 2))
     return White;
   const int mid = wide ? center : 131, y0 = wide ? 34 : 24;
+  if (view.microphone) {
+    const int x = std::abs(p.x - (mid - 34)), y = p.y - y0;
+    if ((x <= 2 && y >= -7 && y <= 0) ||
+        (x == 5 && y >= -3 && y <= 2) || (x <= 4 && y == 3) ||
+        (x == 0 && y >= 4 && y <= 6) || (x <= 3 && y == 7))
+      return 0xF9E8;
+  }
   const int signal = mid - (view.usb_host ? 24 : 8);
   for (int i = 0; i < 3; ++i) {
     const int height = 6 + i * 5;
@@ -285,16 +292,6 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
         return 0xBCDF;
     }
     if (text_at(p, "ANALYZING", center - 26, y + 18))
-      return White;
-  }
-  if (view.screen == Screen::Review && !view.title[0] && view.countdown[0]) {
-    const std::string_view time(view.countdown.data());
-    const int y = p.y - (wide ? 155 : 305);
-    const int x = p.x - center + int(time.size())*6 + 3;
-    const int r = x*x + y*y;
-    if ((r >= 26 && r <= 43) || (!x && y >= -3 && y <= 0) ||
-        (y == 0 && x >= 0 && x <= 3) ||
-        text_at(p, time, center + 11 - int(time.size())*6, (wide ? 155 : 305) - 7, 2))
       return White;
   }
   if (view.screen == Screen::Review && view.title[0]) {
