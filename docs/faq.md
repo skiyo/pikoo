@@ -36,7 +36,7 @@ No. Speech can start local preview or capture. After the photo has been fully di
 
 ### Will the camera or call close on its own?
 
-There is no viewing timer on preview, review or the answer. While the camera is open, an existing call can keep uploading audio and incur charges. Hold K2 to hang up. To close the camera, use × in preview or review, or hold K1 on the answer. The 45-second voice idle timer starts over when you close the camera.
+There is no viewing timer on preview, review or the answer. While the camera is open, an existing call can keep uploading audio and incur charges. Hold K2 to hang up. To close the camera, use × in preview or review, or hold K1 on the answer. The 20-second voice idle timer starts over when you close the camera.
 
 ### I can see the answer. Why is it silent?
 

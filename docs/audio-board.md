@@ -21,7 +21,7 @@ Use this board for a [reading activity](agent.md) or a voice session. K2 manages
 | Hold K2 | End voice. Leave the camera open and keep any pending analysis on screen. |
 | Hold K1, then press K1 | Open local preview, then capture after the first frame. [Review the image](camera.md) before sending. |
 
-With the camera closed, 45 seconds of inactivity and no pending work can trigger farewell. While the camera stays open, an existing call can keep streaming audio and incurring charges. Closing it restarts the timer. In ordinary standby the screen, ring and Wi-Fi turn off. Local wake remains available unless muted or disabled. [Session timing](conversation-lifecycle.md)
+With the camera closed, 20 seconds of inactivity and no pending work can trigger farewell. While the camera stays open, an existing call can keep streaming audio and incurring charges. Closing it restarts the timer. In ordinary standby the screen, ring and Wi-Fi turn off. Local wake remains available unless muted or disabled. [Session timing](conversation-lifecycle.md)
 
 ## Buttons change with the screen
 

@@ -52,7 +52,7 @@ A short press acts on release. Hold for about one second. Pressing both keys tog
 | Analyzing | Stop and return to review | Stop and close camera | Stop and return to review |
 | Answer | Continue in preview | Close camera | Use K1 |
 
-**Preview, review and answers have no viewing timer.** Close the camera manually when finished. The 45-second idle farewell pauses while the camera is open. A Live call can keep incurring charges. Closing the camera restarts the timer. Provider limits and network failures can still end a call. Hold K2 to stop voice alone. Use K1 or × to stop analysis.
+**Preview, review and answers have no viewing timer.** Close the camera manually when finished. The 20-second idle farewell pauses while the camera is open. A Live call can keep incurring charges. Closing the camera restarts the timer. Provider limits and network failures can still end a call. Hold K2 to stop voice alone. Use K1 or × to stop analysis.
 
 | Fault check | Budget |
 |---|---|

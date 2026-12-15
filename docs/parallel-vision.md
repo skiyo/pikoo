@@ -68,7 +68,7 @@ The two online operations may both incur charges. If vision finishes first, the 
 | Live fails while Wi-Fi works | Allow the confirmed request to finish and show text. | No automatic redial. |
 | K2 held before a result arrives | Keep the picture and any pending request. | Remain disconnected. Start voice explicitly to allow a pending answer to be spoken. |
 | Wi-Fi lost | Local preview still works. An unfinished send returns to review. | A connected call can end. |
-| Close the camera or retake | Discard the superseded result. Previously saved files remain. | A normal call continues. Closing restarts its 45-second idle timer. |
+| Close the camera or retake | Discard the superseded result. Previously saved files remain. | A normal call continues. Closing restarts its 20-second idle timer. |
 
 ## Where work crosses a boundary
 

@@ -52,12 +52,18 @@ Taking a photo **during** a call keeps the existing stream and does not repeat t
 | Ordinary dial | 20 s through a valid `session.started`, including Wi-Fi, clock, proxy, TLS and WebSocket upgrade. The upgrade does not restart the timer. |
 | Connection cue | 3 s of its own. The cue means the session started. The greeting can still fail. |
 | Live greeting | Allow 10 s to receive voiced audio, then 10 s from that first audio for playback and drain. Failure keeps the mic closed. |
-| Chat | With the camera closed, allow 45 s without effective activity after speech and tasks settle. A pending transcript may get another 3 s. |
-| Camera open | Pause the idle farewell through preview, capture, review, analysis and answer. Closing starts a new 45 s interval. A provider limit can still end the call. [Photo timeouts](camera.md#controls-and-time-limits) run separately. |
-| Farewell | Close the mic, then allow up to 10 s for farewell. A silent session can exceed one minute. |
+| Chat | With the camera closed, allow 20 s without effective activity after speech and tasks settle. A pending transcript may get another 3 s. |
+| Camera open | Pause the idle farewell through preview, capture, review, analysis and answer. Closing starts a new 20 s interval. A provider limit can still end the call. [Photo timeouts](camera.md#controls-and-time-limits) run separately. |
+| Farewell | Stop real mic upload. Ask Live once to say goodbye on the current connection. Close after playback drains or after 10 s, whichever comes first. |
 | Return to standby | Suppress local prompt echo and allow a 500 ms guard. A power cut cannot play a farewell. |
 
 DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context. Ordinary idle standby keeps it in RAM for up to five minutes.
+
+### When the room goes quiet
+
+For example, if the last reply ends at 12:00:00 and no new input or work arrives, the Audio Board requests a goodbye around 12:00:20. The 20 seconds cover inactivity, so a long reply can play to completion. Live uses the configured voice and language. When local wake is enabled and ready, the farewell can sound like “I'll rest now. Just say ‘Hi, Pikoo’ when you need me.” Otherwise it skips the wake reminder. A short K2 press during the goodbye resumes the conversation. A deliberate hangup or mute stops voice directly.
+
+Pikoo uses a WebSocket. OpenAI charges GPT-Live voice time [by the second](https://developers.openai.com/api/docs/guides/voice-latency-cost?api=live), including quiet time and the farewell. Holding K2 ends the voice session even with the camera open. A confirmed image request can still complete independently.
 
 ## State guide
 

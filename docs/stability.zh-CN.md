@@ -54,7 +54,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `microphone_start`、`microphone_read`、`queue_overflow`、`*_stall` | 查看采音错误、队列编号和对应任务。修复后通过下一次主动唤醒验证可恢复性。 |
 | `standby`、`muted`、`K2_exit`、`K2_cancel` | 区分正常返回、静音、长按退出和连接中取消。问候尚无语音时短按 K2 会取消。 |
 
-问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。相机关闭后无有效交流 45 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
+问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。相机关闭后无有效交流 20 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
 
 ## 可选硬件
 
@@ -87,6 +87,12 @@ python tools/stability.py audit matrix both.jsonl screen.jsonl camera.jsonl neit
 
 [主机测试](development.zh-CN.md)覆盖确定性模拟场景。实机通过还需要上述现场记录，真实服务连接可能产生费用。
 
+### 验证圆板空闲道别
+
+关闭相机，等最后一句播完。没有新发言或任务时，检查 `interaction` 是否在 20 秒后进入 `farewell`。输入待判定时最多再等 3 秒。确认 `uploaded_samples` 停止增长，听到一次 Live 道别，播放排空后 `live_open` 变为假。道别本身限时 10 秒。
+
+启用且就绪时听辨“Hi, Pikoo”，确认扬声器播出的唤醒词没有触发重拨。禁用唤醒时检查是否省略提醒。另试播报道别时短按 K2 恢复对话，再长按 K2 直接挂断。
+
 ## 同板相机与语音验收
 
 **虚拟时钟测试与实机测试分别记录。** 选用不含个人信息的测试材料。语音和确认识图可能计费，并向服务商传输音频或照片。采集器只发送 `status`。每组单独执行，先让设备进入对应的稳定状态，再启动日志，每次使用新文件。
@@ -113,7 +119,7 @@ python tools/stability.py audit camera-chat camera-chat.jsonl
 ### 用同一块板对比两个版本
 
 1. 使用同一块板、相同光照、曝光和场景。在没有通话的条件下，分别计时从操作 K1 到看到首帧的耗时。固件提供 `camera_first_frame_ms` 时也一并记录。审计按 `camera_display_frames` 增量和设备经过的时间计算各段帧率，取中位数 `median_fps`。使用等长采样窗口，新版中位数至少达到基线的 90%。若旧版会自动关闭或缺少计数器，另取相同短时段独立计帧，注明方法。新版仍需完成两组各 30 分钟检查。两种本地模式都要求 Live 尝试、识图确认和音频上传样本为零增量。
-2. 在同一通已建立的对话中用 K1 完成 100 次拍摄，每次之间重拍。采集期间保持通话。确认双向语音清楚、麦克风标志可见。工具检查采样间的上传进度、连接计数、队列异常和播放间断。另行关闭相机，保持安静，核对 45 秒空闲道别。
+2. 在同一通已建立的对话中用 K1 完成 100 次拍摄，每次之间重拍。采集期间保持通话。确认双向语音清楚、麦克风标志可见。工具检查采样间的上传进度、连接计数、队列异常和播放间断。另行关闭相机，保持安静，核对 20 秒空闲道别。
 3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K2，检查只显示文字，不重新拨号。
 4. 连续取消和重拍 100 次，核对 `vision_cancelled`、`vision_stale` 并听辨是否混入旧答案。分别断开 Live、在正常通话中模拟识图失败，确认重试都要新手势。用 256 KiB JPEG 同时执行普通推理，记录 `internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` 和 `http_deferred`，对比旧版语音与识图时延。要求无复位、卡死和未经确认的上传。
 

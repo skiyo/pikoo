@@ -115,4 +115,4 @@ python tools/device.py diagnose --port PORT --command 'extension volume on'
 
 From standby, hold K1 to frame your shot, then press briefly to take it. Try discarding one with ×. To send a different shot, check the background, wait 600 ms after the full picture appears, then make a new press on K1 or tap the check mark. You can also save to a card before sending. [Camera controls](camera.md)
 
-If you are already talking, keep asking questions while the picture is analyzed. Hold K2 to hang up and keep the picture. To stop analysis, briefly press K1 while sending. Closing the camera restarts the 45-second idle timer on an active call. [Voice and camera together](parallel-vision.md)
+If you are already talking, keep asking questions while the picture is analyzed. Hold K2 to hang up and keep the picture. To stop analysis, briefly press K1 while sending. Closing the camera restarts the 20-second idle timer on an active call. [Voice and camera together](parallel-vision.md)

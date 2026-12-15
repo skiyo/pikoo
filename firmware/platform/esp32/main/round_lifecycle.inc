@@ -127,7 +127,9 @@ void start_narration(Narration kind, uint64_t at) {
                 kind == Narration::Farewell ? "farewell" : "photo");
   if (!early && kind != Narration::Photo) {
     greeting_control = kind == Narration::Greeting;
-    if (!agent.announce(kind == Narration::Farewell)) {
+    // Only advertise the wake word if local detection can resume in standby.
+    const bool wake_available = wake_enabled && wake_ready && audio_enabled && !muted;
+    if (!agent.announce(kind == Narration::Farewell, wake_available)) {
       history.finish(at, greeting_control ? "greeting_enqueue_failed" : "farewell_enqueue_failed");
       net_down = true;
     }

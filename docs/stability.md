@@ -54,7 +54,7 @@ Pair the boot and session IDs. The ring resets on reboot. NVS holds an unstable-
 | `microphone_start`, `microphone_read`, `queue_overflow`, `*_stall` | Check input errors, queue number and task progress. Verify recovery with a new deliberate wake. |
 | `standby`, `muted`, `K2_exit`, `K2_cancel` | Normal return, mute, long press or cancellation. Pressing K2 before any greeting audio cancels connection. |
 
-On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. With the camera closed, after 45 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
+On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. With the camera closed, after 20 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
 
 ## Optional hardware
 
@@ -87,6 +87,12 @@ Use each pair separately. Times are examples. The collector sends only `status` 
 
 [Host tests](development.md) cover deterministic simulations. Physical sign-off requires device observations. Real connections may incur provider charges.
 
+### Check idle farewell on Audio Board
+
+Close the camera and let the reply finish. With no new speech or tasks, check that `interaction` enters `farewell` after 20 seconds. Allow up to three extra seconds for input classification. Check that `uploaded_samples` stops increasing, listen for one Live goodbye and verify `live_open` becomes false after drain. The farewell itself has a 10-second limit.
+
+When wake is ready, listen for “Hi, Pikoo” and check that the speaker alone does not trigger a new call. Check for no reminder with wake disabled. In separate calls, press K2 briefly during the farewell to resume, then hold K2 to hang up directly.
+
 ## Camera and voice on the same board
 
 **Device tests are separate from virtual-clock tests.** Use non-private material. Voice and confirmed analysis can incur charges and transmit audio or a photo. The collector only sends `status`. Start each log separately once its target state is steady. Use a fresh output path per run.
@@ -113,7 +119,7 @@ The [collector](../tools/stability.py) requests a sample every two seconds. Chec
 ### Compare two builds on one board
 
 1. Use the same board, lighting, exposure and scene. With no call, time K1 to the first visible frame on both builds. Also record `camera_first_frame_ms` where available. The audit computes `median_fps` from changes in `camera_display_frames` divided by elapsed device time. Compare equal sampling windows. Require at least 90% of the reference median. If the reference times out or lacks counters, compare identical short runs using an independent frame count and report the method. Keep the full 30-minute checks for the candidate. In both local modes, require zero new Live attempts, confirmations and uploaded samples.
-2. During one established call, log 100 successful captures with K1 and retake between shots. Stay connected for the entire log. Check that speech remains intelligible both ways and the microphone indicator stays visible. The audit checks sampled upload progress, unchanged connection counters, queue errors and playback gaps. Close the camera, wait silently and check the 45-second idle farewell separately.
+2. During one established call, log 100 successful captures with K1 and retake between shots. Stay connected for the entire log. Check that speech remains intelligible both ways and the microphone indicator stays visible. The audit checks sampled upload progress, unchanged connection counters, queue errors and playback gaps. Close the camera, wait silently and check the 20-second idle farewell separately.
 3. With a test image, confirm vision while asking an unrelated question. Repeat from standby with Live faster and slower than vision. Check `active_transports`, `vision_reuse`, `vision_preconnects`, `vision_result_ms` and `vision_audio_ms`. Use `session trace` to distinguish `vision_accepted`, first audio and `vision_drained`. In standalone mode `uploaded_samples` must not advance before drain. Hold K2 during analysis and check for text only, without redial.
 4. Cancel and retake 100 times. Check `vision_cancelled` and `vision_stale` and listen for any old answer. Disconnect Live independently, test failed vision with a working call and verify fresh consent on every retry. With a 256 KiB JPEG and concurrent reasoning, record `internal_min`, `internal_largest`, `psram_peak`, `vision_stack_free` and `http_deferred`. Compare voice and image latency with the baseline. No resets, stalls or unconfirmed uploads are acceptable.
 

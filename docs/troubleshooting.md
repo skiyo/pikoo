@@ -30,7 +30,7 @@ Use [read-only USB diagnostics](usb.md#camera-and-voice-diagnostics) first. Each
 | Symptom | What to check | Next action |
 |---|---|---|
 | Preview disappears near 30 seconds | Check the actual flashed revision. The new controller has no viewing timer. A missing frame for 6 seconds or a display fault can still close it. | Check `camera_error`, `camera_preview`, panel health and the first frame. Reopen after the worker recovers. |
-| Voice ends but the picture remains | Look for K2, mute, a network error or a provider limit. A 45-second idle farewell should be paused. | Use K2 if you want voice again. A new K1 press in review would request analysis. |
+| Voice ends but the picture remains | Look for K2, mute, a network error or a provider limit. A 20-second idle farewell should be paused. | Use K2 if you want voice again. A new K1 press in review would request analysis. |
 | `review` and no transfer | Was the picture fully visible for 600 ms? Check `confirmation_ready` and module presence. A press begun too early is invalid. | Release both keys and the screen. If the picture is clear and you want to send, make a new gesture. |
 | `VISION UNAVAILABLE` or `NO VISION` | Check `vision_worker`, the camera build, and [image support](configuration.md#pick-the-services-for-a-task). | Use an image-capable Responses endpoint. Text chat alone does not test this path. |
 | `OFFLINE` or `VISION NETWORK` | Check Wi-Fi and clock first, then TLS and proxy reachability. A Live failure can leave vision working. | Keep the photo in review while diagnosing. No automatic image retry occurs. |

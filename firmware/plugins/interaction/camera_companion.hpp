@@ -39,7 +39,8 @@ constexpr Microphone microphone(Phase phase, bool muted, bool wake_ready,
 
 class Inactivity {
 public:
-  static constexpr uint64_t QuietMs = 45000;
+  // Count from the end of useful activity, independently of the dial budget.
+  static constexpr uint64_t QuietMs = 20000;
 
   void start(uint64_t now) { last_activity_ = now; }
 

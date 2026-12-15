@@ -65,6 +65,7 @@ bool voice_connected = false, net_down = false, overflow = false, keys_block_sen
 bool screen_sleep = false, module_seen = true, display_enabled = true, display_ready = true;
 bool greeting_control = false, local_interrupt_gate = false, round_network = false;
 bool online = true, uploading = false;
+bool wake_enabled = true, wake_ready = true;
 std::mutex play_mutex;
 pikoo::Playback playback;
 pikoo::Session session;
@@ -216,8 +217,8 @@ int main() {
     offer_and_play(true);
     reset_photo();
     assert(round_network && uploading);
-    assert(!round_policy.idle_due(clock_ms + 44999, 0, false, false, false));
-    assert(round_policy.idle_due(clock_ms + 45000, 0, false, false, false));
+    assert(!round_policy.idle_due(clock_ms + 19999, 0, false, false, false));
+    assert(round_policy.idle_due(clock_ms + 20000, 0, false, false, false));
   }
 
   auto before = closes;
@@ -377,6 +378,57 @@ int main() {
   send_photo(photo_display.revision, clock_ms);
   assert(count == uploads && !round_network);
 
+  // Use the real farewell control and Live message with fake audio and time.
+  reset_photo();
+  round_standby();
+  agent_config.language = "zh-CN";
+  agent.configure(agent_config);
+  for (int scenario = 0; scenario < 3; ++scenario) {
+    wake_enabled = scenario != 1;
+    wake_ready = scenario != 2;
+    ++clock_ms;
+    conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+    ready();
+    start_listening();
+    clock_ms += 20000;
+    assert(round_policy.idle_due(clock_ms, 0, false, false, false));
+    auto count_before = sent.size();
+    round_retire(clock_ms);
+    assert(!uploading && voice_connected && narration == Narration::Farewell);
+    assert(sent.size() == count_before + 1);
+    auto event = pikoo::parse(sent.back());
+    assert(pikoo::text(event.get(), "type") == "session.commentary.append");
+    auto content = pikoo::text(event.get(), "content");
+    assert(content.find("goodbye") != std::string::npos);
+    assert(content.find("zh-CN") != std::string::npos);
+    assert((content.find("Hi, Pikoo") != std::string::npos) == (scenario == 0));
+    ConnectionState connection{};
+    connection.live_ready = true;
+    if (scenario == 0) {
+      local_audio_at = clock_ms + 4000;
+      assert(!narration_drained(clock_ms + 4899));
+      clock_ms += 4900;
+      connection.speech_drained = narration_drained(clock_ms);
+      assert(connection.speech_drained);
+    } else if (scenario == 1) {
+      // K2 can interrupt a goodbye and begin a new full idle window.
+      ++clock_ms;
+      conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+      assert(uploading && round_policy.phase() == Phase::Chat);
+      assert(!round_policy.idle_due(clock_ms + 19999, 0, false, false, false));
+      round_standby();
+      continue;
+    } else {
+      // No reply from the service must not keep a silent session billable.
+      assert(round_policy.tick(clock_ms + 9999, connection) == Action::None);
+      clock_ms += 10000;
+    }
+    assert(round_policy.tick(clock_ms, connection) == Action::Standby);
+    assert(sent.size() == count_before + 1);
+    round_standby();
+    assert(!uploading && !round_network && quiet_until == clock_ms + 500);
+  }
+
   Resources r{64000, 16000, 900000, 0, 80};
   assert(r.admit(true));
   r.queued = 25;
@@ -384,5 +436,5 @@ int main() {
   r.largest = 3000;
   assert(!r.admit(false));
   std::cout << "PASS: simulated 30-minute preview/review, both cold-start orders, "
-               "100 live shots, 100 stale replies, hangup, failure, consent and pressure\n";
+               "100 live shots, 100 stale replies, hangup, failure, consent, pressure and idle farewell\n";
 }

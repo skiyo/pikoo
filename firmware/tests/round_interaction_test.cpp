@@ -214,14 +214,15 @@ void simulate_shutter() {
   assert(mic(true) == Microphone::Live);
   microphone_frame();
   assert(uploaded_frames == 1);
-  assert(!policy.idle_due(54499, 0, false, false, false));
-  assert(policy.idle_due(54500, 0, false, false, false));
-  policy.retire(54500);
+  assert(!policy.idle_due(29499, 0, false, false, false));
+  assert(policy.idle_due(29500, 0, false, false, false));
+  policy.retire(29500);
   assert(mic(true) == Microphone::Off);
+  assert(!policy.idle_due(29700, 0, false, false, false));
   connection.speech_drained = false;
-  assert(policy.tick(54800, connection) == Action::None);
+  assert(policy.tick(29800, connection) == Action::None);
   connection.speech_drained = true;
-  assert(policy.tick(55800, connection) == Action::Standby);
+  assert(policy.tick(33800, connection) == Action::Standby);
   policy.standby();
   assert(mic(false) == Microphone::LocalWake);
 
@@ -350,26 +351,29 @@ int main() {
   static_assert(microphone(Phase::Chat, false, true, true) == Microphone::Live);
   static_assert(microphone(Phase::Farewell, false, true, true) == Microphone::Off);
 
+  static_assert(Inactivity::QuietMs == 20000);
   Inactivity quiet;
   quiet.start(100);
-  assert(!quiet.due(45099, 0, false, false, false));
-  assert(quiet.due(45100, 0, false, false, false));
-  assert(!quiet.due(45100, 0, false, false, true));
-  assert(quiet.due(48100, 0, false, false, true));
+  assert(!quiet.due(20099, 0, false, false, false));
+  assert(quiet.due(20100, 0, false, false, false));
+  // A transcript in flight gets a bounded grace period, even for background TV.
+  assert(!quiet.due(20100, 0, false, false, true));
+  assert(!quiet.due(23099, 0, false, false, true));
+  assert(quiet.due(23100, 0, false, false, true));
 
   Inactivity addressed;
   addressed.start(100);
-  assert(!addressed.due(45100, 45000, false, false, false));
-  assert(!addressed.due(89999, 45000, false, false, false));
-  assert(addressed.due(90000, 45000, false, false, false));
+  assert(!addressed.due(20100, 20000, false, false, false));
+  assert(!addressed.due(39999, 20000, false, false, false));
+  assert(addressed.due(40000, 20000, false, false, false));
 
   Inactivity ongoing;
   ongoing.start(100);
-  assert(!ongoing.due(28000, 27000, false, false, false));
-  assert(!ongoing.due(56000, 54000, false, false, false));
-  assert(!ongoing.due(83000, 82000, false, false, false));
-  assert(!ongoing.due(118000, 82000, true, false, false));
-  assert(!ongoing.due(152000, 82000, false, true, false));
-  assert(!ongoing.due(196999, 82000, false, false, false));
-  assert(ongoing.due(197000, 82000, false, false, false));
+  for (uint64_t at = 15100; at <= 90100; at += 15000)
+    assert(!ongoing.due(at, at - 100, false, false, false));
+  assert(!ongoing.due(118000, 90000, true, false, false));
+  assert(!ongoing.due(137999, 90000, false, false, false));
+  assert(!ongoing.due(152000, 90000, false, true, false));
+  assert(!ongoing.due(171999, 90000, false, false, false));
+  assert(ongoing.due(172000, 90000, false, false, false));
 }
