@@ -36,7 +36,7 @@
 | `OFFLINE` 或 `VISION NETWORK` | 先看 Wi-Fi 和校时，再查 TLS 与代理。只有 Live 故障时，识图仍可能成功。 | 排查期间保留复核照片，设备不会自动重发。 |
 | `NO MEMORY` 或 `SEND TIMEOUT` | 对比 `http_deferred`、内部堆、最大连续块和音频队列错误。25 秒预算包含排队。 | 等其他任务完成后再决定是否重新确认。 |
 | `CHECK AUTH`、`VISION BUSY` 或 `VISION FAILED` | 查看 `camera_http_status`。401/403 关联视觉服务授权，429 表示限流。2xx 响应也可能缺少可用文字。 | 私下核对 LLM 端点和返回格式，避免反复确认。 |
-| 已看到文字但没听到播报 | 检查当前回答、K2 挂断和预连接失败。依次看 `vision_offered` → `vision_accepted` → `vision_audio_ms` → `vision_drained`。 | 先等对话空隙。`vision_speech_failed` 可能是服务拒绝或超过 15 秒播报时限。屏幕已有答案时无需再次上传。 |
+| 识图有文字，没声音或说完不能追问 | 查看 `vision_offered` → `vision_accepted` → `vision_audio_ms` → `vision_drained` → `chat`（独立识图）。 | 提交后 15 秒内，缺回执记为 `vision_ack_timeout`，有回执但没确认声音记为 `vision_audio_timeout`。首音后 30 秒仍未排空记为 `vision_drain_timeout`，再看 `vision_pending_pcm` 和 `vision_quiet_ms`。`vision_live_error` 表示服务异常。留在结果页短按 K2 可以重新通话，无需重传照片。 |
 | 语音要求熄屏没有生效 | 相机开启时 `display_power` 会返回 `busy`，通话仍可继续。 | 先[关闭相机](camera.zh-CN.md#按键触屏与时限)，再请求熄屏。 |
 
 本地保存成功不能证明照片已经送去识别。屏幕显示答案也不能证明 SD 卡写入成功。[核对本机文件](files.zh-CN.md)。

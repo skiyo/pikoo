@@ -46,8 +46,10 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","valu
 PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":99500,"event":"vision_audio_ms","value":5500}
-PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":0}
+PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":3200}
 ```
+
+`vision_drained` measures milliseconds from first confirmed voice to playback drain. After standalone analysis, look for `chat` next. A receipt alone cannot prove playback. On an explicit restart at the same answer, `vision_context_sent` and `vision_context_failed` report whether text entered the send queue. They do not confirm remote delivery.
 
 | Question | Fields to compare | Interpretation |
 |---|---|---|

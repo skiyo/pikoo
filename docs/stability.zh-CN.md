@@ -120,7 +120,7 @@ python tools/stability.py audit camera-chat camera-chat.jsonl
 
 1. 使用同一块板、相同光照、曝光和场景。在没有通话的条件下，分别计时从操作 K1 到看到首帧的耗时。固件提供 `camera_first_frame_ms` 时也一并记录。审计按 `camera_display_frames` 增量和设备经过的时间计算各段帧率，取中位数 `median_fps`。使用等长采样窗口，新版中位数至少达到基线的 90%。若旧版会自动关闭或缺少计数器，另取相同短时段独立计帧，注明方法。新版仍需完成两组各 30 分钟检查。两种本地模式都要求 Live 尝试、识图确认和音频上传样本为零增量。
 2. 在同一通已建立的对话中用 K1 完成 100 次拍摄，每次之间重拍。采集期间保持通话。确认双向语音清楚、麦克风标志可见。工具检查采样间的上传进度、连接计数、队列异常和播放间断。另行关闭相机，保持安静，核对 20 秒空闲道别。
-3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K2，检查只显示文字，不重新拨号。
+3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K2，检查只显示文字，不重新拨号。  让一段播报跨过提交后 15 秒，确认没有提前挂断，排空后再开麦。连续追问两次，核对回复和上传计数。挂断后在同一结果页用 K2 重开，检查只补发一次引用文字，确认次数不增加。
 4. 连续取消和重拍 100 次，核对 `vision_cancelled`、`vision_stale` 并听辨是否混入旧答案。分别断开 Live、在正常通话中模拟识图失败，确认重试都要新手势。用 256 KiB JPEG 同时执行普通推理，记录 `internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` 和 `http_deferred`，对比旧版语音与识图时延。要求无复位、卡死和未经确认的上传。
 
 通话内拍摄 100 次这组使用重拍即可完成，全程可以不发送照片。在线识图另做一组，事先确认发送次数，选取不含隐私的拍摄对象。**取消无法撤回已发送的数据。** [追踪交付事件](usb.zh-CN.md#相机与语音诊断) · [主机静默检查](development.zh-CN.md#相机和语音的静默回归)

@@ -46,8 +46,10 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","valu
 PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":99500,"event":"vision_audio_ms","value":5500}
-PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":0}
+PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":3200}
 ```
+
+只看 `vision_accepted` 无法确认播完。`vision_drained` 的值为首次确认有效声音到排空的毫秒数，独立识图后应紧接着进入 `chat`。在同一结果页主动重新通话时，`vision_context_sent` 表示文字已入发送队列，`vision_context_failed` 表示未入队。两者都不代表服务端已收到内容。
 
 | 想确认什么 | 对照字段 | 如何判断 |
 |---|---|---|

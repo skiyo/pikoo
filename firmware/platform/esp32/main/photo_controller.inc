@@ -253,6 +253,21 @@ void tick_photo_voice(uint64_t at, bool playing) {
       net_down || voice_exit || stop_request || overflow) return;
   const bool cold = photo_voice.preparing;
   if (round_policy.phase() != (cold ? RoundPhase::Preparing : RoundPhase::Chat)) return;
+  if (photo_voice.restore_context) {
+    photo_voice.restore_context = false;
+    if (photo_flow.stage() == PhotoStage::Answer &&
+        photo_answer->camera_session == photo_session &&
+        photo_flow.matches(photo_answer->photo_id) && photo_answer->request_id) {
+      observation_allowed = photo_answer->request_id;
+      observation_control = true;
+      const bool sent = agent.submit_observation(*photo_answer, false);
+      observation_control = false;
+      if (!sent) observation_allowed = 0;
+      history.note(at, sent ? "vision_context_sent" : "vision_context_failed",
+                   photo_answer->request_id);
+    }
+    return;
+  }
   const auto speech = speech_at.load();
   const bool idle = !playing && !prompt_pending() && !backend.busy() &&
       !local_interrupt_gate && (!speech || at >= speech + 750) &&
@@ -296,13 +311,27 @@ void tick_photo_voice(uint64_t at, bool playing) {
   if (photo_voice.drained(connection_epoch, cold ? narration_drained(at) :
                           (!playing && at >= local_audio_at + 900))) {
     observation_allowed = 0;
-    history.note(at, "vision_drained");
+    history.note(at, "vision_drained", int(at - photo_voice.first_voice));
     photo_voice.submitted = 0;
     photo_voice.preparing = false;
     if (cold) start_listening();
   } else if (photo_voice.timed_out(at) || agent.observation_failed()) {
     observation_allowed = 0;
-    history.note(at, "vision_speech_failed");
+    const char *failure = agent.observation_failed() ? "vision_live_error" :
+        photo_voice.first_voice ? "vision_drain_timeout" :
+        agent.observation_accepted() ? "vision_audio_timeout" : "vision_ack_timeout";
+    if (photo_voice.first_voice) {
+      size_t pending;
+      {
+        std::lock_guard<std::mutex> lock(play_mutex);
+        pending = playback.in_flight();
+      }
+      history.note(at, "vision_pending_pcm", int(pending));
+      history.note(at, "vision_quiet_ms", local_audio_at && at >= local_audio_at
+                     ? int(at - local_audio_at) : -1);
+    }
+    history.note(at, failure, int(at - photo_voice.submitted));
+    if (cold) history.finish(at, failure);
     photo_voice.submitted = 0;
     cancel_preparation();
   }

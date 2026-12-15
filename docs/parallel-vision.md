@@ -67,6 +67,7 @@ The two online operations may both incur charges. If vision finishes first, the 
 | Vision fails or you stop analysis | Return to review while the display works. A retry needs fresh consent. | Release a photo-only connection. Keep a user-started call. |
 | Live fails while Wi-Fi works | Allow the confirmed request to finish and show text. | No automatic redial. |
 | K2 held before a result arrives | Keep the picture and any pending request. | Remain disconnected. Start voice explicitly to allow a pending answer to be spoken. |
+| K2 or USB `wake` starts a new call on the same answer after narration was offered | Keep the text until close or retake. Never resubmit the image. | On entering chat, queue the quoted text once via `session.thinking.append` for follow-ups without requesting a replay. |
 | Wi-Fi lost | Local preview still works. An unfinished send returns to review. | A connected call can end. |
 | Close the camera or retake | Discard the superseded result. Previously saved files remain. | A normal call continues. Closing restarts its 20-second idle timer. |
 

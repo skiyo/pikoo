@@ -190,6 +190,14 @@ void offer_and_play(bool cold) {
   observation_played = chunk.observation;
   tick_photo_voice(clock_ms, true);
   assert(vision_first_voice != 0 && photo_voice.first_voice);
+  if (cold) {
+    // A complete answer can still be in the speaker at the old 15s cutoff.
+    clock_ms = photo_voice.submitted + 15005;
+    local_audio_at = clock_ms;
+    tick_photo_voice(clock_ms, true);
+    assert(voice_connected && !uploading && photo_voice.first_voice);
+    assert(round_policy.phase() == Phase::Preparing && sent.size() == n + 1);
+  }
   clock_ms += 900;
   tick_photo_voice(clock_ms, true);
   assert(uploading != cold);
@@ -200,6 +208,19 @@ void offer_and_play(bool cold) {
 }
 
 int main() {
+  PhotoVoice timing;
+  timing.confirm(true);
+  timing.offer(100, 7);
+  assert(!timing.timed_out(15099) && timing.timed_out(15100));
+  assert(!timing.observe(1000, 8, true) && !timing.observe(1200, 7, false));
+  assert(timing.observe(2312, 7, true));
+  assert(!timing.observe(15099, 7, true));
+  assert(!timing.timed_out(15105) && !timing.timed_out(32311));
+  assert(timing.timed_out(32312) && !timing.drained(7, false));
+  assert(!timing.drained(8, true) && timing.drained(7, true));
+  timing.hangup();
+  assert(!timing.timed_out(90000) && !timing.drained(7, true));
+
   vision_handle = &uploads;
   camera_worker = true;
   agent_config.ssid = "synthetic";
@@ -323,7 +344,61 @@ int main() {
   clock_ms += 15001;
   tick_photo_voice(clock_ms, false);
   assert(!uploading && !voice_connected && photo_answer);
+  assert(std::string(history.latest().reason) == "vision_ack_timeout");
+  // The result on screen can support a deliberate new call. No new JPEG,
+  // no unsolicited repetition, no stale context after a retake.
+  const auto already_uploaded = uploads;
+  ++clock_ms;
+  conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+  ready();
+  start_listening();
+  const auto before_context = sent.size();
+  tick_photo_voice(++clock_ms, false);
+  tick_photo_voice(++clock_ms, false);
+  assert(sent.size() == before_context + 1 && uploads == already_uploaded);
+  assert(sent.back().find("session.thinking.append") != std::string::npos);
+  assert(sent.back().find("A leaf.") != std::string::npos);
+  assert(!photo_voice.submitted && uploading);
   reset_photo();
+  assert(!photo_answer && !photo_voice.restore_context);
+  round_standby();
+
+  // A receipt is not speech. First speech is not proof the queue drained.
+  for (bool audible : {false, true}) {
+    compose();
+    confirm();
+    cold_ready();
+    finish();
+    tick_photo_voice(++clock_ms, false);
+    auto offer = pikoo::parse(sent.back());
+    const auto tag = pikoo::text(offer.get(), "event_id");
+    agent.receive(R"({"type":"session.commentary.appended","client_event_id":")" +
+                  tag + "\"}", ++clock_ms);
+    if (audible) {
+      observation_played = photo_answer->request_id;
+      local_audio_at = clock_ms;
+    }
+    tick_photo_voice(clock_ms, audible);
+    assert(photo_voice.first_voice == (audible ? clock_ms : 0));
+    clock_ms = audible ? photo_voice.first_voice + PhotoVoice::PlaybackMs
+                       : photo_voice.submitted + PhotoVoice::FirstVoiceMs;
+    if (audible) local_audio_at = clock_ms;
+    tick_photo_voice(clock_ms, audible);
+    assert(!voice_connected && !uploading && !round_network && photo_answer);
+    assert(std::string(history.latest().reason) ==
+           (audible ? "vision_drain_timeout" : "vision_audio_timeout"));
+    // Close the page during the new handshake. No text goes to this call.
+    ++clock_ms;
+    conversation_press(clock_ms, {Source::USB, stream_epoch, clock_ms});
+    assert(photo_voice.restore_context);
+    reset_photo();
+    ready();
+    start_listening();
+    const auto count = sent.size();
+    tick_photo_voice(++clock_ms, false);
+    assert(!photo_voice.restore_context && sent.size() == count && uploading);
+    round_standby();
+  }
 
   // Interrupted delivery with no audio or ACK must not strand preconnection.
   compose();

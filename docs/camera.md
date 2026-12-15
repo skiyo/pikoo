@@ -60,7 +60,8 @@ A short press acts on release. Hold for about one second. Pressing both keys tog
 | Still capture | 18 seconds |
 | Standalone Wi-Fi and clock setup after confirmation | 20 seconds |
 | Live setup and vision once the network is ready | 20 and 25 seconds respectively, potentially in parallel. Vision includes queueing. |
-| Speech submission through playback drain | 15 seconds |
+| Speech submission to acknowledged, voiced speaker output | 15 seconds |
+| First confirmed voice to playback drain | A separate 30 seconds. Later audio cannot extend it. |
 
 Preview targets up to 15 fps at 320 × 240. Capture tries 1024 × 768 and can fall back to 640 × 480 before review. The reviewed JPEG is the file sent, up to 256 KiB. A relevant question recognized during preview or review can stay with this shot until you send it. Without one, the model is asked for a short description.
 

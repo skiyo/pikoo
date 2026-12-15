@@ -82,6 +82,15 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
     round_standby();
     return;
   }
+#if PIKOO_HAS_CAMERA
+  // A deliberate restart on the same result page may restore the quoted
+  // text to the new session. It must never replay the image or narration.
+  if ((cause.source == Source::K2 || cause.source == Source::USB) &&
+      photo_flow.stage() == PhotoStage::Answer && photo_answer && photo_voice.offered) {
+    photo_voice.user_start();
+    photo_voice.restore_context = true;
+  }
+#endif
   history.begin(cause);
   close_code = 0;
   interaction.reset();

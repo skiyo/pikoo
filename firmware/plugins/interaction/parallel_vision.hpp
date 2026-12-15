@@ -29,18 +29,21 @@ struct Resources {
 // without invalidating the photographed image or the confirmed HTTP request.
 class PhotoVoice {
 public:
+  static constexpr uint64_t FirstVoiceMs = 15000;
+  static constexpr uint64_t PlaybackMs = 30000;
   bool preparing = false, blocked = false, offered = false;
+  bool restore_context = false;
   uint64_t submitted = 0, first_voice = 0;
   uint32_t epoch = 0;
 
   void confirm(bool standalone) {
     preparing = standalone && !blocked;
-    offered = false;
+    offered = restore_context = false;
     submitted = first_voice = epoch = 0;
   }
   void hangup() {
     blocked = true;
-    preparing = false;
+    preparing = restore_context = false;
     submitted = first_voice = epoch = 0;
   }
   void user_start() { blocked = false; preparing = false; }
@@ -61,8 +64,11 @@ public:
   bool drained(uint32_t connection, bool empty) const {
     return submitted && first_voice && epoch == connection && empty && !blocked;
   }
+  // First audible I2S write starts a separate, bounded drain budget.
+  // Neither the control ACK nor later chunks move the deadline.
   bool timed_out(uint64_t at) const {
-    return submitted && at >= submitted + 15000;
+    return submitted && (first_voice ? at >= first_voice + PlaybackMs
+                                     : at >= submitted + FirstVoiceMs);
   }
 };
 } // namespace pikoo::camera_companion
