@@ -18,6 +18,7 @@ namespace {
 using namespace pikoo::hardware;
 enum class Mode { Off, Preview, Photo };
 Mode mode = Mode::Off; // Only the worker owns the sensor and driver buffers.
+int64_t orientation_ready_us = 0; // Camera worker only, same clock as frame start.
 TaskHandle_t worker = nullptr;
 std::atomic<bool> preview_requested{false}, sensor_ok{false};
 std::atomic<uint32_t> heartbeat{0};
@@ -42,6 +43,8 @@ void close() {
   mode = Mode::Off;
   write(Camera.power_down, true);
 }
+
+constexpr int buffers_for(Mode selected) { return selected == Mode::Preview ? 2 : 1; }
 
 bool open(Mode requested, framesize_t size) {
   if (mode != Mode::Off)
@@ -85,10 +88,10 @@ bool open(Mode requested, framesize_t size) {
   config.jpeg_quality = 12;
   config.jpeg_buffer_size = requested == Mode::Photo ? MaxJpegBytes : 64 * 1024;
   config.fb_location = CAMERA_FB_IN_PSRAM;
-  config.fb_count = requested == Mode::Preview ? 2 : 1;
+  config.fb_count = buffers_for(requested);
   config.grab_mode = requested == Mode::Preview ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
   const auto result = esp_camera_init(&config);
-  const auto *sensor = result == ESP_OK ? esp_camera_sensor_get() : nullptr;
+  auto *sensor = result == ESP_OK ? esp_camera_sensor_get() : nullptr;
   if (!sensor || sensor->id.PID != 0x5640 || sensor->slv_addr != Camera.address) {
     last_error = result == ESP_OK ? "unexpected_sensor" : esp_err_to_name(result);
     if (result == ESP_OK)
@@ -97,16 +100,44 @@ bool open(Mode requested, framesize_t size) {
     sensor_ok = false;
     return false;
   }
-  sensor_ok = true;
   mode = requested;
+  // Preview and still capture each reopen the sensor. Correct the JPEG at
+  // the source so review, local files and confirmed vision see the same image.
+  if (!set_ov5640_hmirror(*sensor, Camera.hmirror)) {
+    last_error = "sensor_orientation";
+    sensor_ok = false;
+    close();
+    return false;
+  }
+  orientation_ready_us = esp_timer_get_time();
+  sensor_ok = true;
   return true;
 }
 
 class Frame {
 public:
-  Frame() : value(esp_camera_fb_get()) {}
+  Frame() : value(next()) {}
   ~Frame() { if (value) esp_camera_fb_return(value); }
   camera_fb_t *const value;
+
+private:
+  static camera_fb_t *next() {
+    // esp_camera_init starts DMA before the sensor can be configured.
+    // Only the first acquisition can contain up to fb_count older frames.
+    const int buffers = buffers_for(mode);
+    for (int attempt = 0; attempt <= buffers; ++attempt) {
+      auto *fb = esp_camera_fb_get();
+      if (!fb || !orientation_ready_us)
+        return fb;
+      const auto started = int64_t(fb->timestamp.tv_sec) * 1000000 + fb->timestamp.tv_usec;
+      if (started >= orientation_ready_us) {
+        orientation_ready_us = 0;
+        return fb;
+      }
+      esp_camera_fb_return(fb);
+    }
+    return nullptr;
+  }
 };
 
 std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,

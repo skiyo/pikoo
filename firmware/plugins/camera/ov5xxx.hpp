@@ -8,6 +8,18 @@
 
 namespace pikoo::camera {
 constexpr size_t MaxJpegBytes = 256 * 1024;
+// The OV5640 driver changes its cached status before writing the registers.
+// Read back both timing bits so a failed SCCB write cannot pass as success.
+template <class Sensor>
+bool set_ov5640_hmirror(Sensor &sensor, bool enabled) {
+  constexpr int TimingControl21 = 0x3821;
+  constexpr int MirrorBits = 0x06;
+  return sensor.set_hmirror && sensor.get_reg &&
+         sensor.set_hmirror(&sensor, enabled ? 1 : 0) == 0 &&
+         sensor.get_reg(&sensor, TimingControl21, MirrorBits) ==
+             (enabled ? MirrorBits : 0);
+}
+
 struct Image {
   std::shared_ptr<uint16_t> pixels;
   std::shared_ptr<uint8_t> jpeg;

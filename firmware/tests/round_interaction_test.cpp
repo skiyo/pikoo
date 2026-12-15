@@ -20,6 +20,31 @@ using pikoo::camera_companion::Microphone;
 using pikoo::camera_companion::Phase;
 using pikoo::camera_companion::microphone;
 
+void test_sensor_orientation() {
+  struct Sensor {
+    int (*set_hmirror)(Sensor *, int);
+    int (*get_reg)(Sensor *, int, int);
+    int requested = -1, reported = 0, result = 0;
+  } sensor{
+      [](Sensor *s, int enabled) { s->requested = enabled; return s->result; },
+      [](Sensor *s, int reg, int mask) {
+        assert(reg == 0x3821 && mask == 0x06);
+        return s->reported;
+      }};
+  using pikoo::camera::set_ov5640_hmirror;
+  assert(set_ov5640_hmirror(sensor, false) && sensor.requested == 0);
+  assert(!set_ov5640_hmirror(sensor, true)); // Stale register despite driver success.
+  sensor.reported = 6;
+  assert(set_ov5640_hmirror(sensor, true) && sensor.requested == 1);
+  sensor.result = -1;
+  assert(!set_ov5640_hmirror(sensor, true));
+  sensor.result = 0;
+  sensor.reported = -1;
+  assert(!set_ov5640_hmirror(sensor, true));
+  sensor.get_reg = nullptr;
+  assert(!set_ov5640_hmirror(sensor, false));
+}
+
 void simulate_photo() {
   using namespace pikoo::camera_companion;
   using B = pikoo::Button;
@@ -340,6 +365,7 @@ void simulate_shutter() {
 }
 
 int main() {
+  test_sensor_orientation();
   simulate_shutter();
   simulate_photo();
   static_assert(microphone(Phase::Standby, false, true, true) == Microphone::LocalWake);

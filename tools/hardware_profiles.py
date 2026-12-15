@@ -171,6 +171,8 @@ def validate(profile, *, simulation=False):
             for key in ('clk', 'cmd', 'd0'):
                 pin(spec[key], f'sd.{key}')
         if name == 'camera':
+            if not isinstance(spec.get('hmirror', False), bool):
+                raise ValueError('Camera hmirror must be a boolean')
             if spec.get('model') != 'ov5640':
                 raise ValueError('Unsupported OV5xxx model')
             if 'control' not in spec:
@@ -308,7 +310,8 @@ def generate(profile, features, directory):
         data = ', '.join(map(str, d['data']))
         lines.append('inline constexpr Dvp Camera{' + bus(d['control'], 'i2c') + ', ' +
                      values(d, 'xclk pclk vsync href xclk_hz address') + ', {' + data + '}, ' +
-                     wire(d['power_down']) + ', ' + wire(d['select']) + '};')
+                     wire(d['power_down']) + ', ' + wire(d['select']) + ', ' +
+                     str(d.get('hmirror', False)).lower() + '};')
     lines.append('inline constexpr Driver Drivers[]{')
     for name in selected:
         chip = driver(name)

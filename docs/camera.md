@@ -67,6 +67,8 @@ Preview targets up to 15 fps at 320 × 240. Capture tries 1024 × 768 and can fa
 
 ## If something goes wrong
 
+- **Backwards text.** Hold a card marked `ABC 123 →` in front of the lens. In landscape, the shutter should be on the right and the arrow should point right in both preview and local review. Tap × to discard. If only the picture is mirrored, check the [board profile](../firmware/boards/waveshare-audio-v1.1.json). The Audio Board sets `camera.hmirror` to `true` to compensate for the fitted OV5640. The driver checks the setting each time it opens the sensor. A failed write or readback reports `sensor_orientation`. Display rotation changes the whole interface. Previously saved JPEGs stay unchanged.
+
 - Analysis works without a card. If you cannot see the photo clearly or the module cannot be verified, skip saving and sending. `not_probed` means the camera has yet to be probed. Open it and look for a real frame.
 - A stopped or failed request requires fresh confirmation. Pikoo never automatically resends the photo. Cancellation cannot recall bytes already sent.
 - For text without sound, check [voice and vision diagnostics](usb.md#camera-and-voice-diagnostics) before uploading again. Even if Live fails, you can read the screen. During USB maintenance, `extension camera off` disables the compiled camera and `extension camera default` restores the startup setting.

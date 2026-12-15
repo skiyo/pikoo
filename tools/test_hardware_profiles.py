@@ -19,6 +19,16 @@ class HardwareProfilesTest(unittest.TestCase):
         self.assertFalse(resolve(load_profile('esp32s3-core'))['wifi'])
         self.assertTrue(resolve(load_profile('esp32s3-core'), {'wifi': True})['wifi'])
 
+    def test_camera_orientation_is_an_explicit_board_choice(self):
+        camera = self.audio['devices']['camera']
+        self.assertIs(camera['hmirror'], True)
+        for value in (0, 1, 'false', None):
+            camera['hmirror'] = value
+            with self.assertRaisesRegex(ValueError, 'hmirror'):
+                validate(self.audio)
+        del camera['hmirror']
+        validate(self.audio)
+
     def test_rejects_unknown_chip_and_conflicting_wiring(self):
         mutations = (
             ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='camera')),

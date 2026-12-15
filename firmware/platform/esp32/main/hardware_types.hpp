@@ -16,6 +16,7 @@ struct Dvp {
   int xclk, pclk, vsync, href, xclk_hz, address;
   int data[8];
   Wire power_down, select;
+  bool hmirror;
 };
 struct Driver { const char *instance, *driver, *model; };
 struct Default { const char *extension; bool enabled; };

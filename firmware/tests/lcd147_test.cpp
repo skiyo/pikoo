@@ -55,6 +55,17 @@ int main() {
                  __builtin_bswap16(artwork({x + image.x, y + j}, size,
                                            preview, source, image, false)));
     }
+    // A shared reversal in both renderers would pass the equality test above.
+    // Check left/right and top/bottom against the source in each screen mode.
+    for (int corner = 0; corner < 4; ++corner) {
+      const int x = (corner & 1) ? image.width - 1 : 0;
+      const int y = (corner & 2) ? image.height - 1 : 0;
+      const auto expected = padded[(y * source.height / image.height) * source.stride +
+                                   x * source.width / image.width];
+      const Point p{x + image.x, y + image.y};
+      assert(artwork(p, size, preview, source, image, false) == expected);
+      assert(artwork(p, size, changed, source, image, false) == expected);
+    }
     const Rect answer{0, 50, size.width, size.height - 50};
     const PhotoText text(std::string(400, 'A'), size.width, size.height, answer.y);
     assert(text.count);
