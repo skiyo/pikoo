@@ -690,6 +690,9 @@ extern "C" void app_main() {
                          },
                          heap_caps_free};
   cJSON_InitHooks(&json_hooks);
+#if PIKOO_DRIVER_JD9853
+  board::lcd147::prepare_standby();
+#endif
   power.begin();
   vTaskPrioritySet(nullptr, 5);
   if (nvs_flash_init() != ESP_OK) health.fail(TaskHealth::Storage);

@@ -2,7 +2,10 @@
 #include "display.hpp"
 #include "hardware_io.hpp"
 #include "hardware_profile.hpp"
+#include "driver/gpio.h"
 #include "driver/ledc.h"
+#include "esp_rom_sys.h"
+#include "jd9853_backlight.hpp"
 #include "driver/spi_master.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -36,12 +39,12 @@ SemaphoreHandle_t sent;
 std::atomic<bool> quarantined{false}, panel_fault{false};
 uint16_t *strip;
 std::atomic<int> level{70}, angle{Screen.rotation};
-std::atomic<bool> saved{false}, backlight_visible{false};
+std::atomic<bool> saved{false}, suspended{false};
 std::atomic<int64_t> demo_until{0};
 std::atomic<lcd147::Screen> demo_mode{lcd147::Screen::Status};
 std::atomic<uint32_t> render_us{0}, transfer_us{0};
 std::mutex light_mutex;
-bool enabled = true, suspended = false;
+bool enabled = true;
 
 using namespace lcd147::render;
 std::optional<View> previous;
@@ -54,14 +57,46 @@ bool color_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t *,
   xSemaphoreGiveFromISR(sent, &task_woken);
   return task_woken == pdTRUE;
 }
-esp_err_t backlight(int percent) {
-  // All callers hold light_mutex, so an immediate update needs no fade service.
-  auto status = ledc_set_duty(mode, channel, percent * 1023 / 100);
-  if (status == ESP_OK)
-    status = ledc_update_duty(mode, channel);
-  if (status == ESP_OK)
-    backlight_visible = percent > 0;
-  return status;
+// LCD_BL is active high. Automatic light sleep normally isolates GPIOs,
+// so PWM duty zero by itself cannot keep this pad low between key scans.
+struct LightPin {
+  static constexpr auto pin = static_cast<gpio_num_t>(Panels[0].backlight);
+  bool routed = false;
+
+  bool low() const { return gpio_get_level(pin) == 0; }
+  bool clamp_low() {
+    if (!routed) {
+      // Drive the pin before probing touch, even on an absent/faulty panel.
+      if (gpio_set_level(pin, 0) != ESP_OK ||
+          gpio_set_direction(pin, GPIO_MODE_INPUT_OUTPUT) != ESP_OK ||
+          gpio_hold_dis(pin) != ESP_OK)
+        return false;
+    } else if (ledc_stop(mode, channel, 0) != ESP_OK) {
+      return false;
+    }
+    // Exempt just LCD_BL from the sleep GPIO switch. Keep the PWM clock
+    // off. Never latch the high part of a previous 20 kHz pulse.
+    if (gpio_sleep_sel_dis(pin) != ESP_OK || gpio_input_enable(pin) != ESP_OK)
+      return false;
+    esp_rom_delay_us(60);
+    if (!low() || gpio_hold_en(pin) != ESP_OK) return false;
+    return low();
+  }
+  bool pwm(int percent) {
+    // Program the channel behind the hold, then expose the new duty.
+    return routed && ledc_set_duty(mode, channel, percent * 1023 / 100) == ESP_OK &&
+           ledc_update_duty(mode, channel) == ESP_OK && gpio_hold_dis(pin) == ESP_OK;
+  }
+};
+lcd147::Backlight<LightPin> light;
+
+bool present_frame() {
+  std::lock_guard<std::mutex> lock(light_mutex);
+  if (!enabled || suspended || panel_fault || quarantined) return false;
+  if (light.present(level) && !panel_fault) return true;
+  panel_fault = true;
+  light.blank();
+  return false;
 }
 esp_err_t address(lcd147::Panel size, int x, int y, int width, int height) {
   const int x_first = size.x_offset + x, x_last = x_first + width - 1;
@@ -78,7 +113,13 @@ esp_err_t address(lcd147::Panel size, int x, int y, int width, int height) {
 
 } // namespace
 
+void lcd147::prepare_standby() {
+  std::lock_guard<std::mutex> lock(light_mutex);
+  if (!light.blank()) panel_fault = true;
+}
+
 esp_err_t display_init() {
+  if (panel_fault) return ESP_FAIL;
   auto config_backlight = [] {
     ledc_timer_config_t timer{};
     timer.speed_mode = mode;
@@ -96,6 +137,7 @@ esp_err_t display_init() {
     return ledc_channel_config(&light);
   };
   ESP_RETURN_ON_ERROR(config_backlight(), "display", "backlight");
+  light.pin.routed = true;
   ESP_RETURN_ON_ERROR(write(Panels[0].reset, true), "display", "panel reset");
   vTaskDelay(pdMS_TO_TICKS(20));
   ESP_RETURN_ON_ERROR(write(Panels[0].reset, false), "display", "panel reset");
@@ -159,23 +201,43 @@ esp_err_t display_init() {
 
 namespace lcd147 {
 bool transfer_healthy() { return !quarantined && !panel_fault; }
+bool panel_asleep() { return suspended; }
+bool backlight_held_low() { return light.held_low(); }
+bool backlight_signal_high() {
+  // USB diagnosis only. A single low sample is also possible during PWM.
+  // Watch more than two 20 kHz periods, without polling in standby.
+  const auto start = esp_timer_get_time();
+  do {
+    if (!light.pin.low()) return true;
+  } while (esp_timer_get_time() - start < 110);
+  return false;
+}
+void isolate_display() {
+  // The session watchdog must never wait on an unresponsive graphics task.
+  panel_fault = true;
+  std::unique_lock<std::mutex> lock(light_mutex, std::try_to_lock);
+  if (lock) light.blank();
+}
+uint32_t backlight_errors() { return light.errors; }
+
 void suspend(bool sleeping) {
-  if (!transfer_healthy()) return;
-  if (suspended == sleeping)
-    return;
-  // Both drawing and LCD sleep commands run on the graphics task.
+  // Only graphics sends panel commands. Clamp the backlight independently
+  // of SPI health and before the display task can park.
   static int64_t sleep_at = 0;
   if (sleeping) {
     {
       std::lock_guard<std::mutex> lock(light_mutex);
-      suspended = true;
-      backlight(0);
+      if (!light.blank()) panel_fault = true;
     }
+    if (suspended || !transfer_healthy()) return;
     if (esp_lcd_panel_io_tx_param(io, 0x28, nullptr, 0) != ESP_OK ||
         esp_lcd_panel_io_tx_param(io, 0x10, nullptr, 0) != ESP_OK)
       panel_fault = true;
+    else
+      suspended = true;
     sleep_at = esp_timer_get_time();
   } else {
+    if (!suspended || !transfer_healthy()) return;
     const auto elapsed_ms = (esp_timer_get_time() - sleep_at) / 1000;
     if (elapsed_ms < 120)
       vTaskDelay(pdMS_TO_TICKS(120 - elapsed_ms));
@@ -189,14 +251,13 @@ void suspend(bool sleeping) {
       return;
     }
     previous.reset();
-    std::lock_guard<std::mutex> lock(light_mutex);
+    // Leave the pad held low until the full first frame has drained.
     suspended = false;
-    backlight(enabled ? level.load() : 0);
   }
 }
 
 bool draw(const Scene &scene) {
-  if (!transfer_healthy()) return false;
+  if (!transfer_healthy() || suspended) return false;
   const auto started = esp_timer_get_time();
   const auto demo_screen = demo();
   const bool sample = demo_screen != Screen::Status && scene.screen == Screen::Status &&
@@ -223,7 +284,7 @@ bool draw(const Scene &scene) {
   const bool image_only = qvga && previous_qvga && previous && view == *previous;
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
       previous && view == *previous)
-    return true;
+    return present_frame();
   if (!previous || view.rotation != previous->rotation) {
     if (esp_lcd_panel_io_tx_param(io, 0x36, &size.madctl, 1) != ESP_OK)
       return false;
@@ -286,8 +347,7 @@ bool draw(const Scene &scene) {
   previous_qvga = qvga;
   render_us = rendering;
   transfer_us = esp_timer_get_time() - started;
-  std::lock_guard<std::mutex> lock(light_mutex);
-  return enabled && backlight(level) == ESP_OK;
+  return present_frame();
 }
 
 void show_demo(Screen screen) {
@@ -300,7 +360,7 @@ Screen demo() {
 }
 
 int rotation() { return angle; }
-bool screen_visible() { return transfer_healthy() && backlight_visible; }
+bool screen_visible() { return transfer_healthy() && !suspended && light.visible(); }
 } // namespace lcd147
 
 void display_frame(const pikoo::eyes::Pose &, const char *status) {
@@ -310,16 +370,14 @@ void display_sample() { lcd147::show_demo(lcd147::Screen::Preview); }
 void display_enable(bool on) {
   std::lock_guard<std::mutex> lock(light_mutex);
   enabled = on;
-  backlight(on && !suspended ? level.load() : 0);
+  if (!on && !light.blank()) panel_fault = true;
 }
 esp_err_t set_brightness(int percent) {
   std::lock_guard<std::mutex> lock(light_mutex);
   saved = false;
   if (!enabled || percent < 0 || percent > 100)
     return ESP_ERR_INVALID_ARG;
-  auto status = suspended ? ESP_OK : backlight(percent);
-  if (status != ESP_OK)
-    return status;
+  if (!light.brightness(percent)) return ESP_FAIL;
   level = percent;
   nvs_handle_t nvs;
   if (nvs_open("pikoo", NVS_READWRITE, &nvs) == ESP_OK) {

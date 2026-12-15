@@ -76,6 +76,7 @@ python tools/device.py diagnose --port PORT --command status
 | 不能读网页 | Tavily 提取能力、同源地址、HTTPS 目标 | 检查 `extract_url`，其他适配器不提供任意网页读取 |
 | 说话断续 | Wi-Fi 抖动、帧错误、播放队列、堆内存 | 降低并发负载，记录计数器，以低音量测试 |
 | 扬声器无声 | 静音、音量、接线、供电 | 核对硬件并取消静音，合适时再做声音测试 |
+| 待机黑屏但仍发亮 | 先关闭相机和作品库，查看 `screen_sleep`、`backlight_held_low`、`backlight_signal_high` | 按[背光检查](usb.zh-CN.md#复核圆板背光)验证。另在纯电池供电下检查发光位置，区分面板、灯环和充电指示灯。 |
 | 聊天时屏幕黑了 | `screen_sleep` 和 `brightness_percent` | 先说“打开屏幕”，再调节亮度。 |
 | 身体指令未生效 | 实际回执、Live 转交和推理错误 | 重试前查询实际状态；相对调整重试复用 USB 调用 ID |
 | 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270`（DualEye），圆板另支持 `rotate 0` 与 `rotate 180` |

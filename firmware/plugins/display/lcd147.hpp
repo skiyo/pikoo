@@ -133,5 +133,11 @@ void show_demo(Screen mode);
 Screen demo();
 int rotation();
 bool screen_visible();
+void prepare_standby();
+bool panel_asleep();
+bool backlight_held_low();
+bool backlight_signal_high();
+void isolate_display();
+uint32_t backlight_errors();
 void suspend(bool sleeping);
 } // namespace board::lcd147

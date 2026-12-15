@@ -11,6 +11,11 @@ static unsigned foreground_reasons(uint64_t at) {
     mask |= PowerManager::Audio;
   if (at < camera_button_feedback_until || at < camera_hint_until)
     mask |= PowerManager::Display;
+#if PIKOO_DRIVER_JD9853
+  if (display_ready && display_enabled && !screen_sleep &&
+      board::lcd147::demo() != board::lcd147::Screen::Status)
+    mask |= PowerManager::Display;
+#endif
 #if PIKOO_HAS_CAMERA
   if (camera_active) mask |= PowerManager::Camera;
   if (vision_radio || vision_busy) mask |= PowerManager::Vision;
@@ -97,7 +102,10 @@ void session_task(void *) {
     }
 #if PIKOO_HAS_DISPLAY
     if (display_ready && health.display.late(check_at, 2500)) {
-      // Do not try to acquire locks owned by a stuck display task.
+      // Isolate the backlight independently of SPI and its DMA buffers.
+#if PIKOO_DRIVER_JD9853
+      board::lcd147::isolate_display();
+#endif
       display_ready = module_seen = touch_ready = false;
       panel_health = Health::Fault;
       health.fail(TaskHealth::Display);

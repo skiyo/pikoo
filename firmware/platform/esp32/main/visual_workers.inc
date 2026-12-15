@@ -15,7 +15,10 @@ void graphics_task(void *) {
 #endif
 #if PIKOO_CAMERA_COMPANION
     const bool standby =
-        screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
+        !display_enabled || screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
+#if PIKOO_DRIVER_JD9853
+                         board::lcd147::demo() == board::lcd147::Screen::Status &&
+#endif
                          started >= camera_button_feedback_until.load() &&
                          started >= camera_hint_until.load()
 #if PIKOO_HAS_CAMERA

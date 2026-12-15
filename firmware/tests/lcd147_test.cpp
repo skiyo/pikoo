@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "lcd147_render.hpp"
+#include "jd9853_backlight.hpp"
 #include "photo_text.hpp"
 #include <algorithm>
 #include <cassert>
@@ -18,7 +19,60 @@ const uint8_t photo_font[32] = {
     1, 0, 2, 0, 4, 0, 8, 0, 16, 0, 32, 0, 64, 0, 128, 0};
 }
 
+// Model a pulled-up backlight input with sleep isolation. Stopping PWM
+// on its own goes dark while awake but floats high during light sleep.
+struct TestLightPin {
+  bool asleep = false, held = false, fail_hold = false, fail_pwm = false;
+  int percent = 0, changes = 0;
+  bool low() const { return held || (!asleep && !percent); }
+  bool clamp_low() {
+    ++changes;
+    percent = 0;
+    return held = !fail_hold;
+  }
+  bool pwm(int value) {
+    ++changes;
+    if (fail_pwm) return false;
+    held = false;
+    percent = value;
+    return true;
+  }
+};
+
+static void backlight_sleep_test() {
+  Backlight<TestLightPin> lamp;
+  auto &pin = lamp.pin;
+  pin.asleep = true;
+  assert(!pin.low()); // previous zero-duty behavior, no hold
+  pin.asleep = false;
+  assert(lamp.blank() && lamp.held_low());
+  for (int i = 0; i < 500; ++i) {
+    int changes = pin.changes;
+    pin.asleep = true;
+    assert(lamp.blank() && lamp.held_low() && !lamp.visible());
+    assert(lamp.brightness(70) && lamp.held_low());
+    pin.asleep = false;
+    assert(lamp.brightness(65) && lamp.held_low()); // before first full frame
+    assert(pin.changes == changes);
+    assert(lamp.present(65) && lamp.visible() && !pin.low());
+    assert(lamp.present(65) && pin.changes == changes + 1);
+    assert(lamp.brightness(0) && lamp.held_low());
+    assert(lamp.brightness(45) && lamp.visible());
+    assert(lamp.blank() && lamp.held_low());
+  }
+  pin.fail_pwm = true;
+  assert(!lamp.present(70) && lamp.held_low() && !lamp.visible());
+  pin.fail_pwm = false;
+  assert(lamp.present(70));
+  pin.fail_hold = true;
+  assert(!lamp.blank() && !lamp.held_low() && !lamp.visible());
+  pin.fail_hold = false;
+  assert(lamp.blank() && lamp.held_low() && lamp.errors == 2);
+  std::puts("PASS: 500 LCD backlight sleep, first-frame and failure cycles");
+}
+
 int main() {
+  backlight_sleep_test();
   std::vector<uint16_t> pixels(320 * 240);
   for (size_t i = 0; i < pixels.size(); ++i)
     pixels[i] = uint16_t(i * 31);

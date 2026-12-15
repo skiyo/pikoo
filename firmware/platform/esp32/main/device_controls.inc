@@ -45,7 +45,14 @@ void report_extensions() {
   cJSON_AddBoolToObject(status.get(), "greeting_audio_received", last.received);
   cJSON_AddNumberToObject(status.get(), "audio_rx_errors", board::capture_errors());
   cJSON_AddNumberToObject(status.get(), "audio_tx_errors", board::playback_errors());
-  cJSON_AddBoolToObject(status.get(),"screen_sleep",screen_sleep);
+#if PIKOO_DRIVER_JD9853
+  cJSON_AddBoolToObject(status.get(), "screen_sleep", board::lcd147::panel_asleep());
+  cJSON_AddBoolToObject(status.get(), "backlight_held_low", board::lcd147::backlight_held_low());
+  cJSON_AddBoolToObject(status.get(), "backlight_signal_high", board::lcd147::backlight_signal_high());
+  cJSON_AddNumberToObject(status.get(), "backlight_errors", board::lcd147::backlight_errors());
+#else
+  cJSON_AddBoolToObject(status.get(), "screen_sleep", screen_sleep);
+#endif
   for (const auto &e : extensions)
     cJSON_AddStringToObject(status.get(), e.id,
                             pikoo::plugin_state_name(e.state()));

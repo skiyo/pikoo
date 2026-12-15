@@ -32,6 +32,7 @@ vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnec
 vision_cancelled vision_stale http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
 audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
+screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
 """.split())
 CAMERA_STATES = {
     "photo_stage": {"idle", "preview", "capturing", "review", "sending", "answer"},
@@ -200,6 +201,12 @@ def audit(rows, mode):
                                     or row.get("photo_stage", "idle") != "idle"
                                     or row.get("active_transports")):
                 problems.add("unexpected_standby_activity")
+            # The old manual screen_sleep flag alone did not describe standby.
+            if mode == "quiet" and row["display_present"] and "backlight_held_low" in row:
+                if (not row.get("screen_sleep") or not row["backlight_held_low"] or
+                        row.get("display_visible", True) or row.get("backlight_signal_high", True) or
+                        row.get("backlight_errors") != 0):
+                    problems.add("backlight_not_off")
             if mode == "quiet" and row["wake_inferences"] != first["wake_inferences"]:
                 problems.add("unexpected_inference")
             if mode == "wake-test" and row["elapsed_ms"] - last_progress["elapsed_ms"] > 10000:

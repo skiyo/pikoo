@@ -84,6 +84,15 @@ class Stability(unittest.TestCase):
         rows = [standby(elapsed_ms=ms, uptime_ms=ms, microphone_mode="off", wake_inferences=0)
                 for ms in range(0, 72 * 3600000 + 1, 10000)]
         self.assertTrue(audit(rows, "quiet")["passed"])
+        rows[5].update(screen_sleep=True, backlight_held_low=True, display_visible=False,
+                       backlight_signal_high=False, backlight_errors=0)
+        self.assertTrue(audit(rows, "quiet")["passed"])
+        for key in ("backlight_signal_high", "display_visible", "backlight_held_low",
+                    "screen_sleep", "backlight_errors"):
+            before = rows[5][key]
+            rows[5][key] = not before
+            self.assertFalse(audit(rows, "quiet")["passed"], key)
+            rows[5][key] = before
         rows[5]["audio_powered"] = True
         self.assertFalse(audit(rows, "quiet")["passed"])
         rows[5]["audio_powered"] = False

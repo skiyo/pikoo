@@ -76,6 +76,9 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
   if (!cause) cause = {Source::Photo, stream_epoch, at};
   camera_hint_until = 0;
   screen_sleep=false;
+#if PIKOO_DRIVER_JD9853
+  board::lcd147::show_demo(board::lcd147::Screen::Status);
+#endif
   round_policy.connect(at, prompt);
   end_socket();
   if (local_wake_test() || muted || stop_request || voice_exit) {

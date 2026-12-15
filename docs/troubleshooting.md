@@ -76,6 +76,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | Cannot read a webpage | Tavily extraction enabled, same origin, HTTPS target | Check `extract_url`; unsupported adapters cannot read arbitrary URLs |
 | Broken speech | Wi-Fi jitter, streaming errors, playback queues, heap | Lower concurrent load; collect counters; test at low volume |
 | Silent speaker | Mute, volume, connector and supply | Verify wiring/power, unmute; acoustic check only when appropriate |
+| Black screen still glows in standby | Close the camera and library. Check `screen_sleep`, `backlight_held_low` and `backlight_signal_high` | Run the [backlight check](usb.md#verify-the-audio-board-backlight). Also check on battery power to distinguish panel glow from the ring or charging LED. |
 | Dark display during chat | `screen_sleep` and `brightness_percent` | Ask to turn on the screen first, then adjust brightness. |
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
 | Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye. Audio Board also accepts `rotate 0` and `rotate 180` |

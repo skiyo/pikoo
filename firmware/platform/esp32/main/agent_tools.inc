@@ -97,7 +97,9 @@ void tick_device_action(uint64_t at) {
       if (!on && camera_active) return done("busy");
 #endif
       screen_sleep = !on;
-#if !PIKOO_CAMERA_COMPANION
+#if PIKOO_CAMERA_COMPANION
+      if (graphics_handle) xTaskNotifyGive(graphics_handle);
+#else
       board::display_enable(on);
 #endif
       op.started = true;

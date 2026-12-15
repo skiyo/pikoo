@@ -150,3 +150,9 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | 2048、4096、8192 | USB 维护、启动、传感器 |
 
 用 `button check` 屏蔽按键动作 15 秒，1 表示按下。检查 K1.hold、K2.hold 或 K3.short，结束后松开全部按键。`session trace` 也会保留消抖后的 `K1_down`、`K1_up` 等事件。松键时的 `value` 是按下毫秒数。K1、K2 短按只记事件。用 `status` 核对 `audio_powered`、`key_guard`、`wake_listening`、`sd_retries` 和 `sd_generation`。[验收步骤](stability.zh-CN.md)
+
+### 复核圆板背光
+
+正常待机时，先关闭取景和作品库，等临时提示结束，再读 `status`。`screen_sleep=true` 表示面板休眠命令已发出且驱动未报告错误。`display_visible=false` 表示软件没有点亮画面。还要检查 `backlight_held_low=true`、`backlight_signal_high=false` 和 `backlight_errors=0`。前两项表示已锁定低电平且读取时未发现高脉冲，后一项是本次启动以来的背光操作错误数。
+
+从待机发送 `display sample` 或 `display review`，本地样图显示约 15 秒，随后自动熄屏。此时不启动相机、识图或语音。显示样图时应能测到高脉冲，熄屏后再核对上述三项。USB 只在查询时取样。电池待机时是否透光要在暗处复核，不能从引脚读数推算整机电流。
