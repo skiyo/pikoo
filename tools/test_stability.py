@@ -28,6 +28,35 @@ class Stability(unittest.TestCase):
         self.assertIsNone(extract(b"PIKOO_AGENT_SNAPSHOT private", "both"))
         self.assertIsNone(extract(PREFIX + b"{", "both"))
 
+    def test_camera_evidence_and_privacy(self):
+        raw = standby(photo_stage="preview", vision_stage="idle", question="private",
+                      vision_audio_ms="private", vision_result_ms=120, observation="private")
+        entry = extract(PREFIX + json.dumps(raw).encode(), "both")
+        self.assertNotIn("private", str(entry))
+        self.assertEqual(entry["vision_result_ms"], 120)
+        rows = [standby(photo_stage="preview", camera_preview=True, camera_photos=1,
+                        camera_display_frames=t * 12, uptime_ms=t * 1000, elapsed_ms=t * 1000,
+                        audio_queue_errors=0, playback_gaps=0, vision_preconnects=0)
+                for t in range(0, 1801, 5)]
+        result = audit(rows, "preview")
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(result["median_fps"], 12)
+        self.assertFalse(audit(rows[:-1], "preview")["passed"])
+        review = [dict(r, photo_stage="review", confirmation_ready=True,
+                       camera_display_frames=2) for r in rows]
+        self.assertTrue(audit(review, "review")["passed"])
+        review[4]["camera_photos"] = 2
+        self.assertFalse(audit(review, "review")["passed"])
+        rows[4]["wifi_radio"] = True
+        self.assertFalse(audit(rows, "preview")["passed"])
+        live = [dict(r, camera_photos=i, interaction="chat", camera_confirmed_requests=i,
+                     microphone_mode="live", live_open=True, uploading=True,
+                     session_id=1, uploaded_samples=i*80000) for i,r in enumerate(rows[:101])]
+        self.assertTrue(audit(live, "camera-chat")["passed"])
+        self.assertFalse(audit(live[:-1], "camera-chat")["passed"])
+        live[4]["live_attempts"] = 2
+        self.assertFalse(audit(live, "camera-chat")["passed"])
+
     def test_matrix_unique_boot_and_session(self):
         rows = []
         for setup in SETUPS:

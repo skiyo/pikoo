@@ -6,6 +6,7 @@ from itertools import chain
 import json
 import os
 from pathlib import Path
+from statistics import median
 import time
 
 PREFIX = b"PIKOO_EXTENSIONS "
@@ -22,6 +23,24 @@ wake_inferences wake_hits wake_errors muted uploading task_failures
 """.split())
 
 
+# Optional so the baseline firmware and camera-free builds still collect.
+CAMERA_COUNTERS = set("""
+camera_preview camera_preview_frames camera_display_frames camera_first_frame_ms
+camera_preview_latency_ms camera_decode_us camera_preview_fps camera_photos
+confirmation_ready camera_http_status photo_silence_frames vision_worker
+vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnects
+vision_cancelled vision_stale http_deferred active_transports internal_min
+internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
+audio_queue_errors live_greetings
+""".split())
+CAMERA_STATES = {
+    "photo_stage": {"idle", "preview", "capturing", "review", "sending", "answer"},
+    "vision_stage": {"idle", "waiting_network", "queued", "encoding", "uploading",
+                     "waiting_result", "completed", "failed", "cancelled"},
+}
+CAMERA_MODES = ("preview", "review", "camera-chat")
+
+
 def extract(line, setup):
     if not line.startswith(PREFIX):
         return None
@@ -34,7 +53,14 @@ def extract(line, setup):
     if not FIELDS.issubset(status):
         return None
     # USB also carries private administrative replies. Never save raw lines.
-    return dict({key: status[key] for key in FIELDS}, setup=setup)
+    row = dict({key: status[key] for key in FIELDS}, setup=setup)
+    for key in CAMERA_COUNTERS:
+        if isinstance(status.get(key), (bool, int, float)):
+            row[key] = status[key]
+    for key, allowed in CAMERA_STATES.items():
+        if isinstance(status.get(key), str) and status[key] in allowed:
+            row[key] = status[key]
+    return row
 
 
 def watch(args):
@@ -71,11 +97,69 @@ def watch(args):
             raise SystemExit("No device evidence collected.")
 
 
+def camera_audit(first, rows, mode):
+    """Check sampled continuity. Physical controls, spoken content and panel
+    brightness still require a human observer."""
+    problems = set()
+    rates = []
+    previous = first
+    samples = 0
+    live = mode == "camera-chat"
+    stable = ("boot_id", "session_id", "live_attempts", "ringback_bursts",
+              "connected_cues", "audio_rx_errors", "audio_tx_errors",
+              "playback_gaps", "audio_queue_errors", "vision_preconnects")
+    if not live:
+        stable += ("uploaded_samples", "camera_photos", "camera_confirmed_requests")
+    required = set(stable) | {"camera_photos", "camera_display_frames", "photo_stage"}
+    for row in chain((first,), rows):
+        if not required.issubset(row):
+            return {"passed": False, "errors": ["incomplete_camera_evidence"]}
+        if row["setup"] != "both" or not row["boot_id"] or row["display_present"] is not True:
+            problems.add("check_hardware")
+        if not row["session_progress"] or row["task_failures"]:
+            problems.add("task_health")
+        if any(row[k] != first[k] for k in stable):
+            problems.add("unexpected_activity_or_error")
+        if live:
+            if (row["interaction"] != "chat" or not row["live_open"] or
+                    row["microphone_mode"] != "live" or not row["uploading"]):
+                problems.add("lost_voice")
+        else:
+            if row["photo_stage"] != mode or row["wifi_radio"] or row["live_open"] or row["uploading"]:
+                problems.add("lost_local_mode")
+            if mode == "review" and not row.get("confirmation_ready"):
+                problems.add("lost_review")
+        if samples:
+            gap = row["uptime_ms"] - previous["uptime_ms"]
+            if not (0 < gap <= 10000 and 0 < row["elapsed_ms"] - previous["elapsed_ms"] <= 10000):
+                problems.add("sampling_gap")
+            if live and row["uploaded_samples"] <= previous["uploaded_samples"]:
+                problems.add("mic_stalled")
+            if mode == "preview":
+                frames = row["camera_display_frames"] - previous["camera_display_frames"]
+                if frames <= 0 or not row.get("camera_preview"):
+                    problems.add("preview_stalled")
+                elif gap > 0:
+                    rates.append(1000 * frames / gap)
+        samples += 1
+        previous = row
+    duration = min(previous[k] - first[k] for k in ("elapsed_ms", "uptime_ms"))
+    shots = previous["camera_photos"] - first["camera_photos"]
+    if live and shots < 100:
+        problems.add("under_100_shots")
+    if not live and duration < 1800000:
+        problems.add("under_30min")
+    return dict(passed=not problems, errors=sorted(problems), samples=samples,
+                duration_ms=duration, shots=shots, median_fps=median(rates) if rates else None)
+
+
 def audit(rows, mode):
     rows = iter(rows)
     first = next(rows, None)
     if first is None:
         return {"passed": False, "errors": ["empty"]}
+    if mode in CAMERA_MODES:
+        return camera_audit(first, rows, mode)
     problems = set()
     passed, completed, pending, seen = Counter(), set(), set(), {}
     samples = 0
@@ -177,7 +261,7 @@ def main():
     w.add_argument("--seconds", type=int, required=True)
     w.add_argument("--out", type=Path, required=True)
     a = sub.add_parser("audit")
-    a.add_argument("mode", choices=("matrix", "cycles", "quiet", "wake-test"))
+    a.add_argument("mode", choices=("matrix", "cycles", "quiet", "wake-test", *CAMERA_MODES))
     a.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     if args.action == "watch":
