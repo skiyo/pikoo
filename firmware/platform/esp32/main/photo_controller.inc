@@ -53,7 +53,6 @@ void reset_photo() {
   photo_question.clear();
   photo_shutter = 0;
   publish_photo();
-  round_policy.camera_activity(now());
   if (round_policy.phase() == RoundPhase::Standby) {
     quiet_until = now() + 500;
     sync_capture();
@@ -68,6 +67,9 @@ bool photo_screen_ready() {
 
 void fail_photo_capture() {
   reset_photo();
+#if PIKOO_LIBRARY
+  if (module_seen && display_ready && touch_ready) shelf_request = true;
+#endif
   camera_button_feedback_until = now() + 2200;
   rgb_failure();
 }
@@ -77,6 +79,9 @@ void open_viewfinder(uint64_t at) {
   screen_sleep=false;
   camera_hint_until = camera_button_feedback_until = 0;
   if (!photo_screen_ready()) {
+#if PIKOO_LIBRARY
+    if (module_seen && display_ready && touch_ready) shelf_request = true;
+#endif
     camera_button_feedback_until = at + 2200;
     rgb_failure();
     return;
@@ -150,7 +155,7 @@ bool confirm_module() {
 }
 #if PIKOO_HAS_SD
 uint32_t saving_photo = 0, saved_photo = 0;
-void save_photo(uint32_t revision, uint64_t at) {
+void save_photo(uint32_t revision, uint64_t at, unsigned card) {
   auto shot = photo_snapshot();
   if (revision != shot.revision || shot.stage != PhotoStage::Review ||
       !shot.image || saving_photo == shot.photo || saved_photo == shot.photo ||
@@ -163,7 +168,7 @@ void save_photo(uint32_t revision, uint64_t at) {
       keys_block_send || stop_request || voice_exit)
     return;
   MediaJob job(MediaJob::Photo);
-  job.generation = current_card();
+  job.generation = card; // queue_file rechecks the generation from the touch edge
   job.image = shot.image;
   job.token = shot.photo;
   if (queue_file(std::move(job))) {
@@ -203,6 +208,7 @@ void send_photo(uint32_t revision, uint64_t at) {
   cancel_summary();
   vision_radio = true;
   const auto phase = round_policy.phase();
+  photo_voice.blocked = false; // A new physical confirmation owns a new request.
   photo_voice.confirm((phase == RoundPhase::Standby || phase == RoundPhase::Offline) &&
                       !muted && !voice_exit && audio_enabled && audio_ready &&
                       !agent_config.live.url.empty());
@@ -314,6 +320,7 @@ void tick_photo_voice(uint64_t at, bool playing) {
     history.note(at, "vision_drained", int(at - photo_voice.first_voice));
     photo_voice.submitted = 0;
     photo_voice.preparing = false;
+    round_policy.camera_activity(at);
     if (cold) start_listening();
   } else if (photo_voice.timed_out(at) || agent.observation_failed()) {
     observation_allowed = 0;
@@ -359,9 +366,15 @@ void tick_photo(uint64_t at, bool disconnected) {
     if (local_wake_test() || event.revision != photo_snapshot().revision || photo_flow.expired(at))
       continue;
     switch (event.action) {
-    case PhotoAction::Hint:
-      camera_hint_until = at + 1800;
+#if PIKOO_LIBRARY
+    case PhotoAction::Library:
+      if (photo_flow.stage() == PhotoStage::Preview) {
+        reset_photo();
+        if (round_policy.phase() != RoundPhase::Standby) round_standby();
+        shelf_request = true;
+      }
       break;
+#endif
     case PhotoAction::Open:
     case PhotoAction::Retake:
       open_viewfinder(at);
@@ -371,7 +384,7 @@ void tick_photo(uint64_t at, bool disconnected) {
       break;
 #if PIKOO_HAS_SD
     case PhotoAction::Save:
-      save_photo(event.revision, at);
+      save_photo(event.revision, at, event.card);
       break;
 #endif
     case PhotoAction::Send:
@@ -402,6 +415,9 @@ void tick_photo(uint64_t at, bool disconnected) {
     if (photo_flow.expired(at) || (result.id && !result.image)) {
       fail_photo_capture();
     } else if (result.image && photo_flow.review(result.id, at)) {
+#if PIKOO_HAS_SD
+      check_media();
+#endif
       photo_shutter = at;
       history.note(at, "camera_review", result.id);
       ESP_LOGI("camera", "photo_ready id=%lu width=%u height=%u bytes=%u",

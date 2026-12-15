@@ -45,7 +45,7 @@ def load_profile(board, folder=PROFILES, *, simulation=False):
 def device_map(profile):
     """Normalize role bindings for single-button and camera-companion boards."""
     devices = dict(profile['devices'])
-    if 'conversation_button' in devices:
+    if {'conversation_button', 'shutter_button'} & devices.keys():
         raise ValueError('Use buttons for a conversation key')
     if 'buttons' not in devices:
         return devices
@@ -53,12 +53,12 @@ def device_map(profile):
     if 'button' in devices or not isinstance(keys, list) or not keys or profile['interaction'] != 'camera_companion':
         raise ValueError('Invalid buttons layout')
     for key in keys:
-        if not isinstance(key, dict) or key.get('id') not in ('camera', 'conversation'):
+        if not isinstance(key, dict) or key.get('id') not in ('camera', 'conversation', 'shutter'):
             raise ValueError('Invalid button id')
-        name = 'button' if key['id'] == 'camera' else 'conversation_button'
+        name = 'button' if key['id'] == 'camera' else key['id'] + '_button'
         if name in devices:
             raise ValueError('Duplicate button id')
-        devices[name] = dict(key, role='shutter' if name == 'button' else 'conversation')
+        devices[name] = dict(key, role=key['id'])
     return devices
 
 
@@ -127,7 +127,7 @@ def validate(profile, *, simulation=False):
             pin(bus[signal], f'{name}.{signal}')
 
     for name, spec in devices.items():
-        if spec.get('driver') not in DRIVERS.get('button' if name == 'conversation_button' else name, ()):
+        if spec.get('driver') not in DRIVERS.get('button' if name in ('conversation_button', 'shutter_button') else name, ()):
             raise ValueError(f'Unknown driver {spec.get("driver")!r} for {name}')
         if name in ('expander', 'touch'):
             address(spec['bus'], spec['address'])
@@ -136,8 +136,8 @@ def validate(profile, *, simulation=False):
             bus_ref(spec['pcm'], 'i2s')
         if name == 'speaker':
             wire(spec['enable'], 'speaker.enable')
-        if name in ('button', 'conversation_button'):
-            roles = ('conversation',) if name == 'conversation_button' else ('primary', 'shutter')
+        if name in ('button', 'conversation_button', 'shutter_button'):
+            roles = (name[:-7],) if name.endswith('_button') else ('primary', 'camera', 'shutter')
             if (spec.get('role') not in roles or not isinstance(spec.get('pin'), dict)
                     or (spec['role'] == 'shutter' and profile['interaction'] != 'camera_companion')
                     or (
@@ -226,8 +226,9 @@ def generate(profile, features, directory):
     selected = dict.fromkeys((name for name in ('display', 'button', 'touch', 'rgb', 'sd')
                               if features[name]))
     if features['button']:
-        if 'conversation_button' in devices:
-            selected['conversation_button'] = None
+        for key in ('conversation_button', 'shutter_button'):
+            if key in devices:
+                selected[key] = None
         if 'button' not in devices:
             selected.pop('button')
     if features['audio']:
@@ -283,9 +284,9 @@ def generate(profile, features, directory):
             f'inline constexpr Wire SpeakerEnable{wire(spk["enable"])};',
         ]
     button = devices.get('button', {})
-    lines.append(f'inline constexpr bool ShutterButton = {str(button.get("role") == "shutter").lower()};')
+    lines.append(f'inline constexpr bool ShutterButton = {str(button.get("role") in ("camera", "shutter")).lower()};')
     if features['button']:
-        for symbol, name in (('ButtonPin', 'button'), ('ConversationPin', 'conversation_button')):
+        for symbol, name in (('ButtonPin', 'button'), ('ConversationPin', 'conversation_button'), ('ShutterPin', 'shutter_button')):
             pin = wire(devices[name]['pin']) if name in devices else '{-1, -1, false}'
             lines.append(f'inline constexpr Wire {symbol}{pin};')
     if features['display']:

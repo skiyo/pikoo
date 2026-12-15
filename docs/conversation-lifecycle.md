@@ -2,7 +2,7 @@
 
 **English** | [简体中文](conversation-lifecycle.zh-CN.md) · [Documentation](README.md)
 
-**What happens after “Hi, Pikoo”?** In unmuted standby, the [wake detector](../models/hi-pikoo/README.md) listens locally. A successful trigger requests a voice session. Wait for the greeting to finish before asking a question. If the child prefers a button, use K2 on [Audio Board](audio-board.md) or BOOT on [DualEye](dualeye.md).
+Audio Board enters standby after every reset. Hold K1 for a second to start Live. Wait for the greeting to finish. Local “Hi, Pikoo” detection is optional and off by default. DualEye retains BOOT and local wake.
 
 The [session plugin](../firmware/plugins/interaction/) coordinates voice actions with the board preset. Audio processing runs independently of backend HTTP. [ESP32-S3 Core](local-agent.md) has USB memory and optional network text tasks.
 
@@ -11,8 +11,7 @@ The [session plugin](../firmware/plugins/interaction/) coordinates voice actions
 ```mermaid
 stateDiagram-v2
     [*] --> Standby
-    [*] --> Connecting : Eligible cold start
-    Standby --> Connecting : K2 or local wake
+    Standby --> Connecting : Hold K1 or optional local wake
     Connecting --> Cue : Live ready
     Cue --> Greeting : Cue finished
     Connecting --> Offline : Connection failure
@@ -28,9 +27,9 @@ stateDiagram-v2
     Standby --> Preparing : Confirm standalone vision
     Preparing --> Chat : Answer playback drained
     Preparing --> Standby : Cancel or fail
-    Chat --> Farewell : Camera closed and idle
+    Chat --> Farewell : 20 quiet seconds
     Farewell --> Cooldown : Playback drained or timeout
-    Chat --> Standby : Hold K2 or disconnect
+    Chat --> Standby : Hold K1 or disconnect
     Chat --> Muted : Mute
     Muted --> Standby : USB unmute
 ```
@@ -39,11 +38,11 @@ stateDiagram-v2
 
 | Entry | What you hear | When real mic audio begins |
 |---|---|---|
-| Eligible power-on, K2 or “Hi, Pikoo” from ordinary standby | Ringback, connection cue, then a greeting | Normally after the greeting drains. K2 can interrupt a greeting already playing. |
-| K1 from standby, then confirm analysis | Only the answer if voice is configured and succeeds | Automatically after answer playback drains. K2 during preparation explicitly requests conversation. |
+| Hold K1 or use enabled local wake | Ringback, connection cue and greeting | After greeting drains |
+| Hold K2, tap K3 to capture and tap again after review | Direct answer on successful standalone vision | After playback drains |
 | Confirm a [library reading](files.md) | Text from the selected work | The microphone stays closed for the reading. |
 
-Taking a photo **during** a call keeps the existing stream and does not repeat the greeting. When using K1 alone, the microphone stays off and the local wake detector pauses. Press K2 to start voice. [Follow the two photo paths](parallel-vision.md).
+An existing conversation continues through capture and review. A standalone preview is local. [Compare both paths](parallel-vision.md)
 
 ### Which clock is running?
 
@@ -52,8 +51,8 @@ Taking a photo **during** a call keeps the existing stream and does not repeat t
 | Ordinary dial | 20 s through a valid `session.started`, including Wi-Fi, clock, proxy, TLS and WebSocket upgrade. The upgrade does not restart the timer. |
 | Connection cue | 3 s of its own. The cue means the session started. The greeting can still fail. |
 | Live greeting | Allow 10 s to receive voiced audio, then 10 s from that first audio for playback and drain. Failure keeps the mic closed. |
-| Chat | With the camera closed, allow 20 s without effective activity after speech and tasks settle. A pending transcript may get another 3 s. |
-| Camera open | Pause the idle farewell through preview, capture, review, analysis and answer. Closing starts a new 20 s interval. A provider limit can still end the call. [Photo timeouts](camera.md#controls-and-time-limits) run separately. |
+| Chat | After speech and work finish, count 20 quiet seconds. Allow another 3 s for an unsettled transcript. |
+| Camera | Preview, review and the result do not reset the timer. A confirmed request defers it through analysis and narration. |
 | Farewell | Stop real mic upload. Ask Live once to say goodbye on the current connection. Close after playback drains or after 10 s, whichever comes first. |
 | Return to standby | Suppress local prompt echo and allow a 500 ms guard. A power cut cannot play a farewell. |
 
@@ -61,9 +60,9 @@ DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recen
 
 ### When the room goes quiet
 
-For example, if the last reply ends at 12:00:00 and no new input or work arrives, the Audio Board requests a goodbye around 12:00:20. The 20 seconds cover inactivity, so a long reply can play to completion. Live uses the configured voice and language. When local wake is enabled and ready, the farewell can sound like “I'll rest now. Just say ‘Hi, Pikoo’ when you need me.” Otherwise it skips the wake reminder. A short K2 press during the goodbye resumes the conversation. A deliberate hangup or mute stops voice directly.
+A reply ending at 12:00:00 can lead to goodbye around 12:00:20. If local wake is ready, Live can remind you to say “Hi, Pikoo”. Otherwise it suggests holding the first button. Manual hangup closes directly.
 
-Pikoo uses a WebSocket. OpenAI charges GPT-Live voice time [by the second](https://developers.openai.com/api/docs/guides/voice-latency-cost?api=live), including quiet time and the farewell. Holding K2 ends the voice session even with the camera open. A confirmed image request can still complete independently.
+Pikoo uses a WebSocket. OpenAI charges GPT-Live voice time [by the second](https://developers.openai.com/api/docs/guides/voice-latency-cost?api=live), including quiet time and the farewell. Holding K1 ends the voice session even with the camera open. A confirmed image request can still complete independently.
 
 ## State guide
 
@@ -78,7 +77,7 @@ Read `interaction` together with `photo_stage`, `live_open` and `uploading` on A
 | `reading`, `farewell` | The microphone stays closed. |
 | Muted (`muted=true`) | Stop capture, uploads and local wake. This flag is independent of the screen. USB `unmute` restores eligibility. |
 
-Stopping speech leaves the call open. Holding K2 ends voice while preserving the camera. Stopping image analysis invalidates its own request. A committed file or data change survives cancellation. A request for `display_power` off can return `busy` while the camera is open. [DualEye controls](dualeye.md) · [Audio Board controls](audio-board.md)
+Stopping speech leaves the call open. Holding K1 ends voice while preserving the camera. Stopping image analysis invalidates its own request. A committed file or data change survives cancellation. A request for `display_power` off can return `busy` while the camera is open. [DualEye controls](dualeye.md) · [Audio Board controls](audio-board.md)
 
 ## Reconnection and errors
 

@@ -22,6 +22,8 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 |---|---|---|
 | `status` | 全部 | 读取 `diag: board=…` 和 `PIKOO_EXTENSIONS`，核对启动、触发源和首个错误。 |
 | `session trace` | 全部，重点是圆板 | 读取本次启动最近 64 条事件，结合启动与会话 ID。 |
+| `power status` | 圆板 | 本机状态、CPU MHz、USB 数据连接、锁引用和活动掩码 |
+| `power stats` | 圆板 | 休眠次数、累计休眠与清醒毫秒数、恢复错误 |
 | `agent capabilities` · `agent state` | 全部，静音维护 | 查看 `PIKOO_DEVICE`，比较已声明动作与当前就绪状态。 |
 | `mute` · `unmute` | 全部可静音，已配置语音板可解除 | 停采或恢复本地收听。操作后核实 `muted`。 |
 | `wake` · `stop` · `end` | 语音板 | 请求 Live 连接、打断当前输出或结束并清空上下文。检查 `state` 和 `upload`。 |
@@ -31,7 +33,7 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 
 ```text
 diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 ```
 
 ## 相机与语音诊断
@@ -135,3 +137,16 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | `reboot` | 丢弃临时上下文。重启后重新检查端口。 |
 
 [配置](configuration.zh-CN.md) · [备份格式](storage.zh-CN.md) · [故障排查](troubleshooting.zh-CN.md)
+
+## 读取功耗诊断
+
+两条只读命令都返回 `PIKOO_POWER`。先检查 `pm`、`meter` 再使用计数。`locks` 表示 Pikoo 申请的性能锁引用数，每份同时锁定最高频率和禁止自动休眠。`blockers` 是下列活动位之和。即使为零，USB 数据连接（`usb_host=1`）和驱动锁也可能阻止自动休眠。`cpu_mhz` 是执行 USB 命令时的瞬时读数，电流需要外部仪表。
+
+| 位值 | 含义 |
+|---|---|
+| 1、2、4、8 | Live、相机、识图、作品库 |
+| 16、32、64、128 | 网络、音频、本地唤醒、显示 |
+| 256、512、1024 | SD 操作、SQLite 操作、后台推理 |
+| 2048、4096、8192 | USB 维护、启动、传感器 |
+
+用 `button check` 屏蔽按键动作 15 秒，1 表示按下。检查 K1.hold、K2.hold 或 K3.short，结束后松开全部按键。`session trace` 也会保留消抖后的 `K1_down`、`K1_up` 等事件。松键时的 `value` 是按下毫秒数。K1、K2 短按只记事件。用 `status` 核对 `audio_powered`、`key_guard`、`wake_listening`、`sd_retries` 和 `sd_generation`。[验收步骤](stability.zh-CN.md)

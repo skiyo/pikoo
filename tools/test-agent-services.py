@@ -119,15 +119,12 @@ class Services(unittest.TestCase):
             self.skipTest('The camera requires the Audio Board fixture')
         c = config()
         self.assertTrue(self.core.call('configure', config=c)['valid'])
-        for action, error in [('capture', 'no_simulated_frame'), ('upload', 'permission_denied')]:
+        for action, error in [('capture', 'permission_denied'), ('upload', 'permission_denied')]:
             with self.subTest(action=action):
                 r = self.core.call('start', id=action, now=100,
                                    history=[dict(role='user', content='Take a photo and send it')])['requests'][0]
                 out = self.complete(r, response('openai_responses', [
                     tool('openai_responses', 'camera_control', dict(action=action), call=action)]))
-                if action == 'capture':
-                    self.assertFalse(out['requests'])
-                    out = self.core.call('tick', now=120)
                 self.assertEqual([req['url'] for req in out['requests']], [c['llm']['url']])
                 item = json.loads(out['requests'][0]['body'])['input'][-1]
                 self.assertEqual(json.loads(item['output'])['error'], error)

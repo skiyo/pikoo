@@ -32,6 +32,12 @@ static std::atomic<int64_t> last_write{0};
 static std::atomic<bool> amp_on{false};
 static uint32_t primed = UINT32_MAX;
 static std::mutex rx_mutex;
+static std::recursive_mutex tx_mutex;
+static std::atomic<bool> tx_on{false};
+static std::atomic<uint32_t> resume_failures{0};
+static bool adc_on = false, rx_on = false, dac_on = false;
+bool audio_powered() { return tx_on; }
+uint32_t resume_errors() { return resume_failures; }
 static std::atomic<int> volume{DefaultSpeakerGain}, volume_reg{-1};
 static esp_err_t amplifier(bool enabled) {
   return pikoo::hardware::write(pikoo::hardware::SpeakerEnable, enabled);
@@ -68,6 +74,7 @@ esp_err_t audio_init(bool idle_capture) {
   ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &cfg), "audio",
                       "audio initialization");
   ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), "audio", "audio initialization");
+  tx_on = true;
   audio_codec_i2c_cfg_t cc{};
   cc.port = AudioControl.port;
   cc.bus_handle = bus;
@@ -99,6 +106,7 @@ esp_err_t audio_init(bool idle_capture) {
   fs.channel = 4;
   ESP_RETURN_ON_ERROR(adc->set_fs(adc, &fs), "audio", "audio initialization");
   ESP_RETURN_ON_ERROR(dac->enable(dac, true), "audio", "audio initialization");
+  dac_on = true;
 #if PIKOO_HAS_VOLUME
   const int initial_gain = stored_speaker_gain();
 #else
@@ -121,11 +129,36 @@ static esp_err_t capture_gain() {
                       "audio initialization");
   return adc->set_mic_channel_gain(adc, 4, 24);
 }
+// Both codecs share TX's master clock. Acquire RX before TX on every
+// path that touches both. Never start the amplifier during resume.
+static bool clock_on() {
+  if (!tx_on) tx_on = i2s_channel_enable(tx) == ESP_OK;
+  if (!tx_on) ++resume_failures;
+  return tx_on;
+}
+bool audio_sleep() {
+  std::lock_guard<std::mutex> input(rx_mutex);
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
+  if (collecting) return false;
+  if (!tx_on && !rx_on && !adc_on && !dac_on) return true;
+  if (amplifier(false) != ESP_OK) return false;
+  amp_on = false;
+  primed = UINT32_MAX;
+  if (rx_on && i2s_channel_disable(rx) == ESP_OK) rx_on = false;
+  if (adc_on && adc->enable(adc, false) == ESP_OK) adc_on = false;
+  if (dac_on && dac->enable(dac, false) == ESP_OK) dac_on = false;
+  if (rx_on || adc_on || dac_on) return false;
+  if (tx_on && i2s_channel_disable(tx) == ESP_OK) tx_on = false;
+  return !tx_on;
+}
 bool capture_enabled(bool enabled) {
   std::lock_guard<std::mutex> lock(rx_mutex);
-  static bool adc_on = false, rx_on = false;
   if (!adc || !rx) return false;
   if (enabled && collecting) return true;
+  if (enabled) {
+    std::lock_guard<std::recursive_mutex> output(tx_mutex);
+    if (!clock_on()) return false;
+  }
   if (enabled && !adc_on) adc_on = adc->enable(adc, true) == ESP_OK;
   if (enabled && adc_on && capture_gain() == ESP_OK) {
     if (!rx_on) rx_on = i2s_channel_enable(rx) == ESP_OK;
@@ -141,7 +174,7 @@ bool capture_enabled(bool enabled) {
   if (adc_on && adc->enable(adc, false) == ESP_OK) adc_on = false;
   mic_level = ref_level = 0;
   const bool ok = !enabled && !rx_on && !adc_on;
-  if (!ok) ++read_errors;
+  if (!ok) { ++read_errors; if (enabled) ++resume_failures; }
   return ok;
 }
 bool capture(int16_t *mr, size_t frames) {
@@ -180,6 +213,7 @@ void silence() {
 uint32_t generation() { return epoch.load(); }
 void drain() { vTaskDelay(pdMS_TO_TICKS(50)); }
 void playback_idle(bool keep_ready) {
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
   if (esp_timer_get_time() - last_write > 60000) {
     out_level = 0;
     if (!keep_ready && amp_on && amplifier(false) == ESP_OK)
@@ -187,8 +221,19 @@ void playback_idle(bool keep_ready) {
   }
 }
 bool prepare_playback(uint32_t expected) {
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
   if (expected != generation())
     return false;
+  if (!dac_on) {
+    if (!clock_on() || dac->enable(dac, true) != ESP_OK ||
+        dac->set_vol(dac, volume.load()) != ESP_OK) {
+      if (tx_on) dac->enable(dac, false);
+      ++resume_failures;
+      ++write_errors;
+      return false;
+    }
+    dac_on = true;
+  }
   if (primed != expected) {
     std::array<int32_t, 320> zeros{};
     for (int i = 0; i < 6; i++) {
@@ -233,6 +278,7 @@ bool prepare_playback(uint32_t expected) {
   return expected == generation();
 }
 bool play(const int16_t *mono, size_t samples, uint32_t expected) {
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
   if (!prepare_playback(expected))
     return false;
   for (size_t i = 0; i < samples; i += 160) {
@@ -282,14 +328,20 @@ float speaker_level() {
 uint32_t capture_errors() { return read_errors; }
 uint32_t playback_errors() { return write_errors; }
 esp_err_t apply_speaker_gain(int db) {
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
   if (!dac)
     return ESP_ERR_INVALID_STATE;
+  if (!dac_on) {
+    volume = db; // applied before the next silent priming sequence
+    return ESP_OK;
+  }
   auto result = dac->set_vol(dac, db);
   if (result == ESP_OK)
     volume = db;
   return result;
 }
 void refresh_speaker_gain_register() {
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
   int reg = -1;
   if (dac && dac->get_reg(dac, 0x32, &reg) == ESP_OK)
     volume_reg = reg;

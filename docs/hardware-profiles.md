@@ -8,7 +8,7 @@ Start with the interaction you want. Choose [Audio Board](audio-board.md) for a 
 |---|---|---|---|
 | `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB |
 | `waveshare-dualeye-1.28` | `wifi`, `button`, `audio`, `volume`, `wake`, `display` | All enabled by default; voice needs provisioning and unmute | Non-touch board with BOOT, two GC9A01 panels, ES7210 and ES8311 |
-| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd`, `camera` | All enabled by default except `sd` | TCA9555 K1/K2, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC |
+| `waveshare-audio-v1.1` | `wifi`, `button`, `audio`, `volume`, `wake`, `display`, `touch`, `rgb`, `sd`, `camera` | All enabled by default except `sd` and `wake` | TCA9555 K1/K2/K3, SKU 30499 JD9853/AXS5106L, seven WS2812 LEDs and one-bit SDMMC |
 
 Audio Board uses `camera_companion`. DualEye and Core use `companion`. Wiring, service configuration and runtime settings determine [availability](capabilities.md). [Session lifecycle](conversation-lifecycle.md)
 
@@ -79,8 +79,8 @@ First follow the [User guide](usage.md#try-the-local-tools) to write, read back 
 
 - **Core:** verify USB and offline memory. A `--wifi` build can test USB text search after networking, device time, reasoning and search are ready. Check its source links.
 - **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
-- **Audio Board** — With wake enabled and the camera closed, compare two standby samples. Expect `microphone_mode: local_wake`, `live_open: false` and unchanged `uploaded_samples`. Test power-on greeting, wake, K2 conversation and disconnect recovery. Close the camera before testing speech with the display off. Run touch and display demos with the panel on. Use a test card to verify mount, unmount, recovery and missing-card errors.
-  - With the camera fitted, check [K1 from standby and during a call](parallel-vision.md). Expect a local preview with no new connection in the first case, and the original voice session in the second.
+- **Audio Board** · On reset verify `microphone_mode: off` and no Wi-Fi, Live or wake inference by default. Hold K1 to call. Compare with optional wake enabled and verify touch and removable storage separately.
+  - With the camera fitted, check [K2 from standby and during a call](parallel-vision.md). Expect a local preview with no new connection in the first case, and the original voice session in the second.
   - With the display absent or review unverifiable, check that neither save nor image submission succeeds. Verify voice independently. Record the [hardware setup for each run](stability.md).
 
 Include PCB revision, plugin selection, firmware version and source or binary digest with each [validation result](release.md).

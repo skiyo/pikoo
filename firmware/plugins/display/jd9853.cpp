@@ -234,9 +234,10 @@ bool draw(const Scene &scene) {
                          scene.frame);
 #if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
   const bool library = scene.screen == Screen::Library;
-  const PhotoText answer(scene.answer, size.width,
-                         library ? size.height - 46 : size.height,
-                         library ? 8 : 50);
+  const auto body = content(size);
+  const PhotoText answer(scene.answer, library ? size.width : body.width,
+                         library ? size.height - 46 : body.height,
+                         library || size.width > size.height ? 8 : 50);
 #endif
   int64_t rendering = 0;
   Rect region{0, 0, size.width, size.height};

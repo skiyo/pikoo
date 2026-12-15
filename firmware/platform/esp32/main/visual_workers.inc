@@ -27,6 +27,7 @@ void graphics_task(void *) {
                         );
 #if PIKOO_DRIVER_JD9853
     if (display_ready) {
+      PowerManager::Lease panel(power, PowerManager::Display);
       board::lcd147::suspend(standby);
       if (!board::lcd147::transfer_healthy()) display_fault();
     }
@@ -38,18 +39,18 @@ void graphics_task(void *) {
 #if PIKOO_HAS_CAMERA
       camera_preview = false;
 #endif
-      vTaskDelay(pdMS_TO_TICKS(50));
+      park(health.display);
       continue;
     }
 #endif
     // USB-only A/B diagnosis; automatically recover animation after two
     // minutes. Does not change audio, model, volume or persistent
     // configuration.
-    if (started < display_pause_until.load()) {
+    if (const auto until = display_pause_until.load(); started < until) {
 #if PIKOO_HAS_CAMERA
       camera_preview = false;
 #endif
-      vTaskDelay(pdMS_TO_TICKS(50));
+      park(health.display, pdMS_TO_TICKS(until - started));
       continue;
     }
     pikoo::eyes::Input input{};
@@ -258,9 +259,17 @@ void rgb_task(void *) {
 #if PIKOO_HAS_CAMERA
         && !camera_active
 #endif
-    ) state.enabled = false;
+        && !board::rgb::temporary_effect(now()))
+      state.enabled = false;
 #endif
     board::rgb::tick(state, now());
+#if PIKOO_CAMERA_COMPANION
+    if (!state.enabled && board::rgb::park()) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      next = xTaskGetTickCount();
+      continue;
+    }
+#endif
     vTaskDelayUntil(&next, pdMS_TO_TICKS(board::rgb::RefreshMs));
   }
 }

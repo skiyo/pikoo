@@ -14,6 +14,10 @@ class HardwareProfilesTest(unittest.TestCase):
             with self.subTest(name=name):
                 profile = load_profile(name)
                 resolve(profile)
+        self.assertEqual({k['id']: k['pin']['line'] for k in self.audio['devices']['buttons']},
+                         {'conversation': 9, 'camera': 10, 'shutter': 11})
+        self.assertTrue(resolve(self.audio)['wake'])
+        self.assertFalse(self.audio['extensions']['wake'])
         self.assertTrue(resolve(self.audio)['sd'])
         self.assertFalse(self.audio['extensions']['sd'])
         self.assertFalse(resolve(load_profile('esp32s3-core'))['wifi'])
@@ -31,9 +35,9 @@ class HardwareProfilesTest(unittest.TestCase):
 
     def test_rejects_unknown_chip_and_conflicting_wiring(self):
         mutations = (
-            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='camera')),
+            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='shutter')),
             ('Invalid button id', lambda p: p['devices']['buttons'][1].update(id='agent')),
-            ('Expander line 9 conflict', lambda p: p['devices']['buttons'][1]['pin'].update(line=9)),
+            ('Expander line 10 conflict', lambda p: p['devices']['buttons'][1]['pin'].update(line=10)),
             ('Invalid button role', lambda p: p['devices']['buttons'][1].update(driver='gpio')),
             ('unknown driver', lambda p: p['devices']['rgb'].update(driver='fantasy-chip')),
             ('GPIO 38 conflict', lambda p: p['devices']['display']['panels'][0].update(cs=38)),

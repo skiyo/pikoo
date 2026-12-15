@@ -82,33 +82,31 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
   }
 }
 
-enum class Action { None, Shutter, Retake, Send, Cancel, Save };
+enum class Action { None, Library, Retake, Cancel, Save };
 
 // Drawing and hit testing share these rectangles in logical panel coordinates.
 constexpr Rect button(Panel size, Screen screen, Action action) {
   const bool wide = size.width > size.height;
   const int left = content(size).width;
   const bool review = screen == Screen::Review;
+  const bool answer = screen == Screen::Answer;
   const bool preview = screen == Screen::Preview;
-  if (action == Action::Cancel && (preview || review || screen == Screen::Sending))
+  if (action == Action::Cancel && (preview || review || answer || screen == Screen::Sending))
     return wide ? Rect{left + (review ? 1 : 24), 49, 44, 44}
                 : Rect{2, 243, 40, 48};
+  if ((preview && action == Action::Library) || (answer && action == Action::Retake))
+    return wide ? Rect{left + 24, 95, 44, 44} : Rect{45, 243, 40, 48};
   if (review && action == Action::Retake)
     return wide ? Rect{left + 47, 49, 44, 44} : Rect{45, 243, 40, 48};
   if (review && action == Action::Save)
     return wide ? Rect{left + 1, 96, 44, 48} : Rect{88, 243, 40, 48};
-  if (review && action == Action::Send)
-    return wide ? Rect{left + 47, 96, 44, 48} : Rect{130, 243, 40, 48};
-  if (preview && action == Action::Shutter)
-    return wide ? Rect{left + 14, 98, 64, 64} : Rect{94, 238, 64, 64};
   return {};
 }
 
 constexpr Action touch_action(Panel size, Screen screen, Point point) {
   if (content(size).contains(point))
     return Action::None;
-  for (auto action : {Action::Cancel, Action::Retake, Action::Send,
-                      Action::Save, Action::Shutter})
+  for (auto action : {Action::Cancel, Action::Retake, Action::Library, Action::Save})
     if (button(size, screen, action).contains(point))
       return action;
   return Action::None;

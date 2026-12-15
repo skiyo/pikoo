@@ -2,9 +2,9 @@
 
 [Documentation](../../../../docs/README.md) · [文档目录](../../../../docs/README.zh-CN.md)
 
-After “Hi, Pikoo” or a K2 press, these cues help a child tell when Pikoo is connecting and when Live is ready. Wait for the greeting to finish before asking a question. [Local wake](../../../../models/hi-pikoo/README.md) · [Session Skill](../SKILL.md)
+After “Hi, Pikoo” or a one-second K1 hold, these cues help a child tell when Pikoo is connecting and when Live is ready. Wait for the greeting to finish before asking a question. [Local wake](../../../../models/hi-pikoo/README.md) · [Session Skill](../SKILL.md)
 
-喊“Hi, Pikoo”或短按 K2 后，孩子可以听提示音判断设备正在连接，还是 Live 已接通。等问候结束再提问。[本地唤醒](../../../../models/hi-pikoo/README.zh-CN.md) · [会话 Skill](../SKILL.md)
+喊“Hi, Pikoo”或长按 K1 一秒 后，孩子可以听提示音判断设备正在连接，还是 Live 已接通。等问候结束再提问。[本地唤醒](../../../../models/hi-pikoo/README.zh-CN.md) · [会话 Skill](../SKILL.md)
 
 The preset embeds two synthesized, nonverbal cues as mono 16 kHz signed little-endian PCM16.
 

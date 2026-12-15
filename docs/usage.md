@@ -6,7 +6,7 @@ Start with a short spoken question on a configured voice board, or use USB below
 
 | Activity | First request | How to check it |
 |---|---|---|
-| Read a word | “Read this word.” | On Audio Board, review the picture together. Tap × to discard or make a fresh physical confirmation to send. |
+| Read a word | “Read this word.” | Tap K3 to capture. Inspect, discard with × or tap K3 again after review to send. |
 | Explore expressions | “Blink left.” | On DualEye, watch from the viewer's left. Without a board, see the [expression snapshots](dualeye.md#run-the-preview). |
 | Prepare a project | “Add cardboard to the shopping list.” | Read back the exact entry, then remove it when done. Lists are shared. |
 | Try a local record | Use the USB steps below. | Find the same ID after a restart. |
@@ -15,7 +15,7 @@ An adult can check [service settings](configuration.md) first. Voice needs Wi-Fi
 
 ## Choose your board
 
-Choose [Audio Board](audio-board.md) for K1, K2 and the touch display or [DualEye](dualeye.md) for BOOT and eye expressions. All boards support the USB exercise below. Start with [installation](getting-started.md) if `status` does not show Agent 3.
+Choose [Audio Board](audio-board.md) for K1, K2, K3 and the touch display or [DualEye](dualeye.md) for BOOT and eye expressions. All boards support the USB exercise below. Start with [installation](getting-started.md) if `status` does not show Agent 3.
 
 ## Try the local tools
 
@@ -113,6 +113,6 @@ python tools/device.py diagnose --port PORT --command 'extension volume on'
 
 ## Camera
 
-From standby, hold K1 to frame your shot, then press briefly to take it. Try discarding one with ×. To send a different shot, check the background, wait 600 ms after the full picture appears, then make a new press on K1 or tap the check mark. You can also save to a card before sending. [Camera controls](camera.md)
+Hold K2 and tap K3 to take a local picture. Try × to discard. For analysis wait until review finishes plus 600 ms and tap K3 again. Save separately. [Camera controls](camera.md)
 
-If you are already talking, keep asking questions while the picture is analyzed. Hold K2 to hang up and keep the picture. To stop analysis, briefly press K1 while sending. Closing the camera restarts the 20-second idle timer on an active call. [Voice and camera together](parallel-vision.md)
+Hold K1 to hang up without losing the photo. Touch × while sending to cancel. The 20-second idle timer continues in preview and review. [Voice and camera](parallel-vision.md)

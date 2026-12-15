@@ -77,6 +77,7 @@ public:
   bool clear_context();
   void standby(uint64_t now);
   void expire(uint64_t now);
+  uint64_t context_deadline() const { return expire_at_; }
   void resume(uint64_t now) {
     expire(now);
     expire_at_ = 0;

@@ -64,7 +64,7 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 | USB 文本或时间 | Wi-Fi、校时、`llm` | `agent ask 今天星期几` |
 | 语音任务 | 语音板上再配 `live` | 问候结束后询问设备设置 |
 | 天气与检索 | 在 LLM 基础上增加 `search` | 指定城市和日期，核对引用 |
-| 本机取景、拍摄和复核 | 圆板、可用的摄像头和能确认状态的屏幕 | 从待机用 K1 操作，无需在线服务或存储卡。 |
+| 本机拍照与复核 | 圆板、可用相机和可核验屏幕 | 长按 K2，短按 K3。无需在线服务或存储卡。 |
 | 识别一张已复核的照片 | Wi-Fi、校时和支持图片的 `openai_responses` LLM | [实体确认](camera.zh-CN.md)后才发送。仅看文字无需 Live。两项在线服务都可能计费。 |
 | 听答案并追问 | 在上述条件上再配 `openai_live` 和可用的音频设备 | [复用通话或与识图并行准备](parallel-vision.zh-CN.md)。独立自动播报跳过问候。 |
 

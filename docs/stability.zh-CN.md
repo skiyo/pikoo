@@ -17,28 +17,28 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 
 ### 怎样读一组回执
 
-以下虚构片段表示一次 K2 唤醒。问候请求已经发出，在截止时间前仍未收到有效语音。`file_read` 表示用户确认朗读作品后发起会话。安静环境下自行拨号，以及拆掉模块后接通即断开，两个现场问题都仍需实机证据才能定因。
+以下虚构片段表示一次 K1 唤醒。问候请求已经发出，在截止时间前仍未收到有效语音。`file_read` 表示用户确认朗读作品后发起会话。安静环境下自行拨号，以及拆掉模块后接通即断开，两个现场问题都仍需实机证据才能定因。
 
 ```text
-PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"wake_source":"K2","last_session_phase":"greeting","last_disconnect_reason":"greeting_timeout","greeting_requested":true,"greeting_audio_received":false}
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
+PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"wake_source":"K1","last_session_phase":"greeting","last_disconnect_reason":"greeting_timeout","greeting_requested":true,"greeting_audio_received":false}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1","value":1000}
 ```
 
 先采集会话记录，再静音做[记忆与存储卡诊断](usb.zh-CN.md)。静音会改变当前会话状态。
 
 | 观察到的信号 | 如何排查 |
 |---|---|
-| `boot_id` 改变 | 查看 `reset_reason` 对应的 ESP-IDF 复位类型和 `boot_auto_allowed`。只有 `ESP_RST_POWERON` 可触发开机拨号。不能凭复位类型推断电池或开关故障。 |
-| 同一 `boot_id` 下 `session_id` 增加 | 查看 `wake_source`。可能为 `power_on`、`keyword`、`K2`、`USB`、`photo_resume` 或 `file_read`。独立拍照确认识图可发起语音。通话中拍摄复用已有连接。 |
+| `boot_id` 改变 | 检查 `reset_reason`，所有复位都先待机，应有 `boot_auto_allowed=false`。 |
+| 新 `session_id` | 查看 `wake_source`，包括 `K1`、`USB`、选配 `keyword`、`photo_resume` 或 `file_read`。出现 `power_on` 应核对固件。 |
 | `keyword` | 对照命中的三帧均分 `wake_score_at_trigger` 和触发音频块的归一化 `wake_audio_rms`。后者表示数字信号电平，不能代表室内声压。检查 `wake_errors`、`audio_rx_errors` 和附近的设备提示音。 |
-| `K2` | 查看 `button_duration_ms` 和 `key_bus_error`。K1、K2 共用一次寄存器读取。读取失败或采样间隔超过 100 ms 后需先确认松键。 |
+| `K1` | 核对 `button_duration_ms` 至少为 1000，排查 `key_bus_error`。三键共用一次读取，失败或间隔超过 100 毫秒后必须松开。 |
 | 响过接通音 | 查看 `last_session_phase` 和 `last_disconnect_reason`。接通音只表明 Live 已报告启动。第一项结束原因保留到下次会话，清理动作不会覆盖它。 |
 | 没有问候 | 先看 `wake_source`，独立拍照播报会跳过问候。普通通话中 `greeting_requested` 表示问候指令写入成功，`greeting_audio_received` 表示收到有效语音。接通音期间提前收到语音时不会重复请求，可能出现 false / true。 |
 | 代理端仍有连接 | 分别看 `live_open` 和 `vision_stage`。圆板先停止真实麦克风上传并阻止继续发送。已连接的 WebSocket 最多等 400 毫秒正常关闭，随后中断阻塞的收发。网络仍可用时再给 TCP 留出 120 毫秒。[未完成的识图仍可使用 Wi-Fi](../firmware/platform/esp32/main/round_lifecycle.inc)。远端是否关闭要在代理端核对。 |
 | 接入外设后 TLS 出错 | 对比建连时片内 DMA 可用字节数 `dma_free` 和最大连续块 `dma_largest`。同次启动中 `dma_alloc_failures` 增加表示有 DMA 分配失败，需结合组件日志和会话阶段定位。CONNECT 200 只说明代理接受了隧道请求。 |
 | 任务或存储异常 | `session_progress` 表示会话循环近期有进展。`task_failures` 是[故障位图](../firmware/platform/esp32/main/task_health.hpp)。`memory_mode=session_only` 时参考[家庭数据恢复](context-memory.zh-CN.md)。 |
 
-保持供电时用 `boot_id` 和 `session_id` 配对。重启后事件环清空。对于启动保护，普通 NVS 维护连续未稳定启动次数和每轮启动首次写入的异常摘要。`previous_boot_fault` 是最近一次保存的异常，可能早于上一次启动。连续三次启动都未达到 30 秒稳定运行条件后，下一次启动保护待机，K2 和唤醒词仍可用。计数器不能可靠写入时也不自动拨号。软件复位、看门狗和欠压默认待机。
+重启会清空事件环。NVS 保留未稳定启动计数和每次异常启动的首个故障摘要。`previous_boot_fault` 可能早于上一次启动。稳定运行 30 秒后清除计数，启动记录不会触发通话。
 
 ## 从首个原因定位
 
@@ -52,15 +52,15 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `greeting_enqueue_failed`、`greeting_send_failed` | 区分本地排队失败和实际发送失败。 |
 | `greeting_timeout`、`greeting_drain_timeout`、`early_audio_full` | 首个有效音频限时 10 秒，从首个有效音频开始播放及排空再限 10 秒。提前到达的音频最多暂存约 2 秒。 |
 | `microphone_start`、`microphone_read`、`queue_overflow`、`*_stall` | 查看采音错误、队列编号和对应任务。修复后通过下一次主动唤醒验证可恢复性。 |
-| `standby`、`muted`、`K2_exit`、`K2_cancel` | 区分正常返回、静音、长按退出和连接中取消。问候尚无语音时短按 K2 会取消。 |
+| `standby`、`muted`、`K1_exit` | 正常返回、静音或手动挂断。长按 K1 也可以取消连接。 |
 
-问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。相机关闭后无有效交流 20 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
+问候失败保持停麦，尝试短音和琥珀色反馈后回待机，不自动重拨。提示音后为可选唤醒留 500 毫秒保护期。[时序](conversation-lifecycle.zh-CN.md)
 
 ## 可选硬件
 
 `display_health` 和 `camera_health` 使用 `not_probed`、`ready`、`missing`、`fault`、`disabled`、`recovering`。对应的 `*_present` 只有在就绪或缺失时返回布尔值，其他状态为 null。相机任务存在不等于检测到了传感器，语音启动不会主动打开镜头。
 
-SKU 30499 使用同模块 AXS5106L 的 I²C 应答辅助判断。复核还要求背光、传输、当前照片版本、完整渲染、至少 600 ms 展示和新实体确认。发送前重新检查模块。触控采样错误不能算松手。触控读数异常而模块仍应答时可用 K1。无法确认模块时停止照片发送。单向 SPI 无法检测所有黑屏、排线和背光故障，实际看不清照片时请取消。DMA 传输等待 120 ms，超时再等 250 ms，迟到完成后从整帧重画，否则隔离缓冲区并停刷，待下次启动重试。
+SKU 30499 需模块应答、传输正常、背光有效，每一步核对同一张完整渲染的照片。等待 600 毫秒后重新短按 K3。无屏幕禁止发送和保存。触控读取异常不算松手。
 
 ## 实机记录
 
@@ -79,19 +79,19 @@ python tools/stability.py audit matrix both.jsonl screen.jsonl camera.jsonl neit
 
 这些命令分场景使用。时长为示例，按实际进度调整。采集器每约 2 秒仅发送 `status`，只把允许字段写入新的私有文件。记录由操作员标注硬件组合。审计失败时查看 `errors`，缺测不能判通过。
 
-1. **安静待机**　从未静音、持续本地推理的待机状态开始。设备与主机都需记录满 72 小时，唤醒命中、联网、回铃和上传计数不得增加。超过 10 秒的空白、重启和推理停滞都不通过。USB 会改变供电条件，还需在实际电池场景复查。
-2. **本地命中隔离**　发送 `mute`，等到静音待机，再发送 `wake test on`、`unmute`。确认 `wake_test=true` 后开采集，等第一条记录后再喊唤醒词。至少一次命中，Wi-Fi、Live、回铃和上传均为零增量。测试模式 5 分钟自动到期，请提前完成并执行 `mute`、`wake test off`、`unmute`。
+1. **安静待机**　未静音、关闭唤醒和相机，确认 `microphone_mode=off`。设备和主机均记录满 72 小时。推理、命中、联网、采音、拨号、上传均不应增加。重启或超过 10 秒的采样空白不通过。另在断开 USB 时测电流。
+2. **本地命中隔离**　静音待机发送 `extension wake on`、`wake test on`、`unmute`，核对 `wake_test=true`、本地推理进度和至少一次命中。不得拨号、回铃或上传。五分钟内用 `mute`、`wake test off`、`extension wake default`、`unmute` 恢复。
 3. **连续会话**　在同一次启动内从待机开始，主动唤醒、等问候结束、完成对话并返回待机各 200 次。让采集器分别观察到聊天和待机。另由人核对延迟声音、串音和交互质量。
-4. **硬件矩阵**　分别以 `both`、`screen`、`camera`、`neither` 标记双外设、仅屏、仅相机、均无。每组冷开机、K2、唤醒词各 10 次，采集从开机前开始，每次保持运行超过 30 秒。仅计入实际进入聊天、已收到问候且麦克风开始上传的唯一会话。相机可能仍未探测，需人工核实装配。无屏另试 K1，确认 `camera_confirmed_requests` 始终为零。
-5. **独立故障实验**　在可控测试环境中让 Live 不返回问候、延迟首帧或断线，分别验证提示、真实 `uploaded_samples` 零增量和待机。单独验证音频输入输出故障、触控失效、无 SD、模型不可用时 K2 仍可用，以及连续短启动保护。家庭背景音与成人、儿童正常唤醒分开统计，只记录次数、时间和判定。人工检查复核画面和听感。
+4. **硬件矩阵**　按 `both`、`screen`、`camera`、`neither` 分组，每组分别用 K1、USB、显式启用的唤醒词呼叫各十次。另测每组十次上电零自动呼叫。
+5. **独立故障实验**　在可控测试环境中让 Live 不返回问候、延迟首帧或断线，分别验证提示、真实 `uploaded_samples` 零增量和待机。单独验证音频输入输出故障、触控失效、无 SD、模型不可用时 K1 仍可用，以及连续短启动保护。家庭背景音与成人、儿童正常唤醒分开统计，只记录次数、时间和判定。人工检查复核画面和听感。
 
 [主机测试](development.zh-CN.md)覆盖确定性模拟场景。实机通过还需要上述现场记录，真实服务连接可能产生费用。
 
 ### 验证圆板空闲道别
 
-关闭相机，等最后一句播完。没有新发言或任务时，检查 `interaction` 是否在 20 秒后进入 `farewell`。输入待判定时最多再等 3 秒。确认 `uploaded_samples` 停止增长，听到一次 Live 道别，播放排空后 `live_open` 变为假。道别本身限时 10 秒。
+分别在关闭相机、取景、复核和结果页验证。发言和任务结束后，空闲 20 秒进入 `farewell`，再过最多 10 秒回待机。确认识图后等播报结束再计时，确认通话退出后画面保留。
 
-启用且就绪时听辨“Hi, Pikoo”，确认扬声器播出的唤醒词没有触发重拨。禁用唤醒时检查是否省略提醒。另试播报道别时短按 K2 恢复对话，再长按 K2 直接挂断。
+启用唤醒且就绪时听辨“Hi, Pikoo”，否则应提醒长按第一个按钮。长按 K1 直接挂断，确认不会再自动呼叫。
 
 ## 同板相机与语音验收
 
@@ -118,11 +118,17 @@ python tools/stability.py audit camera-chat camera-chat.jsonl
 
 ### 用同一块板对比两个版本
 
-1. 使用同一块板、相同光照、曝光和场景。在没有通话的条件下，分别计时从操作 K1 到看到首帧的耗时。固件提供 `camera_first_frame_ms` 时也一并记录。审计按 `camera_display_frames` 增量和设备经过的时间计算各段帧率，取中位数 `median_fps`。使用等长采样窗口，新版中位数至少达到基线的 90%。若旧版会自动关闭或缺少计数器，另取相同短时段独立计帧，注明方法。新版仍需完成两组各 30 分钟检查。两种本地模式都要求 Live 尝试、识图确认和音频上传样本为零增量。
-2. 在同一通已建立的对话中用 K1 完成 100 次拍摄，每次之间重拍。采集期间保持通话。确认双向语音清楚、麦克风标志可见。工具检查采样间的上传进度、连接计数、队列异常和播放间断。另行关闭相机，保持安静，核对 20 秒空闲道别。
-3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K2，检查只显示文字，不重新拨号。  让一段播报跨过提交后 15 秒，确认没有提前挂断，排空后再开麦。连续追问两次，核对回复和上传计数。挂断后在同一结果页用 K2 重开，检查只补发一次引用文字，确认次数不增加。
+1. 使用同一块板、相同光照、曝光和场景。在没有通话的条件下，分别计时从操作 K2 到看到首帧的耗时。固件提供 `camera_first_frame_ms` 时也一并记录。审计按 `camera_display_frames` 增量和设备经过的时间计算各段帧率，取中位数 `median_fps`。使用等长采样窗口，新版中位数至少达到基线的 90%。若旧版会自动关闭或缺少计数器，另取相同短时段独立计帧，注明方法。新版仍需完成两组各 30 分钟检查。两种本地模式都要求 Live 尝试、识图确认和音频上传样本为零增量。
+2. 在同一次通话中用 K3 拍摄 100 次，每次触屏重拍。保持交谈避免正常超时。核对收音、播放、队列错误、帧率和重连。最后保持取景并停止说话，核对 20 秒道别。
+3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K1，检查只显示文字，不重新拨号。  让一段播报跨过提交后 15 秒，确认没有提前挂断，排空后再开麦。连续追问两次，核对回复和上传计数。挂断后在同一结果页用 K1 重开，检查只补发一次引用文字，确认次数不增加。
 4. 连续取消和重拍 100 次，核对 `vision_cancelled`、`vision_stale` 并听辨是否混入旧答案。分别断开 Live、在正常通话中模拟识图失败，确认重试都要新手势。用 256 KiB JPEG 同时执行普通推理，记录 `internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` 和 `http_deferred`，对比旧版语音与识图时延。要求无复位、卡死和未经确认的上传。
 
 通话内拍摄 100 次这组使用重拍即可完成，全程可以不发送照片。在线识图另做一组，事先确认发送次数，选取不含隐私的拍摄对象。**取消无法撤回已发送的数据。** [追踪交付事件](usb.zh-CN.md#相机与语音诊断) · [主机静默检查](development.zh-CN.md#相机和语音的静默回归)
 
 定时采样无法证明实际播报内容，也可能漏掉两次采样间的短暂变化。请同时检查事件轨迹、屏幕和实际听感。[操作](camera.zh-CN.md) · [任务协作](architecture.zh-CN.md)
+
+## 功耗验收
+
+启用服务前先运行 `button check`，逐一短按三键，核对键帽、松键和组合键。两枚长按键各开关 100 次，拍照和确认 100 组。覆盖提前按 K3、跨页按键和压键启动，要求误传为零。长按达到一秒后 150 毫秒内应出现反馈。
+
+比较 `bdd51e5` 与候选固件，保持装壳、电池电压、卡片和设置相同。断开 USB，在电池供电路径用外部电流表记录平均值、峰值、测量时长与唤醒配置。待机低于 10 mA 是目标值。实测 500 次休眠恢复，连续 72 小时无意外拨号、重启、任务停滞或持续内存泄漏。复核 USB 重连、屏幕与音频恢复、取景中位帧率下降不超过 10%。USB 计数和虚拟时钟测试无法证明电池电流或续航。

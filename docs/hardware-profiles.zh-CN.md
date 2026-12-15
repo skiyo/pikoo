@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB |
 | `waveshare-dualeye-1.28` | `wifi`、`button`、`audio`、`volume`、`wake`、`display` | 这些插件默认启用；语音需配置并解除静音 | 非触摸版，BOOT、两块 GC9A01 圆屏，ES7210／ES8311 |
-| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 默认关闭外，其余默认启用 | K1、K2 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC |
+| `waveshare-audio-v1.1` | `wifi`、`button`、`audio`、`volume`、`wake`、`display`、`touch`、`rgb`、`sd`、`camera` | 除 `sd` 和 `wake` 默认关闭外，其余默认启用 | K1、K2、K3 经 TCA9555，SKU 30499 对应 JD9853／AXS5106L；灯环为七颗 WS2812，卡槽为单线 SDMMC |
 
 圆板采用 `camera_companion`，双眼板和最小板采用 `companion`。接线、服务配置和运行设置决定[可用性](capabilities.zh-CN.md)。[会话时序](conversation-lifecycle.zh-CN.md)
 
@@ -79,8 +79,8 @@ touch check
 
 - **Core 最小板：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
 - **DualEye：** 检查本地唤醒、BOOT 手势、两眼显示、音量及独立左右动作。记录模型策略和镜像。
-- **圆板** 在开启唤醒并关闭相机后，对比两次待机采样。应看到 `microphone_mode: local_wake`、`live_open: false`，且 `uploaded_samples` 不变。分别验证冷启动问候、本地唤醒、K2 通话和断线恢复。关闭相机后再试熄屏对话。显示与触控样例在屏幕点亮时检查。用测试卡检查挂载、卸载、恢复和缺卡报错。
-  - 安装相机后，分别试[从待机和通话中操作 K1](parallel-vision.zh-CN.md)。前者应只在本地取景，后者应保留原有语音连接。
+- **圆板**　复位后检查默认 `microphone_mode: off`，没有 Wi-Fi、Live 或唤醒推理。长按 K1 通话。另测启用唤醒后的状态、触控和可移除存储。
+  - 安装相机后，分别试[从待机和通话中操作 K2](parallel-vision.zh-CN.md)。前者应只在本地取景，后者应保留原有语音连接。
   - 无屏或无法确认复核条件时，检查保存和发送图片均不能成功。另行验证语音。[逐组记录硬件组合](stability.zh-CN.md)。
 
 [验证结果](release.zh-CN.md)要注明 PCB 修订、插件组合、固件版本及源码提交或二进制哈希。

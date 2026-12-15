@@ -56,6 +56,7 @@ void memory_tick(uint64_t at) {
   summary_token = token;
   summary_scope = request.scope;
   summary_pending = std::move(request);
+  xTaskNotifyGive(backend_handle);
 }
 void observe_playback(uint64_t at, bool closing = false) {
   if (!family_ready || !active || muted || net_down || overflow)
@@ -75,6 +76,7 @@ void cancel_backend() {
   backend.cancel();
   backend_token = backend.token();
   backend_scope = backend.scope();
+  if (backend_handle) xTaskNotifyGive(backend_handle);
   std::lock_guard<std::mutex> lock(backend_mutex);
   backend_requests.clear();
   backend_results.clear();
@@ -110,6 +112,7 @@ void backend_task(void *) {
       }
     }
     if (have) {
+      PowerManager::Lease lease(power, PowerManager::Backend);
       if (summary) {
         backend_http = true;
         auto result = client.request(request, agent_config.network,
@@ -152,7 +155,8 @@ void backend_task(void *) {
         backend_results.push_back(std::move(result));
     } else {
       client.idle(backend_scope);
-      vTaskDelay(pdMS_TO_TICKS(10));
+      if (!backend_scope) client.close();
+      ulTaskNotifyTake(pdTRUE, backend_scope ? pdMS_TO_TICKS(1000) : portMAX_DELAY);
     }
   }
 }

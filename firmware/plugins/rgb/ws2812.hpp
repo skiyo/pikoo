@@ -11,6 +11,8 @@ struct Status {
 };
 
 esp_err_t init();
+bool park();
+bool temporary_effect(uint64_t now);
 void tick(Snapshot state, uint64_t now);
 void notify(Feedback feedback, uint64_t now);
 bool test(std::string_view effect, uint64_t now);

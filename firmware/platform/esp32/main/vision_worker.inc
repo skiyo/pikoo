@@ -35,7 +35,10 @@ bool acquire_http(bool vision, uint64_t deadline,
     if (!deferred) {
       ++vision_deferred;
       deferred = true;
-      if (vision) drop_idle_http = true;
+      if (vision) {
+        drop_idle_http = true;
+        if (backend_handle) xTaskNotifyGive(backend_handle);
+      }
       else client.close();
     }
     vTaskDelay(pdMS_TO_TICKS(20));
@@ -54,6 +57,7 @@ void vision_task(void *) {
       job = std::move(*vision_pending);
       vision_pending.reset();
     }
+    PowerManager::Lease lease(power, PowerManager::Vision);
     auto &result = job.result;
     const auto id = result.request_id;
     if (acquire_http(true, job.deadline, vision_token, id, client)) {

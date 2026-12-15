@@ -13,7 +13,11 @@ struct PhotoDisplay {
   uint64_t shown = 0;
   uint32_t rendered = 0;
 };
-struct PhotoEvent { PhotoAction action; uint32_t revision; };
+struct PhotoEvent {
+  PhotoAction action;
+  uint32_t revision;
+  unsigned card = 0;
+};
 std::mutex photo_mutex;
 PhotoDisplay photo_display;
 std::deque<PhotoEvent> photo_events;
@@ -64,11 +68,11 @@ void publish_photo(std::shared_ptr<const pikoo::camera::Image> image = {},
   camera_active = photo_flow.stage() != PhotoStage::Idle;
   photo_events.clear();
 }
-void local_photo_action(PhotoAction action, uint32_t revision) {
+void local_photo_action(PhotoAction action, uint32_t revision, unsigned card = 0) {
   std::lock_guard<std::mutex> lock(photo_mutex);
   if (action != PhotoAction::None && revision == photo_display.revision &&
       photo_events.size() < 4)
-    photo_events.push_back({action, revision});
+    photo_events.push_back({action, revision, card});
 }
 bool speak_photo_on_ready();
 void reset_photo();

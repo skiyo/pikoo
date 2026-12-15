@@ -37,7 +37,7 @@ sequenceDiagram
 
 If screen-off returns `busy`, report the volume change and explain why the screen stayed on. Do not roll back or repeat the first action. To turn the screen off, close the camera first.
 
-A request to read a label also has distinct outcomes. The [camera tool](plugin-sdk.md#4-asynchronous-camera) can report that the picture is ready for review. Only a new physical gesture can authorize sending it. The [vision worker and Live](parallel-vision.md) then report text and speech separately.
+For “Read this label”, the [camera tool](plugin-sdk.md#4-asynchronous-camera) can report a live preview. Tap K3 for a still and again after review to send. [Vision and Live](parallel-vision.md) handle text and narration separately.
 
 ## From spoken request to finished work
 
@@ -72,7 +72,7 @@ sequenceDiagram
 ## 1. What enters the task
 
 - **Voice.** Live receives a compact capability summary at connection. The session assembles transcript fragments. Body candidates wait for a 2.5-second quiet window so a trailing negation or quotation can be considered. Keywords route work to reasoning. A tool call still needs authorization.
-- **USB.** In muted standby, `agent ask` sends a text task to the backend. `agent memory` accesses the store directly. Buttons and touch use the interaction preset. A K1 review confirmation cannot be synthesized by the model.
+- **USB.** In muted standby, `agent ask` sends a text task to the backend. `agent memory` accesses the store directly. Buttons and touch use the interaction preset. A K3 review confirmation cannot be synthesized by the model.
 - **Context.** The backend reads the latest user utterance. Relevant household records can be added as untrusted reference text. Earlier city mentions can help with a forecast. Neither previous replies nor stored records grant permission for a new action.
 
 ## 2. How a call becomes an action
@@ -87,7 +87,7 @@ Starting at −6 dB with a −4 dB ceiling, a +3 dB request can reach only −4 
 |---|---|
 | One backend delegation | 4 model rounds, up to 4 calls per response. Normally 30 s overall, 60 s for guarded weather requests. |
 | Search or extraction | 8 s, or 28 s for a forecast search, capped by remaining task time |
-| Asynchronous display or camera control | Up to 6.5 s before the shutter. Capture has 18 s plus 500 ms for display, bounded by the task deadline. |
+| Asynchronous screen or camera control | Up to 6.5 s for the tool. A physical shot has its own 18 s capture budget. |
 | [Photo review and vision](camera.md) | Voice continues during review without a viewing timer. Allow 20 s for network setup and 25 s for a confirmed request. |
 
 Interrupting invalidates pending work and changes the playback generation. An expired or stale [ToolTask](plugin-sdk.md) cannot deliver a second result. If speech cuts out, read the state before trying again. A new call ID can cause a second relative change.

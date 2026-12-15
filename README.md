@@ -32,9 +32,9 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 
 ### Take a picture without leaving the conversation
 
-On [Audio Board](docs/audio-board.md), hold K1 and frame a leaf. Press K1 once for a still. You can keep looking at the picture until you decide what to do. Save it to a card, share it with the vision service, or discard it. Saving and sharing each need their own gesture.
+Hold **K2** on [Audio Board](docs/audio-board.md) for one second. Frame a leaf, then tap **K3**. Review it without a time limit. Touch Save for a local copy or wait 600 ms after the image finishes drawing and tap K3 again to share just this frame.
 
-**Already talking?** The call and microphone stay on during review. Ask another question while the image is processed. The answer can appear on screen first and be spoken during a pause. The idle timer pauses with the camera open. Hold K2 to hang up without losing the picture.
+**Want to talk too?** Hold **K1** for a second to start or stop Live. After 20 quiet seconds Pikoo says goodbye even with the camera open. A confirmed request holds the timer through narration. The picture stays on screen.
 
 **Starting in standby?** Local preview keeps the radio and microphone off. Confirming analysis can start both vision and Live, with potential charges. [Try the controls](docs/camera.md) · [See how the services cooperate](docs/parallel-vision.md)
 
@@ -80,7 +80,7 @@ All three use ESP32-S3, 16 MiB Flash, 8 MiB octal PSRAM, USB, Agent Core and SQL
 
 | Profile | Voice and wake | Display and input | Files |
 |---|---|---|---|
-| [Audio Board v1.1](docs/audio-board.md) | Yes | K1/K2, light ring, optional rear touch display and camera | microSD, off by default |
+| [Audio Board v1.1](docs/audio-board.md) | Yes | K1/K2/K3, light ring, optional rear touch display and camera | microSD, off by default |
 | [DualEye 1.28](docs/dualeye.md) | Yes | BOOT and two round eye displays, no camera | None |
 | [ESP32-S3 Core](docs/local-agent.md) | Off | USB, optional Wi-Fi for text | None |
 
@@ -90,7 +90,7 @@ Four [core capabilities](firmware/core/README.md) cover device state, memory, ti
 
 ### Hi Pikoo wake model
 
-Both voice boards detect “Hi, Pikoo” locally in ordinary unmuted standby when wake is enabled. Use K2 while the standalone camera is open. Similar sounds can trigger the detector. [Model card and limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
+Audio Board boots into standby with the mic, ring, display, Wi-Fi and wake detector off by default. Hold K1 to talk. USB `extension wake on` enables local “Hi, Pikoo” detection at the cost of continuous capture and inference. DualEye retains its default local wake. [Limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
 
 ## Try it yourself
 

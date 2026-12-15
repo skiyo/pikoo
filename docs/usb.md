@@ -22,6 +22,8 @@ Pass one line of up to 511 UTF-8 bytes to `--command`, or enter the line directl
 |---|---|---|
 | `status` | All | Read `diag: board=…` and `PIKOO_EXTENSIONS`. Compare boot, wake source and first failure. |
 | `session trace` | All, especially Audio Board | Read up to 64 events since boot. Pair boot and session IDs. |
+| `power status` | Audio Board | Local state, current CPU MHz, USB host, PM references and activity mask |
+| `power stats` | Audio Board | Sleep count, cumulative sleep and awake ms, resume errors |
 | `agent capabilities` · `agent state` | All, maintenance | Read `PIKOO_DEVICE`. Compare advertised actions with current readiness. |
 | `mute` · `unmute` | Mute on all, unmute on configured voice boards | Stop capture or re-enable local listening. Recheck `muted` after each. |
 | `wake` · `stop` · `end` | Voice boards | Request a Live call, interrupt current output, or end and clear context. Check `state` and `upload`. |
@@ -31,7 +33,7 @@ Pass one line of up to 511 UTF-8 bytes to `--command`, or enter the line directl
 
 ```text
 diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 ```
 
 ## Camera and voice diagnostics
@@ -135,3 +137,16 @@ For structured actions use [body.py](usage.md) with the [tool reference](family-
 | `reboot` | Discard volatile context. Recheck the port after restart. |
 
 [Configuration](configuration.md) · [Backup formats](storage.md) · [Troubleshooting](troubleshooting.md)
+
+## Reading power diagnostics
+
+Both read-only commands return `PIKOO_POWER`. Check `pm` and `meter` before using the counters. `locks` counts Pikoo performance leases, each holding maximum frequency and preventing automatic sleep. `blockers` adds the active flags below. A USB data host (`usb_host=1`) and driver locks can prevent automatic sleep even at zero. `cpu_mhz` is a live sample taken during USB activity. Use an external meter to measure current.
+
+| Bits | Meaning |
+|---|---|
+| 1, 2, 4, 8 | Live, camera, vision, library |
+| 16, 32, 64, 128 | Network, audio, local wake, display |
+| 256, 512, 1024 | SD operation, SQLite operation, backend |
+| 2048, 4096, 8192 | USB maintenance, startup, sensor |
+
+Use `button check` for 15 seconds of action suppression. A 1 indicates a pressed key. Look for K1.hold, K2.hold or K3.short and release all keys afterward. Check `session trace` for debounced edges such as `K1_down` and `K1_up`. The release `value` is the duration in milliseconds. Tapping K1 or K2 only records these edges. Compare `status` fields `audio_powered`, `key_guard`, `wake_listening`, `sd_retries` and `sd_generation` with [acceptance checks](stability.md).

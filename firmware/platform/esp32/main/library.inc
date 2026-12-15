@@ -13,7 +13,7 @@ std::mutex shelf_lock;
 ShelfPage shelf;
 std::atomic<uint32_t> shelf_revision{0}, shelf_shown{0};
 std::atomic<uint64_t> shelf_at{0}, shelf_event{0};
-std::atomic<bool> shelf_request{false};
+
 enum class Page {
   Closed,
   Consent,
@@ -114,15 +114,17 @@ void home() {
   library.pages.clear();
   library.selected = {};
   library.card = current_card();
-  if (!files_allowed)
+  if (!sd_enabled)
+    show_page(Page::Notice, "请通过 USB 启用 SD 插件", "x");
+  else if (!files_allowed)
     show_page(Page::Consent,
-              "SD 卡文件可由持卡人读取。\n保存照片及创作成品？\n按 K1 同意，点 "
+              "SD 卡文件可由持卡人读取。\n保存照片及创作成品？\n短按 K3 同意，点 "
               "× 返回",
               "x");
   else if (!library.card)
     show_page(Page::Notice, "请检查 SD 卡并重新挂载", "x");
   else
-    show_page(Page::Home, "本机文件\n\n  相册       我的作品\n长按 K1 拍照",
+    show_page(Page::Home, "本机文件\n\n  相册       我的作品\n长按 K2 退出",
               "awx");
 }
 void request_item(MediaJob::Kind kind) {
@@ -255,7 +257,7 @@ void library_result(MediaJob &job) {
       return;
     }
     library.spoken = 0;
-    show_page(Page::Reading, "正在朗读\n按 K2 或点 × 停止", "x");
+    show_page(Page::Reading, "正在朗读\n长按 K1 或点 × 停止", "x");
     round_connect(RoundPrompt::None, now(),
                   {Source::Reading, stream_epoch, now()});
     return;
@@ -274,18 +276,26 @@ void library_result(MediaJob &job) {
   paginate();
 }
 void library_tick(uint64_t at) {
+  if (shelf_exit.exchange(false) && shelf_open) {
+    const bool reading = reader_pending();
+    close_library();
+    if (reading) round_standby();
+    return;
+  }
   if (shelf_request.exchange(false) && !shelf_open && !local_wake_test() &&
 #if PIKOO_HAS_CAMERA
       photo_flow.stage() == PhotoStage::Idle &&
 #endif
-      sd_enabled && round_policy.phase() == RoundPhase::Standby && !active &&
+      round_policy.phase() == RoundPhase::Standby && !active &&
       module_seen && display_enabled && touch_ready) {
     screen_sleep = false;
+    check_media();
     home();
     sync_capture();
   }
   if (!shelf_open)
     return;
+  if (library.page == Page::Notice && !library.card && current_card()) home();
   auto event = shelf_event.exchange(0);
   char c = char(event & 255);
   if (!library_gate(uint32_t(event >> 8)))
@@ -361,11 +371,11 @@ void library_tick(uint64_t at) {
   } else if (library.page == Page::Picture || library.page == Page::Text) {
     if (c == 'd')
       show_page(Page::Remove,
-                "删除当前文件？记忆保留\n按 K1 确认\n" + library.selected.title,
+                "删除当前文件？记忆保留\n短按 K3 确认\n" + library.selected.title,
                 "x");
     else if (c == 'r' && library.page == Page::Text)
       show_page(Page::Confirm,
-                "仅将本篇发送给语音服务\n按 K1 确认朗读\n" +
+                "仅将本篇发送给语音服务\n短按 K3 确认朗读\n" +
                     library.selected.title,
                 "x");
     else if (library.page == Page::Text) {

@@ -6,7 +6,7 @@
 
 | Symptom | First comparison |
 |---|---|
-| A child tries “Hi, Pikoo” and gets no greeting | Try BOOT on DualEye or K2 on Audio Board. If that works, check mute and the [wake detector](../models/hi-pikoo/README.md). A missed wake and a failed service connection need different checks. |
+| No greeting after “Hi, Pikoo” | Check BOOT on DualEye or hold K1 on Audio Board. Audio Board starts with local wake off by default. Check mute and the plugin before testing recognition. |
 | Pikoo talks but cannot wink | Check for DualEye, a ready display and `eyes` in [capabilities](capabilities.md). Audio Board has a status panel. |
 | I see a photo but hear no answer | Read `photo_stage`. [Separate review, transfer and playback](#photo-or-voice) before deciding whether to retry. |
 | A tool is missing from the model request | Compare the [manifest and Skill](../firmware/plugins/README.md), board settings and latest request. Rebuild after changing a Skill. |
@@ -30,13 +30,13 @@ Use [read-only USB diagnostics](usb.md#camera-and-voice-diagnostics) first. Each
 | Symptom | What to check | Next action |
 |---|---|---|
 | Preview disappears near 30 seconds | Check the actual flashed revision. The new controller has no viewing timer. A missing frame for 6 seconds or a display fault can still close it. | Check `camera_error`, `camera_preview`, panel health and the first frame. Reopen after the worker recovers. |
-| Voice ends but the picture remains | Look for K2, mute, a network error or a provider limit. A 20-second idle farewell should be paused. | Use K2 if you want voice again. A new K1 press in review would request analysis. |
-| `review` and no transfer | Was the picture fully visible for 600 ms? Check `confirmation_ready` and module presence. A press begun too early is invalid. | Release both keys and the screen. If the picture is clear and you want to send, make a new gesture. |
+| Call ends, photo remains | Check the 20-second quiet timer, K1, mute and network. | Hold K1 to talk. Tap K3 on a reviewed photo only to request analysis. |
+| Review stays open | Check the display, `confirmation_ready` and 600 ms delay. | Release all keys. Tap K3 again only when ready to share. |
 | `VISION UNAVAILABLE` or `NO VISION` | Check `vision_worker`, the camera build, and [image support](configuration.md#pick-the-services-for-a-task). | Use an image-capable Responses endpoint. Text chat alone does not test this path. |
 | `OFFLINE` or `VISION NETWORK` | Check Wi-Fi and clock first, then TLS and proxy reachability. A Live failure can leave vision working. | Keep the photo in review while diagnosing. No automatic image retry occurs. |
 | `NO MEMORY` or `SEND TIMEOUT` | Compare `http_deferred`, internal heap, largest block and audio queue errors. The 25 s budget includes queueing. | Let other work settle before explicitly trying again. |
 | `CHECK AUTH`, `VISION BUSY` or `VISION FAILED` | Check `camera_http_status`. 401/403 concern image service authorization, 429 means throttling. A 2xx response can still lack usable text. | Check the LLM endpoint and response format privately. Avoid repeated confirmations. |
-| Photo text appears but speech or follow-up fails | For a standalone photo, check `vision_offered` → `vision_accepted` → `vision_audio_ms` → `vision_drained` → `chat`. | At 15 seconds after submission, `vision_ack_timeout` indicates no receipt and `vision_audio_timeout` a receipt without confirmed voice. A further 30 seconds from first voice without drain gives `vision_drain_timeout`. Inspect `vision_pending_pcm` and `vision_quiet_ms`. Check `vision_live_error` for service failure. Tap K2 on the same result page to start a call without re-uploading. |
+| Photo text appears but speech or follow-up fails | For a standalone photo, check `vision_offered` → `vision_accepted` → `vision_audio_ms` → `vision_drained` → `chat`. | At 15 seconds after submission, `vision_ack_timeout` indicates no receipt and `vision_audio_timeout` a receipt without confirmed voice. A further 30 seconds from first voice without drain gives `vision_drain_timeout`. Inspect `vision_pending_pcm` and `vision_quiet_ms`. Check `vision_live_error` for service failure. Tap K1 on the same result page to start a call without re-uploading. |
 | The screen will not sleep | The speaker can continue while `display_power` returns `busy` during camera use. | [Close the camera](camera.md#controls-and-time-limits) first, then request sleep. |
 
 A locally saved file does not prove a vision submission. A vision answer does not prove the SD write. [Verify a saved file](files.md).
@@ -79,7 +79,7 @@ Record the board, firmware version, status and `PIKOO_EXTENSIONS`. Redact privat
 | Dark display during chat | `screen_sleep` and `brightness_percent` | Ask to turn on the screen first, then adjust brightness. |
 | Body command not applied | Actual tool receipt, Live routing and reasoning errors | Query actual state before retry; use a stable USB call ID for relative retries |
 | Wrong display orientation | Saved mounting direction | Use `rotate 90` or `rotate 270` on DualEye. Audio Board also accepts `rotate 0` and `rotate 180` |
-| K1 shows `CAMERA NOT READY` | Inspect `camera`, `camera_error`, display readiness and brightness | Power off before checking the J3 ribbon and module. Use `button check` to verify the physical input |
+| K2 shows `CAMERA NOT READY` | Inspect `camera`, `camera_error`, display readiness and brightness | Power off before checking the J3 ribbon and module. Use `button check` to verify the physical input |
 | Preview fails after a call | Look for `cam_dma_config` and a 16384-byte allocation failure in USB logs | Build with `CONFIG_CAMERA_PSRAM_DMA=y`. Existing build directories can retain old settings. Set `PIKOO_BUILD_DIR` to a fresh directory and use the same path for the installer. |
 | USB powers the board but no icon appears | `display_usb_host`, cable data support and panel brightness | Test a data cable directly. The onboard light indicates charging |
 | Card does not mount | `sd`, `sd_error` and `sd_busy` | Enable `sd` and check again after the mount attempt |
@@ -92,9 +92,9 @@ The transfer utility requires muted standby with upload disabled. It requests th
 
 ## Wake and audio diagnosis
 
-Check the board ID and `PIKOO_EXTENSIONS` in `status`. For Audio Board, verify audio and wake readiness, then cold-start it on battery or say “Hi, Pikoo” in standby. Wait for Live. A dropped call leaves local camera controls available. For another call with the camera open, press K2. Close the camera to resume local wake detection. At idle, run `button check` over USB and press K1 and K2 separately within 15 seconds. `PIKOO_BUTTON` reports conversation and camera transitions (1 for short, 3 for hold) without executing the gestures. Inspect `conversation_key_ready`, `camera_key_ready`, `last_key_action`, `photo_stage` and `confirmation_ready` in status. Use `button check off` to exit early. When USB-C is connected, the battery ON/OFF switch only changes whether the battery is connected. For screen/touch issues, check SKU 30499, orientation and `touch check`. The SPI panel can report ready with the display unplugged. The following wake check is for DualEye.
+Check board ID and `PIKOO_EXTENSIONS` in `status`. On Audio Board verify audio and hold K1 for a second. Local preview and review work offline.
 
-Test the complete “Hi, Pikoo” phrase in a quiet setting at a natural distance. A short press can distinguish a wake-detection issue from a network/conversation issue. Repeatedly shouting the phrase, changing thresholds blindly or playing synthetic clips does not establish natural wake reliability. Check microphone openings, speaker wiring and final-enclosure acoustics. Sound tests should be explicitly planned; normal desktop checks are silent.
+For a wake-word test explicitly enable the plugin. Compare with a long K1 press to separate acoustic and network issues. Use a natural distance and inspect the microphone opening.
 
 For intermittent gaps, record whether queue underruns, frame-send errors, reconnects or heap pressure occur. A desktop latency number is not the provider latency on your Wi-Fi. Do not claim a fix based only on an eye animation or a successful HTTP request.
 

@@ -156,6 +156,14 @@ void play_round_prompt(uint32_t request) {
   std::deque<Pending> pending;
   while (true) {
     health.playback.beat(now());
+#if PIKOO_CAMERA_COMPANION
+    if (!awake && !tx_enabled && !prompt_pending() && !tone_request &&
+        !diagnostic_tone && pending.empty()) {
+      board::playback_idle(false);
+      park(health.playback);
+      continue;
+    }
+#endif
     if (tone_request.exchange(false)) {
       std::vector<int16_t> tone(1280);
       for (int i = 0; i < 1280; i++)
@@ -195,7 +203,7 @@ void play_round_prompt(uint32_t request) {
     if ((request & PromptMask) && request != prompt_complete.load())
       play_round_prompt(request);
 #endif
-    const bool keep_output_ready = awake.load() && !muted.load();
+    const bool keep_output_ready = !PIKOO_CAMERA_COMPANION && awake.load() && !muted.load();
     if (keep_output_ready && !net_down) {
       const auto generation = board::generation();
       const auto before = board::playback_errors();
@@ -328,6 +336,13 @@ void capture_task(void *) {
   unsigned failures = 0;
   while (true) {
     health.capture.beat(now());
+#if PIKOO_CAMERA_COMPANION
+    if (!board::microphone_active()) {
+      failures = 0;
+      park(health.capture);
+      continue;
+    }
+#endif
     const auto epoch = stream_epoch.load();
     const bool wake_only = local_wake_capture();
     if (board::capture(pcm.data(), count)) {
@@ -349,6 +364,7 @@ void capture_task(void *) {
           xQueueReset(wake_queue);
           xQueueSend(wake_queue, &local, 0);
         }
+        xTaskNotifyGive(process_handle);
       }
     } else {
       if (!board::microphone_active()) failures = 0;
@@ -417,9 +433,8 @@ void processing_task(void *) {
     }
     if (!uploading) {
       used = 0;
-      // Do not spend a sixth of a 30 ms inference period sleeping on
-      // queued microphone data. Still yield to idle and the watchdog.
-      vTaskDelay(pdMS_TO_TICKS(local_wake_capture() ? 1 : 5));
+      if (!local_wake_capture() || !uxQueueMessagesWaiting(wake_queue))
+        park(health.processing);
       continue;
     }
 #endif
@@ -464,6 +479,7 @@ void processing_task(void *) {
           used = 0;
           if (!xQueueSend(upload_queue, &u, 0))
             fail_queue(8);
+          else xTaskNotifyGive(sender_handle);
           upload_peak_frames =
               std::max(upload_peak_frames.load(),
                        size_t(uxQueueMessagesWaiting(upload_queue)));

@@ -172,11 +172,11 @@ void language_tests() {
       {"关闭相机", "close the camera", "camera_control",
        R"({"action":"close"})"},
       {"帮我拍一张", "take a photo", "camera_control",
-       R"({"action":"capture"})"},
+       R"({"action":"open"})"},
       {"看看这是什么", "what is this", "camera_control",
-       R"({"action":"capture"})"},
+       R"({"action":"open"})"},
       {"读一下这页书", "read this page", "camera_control",
-       R"({"action":"capture"})"},
+       R"({"action":"open"})"},
       {"停一下", "stop talking", "body_perform",
        R"({"action":"stop_speaking"})"},
       {"待机", "go to sleep", "body_perform", R"({"action":"sleep"})"},
@@ -219,7 +219,7 @@ void language_tests() {
   assert(
       !TurnPolicy("帮我拍一张并发送").eligible("camera_control", upload.get()));
   assert(
-      !TurnPolicy("打开摄像头")
+      !TurnPolicy("帮我拍一张并发送")
            .eligible("camera_control", parse(R"({"action":"capture"})").get()));
   for (auto question : {"我的购物清单里有什么", "待办清单有哪些", "what is in my shopping list?"}) {
     const TurnPolicy turn(question);

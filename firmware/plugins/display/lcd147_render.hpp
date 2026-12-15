@@ -175,10 +175,10 @@ inline uint16_t fade(uint16_t color, unsigned step) {
 inline uint16_t key_pixel(Point p, Rect box, Action action, const View &view) {
   const int x = p.x - box.x - box.width/2, y = p.y - box.y - box.height/2;
   const int r = x*x + y*y;
-  if (action == Action::Shutter) {
-    if (r <= 22*22 || (r >= 25*25 && r <= 28*28))
-      return White;
-    return Rail;
+  if (action == Action::Library) {
+    if (r > 19*19) return Rail;
+    const int ax = std::abs(x), ay = std::abs(y);
+    return ax <= 10 && ay <= 8 && (ax >= 9 || ax <= 1 || ay >= 7) ? White : Key;
   }
   if (action == Action::Save) {
     if (r > 19 * 19)
@@ -187,17 +187,6 @@ inline uint16_t key_pixel(Point p, Rect box, Action action, const View &view) {
                 (std::abs(y + std::abs(x) - 4) <= 1 && std::abs(x) <= 6) ||
                 (y >= 8 && y <= 9 && std::abs(x) <= 8);
     return icon ? (view.save_ready && view.fade == 6 ? White : Muted) : Key;
-  }
-  if (action == Action::Send) {
-    const int edge = std::max(0, std::abs(x) - std::max(0, box.width / 2 - 22));
-    if (edge*edge + y*y > 22*22)
-      return Rail;
-    const int dx = x;
-    const bool tick = (dx >= -8 && dx <= -2 && std::abs(y - dx - 7) <= 2) ||
-                      (dx >= -2 && dx <= 8 && std::abs(y + dx - 3) <= 2);
-    if (tick)
-      return Background;
-    return view.fade < 6 ? Key : 0x4EB2;
   }
   if (r > 19*19)
     return Rail;
@@ -284,6 +273,13 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
   const auto action = touch_action(size, view.screen, p);
   if (action != Action::None)
     return key_pixel(p, button(size, view.screen, action), action, view);
+  if (view.screen == Screen::Preview || view.screen == Screen::Review) {
+    const bool preview = view.screen == Screen::Preview;
+    const int x = wide ? (preview ? center - 21 : center + 7) : (preview ? 93 : 130);
+    const int y = wide ? (preview ? 149 : 117) : 264;
+    if (text_at(p, preview ? "K3 SNAP" : "K3 GO", x, y))
+      return preview || view.fade == 6 ? White : Muted;
+  }
   if (view.screen == Screen::Sending) {
     const int y = wide ? 116 : 266;
     for (int dx : {-12, 0, 12}) {
@@ -367,7 +363,7 @@ inline uint16_t artwork(Point p, Panel size, const View &view, Frame frame,
     if (p.y < 48 && (size.width <= size.height || p.x >= content(size).width))
       return header(p, size, view);
     if (view.screen == Screen::Answer)
-      return Background;
+      return content(size).contains(p) ? Background : controls(p, size, view);
     const int center = size.height / 2;
     if (view.animated() && std::abs(p.y - center) < WaveRadius)
       return wave_pixel(p, size, view);

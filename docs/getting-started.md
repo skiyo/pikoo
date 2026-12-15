@@ -115,4 +115,4 @@ See [Firmware and USB](firmware.md) for upgrades and recovery or [Troubleshootin
 
 ## Hand the device over together
 
-Show the child how to interrupt a reply. Practice muting with BOOT on [DualEye](dualeye.md) or the USB mute command on [Audio Board](audio-board.md). For a private [camera exercise](camera.md), end any startup call, hold K1 to frame a blank card, press K1 briefly to take a picture and tap × to discard it. Pressing K1 again on the review screen can send the picture online. Choose an activity from [What Pikoo can do](../README.md#what-pikoo-can-do).
+Show how to mute with BOOT on [DualEye](dualeye.md) or USB `mute` on [Audio Board](audio-board.md). On Audio Board hold K1 for a second to start or hang up. Practice local preview with K2 and a K3 tap, then discard with ×.

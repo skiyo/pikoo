@@ -117,14 +117,7 @@ void tick_device_action(uint64_t at) {
       round_policy.phase() != RoundPhase::Chat || voice_exit)
     return done("unavailable");
   auto stage = photo_flow.stage();
-  if (op.action == "capture" && op.started && op.shot) {
-    if (!photo_flow.matches(op.shot)) return done("cancelled");
-    if (stage == PhotoStage::Capture) return;
-    if (stage == PhotoStage::Review && photo_snapshot().rendered == op.shot)
-      return done(nullptr, "review");
-    if (stage == PhotoStage::Review) return;
-    return done("cancelled");
-  }
+  if (op.action == "capture") return done("physical_K3_required");
   if (stage != PhotoStage::Idle && stage != PhotoStage::Preview)
     return done("busy");
   if (op.action == "close") {
@@ -135,7 +128,7 @@ void tick_device_action(uint64_t at) {
       done(nullptr, "closed");
     return;
   }
-  if (op.action != "capture" && op.action != "open")
+  if (op.action != "open")
     return done("permission_denied");
   if (!op.started) {
     screen_sleep = false;
@@ -150,18 +143,7 @@ void tick_device_action(uint64_t at) {
     op.stable = 0;
     return;
   }
-  if (op.action == "open")
-    return done(nullptr, "preview");
-  if (!op.stable)
-    op.stable = at;
-  if (at - op.stable < 250 || voice_exit || wakes.pending())
-    return;
-  // Complete this tool only after the matching JPEG reaches the panel.
-  // Further consent is local and never blocks an Agent delegation.
-  take_photo(at);
-  op.shot = photo_flow.photo();
-  if (!op.shot) return done("unavailable");
-  op.ticket.deadline = std::min(backend.deadline(), photo_flow.deadline() + 500);
+  return done(nullptr, "preview");
 #else
   done("unavailable");
 #endif

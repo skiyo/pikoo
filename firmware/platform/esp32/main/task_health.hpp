@@ -7,8 +7,11 @@
 // A pulse is progress through a loop, not just a valid task handle.
 struct TaskPulse {
   std::atomic<uint32_t> last{0};
-  void beat(uint64_t ms) { last = uint32_t(ms); }
+  std::atomic<bool> parked{false};
+  void beat(uint64_t ms) { last = uint32_t(ms); parked = false; }
+  void park() { parked = true; }
   bool late(uint64_t ms, uint32_t limit) const {
+    if (parked) return false;
     const auto elapsed = int32_t(uint32_t(ms) - last.load());
     return elapsed > int32_t(limit);
   }

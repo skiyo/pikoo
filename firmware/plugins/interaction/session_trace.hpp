@@ -5,13 +5,13 @@
 #include <mutex>
 
 namespace pikoo::diagnostic {
-constexpr bool auto_dial(bool power, uint8_t previous_unstable) {
-  return power && previous_unstable < 3;
+constexpr bool auto_dial(bool, uint8_t) {
+  return false; // All resets enter standby, including a clean power-on.
 }
-enum class Source { None, Power, Keyword, K2, USB, Photo, Button, Reading };
+enum class Source { None, Power, Keyword, K1, USB, Photo, Button, Reading };
 constexpr const char *name(Source source) {
   constexpr const char *names[] = {"none",   "power_on", "keyword",
-                                   "K2",     "USB",      "photo_resume",
+                                   "K1",     "USB",      "photo_resume",
                                    "button", "file_read"};
   return names[unsigned(source)];
 }
@@ -41,7 +41,7 @@ public:
   void post(Wake w) {
     std::lock_guard<std::mutex> guard(lock_);
     if (!next_ || int32_t(w.epoch - next_.epoch) > 0 ||
-        (w.epoch == next_.epoch && (w.source == Source::K2 ||
+        (w.epoch == next_.epoch && (w.source == Source::K1 ||
          (next_.source == Source::Keyword && w.source == Source::USB))))
       next_ = w;
   }

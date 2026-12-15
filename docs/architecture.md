@@ -20,7 +20,7 @@ The same [Agent Core](../firmware/core/README.md) runs the three experimental bo
 flowchart TD
     B["Board JSON · pins, buses and roles"] --> G["Profile resolver"]
     G --> D["Chip drivers · ES8311, OV5640, JD9853"]
-    G --> I["Interaction preset · BOOT or K1/K2"]
+    G --> I["Interaction preset · BOOT or K1/K2/K3"]
     D <--> P["ESP32 platform · tasks and buses"]
     D --> X["Plugins · volume, camera, display"]
     M["plugin.json and SKILL.md"] --> K["Build-time catalog"]
@@ -47,7 +47,7 @@ Follow a wink through the diagram. The [DualEye profile](../firmware/boards/wave
 | Interaction presets | `firmware/plugins/interaction/` | Input handling and wearable ringback, greeting, microphone and standby timing |
 | Public plugin SDK | `sdk/plugin/` | C++ plugin readiness, tool registration, Skills and execution receipts |
 
-The Audio Board binds K1 (TCA9555 P11) to `camera` and K2 (P12) to `conversation`. Either input can also use direct GPIO under `camera_companion`. The `companion` preset keeps the DualEye BOOT and gaze interaction. The hardware profile selects the display controller, native panel layout and `display_view` separately for the supported dual-round and single-panel layouts.
+Audio Board samples K1 (`conversation`, EXIO9), K2 (`camera`, EXIO10) and K3 (`shutter`, EXIO11) in one TCA9555 port read. The `camera_companion` session task owns transitions. DualEye retains BOOT and its `companion` preset.
 
 The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 

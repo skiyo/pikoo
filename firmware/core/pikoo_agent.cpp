@@ -762,7 +762,9 @@ bool LiveAgent::announce(bool farewell, bool wake_available) {
       if (config_.language.compare(0, 2, "zh") == 0)
         instruction += " 例如：那我先休息啦。需要我的时候，喊一声 Hi, Pikoo 就好。";
     } else {
-      instruction += "Do not suggest a wake phrase.";
+      instruction += "Do not suggest a wake phrase. Tell them to long-press the first button.";
+      if (config_.language.compare(0, 2, "zh") == 0)
+        instruction += " 例如：那我先休息啦，需要我的时候，长按第一个按钮叫我就好。";
     }
   }
   set_text(message.get(), "content", instruction);

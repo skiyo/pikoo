@@ -3,6 +3,9 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" PIKOO_VERSION LIMIT_COUNT 1)
 set(PROJECT_VER "${PIKOO_VERSION}" CACHE STRING "Firmware version")
 include(platform/esp32/hardware.cmake)
+if(PIKOO_BOARD STREQUAL "waveshare-audio-v1.1")
+  set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.audio.defaults")
+endif()
 list(APPEND EXTRA_COMPONENT_DIRS
   "${CMAKE_CURRENT_SOURCE_DIR}/core"
   "${CMAKE_CURRENT_SOURCE_DIR}/platform/esp32/main"

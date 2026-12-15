@@ -15,7 +15,7 @@
 | [`audio`](../plugins/audio/plugin.json) · [Skill](../plugins/audio/SKILL.md) | 麦克风收音、扬声器播放。用 `device_status` 查看麦克风当前用途。 | 两块语音板 | — |
 | [`wake`](../plugins/wake/plugin.json) · [Skill](../plugins/wake/SKILL.md) | 音频可用且未静音时，在本机检测唤醒词。 | 两块语音板 | — |
 | [`volume`](../plugins/volume/plugin.json) · [Skill](../plugins/volume/SKILL.md) · [C++](../plugins/volume/plugin.hpp) | 按增益或百分比调节，限幅并报告保存结果。 | 两块语音板 | `body_set_audio` |
-| [`button`](../plugins/button/plugin.json) · [Skill](../plugins/button/SKILL.md) | 用 BOOT 或 K1、K2 处理实体按键手势。模型不能代替按键。 | 两块语音板 | — |
+| [`button`](../plugins/button/plugin.json) · [Skill](../plugins/button/SKILL.md) | 用 BOOT 或 K1、K2、K3 处理实体按键手势。模型不能代替按键。 | 两块语音板 | — |
 | [`session`](../plugins/interaction/plugin.json) · [Skill](../plugins/interaction/SKILL.md) · [C++](../plugins/interaction/plugin.hpp) | 通过 `body_perform` 结束对话、打断或静音。 | 两块语音板 | — |
 | [`display`](../plugins/display/plugin.json) · [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | 调节背光或开关屏幕。圆板相机开启时，熄屏请求返回 `busy`。 | 两块语音板 | `display_power` · `body_set_display` |
 | [`eyes`](../plugins/eyes/plugin.json) · [Skill](../plugins/eyes/SKILL.md) · [C++](../plugins/eyes/plugin.hpp) | 通过 `body_perform` 眨眼、改变视线和表情。 | DualEye | — |

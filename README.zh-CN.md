@@ -32,9 +32,9 @@
 
 ### 拍照时还可以接着聊
 
-在[圆板](docs/audio-board.zh-CN.md)上长按 K1，对准一片树叶，短按 K1 拍下照片。可以慢慢看，再决定存到卡上、发给视觉服务，或者丢弃。保存和发送分别确认。
+在[圆板](docs/audio-board.zh-CN.md)上长按 **K2** 一秒，对准树叶，短按 **K3** 拍照。可以慢慢看。点保存会在本机存一份，想识图则等照片完整显示 600 毫秒后再短按一次 K3。
 
-**已经在聊天？** 复核时通话和收音继续，等识图时可以先问别的。答案可以先显示在屏幕上，等对话有空隙再播报。相机打开期间暂停空闲挂断。长按 K2 结束通话，照片还在。
+**拍照时也想聊天？** 长按 **K1** 一秒开关 Live。取景时也能聊天，20 秒无交流会道别，画面保留。已确认的识图会等播报完成再计时。
 
 **从待机开始？** 本地取景不启动无线网络和麦克风。确认识图后，视觉和 Live 两项服务可能同时启动并计费。[动手试试](docs/camera.zh-CN.md) · [看两项服务如何配合](docs/parallel-vision.zh-CN.md)
 
@@ -80,7 +80,7 @@ flowchart TD
 
 | 板型 | 语音与唤醒 | 画面与操作 | 文件 |
 |---|---|---|---|
-| [Audio Board v1.1](docs/audio-board.zh-CN.md) | 支持 | K1/K2、灯环、可选背部触屏和相机 | microSD，默认关闭 |
+| [Audio Board v1.1](docs/audio-board.zh-CN.md) | 支持 | K1/K2/K3、灯环、可选背部触屏和相机 | microSD，默认关闭 |
 | [DualEye 1.28](docs/dualeye.zh-CN.md) | 支持 | BOOT 和双圆屏表情，无相机 | 无 |
 | [ESP32-S3 Core](docs/local-agent.zh-CN.md) | 默认关闭 | USB，可加 Wi-Fi 做文本实验 | 无 |
 
@@ -90,7 +90,7 @@ flowchart TD
 
 ### Hi Pikoo 唤醒模型
 
-两块语音板启用唤醒后，在未静音的普通待机状态下本地检测“Hi, Pikoo”。独立取景时用 K2 开启语音。近音可能误触。[模型卡与限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
+圆板上电待机，默认关闭麦克风、灯环、屏幕、Wi-Fi 和唤醒检测。长按 K1 开始对话。通过 USB 执行 `extension wake on` 可恢复本地“Hi, Pikoo”检测，会持续采音、推理并增加耗电。双眼板保留原有默认唤醒。[模型限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
 
 ## 动手试试
 

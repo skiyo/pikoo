@@ -49,9 +49,9 @@ void set_round_network(bool enabled) {
 #endif
 }
 
-void round_standby() {
+void round_standby([[maybe_unused]] bool keep_library = false) {
 #if PIKOO_LIBRARY
-  close_library();
+  if (!keep_library) close_library();
 #endif
   history.finish(now(), muted ? "muted" : "standby");
   camera_hint_until = 0;
@@ -85,18 +85,24 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
 #if PIKOO_HAS_CAMERA
   // A deliberate restart on the same result page may restore the quoted
   // text to the new session. It must never replay the image or narration.
-  if ((cause.source == Source::K2 || cause.source == Source::USB) &&
+  if ((cause.source == Source::K1 || cause.source == Source::USB) &&
       photo_flow.stage() == PhotoStage::Answer && photo_answer && photo_voice.offered) {
     photo_voice.user_start();
     photo_voice.restore_context = true;
   }
 #endif
   history.begin(cause);
+#ifdef ESP_PLATFORM
+  signal_workers();
+#endif
   close_code = 0;
   interaction.reset();
   session.stop();
   session.state = State::Connecting;
   request_prompt(audio_ready && audio_enabled ? prompt : RoundPrompt::None);
+#if PIKOO_HAS_SD
+  check_media();
+#endif
   set_round_network(!muted && audio_enabled && !agent_config.live.url.empty());
 }
 

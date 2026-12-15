@@ -49,60 +49,70 @@ class Button {
    uint64_t changed_ = 0, pressed_ = 0, last_click_ = 0;
 };
 
-// Round preset. A chord consumes both clicks until both switches have
-// settled up. The conversation hold remains an unconditional exit.
-struct KeyEvents {
-  bool camera_down = false, camera_up = false, voice_down = false, voice_up = false;
-  Button::Action camera = Button::None, voice = Button::None;
-  bool chord = false;
-  uint32_t duration = 0;
-};
-
-class KeyPair {
+// One gesture owns the entire interval through stable release. Remember
+// the first raw edge so bounce cannot move K3 into a later confirmation.
+class ThreeKeys {
  public:
-  void reset(uint64_t at) {
-    *this = KeyPair{};
-    active_at_ = at;
-  }
-  KeyEvents update(bool camera, bool voice, uint64_t at) {
-    KeyEvents e;
-    // Release debounce starts on the first poll that sees both keys up.
-    // Clearing the chord at the last down poll can leak a late short click.
-    if (camera || voice || camera_ || voice_)
-      active_at_ = at;
-    if (!armed_) {
-      if (!camera && !voice && at - active_at_ >= 25)
-        armed_ = true;
-      return e;
+  enum class Event { None, Voice, Camera, Shutter };
+  struct Result {
+    Event event = Event::None;
+    bool shutter_down = false, blocked = true;
+    // Debounced physical edges are diagnostic data even for inert taps.
+    unsigned pressed = 0, released = 0;
+    uint32_t duration = 0;
+  };
+  void reset() { *this = ThreeKeys{}; }
+  bool idle() const { return armed_ && !key_; }
+  Result update(bool voice, bool camera, bool shutter, uint64_t now) {
+    if (!sampled_ || now - sample_ > 100) { reset(); edge_ = now; }
+    sample_ = now;
+    sampled_ = true;
+    Result r;
+    const unsigned mask = unsigned(voice) | (unsigned(camera) << 1) |
+                          (unsigned(shutter) << 2);
+    if (mask != raw_) {
+      raw_ = mask;
+      edge_ = now;
     }
-    // Bind a new gesture to the first physical down edge. Contact bounce
-    // must not move it past the review guard or into another photo.
-    e.camera_down = camera && !camera_ && (!released_ || at - released_ >= 25);
-    if (!camera && camera_)
-      released_ = at;
-    e.voice_down = voice && !voice_;
-    e.camera_up = !camera && camera_;
-    e.voice_up = !voice && voice_;
-    if ((camera || camera_) && (voice || voice_))
-      overlap_ = true;
-    camera_ = camera;
-    voice_ = voice;
-    e.camera = shutter_.update(camera, at);
-    e.voice = talk_.update(voice, at);
-    if (e.voice == Button::Press) e.duration = talk_.duration();
-    if (overlap_) {
-      e.chord = true;
-      e.camera = Button::None;
-      if (e.voice != Button::Hold)
-        e.voice = Button::None;
-      if (!camera && !voice && at - active_at_ >= 25)
-        overlap_ = false;
+    if ((mask & (mask - 1)) || (key_ && mask && key_ != mask))
+      armed_ = false;
+    if (!mask) {
+      if (now - edge_ < 25) return r;
+      if (armed_ && key_ && valid_) {
+        r.released = key_;
+        r.duration = uint32_t(edge_ - start_);
+      }
+      if (r.released && !fired_) {
+        if (key_ == 4 && r.duration < 1000) r.event = Event::Shutter;
+        if (key_ != 4 && r.duration >= 1000)
+          r.event = key_ == 1 ? Event::Voice : Event::Camera;
+      }
+      key_ = 0;
+      fired_ = valid_ = false;
+      armed_ = true;
+      r.blocked = false;
+      return r;
     }
-    return e;
+    if (!armed_) return r;
+    if (!key_) {
+      key_ = mask;
+      start_ = now;
+      r.shutter_down = mask == 4;
+    }
+    if (!valid_ && now - edge_ >= 25) {
+      valid_ = true;
+      r.pressed = key_;
+    }
+    if (valid_ && !fired_ && now - start_ >= 1000) {
+      fired_ = true;
+      r.duration = uint32_t(now - start_);
+      if (key_ != 4) r.event = key_ == 1 ? Event::Voice : Event::Camera;
+    }
+    return r;
   }
  private:
-  Button shutter_{true}, talk_{true};
-  uint64_t active_at_ = 0, released_ = 0;
-  bool armed_ = false, overlap_ = false, camera_ = false, voice_ = false;
+  uint64_t sample_ = 0, edge_ = 0, start_ = 0;
+  unsigned raw_ = 0, key_ = 0;
+  bool sampled_ = false, armed_ = false, fired_ = false, valid_ = false;
 };
 } // namespace pikoo

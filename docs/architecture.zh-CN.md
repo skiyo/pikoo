@@ -20,7 +20,7 @@
 flowchart TD
     B["板型 JSON · 引脚、总线与角色"] --> G["板型解析器"]
     G --> D["芯片驱动 · ES8311、OV5640、JD9853"]
-    G --> I["交互预设 · BOOT 或 K1/K2"]
+    G --> I["交互预设 · BOOT 或 K1/K2/K3"]
     D <--> P["ESP32 平台 · 任务与总线"]
     D --> X["插件 · 音量、相机、屏幕"]
     M["plugin.json 与 SKILL.md"] --> K["编译期目录"]
@@ -47,7 +47,7 @@ flowchart TD
 | 交互预设 | `firmware/plugins/interaction/` | 挂件的回铃、问候、开麦与退场时序，以及用户输入的处理策略 |
 | 公共插件 SDK | `sdk/plugin/` | C++ 插件就绪状态、工具注册、Skill 和执行回执 |
 
-圆板上的 K1、K2 分别接 TCA9555 的 P11、P12，对应 `camera` 和 `conversation`。两个角色都可以接直连 GPIO，继续使用 `camera_companion`。`companion` 保留 DualEye 的 BOOT 和双眼交互。屏幕驱动、原生面板几何和 `display_view` 在配置里分别指定，当前支持对应的双圆屏和单屏布局。
+圆板一次读取 TCA9555 端口获得 K1（`conversation`，EXIO9）、K2（`camera`，EXIO10）和 K3（`shutter`，EXIO11）。`camera_companion` 的会话任务负责状态切换。双眼板保留 BOOT 与 `companion` 预设。
 
 硬件基线为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 

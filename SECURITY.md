@@ -10,7 +10,7 @@ An adult chooses the providers in [device configuration](docs/configuration.md).
 |---|---|
 | Say the wake phrase | The detector recognizes a phrase. It cannot authenticate a parent or identify a child. |
 | Ask Pikoo to remember a preference | Anyone using the device may recall the record. Relevant text can enter later model requests. Avoid private details. |
-| Review a photo | Inspect the whole frame. Tap × to discard. K1 or the check mark confirms sending. Anyone holding the device can make this choice. |
+| Review a photo | Anyone holding the device can confirm. Inspect the entire frame. Tap × to discard or tap K3 again after review to send. |
 | Ask a web question | Query text goes to the selected provider. Check answers and sources together. |
 
 [Tool authorization](docs/capabilities.md) checks the latest request and the proposed action. It does not verify age or provide a separate parental account. Consider what each provider receives before enabling a service.
@@ -42,7 +42,7 @@ flowchart TD
 | Instructions, household profile, credentials | Private configuration in Flash | Role instructions and relevant profile lines may enter requests. Credentials authenticate configured endpoints. | Replace the complete private configuration through USB. Voice cannot rewrite it. |
 | Saved facts, progress and lists | Shared SQLite records | Selected context to Live or reasoning. A selected city or query can go to Search. | Check ID and scope before forgetting. Disabling new notes keeps existing ones. |
 | Camera image | Pending JPEG in RAM. Only Save creates a card copy. | Configured `llm` receives one confirmed JPEG and the relevant question over HTTPS. | Review the whole frame. Save and analyze independently. |
-| Visual observation | Temporary text for display and follow-up | Live may receive quoted text from analysis. The JPEG stays out of Live. | Hold K2 to hang up. Cancel a pending image separately. |
+| Visual observation | Temporary text for display and follow-up | Live may receive quoted text from analysis. The JPEG stays out of Live. | Hold K1 to hang up. Cancel a pending image separately. |
 | Authored work | Finished file on an authorized card | The LLM creates text. Reading a selected work sends it to Live after confirmation. | Confirm reading and deletion separately. |
 | Backups | Private files on the host | Anyone with access to a copy | Protect or retire copies independently. A full restore can revive deleted records. |
 
@@ -58,9 +58,9 @@ Explicit memory, activity notes and family lists live in onboard Flash. USB loca
 
 ### Camera and microphone controls on Audio Board
 
-- **Local only.** End any call first. From standby, K1 can open the camera and take a photo without activating Wi-Fi. Touch Save for a readable card copy. To share the picture, wait 600 ms after full display and make a separate confirmation with K1 or the check mark.
-- **During a call.** The mic can keep sending sound through capture, review and analysis. The camera pauses idle hangup. Hold K2 to end the call. This leaves an already confirmed image request running. To stop that request, briefly press K1 or tap × while sending. Already transmitted bytes cannot be withdrawn.
-- **After standalone confirmation.** The device can open Live while the image is processed. It sends generated silence until the answer has played and drained. Pressing K2 can start a conversation sooner. Both services may charge. [Compare the two paths](docs/parallel-vision.md)
+- **Offline photo.** End any existing call. Hold K2 and tap K3 for a local still. Touch Save to make a readable card copy. Upload requires a separate K3 tap after 600 ms of full review.
+- **While chatting.** The mic may upload audio. Preview and review leave the 20-second farewell timer running. Hold K1 to end voice. Touch × during sending to stop analysis. Sent data cannot be recalled.
+- **Standalone analysis.** After confirmation the board may connect to vision and Live in parallel. Live receives synthetic silence until narration drains. Both services may charge. [Compare paths](docs/parallel-vision.md)
 - **After the answer.** Follow-ups use text. A new photo needs its own confirmation. To keep a written conclusion, ask explicitly and check the memory receipt. Deleting a note leaves any card copy intact. [Manage files](docs/files.md)
 
 ### Diagnostics and backups

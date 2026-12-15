@@ -40,6 +40,7 @@ bool enqueue_control(std::string s) {
   if (observation_control) control.observation = observation_allowed.load();
 #endif
   control_queue.push_back(std::move(control));
+  if (sender_handle) xTaskNotifyGive(sender_handle);
   return true; // Accepted by the bounded TX queue, not a delivery receipt.
 }
 bool send_wire(const std::string &s, uint32_t connection,
@@ -157,6 +158,7 @@ void end_socket() {
     if (can_close) {
       const auto until = now() + 400;
       close_on_sender = true;
+      xTaskNotifyGive(sender_handle);
       while (close_on_sender && now() < until && network_ready())
         vTaskDelay(1);
       close_on_sender = false;
@@ -384,6 +386,8 @@ void begin(bool replace_socket = true) {
     return;
   }
   tx_enabled = true;
+  kick_playback();
+  if (sender_handle) xTaskNotifyGive(sender_handle);
   if (esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, socket_event, nullptr) != ESP_OK ||
       esp_websocket_client_start(ws) != ESP_OK) {
     history.finish(now(), "websocket_start");

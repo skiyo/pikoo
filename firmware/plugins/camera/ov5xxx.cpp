@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "ov5xxx.hpp"
 #include "hardware_io.hpp"
+#include "power_manager.hpp"
 #include "hardware_profile.hpp"
 #include "esp_camera.h"
 #include "esp_heap_caps.h"
@@ -20,6 +21,7 @@ enum class Mode { Off, Preview, Photo };
 Mode mode = Mode::Off; // Only the worker owns the sensor and driver buffers.
 int64_t orientation_ready_us = 0; // Camera worker only, same clock as frame start.
 TaskHandle_t worker = nullptr;
+std::atomic<bool> parked{true};
 std::atomic<bool> preview_requested{false}, sensor_ok{false};
 std::atomic<uint32_t> heartbeat{0};
 std::atomic<uint32_t> shot{0}, previews{0}, photos{0};
@@ -200,6 +202,9 @@ void run(void *) {
   std::shared_ptr<uint16_t> spare;
   while (true) {
     heartbeat = uint32_t(now());
+    parked = false;
+    {
+    PowerManager::Lease lease(power, PowerManager::Sensor);
     const auto id = shot.load();
     if (id && id != previous_shot) {
       spare.reset();
@@ -251,18 +256,31 @@ void run(void *) {
       spare.reset();
       preview_timing.idle();
     }
+    }
+    if (!preview_requested && (!shot || shot == previous_shot) && mode != Mode::Preview) {
+      parked = true;
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      heartbeat = uint32_t(now());
+      parked = false;
+      continue;
+    }
     const auto delay = pdMS_TO_TICKS(preview_timing.wait_ms(now()));
     ulTaskNotifyTake(pdTRUE, delay ? delay : 1);
   }
 }
 
 void notify() {
-  if (worker)
+  if (worker) {
+    if (parked.load()) {
+      heartbeat = uint32_t(now());
+      parked = false;
+    }
     xTaskNotifyGive(worker);
+  }
 }
 } // namespace
 
-bool progressing(uint64_t at) { return int32_t(uint32_t(at) - heartbeat.load()) < 8000; }
+bool progressing(uint64_t at) { return parked || int32_t(uint32_t(at) - heartbeat.load()) < 8000; }
 bool start() {
   heartbeat = uint32_t(now());
 #if CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM

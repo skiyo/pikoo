@@ -56,7 +56,9 @@ static tflite::MicroInterpreter *interpreter;
 static tflite::MicroMutableOpResolver<19> resolver;
 static int slices = 0;
 static pikoo::WakeDecision<PIKOO_WAKE_ROLLING> decision;
-bool wake_init() {
+// Frontend, resolver and tensor arena are singletons. A failed setup
+// must not register operators twice or allocate another arena on each toggle.
+static bool load_wake_model() {
   FrontendConfig cfg{};
   FrontendFillConfigWithDefaults(&cfg);
   cfg.window.size_ms = 30;
@@ -128,6 +130,10 @@ bool wake_init() {
   ESP_LOGI("wake", "model ready; arena=%u",
            unsigned(interpreter->arena_used_bytes()));
   return true;
+}
+bool wake_init() {
+  static const bool available = load_wake_model();
+  return available;
 }
 size_t wake_arena_used_bytes() {
   return interpreter ? interpreter->arena_used_bytes() : 0;

@@ -8,7 +8,7 @@
 
 | 实验 | 核对部件 | 第一个可观察结果 |
 |---|---|---|
-| [相机和语音](audio-board.zh-CN.md) | K1、K2、背屏、触控和相机模组 | 待机时长按 K1，确认有活动画面，无需发送图片。 |
+| [相机和语音](audio-board.zh-CN.md) | 三键、背部触屏、相机 | 待机长按 K2 查看本地取景。 |
 | [表情](dualeye.zh-CN.md) | BOOT、两块屏和安装方向 | 对照示例图检查聆听与静音的表情。 |
 | [最小板 USB](local-agent.zh-CN.md) | 原生 USB 数据口 | 读到所选板型和可用动作。 |
 
@@ -18,7 +18,7 @@
 
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
-| 用户键 | K1 相机、K2 对话，分别接 TCA9555 P11、P12，低电平有效 |
+| 用户键 | K1 语音、K2 相机、K3 快门，分别接 TCA9555 P11、P12、P13，低电平有效 |
 | 电池 ON/OFF 拨杆 | 切换电池供电。拨到 OFF 时，USB-C 仍可给板子供电 |
 | 功放／显示复位／触控复位 | TCA9555 P10／P00／P01 |
 | I²C／I²S | SDA11／SCL10；MCLK12／BCLK13／WS14／ADC15／DAC16 |
@@ -30,7 +30,7 @@
 
 Core 最小板使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
-[圆板 JSON](../firmware/boards/waveshare-audio-v1.1.json)是构建用的接线定义。`devices.buttons` 将 K1（`line: 9`）绑定到 `camera`，K2（`line: 10`）绑定到 `conversation`。K3 保留。USB 图标只在数据主机连接时显示。电池拨杆管电池供电，板载充电灯显示充电电路状态。实物 OV5640 共用板载 I²C，总线地址为 `0x3c`。当前 DVP 接线保留原生 USB。
+[板型配置](../firmware/boards/waveshare-audio-v1.1.json)中，`devices.buttons` 的 `conversation`、`camera`、`shutter` 分别对应扩展线 9、10、11。先用 USB `button check` 核对键帽再实测。
 
 ## DualEye 板卡与接线
 
@@ -60,8 +60,8 @@ Core 最小板使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显�
 ## 初次上电顺序
 
 1. 用稳定 USB 供电，确认串口、板型和固件。按[快速开始](getting-started.zh-CN.md)完成备份和离线检查。
-2. DualEye 核对两块圆屏和 BOOT。圆板核对 K1、K2 和扬声器接口，再按可选面板 SKU 核对亮屏和触控。Core 最小板直接检查 USB 和本地记忆。
-3. 配好语音所需服务后，从低音量验证播放、唤醒或 K2 对话。面板方向见[板型页](hardware-profiles.zh-CN.md)。
+2. 双眼板核对 BOOT 和两块屏。圆板核对 K1、K2、K3、扬声器和选配屏幕。Core 核对 USB 与本地记忆。
+3. 配好语音所需服务后，从低音量验证播放、唤醒或 K1 对话。面板方向见[板型页](hardware-profiles.zh-CN.md)。
 4. 按目标板型的外壳条件复查供电、压线、板温及声学，再记录结果。
 
 ## 记录哪些条件

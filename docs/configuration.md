@@ -64,7 +64,7 @@ Include the file on subsequent configuration updates or keep the corresponding f
 | USB text or time | Wi-Fi, synced clock, `llm` | `agent ask What day is it?` |
 | Spoken tasks | Add `live` on a voice board | Wait for the greeting, ask about a setting |
 | Weather and web | Add `search` to LLM access | Ask for a named city and date, check sources |
-| Frame, capture and review locally | Audio Board with a working camera and verifiable display | From standby use K1. No online service or card is required. |
+| Local capture and review | Audio Board, working camera and verified panel | Hold K2 and tap K3. No online service or card required. |
 | Analyze one reviewed photo | Wi-Fi, time sync and an image-capable `openai_responses` LLM | [Confirm physically](camera.md). Live is optional for text on screen. Both services can incur charges. |
 | Hear the answer and ask more | The above plus `openai_live` and working audio | [Reuse the call or prepare one alongside analysis](parallel-vision.md). Standalone automatic narration skips the greeting. |
 

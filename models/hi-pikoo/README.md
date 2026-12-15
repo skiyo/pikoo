@@ -12,7 +12,7 @@ Say **“Hi, Pikoo”** as a single phrase, pronounced “Hi, Piku” or “Hi, 
 2. The streaming INT8 [detector](hi_pikoo.tflite) consumes three 40-bin frames every 30 ms. The [policy](wake-policy.json) compares the mean of three consecutive output scores with `679/768`.
 3. A trigger asks the board to start a [voice session](../../docs/conversation-lifecycle.md). Wait for the greeting. The wake model cannot transcribe speech or identify who spoke.
 
-If the phrase is missed, try a smooth pronunciation or use K2 on Audio Board or BOOT on DualEye. Tests with synthetic phrases do not establish recall for children's voices. See the [model card](MODEL_CARD.md) for the measured results and open checks.
+If the phrase is missed, try a smooth pronunciation or use a one-second K1 hold on Audio Board or BOOT on DualEye. Tests with synthetic phrases do not establish recall for children's voices. See the [model card](MODEL_CARD.md) for the measured results and open checks.
 
 ## Build and check
 

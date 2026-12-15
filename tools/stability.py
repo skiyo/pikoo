@@ -11,7 +11,7 @@ import time
 
 PREFIX = b"PIKOO_EXTENSIONS "
 SETUPS = ("both", "screen", "camera", "neither")
-SOURCES = ("power_on", "K2", "keyword")
+SOURCES = ("USB", "K1", "keyword")
 FIELDS = set("""
 boot_id reset_reason uptime_ms session_id wake_source wake_score_at_trigger
 wake_audio_rms button_duration_ms last_session_phase last_disconnect_reason
@@ -31,7 +31,7 @@ confirmation_ready camera_http_status photo_silence_frames vision_worker
 vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnects
 vision_cancelled vision_stale http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
-audio_queue_errors live_greetings
+audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
 """.split())
 CAMERA_STATES = {
     "photo_stage": {"idle", "preview", "capturing", "review", "sending", "answer"},
@@ -196,21 +196,27 @@ def audit(rows, mode):
                 problems.add("audio_or_wake_error")
             if row["wake_inferences"] != last_progress["wake_inferences"]:
                 last_progress = row
-            if row["elapsed_ms"] - last_progress["elapsed_ms"] > 10000:
+            if mode == "quiet" and (row.get("audio_powered") or row.get("camera_preview")
+                                    or row.get("photo_stage", "idle") != "idle"
+                                    or row.get("active_transports")):
+                problems.add("unexpected_standby_activity")
+            if mode == "quiet" and row["wake_inferences"] != first["wake_inferences"]:
+                problems.add("unexpected_inference")
+            if mode == "wake-test" and row["elapsed_ms"] - last_progress["elapsed_ms"] > 10000:
                 problems.add("wake_stalled")
             if any(row[k] != first[k] for k in baseline) or row["live_open"] or row["wifi_radio"]:
                 problems.add("unexpected_connection")
-            if (row["interaction"] != "standby" or row["microphone_mode"] != "local_wake"
+            if (row["interaction"] != "standby" or row["microphone_mode"] != ("off" if mode == "quiet" else "local_wake")
                     or row["muted"] or row["uploading"] or row["wake_test"] != (mode == "wake-test")):
                 problems.add("wrong_standby_mode")
         key = row["boot_id"], row["session_id"]
         # A continuous cycle run can start in standby after an earlier call.
         preexisting = mode == "cycles" and first["interaction"] == "standby" and key == initial
         if mode in ("cycles", "matrix") and row["session_id"] and not preexisting:
-            if row["last_disconnect_reason"] not in ("none", "standby", "K2_exit", "muted"):
+            if row["last_disconnect_reason"] not in ("none", "standby", "K1_exit", "muted"):
                 failed.add(key)
-            if row["wake_source"] == "power_on" and row["session_id"] != 1:
-                problems.add("repeated_auto_dial")
+            if row["wake_source"] == "power_on":
+                problems.add("unexpected_auto_dial")
             if row["wake_source"] not in SOURCES:
                 problems.add("unexpected_source")
             if row["interaction"] == "standby" and key not in seen:
@@ -236,7 +242,7 @@ def audit(rows, mode):
             problems.add("no_test_hit")
         if mode == "quiet" and last["wake_hits"] != first["wake_hits"]:
             problems.add("unexpected_wake_hit")
-        if last["wake_inferences"] == first["wake_inferences"]:
+        if mode == "wake-test" and last["wake_inferences"] == first["wake_inferences"]:
             problems.add("wake_not_progressing")
         if mode == "quiet" and min(last[k] - first[k] for k in ("uptime_ms", "elapsed_ms")) < 72 * 3600000:
             problems.add("under_72h")

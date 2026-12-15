@@ -7,17 +7,17 @@
 ## Enable saving once
 
 1. Use [Audio Board v1.1](audio-board.md) with the rear touch module. Insert a working FAT card. Pikoo never formats it. In [USB maintenance](firmware.md), `extension sd on` persists the plugin override. Check `files status` for `mounted=1`.
-2. In standby, tap K1 briefly. Read the disclosure. Press K1 again to allow saving or tap × to decline. A maintainer can instead issue `files enable` in muted standby. Consent persists on this device across card changes. `files off` revokes consent and leaves existing files in place.
-3. Wait until `mounted`, `allowed` and `ready` are all 1. Reopen with K1. Turn off wake testing before browsing. Leave mute on for local inspection or unmute deliberately for voice.
+2. Hold K2 to preview and touch the library icon. Capture stops. Read the disclosure and tap K3 to allow saving or × to cancel. USB `files enable` works in muted standby. Permission is device-wide. `files off` revokes it and keeps existing files.
+3. Check `mounted`, `allowed` and `ready` are 1. Browse locally with wake test off. Unmute before requesting online narration. Hold K2 to exit.
 
 ## Keep a photograph
 
-Exit the library. Hold K1 for preview. After the first frame, press K1 to capture. Check the whole picture and wait 600 ms after drawing finishes. Use a new gesture for each decision.
+Hold K2 for preview and tap K3 to capture. Inspect the whole image, release and wait another 600 ms after full rendering before a new gesture.
 
 | Action in review | Local result | Online effect |
 |---|---|---|
 | Tap Save | Write the reviewed JPEG and check the receipt. You can still choose analysis. | No image upload |
-| Tap the green check or press K1 again | No automatic save | Send this JPEG for analysis. Live can reuse the call or start in parallel. Both services may charge. |
+| Tap K3 again | No automatic save | One JPEG goes to vision. Live can reuse or prepare a session. Both may incur charges. |
 | Retake or discard | Release the pending image. An earlier saved copy remains. | No new submission. An existing chat continues. |
 
 **Want both a copy and an answer?** Save first. Wait for `SAVED` on the review screen. `NOT SAVED` and `NO CARD` mean there is no confirmed copy. After the image is redrawn, wait another 600 ms and confirm analysis separately. Successful analysis releases the temporary picture. A spoken answer or text on screen cannot confirm a file write. [Voice during review](parallel-vision.md)
@@ -39,18 +39,18 @@ flowchart TD
     M -->|Success| B["Browse locally"]
     M -->|Failure| E
     B --> R{"Read selected work aloud?"}
-    R -->|K1| A["Verify again · send text in chunks to Live"]
+    R -->|K3| A["Verify again · send text in chunks to Live"]
     R -->|Cancel| B
 ```
 
 Open **相册** for photos or **我的作品** for documents. Choose **全部** to find every kind of writing, including poems. The other four filters cover stories, notes, reports and plans. Use left/right to move through entries in descending number order, the check to open and arrows to page through text.
 
-- **Read aloud** uses Wi-Fi and a potentially billable Live session. Tap Play on a document, verify the title, then press K1. The board checks the selected version again. It sends just that work in chunks with the microphone closed and tools unavailable. K2 or × stops playback. Already transmitted text cannot be recalled.
-- **Delete permanently** removes the selected photo or document. Make a private copy first. Tap Delete, verify the title, then press K1. Tap × to abandon the confirmation. The associated experience remains until separately forgotten.
+- **Read aloud** uses a potentially billable Live session. Tap Play, verify the title and tap K3. After checking the file again, the board sends this work in chunks with the mic and tools off. Hold K1 to stop and return to your page. Hold K2 or tap × to stop and exit. Sent text cannot be recalled.
+- **Delete permanently** removes the selected photo or document. Make a private copy first. Tap Delete, verify the title, then press K3. Tap × to abandon the confirmation. The associated experience remains until separately forgotten.
 
 ## Move the card to a computer
 
-Wait for pending saves. Use `extension sd off` and wait until `sd_busy` and `sd_mounted` are both false before removal. Remount after insertion. The wiring has no dedicated card-detect pin. Rapid swaps can escape detection.
+Wait for saves to finish. Use `extension sd off` and wait for both `sd_busy` and `sd_mounted` to clear before removal. After insertion use `extension sd on`. There is no card-detect pin. Access checks the mount and retries status or mounting after 250 ms, 1 s and 3 s. A lost generation invalidates confirmations. Failed writes are never replayed. Rapid live swaps can evade detection.
 
 ```text
 PIKOO/

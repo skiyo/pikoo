@@ -113,6 +113,9 @@ void start_listening() {
 }
 #include "round_lifecycle.inc"
 #include "photo_controller.inc"
+auto &family = store;
+unsigned manual_cancels = 0;
+void cancel_backend() { ++manual_cancels; }
 #include "conversation_controls.inc"
 
 void ready() {
@@ -231,11 +234,15 @@ int main() {
     round_standby();
     compose();
     assert(!round_network && !uploading && !voice_connected);
+    assert(!photo_voice.defers_idle(false, false)); // untimed review
     confirm();
+    assert(photo_voice.defers_idle(true, false));
     if (live_first) cold_ready();
     finish();
+    assert(photo_voice.defers_idle(false, true));
     if (!live_first) cold_ready();
     offer_and_play(true);
+    assert(!photo_voice.defers_idle(false, true)); // result page stays open
     reset_photo();
     assert(round_network && uploading);
     assert(!round_policy.idle_due(clock_ms + 19999, 0, false, false, false));
@@ -301,7 +308,9 @@ int main() {
   assert(vision_stale == 100);
   compose();
   confirm();
-  round_standby(); // same exit path as long K2
+  const auto prior_cancels = manual_cancels;
+  manual_hangup(clock_ms);
+  assert(manual_cancels == prior_cancels + 1);
   assert(vision_radio && round_network && !uploading);
   finish();
   tick_photo_voice(++clock_ms, false);
@@ -312,7 +321,7 @@ int main() {
   tick_photo(clock_ms, false);
   tick_photo_voice(clock_ms, false);
   assert(photo_answer && !voice_connected && !round_network && sent.size() == messages);
-  conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+  conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
   ready();
   start_listening();
   offer_and_play(false);
@@ -349,7 +358,7 @@ int main() {
   // no unsolicited repetition, no stale context after a retake.
   const auto already_uploaded = uploads;
   ++clock_ms;
-  conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+  conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
   ready();
   start_listening();
   const auto before_context = sent.size();
@@ -424,11 +433,11 @@ int main() {
   reset_photo();
   round_standby();
 
-  // K2 starts voice without closing review. An unrelated confirmed vision
+  // K1 starts voice without closing review. An unrelated confirmed vision
   // failure cannot close a session that the user started.
   compose();
   ++clock_ms;
-  conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+  conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
   assert(photo_flow.stage() == PhotoStage::Review && photo_display.image);
   ready();
   start_listening();
@@ -462,7 +471,7 @@ int main() {
     wake_enabled = scenario != 1;
     wake_ready = scenario != 2;
     ++clock_ms;
-    conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
+    conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
     ready();
     start_listening();
     clock_ms += 20000;
@@ -486,12 +495,10 @@ int main() {
       connection.speech_drained = narration_drained(clock_ms);
       assert(connection.speech_drained);
     } else if (scenario == 1) {
-      // K2 can interrupt a goodbye and begin a new full idle window.
+      assert(content.find("长按第一个按钮") != std::string::npos);
       ++clock_ms;
-      conversation_press(clock_ms, {Source::K2, stream_epoch, clock_ms});
-      assert(uploading && round_policy.phase() == Phase::Chat);
-      assert(!round_policy.idle_due(clock_ms + 19999, 0, false, false, false));
-      round_standby();
+      conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
+      assert(!uploading && round_policy.phase() == Phase::Standby);
       continue;
     } else {
       // No reply from the service must not keep a silent session billable.

@@ -7,7 +7,7 @@ namespace pikoo::camera_companion {
 enum class PhotoStage { Idle, Preview, Capture, Review, Sending, Answer };
 enum class PhotoAction {
   None,
-  Hint,
+  Library,
   Open,
   Shutter,
   Retake,
@@ -31,16 +31,9 @@ constexpr bool confirmation_ready(uint64_t shown, uint64_t now) {
 // Classify against the screen at key DOWN. Revalidate its revision on
 // release and again on the session task before performing the action.
 constexpr PhotoAction camera_action(PhotoStage stage, bool hold, bool ready) {
-  switch (stage) {
-  case PhotoStage::Idle: return hold ? PhotoAction::Open : PhotoAction::Hint;
-  case PhotoStage::Preview:
-    return hold ? PhotoAction::Cancel : ready ? PhotoAction::Shutter : PhotoAction::None;
-  case PhotoStage::Review:
-    return hold ? PhotoAction::Retake : ready ? PhotoAction::Send : PhotoAction::None;
-  case PhotoStage::Sending: return hold ? PhotoAction::Cancel : PhotoAction::StopSending;
-  case PhotoStage::Answer: return hold ? PhotoAction::Cancel : PhotoAction::Open;
-  case PhotoStage::Capture: return PhotoAction::None;
-  }
+  if (hold) return stage == PhotoStage::Idle ? PhotoAction::Open : PhotoAction::Cancel;
+  if (ready && stage == PhotoStage::Preview) return PhotoAction::Shutter;
+  if (ready && stage == PhotoStage::Review) return PhotoAction::Send;
   return PhotoAction::None;
 }
 

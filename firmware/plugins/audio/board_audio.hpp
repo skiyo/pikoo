@@ -8,6 +8,9 @@ esp_err_t audio_init(bool idle_capture = true);
 // Interleaved physical microphone / DAC reference, two 16-bit channels.
 bool capture(int16_t *mr, size_t frames);
 bool capture_enabled(bool enabled);
+bool audio_sleep();
+bool audio_powered();
+uint32_t resume_errors();
 void playback_idle(bool keep_ready=false);
 bool prepare_playback(uint32_t epoch);
 float microphone_level();

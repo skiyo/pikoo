@@ -2,7 +2,7 @@
 
 **English** · [简体中文](parallel-vision.zh-CN.md) · [Documentation](README.md) · [Camera controls](camera.md)
 
-The Audio Board can keep a picture on screen after a call ends. It can also keep a call open after the picture is gone. **K1 controls the picture. K2 controls voice.** A separate action on the review screen authorizes sending one JPEG. The sensor never streams video to Live.
+**Hold K1 for voice, hold K2 for the camera, tap K3 for a still.** Tap K3 again after review to authorize a single JPEG. The preview stays local.
 
 > **Development firmware.** The controller tests use simulated time, transport and audio. Verify the mic indicator, speech timing, provider behavior and memory headroom [on a board](stability.md#camera-and-voice-on-the-same-board).
 
@@ -31,11 +31,11 @@ sequenceDiagram
     L-->>P: Receipt, then audio if generated
 ```
 
-The local Agent checks for recent speech, pending replies, prompts and other work before speaking up. It can show text while waiting. There is no second greeting. **The microphone stays live.** Hold K2 to end the call. An analysis you already confirmed can finish on screen without redialing.
+The local Agent checks for recent speech, pending replies, prompts and other work before speaking up. It can show text while waiting. There is no second greeting. **The microphone stays live.** Hold K1 to end the call. An analysis you already confirmed can finish on screen without redialing.
 
 ## From standby
 
-Holding K1 opens the camera locally. It suppresses local wake detection during standalone use. K2 can start an ordinary call at any time while unmuted. The following path assumes you leave K2 alone.
+Hold K2 for a local preview. Tap K3 to capture, then tap again after review. Before sending, holding K1 can start a normal call. This sequence assumes no separate K1 action.
 
 ```mermaid
 sequenceDiagram
@@ -60,16 +60,16 @@ sequenceDiagram
     P->>L: Start real microphone audio
 ```
 
-The two online operations may both incur charges. If vision finishes first, the screen can show the result immediately. If Live finishes first, it waits with synthetic silence. **A text receipt never opens the microphone.** The automatic path requires voiced output written to the speaker and a drained playback queue. Pressing K2 during preparation explicitly switches to conversation and can open the mic earlier.
+Both services can incur charges. Text can appear first. If Live connects first it waits with synthetic silence until the spoken answer drains. Holding K1 during preparation cancels voice, leaving the confirmed image request active.
 
 | Event | Camera and vision | Voice |
 |---|---|---|
 | Vision fails or you stop analysis | Return to review while the display works. A retry needs fresh consent. | Release a photo-only connection. Keep a user-started call. |
 | Live fails while Wi-Fi works | Allow the confirmed request to finish and show text. | No automatic redial. |
-| K2 held before a result arrives | Keep the picture and any pending request. | Remain disconnected. Start voice explicitly to allow a pending answer to be spoken. |
-| K2 or USB `wake` starts a new call on the same answer after narration was offered | Keep the text until close or retake. Never resubmit the image. | On entering chat, queue the quoted text once via `session.thinking.append` for follow-ups without requesting a replay. |
+| K1 held before a result arrives | Keep the picture and any pending request. | Remain disconnected. Start voice explicitly to allow a pending answer to be spoken. |
+| K1 or USB `wake` starts a new call on the same answer after narration was offered | Keep the text until close or retake. Never resubmit the image. | On entering chat, queue the quoted text once via `session.thinking.append` for follow-ups without requesting a replay. |
 | Wi-Fi lost | Local preview still works. An unfinished send returns to review. | A connected call can end. |
-| Close the camera or retake | Discard the superseded result. Previously saved files remain. | A normal call continues. Closing restarts its 20-second idle timer. |
+| Close the camera or retake | Discard the superseded result. Saved files remain. | A normal call keeps its independent 20-second timer. |
 
 ## Where work crosses a boundary
 

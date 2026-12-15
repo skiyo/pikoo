@@ -7,6 +7,12 @@ TaskHandle_t sd_worker = nullptr;
 std::atomic<uint64_t> sd_bytes{0}, sd_free{0};
 std::atomic<esp_err_t> sd_error{ESP_OK};
 std::atomic<uint32_t> sd_request{0}, sd_completed{0};
+std::atomic<bool> sd_probe{false};
+std::atomic<unsigned> sd_retries{0}, sd_disconnects{0};
+void check_media() {
+  if (!sd_enabled || !sd_worker || sd_probe.exchange(true)) return;
+  xTaskNotifyGive(sd_worker);
+}
 std::atomic<const char *> last_file_error{"none"};
 std::atomic<bool> files_allowed{false}, files_ready{false};
 std::atomic<unsigned> file_generation{1};
@@ -101,50 +107,40 @@ void update_sd(void *) {
   std::unique_ptr<pikoo::FileService> files;
   uint32_t last = UINT32_MAX;
   uint64_t owner = 0;
+  bool failed = false;
+  auto present = [&] {
+    if (failed || !board::sd_present()) failed = true;
+    return !failed;
+  };
   auto available = [&] {
     return sd_enabled && files_allowed && last == sd_request.load() &&
            (!owner || (owner == writing_token && !stop_request && !voice_exit &&
                        !muted)) &&
-           board::sd_present();
+           present();
+  };
+  auto disconnect = [&] {
+    ++sd_disconnects;
+    sd_ready = files_ready = false;
+    files.reset();
+    ++file_generation;
+    board::sd_unmount();
+    sd_error = ESP_ERR_NOT_FOUND;
+    sd_bytes = sd_free = 0;
+    history.note(now(), "sd_detached");
+  };
+  // A retry can recover a probe or mount, never replay a file mutation.
+  auto retry = [&](auto attempt) {
+    for (unsigned ms : {0u, 250u, 1000u, 3000u}) {
+      if (ms) {
+        ++sd_retries;
+        vTaskDelay(pdMS_TO_TICKS(ms));
+      }
+      if (last != sd_request.load() || !sd_enabled) break;
+      if (attempt()) return true;
+    }
+    return false;
   };
   while (true) {
-    auto request = sd_request.load();
-    if (request != last) {
-      files_ready = false;
-      sd_ready = false;
-      files.reset();
-      ++file_generation;
-      last = request;
-      uint64_t bytes = 0;
-      auto err = board::sd_unmount();
-      if (err == ESP_OK && sd_enabled)
-        err = board::sd_mount(bytes);
-      sd_error = err;
-      sd_bytes = bytes;
-      sd_ready = sd_enabled && err == ESP_OK;
-      if (sd_ready && files_allowed) {
-        pikoo::FileService::Key key{};
-        if (media_key(key)) {
-          files = std::make_unique<pikoo::FileService>("/sdcard/PIKOO", key,
-                                                       available);
-          files_ready = files->begin();
-          last_file_error = files->error();
-        }
-        mbedtls_platform_zeroize(key.data(), key.size());
-      }
-      sd_free = sd_ready ? board::sd_free_bytes() : 0;
-      sd_completed = last;
-    }
-    if (sd_ready && !board::sd_present()) {
-      sd_ready = false;
-      files_ready = false;
-      files.reset();
-      ++file_generation;
-      board::sd_unmount();
-      sd_error = ESP_ERR_NOT_FOUND;
-      sd_free = 0;
-      sd_bytes = 0;
-    }
     std::optional<MediaJob> task;
     {
       std::lock_guard<std::mutex> lock(media_lock);
@@ -153,8 +149,51 @@ void update_sd(void *) {
         media_jobs.pop_front();
       }
     }
+    const auto request = sd_request.load();
+    const bool probe = sd_probe.exchange(false);
+    if (!task && !probe && request == last) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      continue;
+    }
+    PowerManager::Lease lease(power, PowerManager::Sd);
+    if (last != request) {
+      sd_ready = files_ready = false;
+      files.reset();
+      ++file_generation;
+      last = request;
+      sd_error = board::sd_unmount();
+      sd_free = sd_bytes = 0;
+    }
+    // A replaced SD card starts unselected. CMD13 must succeed with the
+    // original RCA before any I/O. Only this worker initializes/selects cards.
+    if (sd_ready && !retry(board::sd_present)) disconnect();
+    failed = false;
+    if (sd_enabled && !sd_ready && !task && last == sd_request.load()) {
+      uint64_t bytes = 0;
+      const bool mounted = retry([&] {
+        sd_error = board::sd_mount(bytes);
+        return sd_error == ESP_OK;
+      });
+      sd_ready = mounted && sd_enabled && last == sd_request.load();
+      if (sd_ready) {
+        ++file_generation;
+        sd_bytes = bytes;
+        if (files_allowed) {
+          pikoo::FileService::Key key{};
+          if (media_key(key)) {
+            files = std::make_unique<pikoo::FileService>("/sdcard/PIKOO", key, available);
+            files_ready = files->begin();
+            last_file_error = files->error();
+          }
+          mbedtls_platform_zeroize(key.data(), key.size());
+        }
+        if (failed) disconnect();
+        else sd_free = board::sd_free_bytes();
+      }
+    }
+    sd_completed = last;
     if (!task) {
-      ulTaskNotifyTake(pdTRUE, sd_ready ? pdMS_TO_TICKS(2000) : portMAX_DELAY);
+      signal_session();
       continue;
     }
     auto &job = *task;
@@ -206,16 +245,28 @@ void update_sd(void *) {
       if (job.kind != MediaJob::Open && job.kind != MediaJob::Read)
         job.content.clear();
       job.ok =
-          job.ok && job.generation == current_card() && board::sd_present();
-      sd_free = board::sd_free_bytes();
+          job.ok && job.generation == current_card() && present();
+      if (!job.ok) present();
+      if (failed) {
+        // Invalidate pending confirmations immediately, including a
+        // transient failure during a write. Do not finish on another card.
+        job.ok = false;
+        files_ready = false;
+        ++file_generation;
+        if (!retry(board::sd_present)) disconnect();
+        else {
+          ++sd_request; // rebuild the filesystem on a new generation
+        }
+      } else sd_free = board::sd_free_bytes();
       last_file_error =
-          job.ok ? "none" : (sd_free == 0 ? "full_or_removed" : files->error());
+          job.ok ? "none" : (!files || sd_free == 0 ? "full_or_removed" : files->error());
     } else {
       last_file_error = "unavailable";
     }
     std::lock_guard<std::mutex> lock(media_lock);
     media_results.push_back(std::move(job));
     media_pending = true;
+    signal_session();
   }
 }
 #endif

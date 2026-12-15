@@ -33,6 +33,7 @@ class MemoryTransfer {
   }
 
 public:
+  bool pending() const { return expires_ != 0; }
   void expire(bool safe, uint64_t at) {
     if (expires_ && (!safe || at > expires_))
       cancel();

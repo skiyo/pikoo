@@ -2,6 +2,7 @@
 #include <optional>
 #include "session_trace.hpp"
 #include "task_health.hpp"
+#include "power_manager.hpp"
 #if PIKOO_HAS_VOLUME
 #include "volume_extension.hpp"
 #endif
@@ -189,7 +190,7 @@ using RoundAction = pikoo::camera_companion::Action;
 BootJournal journal;
 pikoo::camera_companion::Policy round_policy;
 std::atomic<bool> round_network{false};
-std::atomic<bool> camera_key_ready{false}, conversation_key_ready{false};
+std::atomic<bool> camera_key_ready{false}, conversation_key_ready{false}, shutter_key_ready{false};
 std::atomic<bool> voice_exit{false}, keys_block_send{false};
 std::atomic<const char *> last_key_action{"none"};
 std::atomic<uint64_t> camera_hint_until{0};
@@ -197,7 +198,7 @@ std::atomic<uint64_t> camera_hint_until{0};
 // zero frames are permitted during greetings, farewells and photo answers.
 enum class Narration { None, Greeting, Farewell, WaitingPhoto, Photo, Reading };
 #if PIKOO_LIBRARY
-std::atomic<bool> shelf_open{false};
+std::atomic<bool> shelf_open{false}, shelf_exit{false}, shelf_request{false};
 bool reader_pending();
 bool start_reader();
 void close_library();
@@ -211,9 +212,11 @@ std::atomic<bool> photo_press{false};
 std::atomic<uint32_t> prompt_request{0}, prompt_complete{0}, prompt_played{0};
 std::array<std::atomic<uint32_t>, unsigned(RoundPrompt::End) + 1> prompts_played{};
 
+void kick_playback();
 void request_prompt(RoundPrompt prompt) {
   const auto previous = prompt_request.load();
   prompt_request = ((previous & ~PromptMask) + PromptMask + 1) | unsigned(prompt);
+  kick_playback();
 }
 bool prompt_pending() {
   const auto request = prompt_request.load();
@@ -277,6 +280,7 @@ bool local_wake_capture() {
 #endif
 }
 
+[[maybe_unused]] void signal_audio();
 bool sync_capture() {
   std::lock_guard<std::mutex> lock(capture_policy_mutex);
   if (audio_ready) {
@@ -292,7 +296,9 @@ bool sync_capture() {
 #endif
         ,
         capture_active && network_ready());
-    return board::capture_enabled(mode != pikoo::camera_companion::Microphone::Off);
+    const auto ok = board::capture_enabled(mode != pikoo::camera_companion::Microphone::Off);
+    if (ok && board::microphone_active()) signal_audio();
+    return ok;
 #else
     return board::capture_enabled(
         audio_enabled && !muted &&
@@ -365,6 +371,8 @@ std::atomic<uint32_t> captured_samples{0}, processed_samples{0},
     uploaded_samples{0};
 std::atomic<float> processed_level{0};
 uint32_t boot_id;
+TaskHandle_t session_handle = nullptr, graphics_handle = nullptr, rgb_handle = nullptr;
+void signal_session() { if (session_handle) xTaskNotifyGive(session_handle); }
 TaskHandle_t capture_handle = nullptr, process_handle = nullptr,
              playback_handle = nullptr, sender_handle = nullptr,
              backend_handle = nullptr;
@@ -372,11 +380,26 @@ TaskHandle_t capture_handle = nullptr, process_handle = nullptr,
 const esp_afe_sr_iface_t *afe;
 esp_afe_sr_data_t *afe_data;
 #endif
+[[maybe_unused]] void kick_playback() { if (playback_handle) xTaskNotifyGive(playback_handle); }
 uint64_t now() { return esp_timer_get_time() / 1000; }
+[[maybe_unused]] void signal_audio() {
+  for (auto h : {capture_handle, process_handle}) if (h) xTaskNotifyGive(h);
+}
+[[maybe_unused]] void signal_workers() {
+  for (auto h : {graphics_handle, rgb_handle, playback_handle, sender_handle, backend_handle})
+    if (h) xTaskNotifyGive(h);
+  signal_audio();
+}
+[[maybe_unused]] void park(TaskPulse &pulse, TickType_t wait = portMAX_DELAY) {
+  pulse.park();
+  ulTaskNotifyTake(pdTRUE, wait);
+  pulse.beat(now());
+}
 void cancel_backend();
 void rgb_failure() {
 #if PIKOO_HAS_RGB
   board::rgb::notify(board::rgb::Feedback::Failure, now());
+  if (rgb_handle) xTaskNotifyGive(rgb_handle);
 #endif
 }
 void enqueue_backend(const std::string &, const std::string &, uint64_t);
@@ -399,6 +422,7 @@ void start_listening() {
   }
   history.phase(now(), "chat");
   uploading = true;
+  signal_audio();
   session.state = State::Listening;
 }
 pikoo::LiveAgent
@@ -514,6 +538,7 @@ pikoo::BackendAgent backend(
       std::lock_guard<std::mutex> lock(backend_mutex);
       backend_requests.clear();
       backend_requests.push_back(std::move(request));
+      if (backend_handle) xTaskNotifyGive(backend_handle);
     },
     [](const std::string &id, const std::string &result) {
       if (id.rfind("usb-agent-", 0) == 0) {
@@ -535,8 +560,10 @@ void mute_capture() {
   [[maybe_unused]] const bool changed = !muted.exchange(true);
   gate_off();
 #if PIKOO_HAS_RGB
-  if (changed && !board::microphone_active())
+  if (changed && !board::microphone_active()) {
     board::rgb::notify(board::rgb::Feedback::Mute, now());
+    if (rgb_handle) xTaskNotifyGive(rgb_handle);
+  }
 #endif
 }
 std::atomic<bool> screen_sleep{false};
@@ -623,11 +650,14 @@ std::string execute_body(const std::string &id, const std::string &name,
 bool local_wake_test() { return wake_test_until_ms.load() != 0; }
 void post_wake(Wake wake) {
   if (!muted && !local_wake_test() && wake.epoch == stream_epoch)
-    wakes.post(wake);
+    { wakes.post(wake); signal_session(); }
 }
 // clang-format off
 #include "live_transport.inc"
 #include "audio_pipeline.inc"
+#if PIKOO_HAS_SD
+void check_media();
+#endif
 #include "round_lifecycle.inc"
 #include "media_worker.inc"
 #include "photo_controller.inc"
@@ -660,6 +690,7 @@ extern "C" void app_main() {
                          },
                          heap_caps_free};
   cJSON_InitHooks(&json_hooks);
+  power.begin();
   vTaskPrioritySet(nullptr, 5);
   if (nvs_flash_init() != ESP_OK) health.fail(TaskHealth::Storage);
   // FreeRTOS dynamic queue storage uses internal RAM, even when ordinary
@@ -711,7 +742,8 @@ extern "C" void app_main() {
 #if PIKOO_CAMERA_COMPANION
   camera_key_ready = button_ready && pikoo::hardware::ShutterButton;
   conversation_key_ready = board::user_button_init(board::Key::Conversation) == ESP_OK;
-  button_ready = button_ready || conversation_key_ready;
+  shutter_key_ready = board::user_button_init(board::Key::Shutter) == ESP_OK;
+  button_ready = button_ready || conversation_key_ready || shutter_key_ready;
 #endif
 #endif
 #if PIKOO_HAS_DISPLAY
@@ -745,11 +777,11 @@ extern "C" void app_main() {
     // Rendering never performs cache-disabled Flash operations. Only its
     // stack moves to PSRAM. Keep the TCB and the LCD DMA strip internal.
     const auto display_task = xTaskCreatePinnedToCoreWithCaps(
-        graphics_task, "display", 8192, nullptr, 2, nullptr, 1,
+        graphics_task, "display", 8192, nullptr, 2, &graphics_handle, 1,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
     const auto display_task = xTaskCreatePinnedToCore(
-        graphics_task, "display", 8192, nullptr, 2, nullptr, 1);
+        graphics_task, "display", 8192, nullptr, 2, &graphics_handle, 1);
 #endif
     if (display_task != pdPASS) {
       health.fail(TaskHealth::Display);
@@ -833,7 +865,7 @@ extern "C" void app_main() {
   }
 #endif
   session_started = xTaskCreatePinnedToCore(session_task, "session", 18432,
-                       nullptr, 5, nullptr, 1) == pdPASS;
+                       nullptr, 5, &session_handle, 1) == pdPASS;
   if (!session_started) {
     health.fail(TaskHealth::Session);
     muted = true;
@@ -845,13 +877,19 @@ extern "C" void app_main() {
   }
 #if PIKOO_HAS_RGB
   rgb_ready = board::rgb::init() == ESP_OK;
-  if (rgb_ready && xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, nullptr) != pdPASS)
+  if (rgb_ready && xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, &rgb_handle) != pdPASS)
     rgb_ready = false;
   if (!rgb_ready) health.fail(TaskHealth::Rgb);
 #endif
+#if PIKOO_HAS_BUTTON || PIKOO_HAS_TOUCH
+  if (xTaskCreatePinnedToCore(input_task, "inputs", 5120, nullptr, 9, nullptr, 0) != pdPASS) {
+    health.fail(TaskHealth::Controls);
+    button_ready = touch_ready = false;
+  }
+#endif
   if (xTaskCreatePinnedToCore(controls_task, "controls", 8192, nullptr, 9, nullptr,
                               0) != pdPASS) {
-    // The application task already has 12 KiB. Keep K2 and USB diagnostic
+    // The application task already has 12 KiB. Keep USB diagnostic
     // access alive even when a separate controls stack cannot be allocated.
     health.fail(TaskHealth::Controls);
     controls_task(nullptr);

@@ -133,18 +133,17 @@ int main() {
       assert(header({size.width == 320 ? 240 : 97, size.width == 320 ? 34 : 24}, size, view)
              == 0xF9E8);
       std::snprintf(view.title.data(), view.title.size(), "VISION UNAVAILABLE");
-      int save = 0, send = 0, shutter = 0, cancel = 0, retake = 0;
+      int save = 0, library = 0, cancel = 0, retake = 0;
       for (int u = 0; u < 172; ++u) {
         for (int v = 0; v < 320; ++v) {
           const auto p = *map_touch(angle, u, v);
           const auto action = touch_action(size, state, p);
           if (area.contains(p))
             assert(action == Action::None);
-          send += action == Action::Send;
           save += action == Action::Save;
           retake += action == Action::Retake;
           cancel += action == Action::Cancel;
-          shutter += action == Action::Shutter;
+          library += action == Action::Library;
           const auto pixel = artwork(p, size, view, frame, image, false);
           if (image.contains(p) && state != Screen::Status && state != Screen::Answer) {
             const int x = (p.x - image.x) * frame.width / image.width;
@@ -158,12 +157,14 @@ int main() {
                                 button(size, state, Action::Save).height
                           : 0));
       assert((save > 0) == (state == Screen::Review));
-      assert(send == (state == Screen::Review ? button(size, state, Action::Send).width *
-             button(size, state, Action::Send).height : 0));
-      assert((retake > 0) == (state == Screen::Review));
-      assert((shutter > 0) == (state == Screen::Preview));
+      assert((retake > 0) == (state == Screen::Review || state == Screen::Answer));
+      assert((library > 0) == (state == Screen::Preview));
       assert((cancel > 0) == (state == Screen::Preview || state == Screen::Review ||
-                              state == Screen::Sending));
+                              state == Screen::Answer || state == Screen::Sending));
+      if (state == Screen::Review || state == Screen::Preview) {
+        auto hint = size.width == 320 ? Point{296, 118} : Point{143, 264};
+        assert(touch_action(size, state, hint) == Action::None);
+      }
     }
   }
   std::puts("PASS: LCD147 image integrity, answer bounds and touch actions in all rotations");

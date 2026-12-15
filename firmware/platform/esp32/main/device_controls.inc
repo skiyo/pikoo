@@ -11,6 +11,15 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "dma_alloc_failures", dma_failure_count());
   cJSON_AddBoolToObject(status.get(), "session_progress",
                         session_started && !health.session.late(now(), 5000));
+#if PIKOO_CAMERA_COMPANION
+  cJSON_AddBoolToObject(status.get(), "auto_sleep", power.enabled());
+  cJSON_AddNumberToObject(status.get(), "power_blockers", power.reasons());
+  cJSON_AddBoolToObject(status.get(), "audio_powered", board::audio_powered());
+  cJSON_AddBoolToObject(status.get(), "wake_listening", local_wake_capture());
+  cJSON_AddStringToObject(status.get(), "keys", "K1_live K2_camera K3_shutter");
+  cJSON_AddBoolToObject(status.get(), "shutter_key_ready", shutter_key_ready);
+  cJSON_AddBoolToObject(status.get(), "key_guard", keys_block_send);
+#endif
   const auto last = history.latest();
   cJSON_AddStringToObject(status.get(), "board_id", pikoo::hardware::Name);
   cJSON_AddNumberToObject(status.get(), "wake_inferences", wake_inference_count());
@@ -46,6 +55,9 @@ void report_extensions() {
                           : display_ready                       ? "ready"
                                           : "unavailable");
 #if PIKOO_HAS_SD
+  cJSON_AddNumberToObject(status.get(), "sd_retries", sd_retries.load());
+  cJSON_AddNumberToObject(status.get(), "sd_disconnects", sd_disconnects.load());
+  cJSON_AddNumberToObject(status.get(), "sd_generation", file_generation.load());
   cJSON_AddBoolToObject(status.get(), "sd_busy", sd_request.load() != sd_completed.load());
   cJSON_AddBoolToObject(status.get(), "sd_mounted", sd_ready);
   cJSON_AddNumberToObject(status.get(), "sd_capacity_bytes", sd_ready ? sd_bytes.load() : 0);
@@ -217,56 +229,25 @@ void setting_extension(const char *command) {
   }
   ESP_LOGW("pikoo", "unknown extension");
 }
-void controls_task(void *) {
-#if PIKOO_HAS_BUTTON
-  pikoo::Button button(pikoo::hardware::ShutterButton);
-#if PIKOO_CAMERA_COMPANION
-  pikoo::KeyPair keys;
+std::atomic<uint64_t> watch_button_until{0};
+std::atomic<bool> watch_touch{false}, reset_watch{false};
+#if PIKOO_HAS_BUTTON || PIKOO_HAS_TOUCH
+void input_task(void *) {
+#if PIKOO_HAS_BUTTON && PIKOO_CAMERA_COMPANION
+  pikoo::ThreeKeys keys;
   bool watching_keys = false;
-  uint64_t key_sample = 0, retry_keys = 0;
-  unsigned key_failures = 0;
-#endif
-#endif
-#if PIKOO_HAS_BUTTON
-  uint64_t watch_button_until = 0;
+  uint64_t retry_keys = 0;
+  unsigned key_failures = 0, last_mask = 8;
+#elif PIKOO_HAS_BUTTON
+  pikoo::Button button(pikoo::hardware::ShutterButton);
   bool suppress_button = false, have_button_level = false, watched_down = false;
   esp_err_t watched_error = ESP_OK;
 #endif
-  [[maybe_unused]] bool watch_touch = false;
-  char command[512]{};
-  size_t used = 0;
-  // ESP32-S3 can boot normally after a USJ control-line reset while its USB
-  // peripheral stops responding (esp-idf#18996). Reattach once on startup,
-  // before installing its driver, so recovery does not require a power cycle.
-  // The host sees a brief disconnect; flash, NVS and the CPU are unchanged.
-  const usb_serial_jtag_pull_override_vals_t detached{};
-  usb_serial_jtag_ll_phy_enable_pull_override(&detached);
-  vTaskDelay(pdMS_TO_TICKS(500));
-  PERIPH_RCC_ATOMIC() { usb_serial_jtag_ll_reset_register(); }
-  usb_serial_jtag_driver_config_t usb{};
-  usb.tx_buffer_size = 2048;
-  usb.rx_buffer_size = 256;
-  const bool usb_ok = usb_serial_jtag_driver_install(&usb) == ESP_OK;
-  if (!usb_ok) health.fail(TaskHealth::Usb);
-  // Share the installed driver's FIFO ownership with stdout. The default
-  // console writes directly to the hardware and busy-waits for large exports.
-  if (usb_ok) usb_serial_jtag_vfs_use_driver();
-  usb_log_buffer = static_cast<char *>(
-      heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  if (usb_ok && usb_log_buffer) esp_log_set_vprintf(usb_log_write);
-  else health.fail(TaskHealth::Usb);
-  uint64_t report = 0, last_tone = 0;
-  enum class Transfer { None, Credentials, Import, Recover };
-  Transfer transfer = Transfer::None;
-  std::string payload;
-  pikoo::MemoryTransfer database;
 #if PIKOO_LIBRARY
   uint32_t shelf_held = 0;
   bool shelf_down = true;
   uint64_t shelf_retry = 0;
 #endif
-  uint64_t transfer_deadline = 0;
-  bool too_long = false, command_overflow = false;
 #if PIKOO_HAS_CAMERA
   [[maybe_unused]] bool camera_touch_down = true;
   [[maybe_unused]] uint64_t touch_retry = 0;
@@ -278,93 +259,115 @@ void controls_task(void *) {
 #endif
 #endif
   while (true) {
-    database.expire(muted && !awake, now());
+    unsigned interval = 5;
 #if PIKOO_HAS_BUTTON
 #if PIKOO_CAMERA_COMPANION
-    if (pikoo::hardware::ShutterButton || conversation_key_ready) {
+    {
+      using Event = pikoo::ThreeKeys::Event;
       const auto at = now();
       const bool watching = at < watch_button_until;
-      bool camera_down = false, voice_down = false;
+      bool voice = false, camera = false, shutter = false;
       const bool enabled = button_ready && button_enabled;
-      const bool gap = key_sample && at - key_sample > 100;
-      key_sample = at;
       const bool sample = enabled && at >= retry_keys;
-      const bool ok = sample && board::user_buttons_read(
-          camera_key_ready, conversation_key_ready, camera_down, voice_down) == ESP_OK;
+      const bool ok = sample && board::user_buttons_read(voice, camera, shutter) == ESP_OK;
       if (sample && !ok) {
         if (!key_failures) history.note(at, "key_bus_error");
         key_failures = std::min(6u, key_failures + 1);
         retry_keys = at + (25u << key_failures);
-      } else if (ok)
-        key_failures = 0;
-      if (gap || watching != watching_keys || !ok) {
-        keys.reset(at);
-        keys_block_send = enabled;
+      } else if (ok) key_failures = 0;
+      if (!ok || watching != watching_keys || reset_watch.exchange(false)) {
+        keys.reset();
+        last_mask = 8;
         watching_keys = watching;
-      } else {
-        const auto ev = keys.update(camera_down, voice_down, at);
+      }
+      const auto ev = ok ? keys.update(voice, camera, shutter, at) : pikoo::ThreeKeys::Result{};
+      keys_block_send = (enabled && ev.blocked) || watching;
+      if (ev.pressed)
+        history.note(at, ev.pressed == 1 ? "K1_down" : ev.pressed == 2 ? "K2_down" : "K3_down");
+      if (ev.released)
+        history.note(at, ev.released == 1 ? "K1_up" : ev.released == 2 ? "K2_up" : "K3_up",
+                     ev.duration);
+      if (!watching && !watch_touch && power.idle() && (!ok || keys.idle())) interval = 50;
+      if (watching) {
+        const unsigned mask = unsigned(voice) | unsigned(camera) << 1 | unsigned(shutter) << 2;
+        if (ok && (mask != last_mask || ev.event != Event::None)) {
+          printf("PIKOO_BUTTON K1=%d K2=%d K3=%d action=%s duration_ms=%u blocked=%d\n",
+                 voice, camera, shutter, ev.event == Event::Voice ? "K1.hold" :
+                 ev.event == Event::Camera ? "K2.hold" :
+                 ev.event == Event::Shutter ? "K3.short" : "none",
+                 unsigned(ev.duration), ev.blocked);
+          last_mask = mask;
+        }
+      } else if (ok) {
+        if (ev.shutter_down) {
 #if PIKOO_LIBRARY
-        if (ev.camera_down)
-          shelf_held = shelf_open ? shelf_shown.load() : 0;
+          const auto page = shelf_shown.load();
+          const auto stamp = shelf_at.load();
+          shelf_held = shelf_open && page && page == shelf_revision &&
+                       stamp && at >= stamp + 600 ? page : 0;
 #endif
-        keys_block_send = voice_down || camera_down || ev.chord || watching;
-        if (watching) {
-          if (!have_button_level || ev.camera_down || ev.camera_up || ev.voice_down ||
-              ev.voice_up || ev.camera || ev.voice) {
-            printf("PIKOO_BUTTON camera=%d conversation=%d camera_action=%d conversation_action=%d chord=%d\n",
-                   camera_down, voice_down, int(ev.camera), int(ev.voice), ev.chord);
-            have_button_level = true;
-          }
-        } else if (ev.voice == pikoo::Button::Hold) {
-          last_key_action = "conversation.hold";
-          board::silence();
-          gate_off();
-          voice_exit = true;
-        } else if (ev.voice == pikoo::Button::Press) {
-          last_key_action = "conversation.press";
-          post_wake({Source::K2, stream_epoch, at, 0, 0, ev.duration});
-        } else {
 #if PIKOO_HAS_CAMERA
-          if (ev.camera_down) {
+          const auto shown = photo_snapshot();
+          held_revision = shown.revision;
+          held_stage = shown.stage;
+          held_ready = shown.stage == PhotoStage::Preview ? preview_ready(at) :
+              pikoo::camera_companion::confirmation_ready(shown.shown, at);
+#endif
+        }
+        if (ev.event == Event::Voice && conversation_key_ready) {
+          last_key_action = "K1.hold";
+          history.note(at, "K1_hold", ev.duration);
+          // An explicit hangup takes precedence over queued wakes and is
+          // not lost if a stream reset advances the audio epoch.
+          const auto phase = round_policy.phase();
+          if (phase != RoundPhase::Standby && phase != RoundPhase::Offline) {
+            voice_exit = true;
+            signal_session();
+          } else
+            post_wake({Source::K1, stream_epoch, at, 0, 0, ev.duration});
+        } else if (ev.event == Event::Camera && camera_key_ready) {
+          last_key_action = "K2.hold";
+          history.note(at, "K2_hold", ev.duration);
+#if PIKOO_LIBRARY
+          if (shelf_open) shelf_exit = true;
+          else
+#endif
+          {
+#if PIKOO_HAS_CAMERA
             const auto shown = photo_snapshot();
-            held_revision = shown.revision;
-            held_stage = shown.stage;
-            held_ready = shown.stage == PhotoStage::Preview ? preview_ready(at) :
-                pikoo::camera_companion::confirmation_ready(shown.shown, at);
-          }
-#endif
-          if (ev.camera != pikoo::Button::None) {
-            const bool hold = ev.camera == pikoo::Button::Hold;
-            last_key_action = hold ? "camera.hold" : "camera.press";
-#if PIKOO_LIBRARY
-            if (shelf_open) {
-              if (!hold && shelf_held)
-                shelf_post(shelf_held, 'k');
-              else if (hold)
-                shelf_post(shelf_held, 'x');
-            } else if (!hold && sd_enabled && touch_ready && touch_enabled &&
-#if PIKOO_HAS_CAMERA
-                       held_stage == PhotoStage::Idle &&
-#endif
-                       display_ready && display_enabled && module_seen &&
-                       round_policy.phase() == RoundPhase::Standby) {
-              shelf_request = true;
-            } else
-#endif
-            {
-#if PIKOO_HAS_CAMERA
-            const auto action = pikoo::camera_companion::camera_action(held_stage, hold, held_ready);
-            if (action != PhotoAction::Send || !keys_block_send)
-              local_photo_action(action, held_revision);
+            local_photo_action(pikoo::camera_companion::camera_action(shown.stage, true, false),
+                               shown.revision);
 #else
             photo_press = true;
 #endif
-            }
           }
+          signal_session();
+        } else if (ev.event == Event::Shutter && shutter_key_ready && !keys_block_send) {
+          last_key_action = "K3.short";
+          history.note(at, "K3_short", ev.duration);
+#if PIKOO_LIBRARY
+          if (shelf_open) {
+            if (shelf_held) shelf_post(shelf_held, 'k');
+          } else
+#endif
+          {
+#if PIKOO_HAS_CAMERA
+            const auto action = pikoo::camera_companion::camera_action(held_stage, false, held_ready);
+            if (action != PhotoAction::None)
+              local_photo_action(action, held_revision);
+#endif
+          }
+          signal_session();
         }
       }
-    } else
-#endif
+    }
+#else
+    if (reset_watch.exchange(false)) {
+      button = pikoo::Button(pikoo::hardware::ShutterButton);
+      suppress_button = true;
+      have_button_level = false;
+      watched_error = ESP_OK;
+    }
     if (button_ready && button_enabled) {
       bool down = false;
       const auto at = now();
@@ -397,13 +400,15 @@ void controls_task(void *) {
     } else
       button = pikoo::Button(pikoo::hardware::ShutterButton);
 #endif
+#endif
 #if PIKOO_HAS_TOUCH
 #if PIKOO_HAS_CAMERA
     const auto displayed = photo_snapshot();
     const bool preview = displayed.stage == PhotoStage::Preview && preview_ready(now());
     if (display_enabled && touch_enabled && touch_ready && now() >= touch_retry &&
         board::lcd147::screen_visible() &&
-        (preview || displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending)) {
+        (preview || displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending ||
+         displayed.stage == PhotoStage::Answer)) {
       uint16_t x, y;
       const auto sample = board::touch_read(x, y);
       const bool down = sample == board::TouchSample::Down;
@@ -421,10 +426,15 @@ void controls_task(void *) {
         if (point) {
           using board::lcd147::Screen;
           const auto screen = preview ? Screen::Preview :
-              displayed.stage == PhotoStage::Review ? Screen::Review : Screen::Sending;
+              displayed.stage == PhotoStage::Review ? Screen::Review :
+              displayed.stage == PhotoStage::Answer ? Screen::Answer : Screen::Sending;
           const auto action = board::lcd147::touch_action(board::lcd147::panel(angle), screen, *point);
-          if (action == board::lcd147::Action::Shutter)
-            local_photo_action(PhotoAction::Shutter, displayed.revision);
+          if (action == board::lcd147::Action::Library) {
+#if PIKOO_LIBRARY
+            local_photo_action(PhotoAction::Library, displayed.revision);
+#endif
+          } else if (action == board::lcd147::Action::Retake && displayed.stage == PhotoStage::Answer)
+            local_photo_action(PhotoAction::Open, displayed.revision);
           else if (action == board::lcd147::Action::Cancel)
             local_photo_action(displayed.stage == PhotoStage::Sending
                                    ? PhotoAction::StopSending : PhotoAction::Cancel,
@@ -434,11 +444,12 @@ void controls_task(void *) {
             if (action == board::lcd147::Action::Retake)
               local_photo_action(PhotoAction::Retake, displayed.revision);
 #if PIKOO_HAS_SD
-            else if (action == board::lcd147::Action::Save && current_card())
-              local_photo_action(PhotoAction::Save, displayed.revision);
+            else if (action == board::lcd147::Action::Save) {
+              if (const auto card = current_card())
+                local_photo_action(PhotoAction::Save, displayed.revision, card);
+              else check_media();
+            }
 #endif
-            else if (action == board::lcd147::Action::Send)
-              local_photo_action(PhotoAction::Send, displayed.revision);
           }
         }
       }
@@ -475,9 +486,9 @@ void controls_task(void *) {
           count += snprintf(line + count, sizeof(line) - count,
                             "PIKOO_SCREEN_TOUCH %d %d action=%s\n", point->x, point->y,
                             action == board::lcd147::Action::Cancel ? "cancel" :
-                            action == board::lcd147::Action::Shutter ? "shutter" :
+                            action == board::lcd147::Action::Library ? "library" :
                             action == board::lcd147::Action::Retake ? "retake" :
-                            action == board::lcd147::Action::Send ? "send" : "none");
+                            action == board::lcd147::Action::Save ? "save" : "none");
         }
         std::lock_guard<std::mutex> lock(usb_output_mutex);
         usb_serial_jtag_write_bytes(line, count, pdMS_TO_TICKS(100));
@@ -485,9 +496,55 @@ void controls_task(void *) {
       }
     }
 #endif
+    vTaskDelay(pdMS_TO_TICKS(interval));
+  }
+}
+#endif
+
+void controls_task(void *) {
+  char command[512]{};
+  size_t used = 0;
+  // ESP32-S3 can boot normally after a USJ control-line reset while its USB
+  // peripheral stops responding (esp-idf#18996). Reattach once on startup,
+  // before installing its driver, so recovery does not require a power cycle.
+  // The host sees a brief disconnect; flash, NVS and the CPU are unchanged.
+  const usb_serial_jtag_pull_override_vals_t detached{};
+  usb_serial_jtag_ll_phy_enable_pull_override(&detached);
+  vTaskDelay(pdMS_TO_TICKS(500));
+  PERIPH_RCC_ATOMIC() { usb_serial_jtag_ll_reset_register(); }
+  usb_serial_jtag_driver_config_t usb{};
+  usb.tx_buffer_size = 2048;
+  usb.rx_buffer_size = 256;
+  const bool usb_ok = usb_serial_jtag_driver_install(&usb) == ESP_OK;
+  if (!usb_ok) health.fail(TaskHealth::Usb);
+  // Share the installed driver's FIFO ownership with stdout. The default
+  // console writes directly to the hardware and busy-waits for large exports.
+  if (usb_ok) usb_serial_jtag_vfs_use_driver();
+  usb_log_buffer = static_cast<char *>(
+      heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  if (usb_ok && usb_log_buffer) esp_log_set_vprintf(usb_log_write);
+  else health.fail(TaskHealth::Usb);
+  uint64_t last_tone = 0;
+  enum class Transfer { None, Credentials, Import, Recover };
+  Transfer transfer = Transfer::None;
+  std::string payload;
+  pikoo::MemoryTransfer database;
+  uint64_t transfer_deadline = 0;
+  bool too_long = false, command_overflow = false;
+  while (true) {
+    database.expire(muted && !awake, now());
+    if (transfer != Transfer::None && now() > transfer_deadline) {
+      mbedtls_platform_zeroize(payload.data(), payload.size());
+      payload.clear();
+      transfer = Transfer::None;
+      // Discard the tail of the expired payload through the next delimiter.
+      command_overflow = true;
+    }
     uint8_t c;
     for (unsigned read = 0;
-         usb_ok && read < 256 && usb_serial_jtag_read_bytes(&c, 1, 0) == 1; ++read) {
+         usb_ok && read < 256 && usb_serial_jtag_read_bytes(&c, 1, read ? 0 :
+             (transfer == Transfer::None && !database.pending()
+                  ? portMAX_DELAY : pdMS_TO_TICKS(1000))) == 1; ++read) {
       const bool usb_safe = muted && !awake && visual_state == State::Muted;
       if (transfer != Transfer::None) {
         if (c == '\r' && payload.empty())
@@ -495,6 +552,7 @@ void controls_task(void *) {
         if (c == '\n') {
           bool ok = false;
           if (usb_safe && !too_long && now() <= transfer_deadline) {
+            PowerManager::Lease lease(power, PowerManager::Usb);
             if (transfer == Transfer::Credentials)
               ok = pikoo::provision_agent(payload);
             else if (family_ready) {
@@ -530,7 +588,13 @@ void controls_task(void *) {
           used = 0;
           continue;
         }
+        if (!used) continue;
         command[used] = 0;
+        std::optional<PowerManager::Lease> maintenance;
+        if (database.accepts(command) || !strncmp(command, "extension ", 10) ||
+            !strncmp(command, "agent ", 6) || !strncmp(command, "memory ", 7) ||
+            !strncmp(command, "files ", 6))
+          maintenance.emplace(power, PowerManager::Usb);
         int requested_db = 0;
         if (!strncmp(command, "body ", 5)) {
           auto request = pikoo::parse(command + 5);
@@ -552,6 +616,10 @@ void controls_task(void *) {
               usb_serial_jtag_write_bytes(line, size, pdMS_TO_TICKS(10));
             }
           });
+#if PIKOO_CAMERA_COMPANION
+        } else if (!strcmp(command, "power status") || !strcmp(command, "power stats")) {
+          power.report(!strcmp(command, "power stats"));
+#endif
         } else if (!strcmp(command, "status")) {
           diagnostics();
           report_extensions();
@@ -563,11 +631,8 @@ void controls_task(void *) {
             printf("PIKOO_BUTTON check=%s\n", !button_enabled ? "disabled" :
                    !button_ready ? "unavailable" : "busy");
           } else {
-            button = pikoo::Button(pikoo::hardware::ShutterButton);
             watch_button_until = now() + 15000;
-            suppress_button = true;
-            have_button_level = false;
-            watched_error = ESP_OK;
+            reset_watch = true;
             printf("PIKOO_BUTTON check=armed duration_ms=15000\n");
           }
         } else if (!strcmp(command, "button check off")) {
@@ -594,6 +659,7 @@ void controls_task(void *) {
           queue_body("usb_state","{}");
 #if PIKOO_HAS_SD
         } else if (!strcmp(command, "files status")) {
+          check_media();
           printf("PIKOO_FILES "
                  "{\"mounted\":%d,\"ready\":%d,\"allowed\":%d,\"bytes\":%llu,"
                  "\"free\":%llu,\"error\":%d,\"operation\":\"%s\"}\n",
@@ -690,9 +756,10 @@ void controls_task(void *) {
           wakes.reset();
           quiet_until = now() + 500;
           wake_test_until_ms = 0;
-        } else if (!strcmp(command, "tx hold") && uploading)
+        } else if (!strcmp(command, "tx hold") && uploading) {
           tx_hold_requested = true;
-        else if (!strcmp(command, "wake trace") && wake_enabled &&
+          if (sender_handle) xTaskNotifyGive(sender_handle);
+        } else if (!strcmp(command, "wake trace") && wake_enabled &&
                  visual_state == State::Idle && !muted)
           wake_trace_start();
         else if (!strcmp(command, "wake capture") && wake_enabled &&
@@ -748,16 +815,14 @@ void controls_task(void *) {
             nvs_close(n);
           }
         }
+        signal_workers();
+        signal_session();
         used = 0;
       } else if (used < sizeof(command) - 1 && !command_overflow)
         command[used++] = c;
       else
         command_overflow = true;
     }
-    if (now() - report >= 10000) {
-      report = now();
-      diagnostics();
-    }
-    vTaskDelay(pdMS_TO_TICKS(5));
+    if (!usb_ok) vTaskDelay(portMAX_DELAY);
   }
 }

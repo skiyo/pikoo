@@ -87,6 +87,18 @@
       cJSON_AddStringToObject(o, "audio", audio.c_str());
       send_wire(stringify(o), connection, u.epoch, u.count);
     }
-    vTaskDelay(pdMS_TO_TICKS(2));
+    bool control_pending;
+    {
+      std::lock_guard<std::mutex> lock(tx_mutex);
+      control_pending = !control_queue.empty();
+    }
+    if (control_pending || (uploading && tx_enabled && uxQueueMessagesWaiting(upload_queue)))
+      continue;
+    TickType_t wait = portMAX_DELAY;
+#if PIKOO_CAMERA_COMPANION
+    // Silent preconnection and narration still need a 40 ms clock.
+    if (tx_enabled && !uploading) wait = pdMS_TO_TICKS(40);
+#endif
+    park(health.sender, wait);
   }
 }

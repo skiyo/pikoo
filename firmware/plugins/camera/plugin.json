@@ -2,7 +2,7 @@
   "id": "camera",
   "version": 1,
   "description": "Local viewfinder and camera, physical confirmation for vision",
-  "actions": ["open", "capture", "close", "status"],
+  "actions": ["open", "close", "status"],
   "dependencies": ["display"],
   "permission": "explicit_local_only",
   "tools": ["camera_control"]

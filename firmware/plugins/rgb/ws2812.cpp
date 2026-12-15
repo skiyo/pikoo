@@ -9,6 +9,7 @@
 namespace board::rgb {
 namespace {
 rmt_channel_handle_t channel;
+bool running = false;
 rmt_encoder_handle_t encoder;
 std::array<uint8_t, Pixels * 3> grb{};
 std::atomic<uint64_t> test_request{0}, feedback_request{0};
@@ -59,6 +60,7 @@ esp_err_t init() {
     rmt_del_channel(channel);
     return result;
   }
+  running = true;
   return write({});
 }
 
@@ -66,6 +68,10 @@ namespace {
 esp_err_t write(const Frame &frame) {
   // The render task is the only writer after init. Idle-low between frames
   // supplies the pixel latch interval; keep the buffer owned until RMT is done.
+  if (!running) {
+    if (rmt_enable(channel) != ESP_OK) return ESP_FAIL;
+    running = true;
+  }
   auto result = rmt_tx_wait_all_done(channel, 8);
   if (result != ESP_OK)
     return result;
@@ -80,6 +86,18 @@ esp_err_t write(const Frame &frame) {
 }
 } // namespace
 
+bool temporary_effect(uint64_t now) {
+  return recent(now, test_request.load() >> 8, TestDurationMs) ||
+         recent(now, feedback_request.load() >> 2, 540);
+}
+
+bool park() {
+  if (!running) return true;
+  if (status().frame != Frame{} || rmt_tx_wait_all_done(channel, 8) != ESP_OK ||
+      rmt_disable(channel) != ESP_OK) return false;
+  running = false;
+  return true;
+}
 void tick(Snapshot state, uint64_t now) {
   static Effect previous = Effect::Off;
   static uint64_t entered = 0;

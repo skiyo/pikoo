@@ -61,8 +61,8 @@ void start_audio() {
     capture_handle = process_handle = playback_handle = sender_handle = nullptr;
     return;
   }
-  wake_ready = PIKOO_HAS_WAKE && wake_queue && wake_init();
-  if (PIKOO_HAS_WAKE && !wake_ready)
+  wake_ready = PIKOO_HAS_WAKE && wake_enabled && wake_queue && wake_init();
+  if (PIKOO_HAS_WAKE && wake_enabled && !wake_ready)
     history.note(now(), "wake_unavailable");
   audio_ready = true;
   if (!sync_capture()) history.note(now(), "microphone_init");

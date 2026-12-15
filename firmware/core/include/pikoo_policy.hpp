@@ -323,8 +323,7 @@ struct TurnPolicy {
                                 "turn off", "disable", "stop"});
       if (!args)
         return capture || lens;
-      return a == "capture" ? capture
-             : a == "open"  ? (open || capture)
+      return a == "open"  ? (open || capture)
                             : a == "close" && close;
     }
     if (n == "display_power" || n == "body_set_display") {

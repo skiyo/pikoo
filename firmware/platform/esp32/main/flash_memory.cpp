@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "agent_storage.hpp"
+#include "power_manager.hpp"
 #include "esp_partition.h"
 #include "esp_sqlite3.h"
 #include "esp_vfs_fat.h"
@@ -126,6 +127,7 @@ void worker(void *) {
     Job *job = nullptr;
     if (xQueueReceive(jobs, &job, portMAX_DELAY) != pdTRUE)
       continue;
+    PowerManager::Lease lease(power, PowerManager::Database);
     if (!job) {
       if (healthy) {
         StoreOp q(StoreOp::Compact);

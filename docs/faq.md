@@ -10,7 +10,7 @@ Yes, if [onboard memory](context-memory.md) saved the relevant progress. A missi
 
 ### What can we try without sharing audio?
 
-Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K1 and tap × to discard the picture.
+Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K2 and tap × to discard the picture.
 
 ### Does it recognize a particular child's voice?
 
@@ -32,15 +32,15 @@ Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `st
 
 ### Can speech alone send a photo?
 
-No. Speech can start local preview or capture. After the photo has been fully displayed for 600 ms, confirm with K1 or the touch control. Failed submissions need a fresh confirmation. [Camera workflow](camera.md)
+No. A voice request can open preview. Only a K3 tap takes a photo. Wait for a complete review plus 600 ms, then tap K3 again to send. Each retry needs fresh confirmation. [Camera](camera.md)
 
 ### Will the camera or call close on its own?
 
-There is no viewing timer on preview, review or the answer. While the camera is open, an existing call can keep uploading audio and incur charges. Hold K2 to hang up. To close the camera, use × in preview or review, or hold K1 on the answer. The 20-second voice idle timer starts over when you close the camera.
+Preview, review and results stay open. Hold K2 to close. Voice says goodbye independently after 20 quiet seconds. Confirmed analysis and its narration defer that timer. Hold K1 to hang up immediately.
 
 ### I can see the answer. Why is it silent?
 
-The photo can finish after a hangup or failed voice connection. A busy conversation can also delay the announcement. Check [voice delivery](troubleshooting.md#photo-or-voice) before sending another image. To start a new conversation, press K2.
+An answer can arrive after hangup. Hold K1 to talk again. [Check voice delivery](troubleshooting.md) before sending another photo.
 
 ### Why did only the first action work?
 
@@ -103,7 +103,7 @@ No. Update the complete private JSON and provision it over USB. Configuration is
 The transfer utility deliberately mutes the device before maintenance. Export leaves it muted. Run `device.py diagnose --port PORT --command unmute` when ready; do not reflash just to remove MIC OFF.
 
 ### Does idle audio leave the device?
-Standby wake detection runs locally on DualEye and Audio Board. Active voice and task data go to the configured services. On Audio Board, a normal call usually starts uploading speech after the greeting. Automatic photo narration waits for the answer to finish. An explicit K2 press can take over earlier. Taking a picture during a call keeps voice active. Mute stops capture and closes the session. [Data and controls](../SECURITY.md)
+Audio Board standby defaults to no capture. Optional wake detection runs locally. Ordinary calls open the mic after the greeting. Standalone analysis waits until the result finishes playing. Existing calls can keep uploading audio. Mute closes voice.
 
 ### Are keys encrypted? Is a family export safe to publish?
 The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes lists, explicit records and episode notes, so it is still private data.

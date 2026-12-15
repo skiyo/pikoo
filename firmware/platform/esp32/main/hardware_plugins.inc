@@ -38,6 +38,12 @@ const pikoo::Plugin extensions[] = {
     {"wake", bool(PIKOO_HAS_WAKE), wake_enabled,
      [] { return readiness(wake_ready); }, [] { return audio_enabled.load(); },
      [](bool on) {
+#if PIKOO_HAS_WAKE
+       if (on && !wake_ready && audio_ready && wake_queue) {
+         wake_ready = wake_init();
+         if (!wake_ready) history.note(now(), "wake_unavailable");
+       }
+#endif
        if (!on) {
          ++stream_epoch;
          wakes.reset();

@@ -121,7 +121,7 @@ void repeated_sessions() {
   for (uint32_t epoch = 1; epoch <= 200; ++epoch) {
     t += 10000;
     inbox.post({Source::Keyword, epoch - 1, t});
-    inbox.post({epoch % 2 ? Source::K2 : Source::Keyword, epoch, t});
+    inbox.post({epoch % 2 ? Source::K1 : Source::Keyword, epoch, t});
     auto wake = inbox.take(epoch, t + 1, false);
     assert(wake && !inbox.pending());
     trace.begin(wake);
@@ -145,7 +145,7 @@ void repeated_sessions() {
     policy.listen(t + 3000);
     assert(microphone(policy.phase(), false, true, true) == Microphone::Live);
     assert(playback.append("local", pcm, 160) && playback.take(old));
-    trace.finish(t + 3500, "K2_exit");
+    trace.finish(t + 3500, "K1_exit");
     live.reset();
     playback.reset();
     policy.standby();
@@ -158,7 +158,7 @@ int main() {
   repeated_sessions();
   std::cout << "PASS: 200 simulated wake, chat and exit cycles with delayed completions\n";
   for (unsigned mask = 0; mask < 4; ++mask)
-    for (auto source : {Source::Power, Source::Keyword, Source::K2}) {
+    for (auto source : {Source::USB, Source::Keyword, Source::K1}) {
       for (unsigned i = 0; i < 10; ++i)
         simulate(mask & 1, mask & 2, source, i % 2 ? 14990 : 4000,
                  i < 5 ? Case::Healthy : Case::Slow);

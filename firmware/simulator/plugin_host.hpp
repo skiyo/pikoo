@@ -141,7 +141,7 @@ public:
       return;
     } else if (action == "capture") {
       // No local JPEG or physical confirmation in the simulator.
-      complete_tool(runtime.backend, ticket, R"({"error":"no_simulated_frame"})", at);
+      complete_tool(runtime.backend, ticket, R"({"error":"permission_denied"})", at);
       return;
     } else {
       preview = action == "open";

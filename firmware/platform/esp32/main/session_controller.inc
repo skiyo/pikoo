@@ -2,6 +2,69 @@
 // Single writer for session transitions, Agent dispatch and error handling.
 
 #include "conversation_controls.inc"
+#if PIKOO_CAMERA_COMPANION
+static unsigned foreground_reasons(uint64_t at) {
+  unsigned mask = 0;
+  if (round_policy.phase() != RoundPhase::Standby || active || awake) mask |= PowerManager::Live;
+  if (round_network || backend_http) mask |= PowerManager::Network;
+  if (prompt_pending() || local_tone_active || diagnostic_tone || tone_request)
+    mask |= PowerManager::Audio;
+  if (at < camera_button_feedback_until || at < camera_hint_until)
+    mask |= PowerManager::Display;
+#if PIKOO_HAS_CAMERA
+  if (camera_active) mask |= PowerManager::Camera;
+  if (vision_radio || vision_busy) mask |= PowerManager::Vision;
+#endif
+#if PIKOO_LIBRARY
+  if (shelf_open) mask |= PowerManager::Library;
+#endif
+  return mask;
+}
+static void wait_session() {
+  const auto at = now();
+  const unsigned work = foreground_reasons(at);
+  const bool wake = board::microphone_active() && !work;
+  const unsigned mask = work | (wake ? unsigned(PowerManager::Wake) : 0u);
+  static unsigned previous = PowerManager::Boot;
+  static uint64_t retry = 0;
+  static uint32_t failures = 0;
+  if (audio_ready && !(work & (PowerManager::Audio | PowerManager::Live)) &&
+      !board::microphone_active() && board::audio_powered() && at >= retry) {
+    if (!board::audio_sleep()) {
+      ++power.failures;
+      history.note(at, "audio_sleep_error");
+      retry = at + 3000;
+    } else retry = 0;
+  }
+  const auto errors = board::resume_errors();
+  if (errors != failures) {
+    power.failures += errors - failures;
+    failures = errors;
+    history.note(at, "audio_resume_error");
+  }
+  if (previous != mask) {
+    if (power.foreground(mask)) history.note(at, mask ? "resume" : "standby_idle");
+    previous = mask;
+    signal_workers();
+  }
+  if (work) {
+    // Active streams still have short playback and transport deadlines.
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
+    return;
+  }
+  uint64_t delay = portMAX_DELAY;
+  auto until = [&](uint64_t deadline) {
+    if (deadline) delay = std::min(delay, deadline > at ? deadline - at : uint64_t(1));
+  };
+  if (at < 30000) until(30000);
+  until(family.context_deadline());
+  until(wake_test_until_ms);
+  if (retry > at) until(retry);
+  if (wake && quiet_until > at) until(quiet_until);
+  if (wakes.pending() || stop_request || voice_exit) return;
+  park(health.session, delay == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(delay));
+}
+#endif
 void session_task(void *) {
   uint32_t usb_memory_counter = 0;
 #if PIKOO_HAS_CAMERA
@@ -11,10 +74,7 @@ void session_task(void *) {
   std::string deferred_usb_ask;
   uint64_t usb_join_until = 0;
   bool usb_link = false;
-  if (journal.automatic && !muted && audio_ready && audio_enabled)
-    round_connect(RoundPrompt::Ringback, now(), {Source::Power, stream_epoch, now()});
-  else
-    round_standby();
+  round_standby();
 #endif
   while (true) {
     ++session_steps;
@@ -85,7 +145,7 @@ void session_task(void *) {
         round_policy.phase() == RoundPhase::Chat &&
 #endif
         !interaction.closing())
-      uploading = true;
+      { uploading = true; signal_audio(); }
     const bool stopping = stop_request.exchange(false);
     if (stopping) {
       wakes.reset();
@@ -115,25 +175,18 @@ void session_task(void *) {
     if (voice_exit.exchange(false)) {
       wakes.reset();
       cancel_request = false;
-      const bool ending = round_policy.phase() != RoundPhase::Standby;
-      history.finish(now(), "K2_exit");
-      cancel_backend();
-      round_standby();
-      if (ending) {
-        if (agent_ready)
-          family.clear_context();
-        if (audio_ready && audio_enabled && !muted)
-          request_prompt(RoundPrompt::End);
-      }
+      manual_hangup(now());
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
 #if PIKOO_LIBRARY
       if (shelf_open) {
+        const bool reading = reader_pending();
         close_library();
         round_standby();
+        if (!reading && wake.source == Source::K1) conversation_press(now(), wake);
       } else
 #endif
-      if (wake.source == Source::K2)
+      if (wake.source == Source::K1)
         conversation_press(now(), wake);
       else if (round_policy.phase() == RoundPhase::Standby &&
                (wake.source != Source::Keyword || local_wake_capture()))
@@ -426,7 +479,8 @@ void session_task(void *) {
         if (agent.farewell_due(at, playing))
           round_standby();
 #if PIKOO_HAS_CAMERA
-        else if (camera_active)
+        else if (photo_voice.defers_idle(photo_flow.stage() == PhotoStage::Sending,
+                                        photo_answer.has_value()))
           round_policy.camera_activity(at);
 #endif
         else if (round_policy.idle_due(at, agent.last_addressed_at(), playing,
@@ -444,6 +498,10 @@ void session_task(void *) {
 #endif
     }
     publish_state();
+#if PIKOO_CAMERA_COMPANION
+    wait_session();
+#else
     vTaskDelay(pdMS_TO_TICKS(10));
+#endif
   }
 }

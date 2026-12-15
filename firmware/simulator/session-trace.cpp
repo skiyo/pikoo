@@ -17,7 +17,7 @@ int main() {
   assert(!strcmp(connection_reason(0, 429, {}), "rate_limit"));
   assert(!strcmp(connection_reason(0, 0, {"resolve", -1, "dns_error"}), "dns_error"));
   assert(!strcmp(connection_reason(0, 200, {"service_tls", -1, "tls_error"}), "tls_error"));
-  static_assert(auto_dial(true, 0) && auto_dial(true, 2));
+  static_assert(!auto_dial(true, 0) && !auto_dial(true, 2));
   static_assert(!auto_dial(true, 3) && !auto_dial(false, 0));
   TaskHealth tasks;
   tasks.playback.beat(UINT32_MAX - 20u);
@@ -25,6 +25,12 @@ int main() {
   assert(tasks.playback.late(40, 50));
   tasks.processing.beat(5000);
   assert(!strcmp(tasks.voice_stall(5000), "capture_stall"));
+  for (uint64_t i = 0; i < 500; ++i) {
+    tasks.capture.park();
+    assert(!tasks.capture.late(5000 + i * 3600000, 2000));
+    tasks.capture.beat(5000 + i * 3600000);
+    assert(tasks.capture.late(7001 + i * 3600000, 2000));
+  }
   tasks.capture.beat(5000);
   assert(!strcmp(tasks.voice_stall(5000), "playback_stall"));
   Trace trace;
@@ -39,9 +45,9 @@ int main() {
   for (unsigned i = 1; i <= 200; ++i) {
     const uint64_t t = i * 1000;
     inbox.post({Source::Keyword, i, t, .92f, .02f});
-    inbox.post({Source::K2, i, t + 5, 0, 0, 120});
+    inbox.post({Source::K1, i, t + 5, 0, 0, 1000});
     auto w = inbox.take(i, t + 10, false);
-    assert(w.source == Source::K2 && w.duration == 120 && !inbox.pending());
+    assert(w.source == Source::K1 && w.duration == 1000 && !inbox.pending());
     trace.begin(w);
     trace.phase(t + 20, "connected_cue");
     trace.finish(t + 30, "speaker_write", 0);

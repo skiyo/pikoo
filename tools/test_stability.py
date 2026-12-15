@@ -71,19 +71,25 @@ class Stability(unittest.TestCase):
 
     def test_cycles_require_return_to_standby(self):
         rows = [entry for i in range(1, 201) for entry in (
-            chat(session_id=i), standby(session_id=i, last_disconnect_reason="K2_exit"))]
+            chat(session_id=i), standby(session_id=i, last_disconnect_reason="K1_exit"))]
         self.assertTrue(audit(rows, "cycles")["passed"])
         self.assertFalse(audit(rows[:-1], "cycles")["passed"])
         self.assertFalse(audit(rows[:198] + rows[200:], "cycles")["passed"])
-        prior = standby(session_id=1, last_disconnect_reason="K2_exit")
+        prior = standby(session_id=1, last_disconnect_reason="K1_exit")
         self.assertTrue(audit([prior] + [dict(row, session_id=row["session_id"]+1)
                                         for row in rows], "cycles")["passed"])
 
     def test_quiet_cannot_pass_with_missing_hours_or_dial(self):
         self.assertFalse(audit([], "quiet")["passed"])
-        rows = [standby(elapsed_ms=ms, uptime_ms=ms, wake_inferences=ms // 30)
+        rows = [standby(elapsed_ms=ms, uptime_ms=ms, microphone_mode="off", wake_inferences=0)
                 for ms in range(0, 72 * 3600000 + 1, 10000)]
         self.assertTrue(audit(rows, "quiet")["passed"])
+        rows[5]["audio_powered"] = True
+        self.assertFalse(audit(rows, "quiet")["passed"])
+        rows[5]["audio_powered"] = False
+        rows[5]["wake_inferences"] = 1
+        self.assertFalse(audit(rows, "quiet")["passed"])
+        rows[5]["wake_inferences"] = 0
         rows[5]["live_attempts"] = 1
         self.assertFalse(audit(rows, "quiet")["passed"])
         rows.pop(5)

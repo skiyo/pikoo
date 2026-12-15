@@ -30,7 +30,7 @@ def registered_socket(port):
     return target
 
 
-commands={'status','session trace','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270'}
+commands={'status','power status','power stats','session trace','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270'}
 commands.update({'eyes freeze','eyes resume'})
 commands.update({'files status','files enable','files off','files list','memory check','memory tasks','memory status','memory list','memory episodes','memory auto on','memory auto off'})
 commands.update(f'volume {db}' for db in range(-50,1))
@@ -38,7 +38,7 @@ commands.update(f'volume {db}' for db in range(-50,1))
 commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
                  'touch check', 'button check', 'button check off', 'rgb status',
                  'rotate 0', 'rotate 180'})
-RECEIPTS = ('PIKOO_FILES ', 'PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
+RECEIPTS = ('PIKOO_POWER ', 'PIKOO_FILES ', 'PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
             'PIKOO_BODY_RESULT ', 'PIKOO_DEVICE ', 'PIKOO_TOUCH ',
             'PIKOO_SCREEN_TOUCH ', 'PIKOO_BUTTON ', 'PIKOO_RGB ')
 

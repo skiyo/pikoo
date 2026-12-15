@@ -36,6 +36,9 @@ public:
   uint64_t submitted = 0, first_voice = 0;
   uint32_t epoch = 0;
 
+  bool defers_idle(bool sending, bool have_answer) const {
+    return !blocked && (sending || (have_answer && (!offered || submitted)));
+  }
   void confirm(bool standalone) {
     preparing = standalone && !blocked;
     offered = restore_context = false;

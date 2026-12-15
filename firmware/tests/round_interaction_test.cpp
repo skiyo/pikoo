@@ -47,15 +47,17 @@ void test_sensor_orientation() {
 
 void simulate_photo() {
   using namespace pikoo::camera_companion;
-  using B = pikoo::Button;
+  using Event = pikoo::ThreeKeys::Event;
   static_assert(camera_action(PhotoStage::Capture, false, true) == PhotoAction::None);
-  static_assert(camera_action(PhotoStage::Idle, false, false) == PhotoAction::Hint);
-  static_assert(camera_action(PhotoStage::Review, true, true) == PhotoAction::Retake);
-  static_assert(camera_action(PhotoStage::Preview, false, false) == PhotoAction::None);
-  static_assert(camera_action(PhotoStage::Sending, false, false) == PhotoAction::StopSending);
-  static_assert(camera_action(PhotoStage::Sending, true, false) == PhotoAction::Cancel);
-  static_assert(camera_action(PhotoStage::Answer, false, false) == PhotoAction::Open);
-  static_assert(camera_action(PhotoStage::Answer, true, false) == PhotoAction::Cancel);
+  for (auto stage : {PhotoStage::Idle, PhotoStage::Preview, PhotoStage::Capture,
+                     PhotoStage::Review, PhotoStage::Sending, PhotoStage::Answer}) {
+    assert(camera_action(stage, false, false) == PhotoAction::None);
+    assert(camera_action(stage, true, true) ==
+           (stage == PhotoStage::Idle ? PhotoAction::Open : PhotoAction::Cancel));
+    assert(camera_action(stage, false, true) ==
+           (stage == PhotoStage::Review ? PhotoAction::Send :
+            stage == PhotoStage::Preview ? PhotoAction::Shutter : PhotoAction::None));
+  }
   pikoo::camera::PreviewSchedule preview;
   assert(preview.wait_ms(0) == 25);
   for (uint64_t at = 0; at < 29900; at += 67) {
@@ -77,53 +79,43 @@ void simulate_photo() {
   for (unsigned mask = 0; mask < 16; ++mask)
     assert(review_evidence(mask & 1, mask & 2, mask & 4, 15, mask & 8 ? 15 : 16) ==
            (mask == 15));
-  for (unsigned i = 0; i < 100; ++i) {
-    pikoo::KeyPair keys;
-    keys.update(false, false, 30);
-    const bool voice = i & 1;
-    const bool hold = i & 2;
-    auto down = keys.update(!voice, voice, 50);
-    assert(voice ? down.voice_down : down.camera_down);
-    keys.update(false, false, 54); // mechanical bounce
-    assert(!keys.update(!voice, voice, 57).camera_down);
-    auto stable = keys.update(!voice, voice, 90);
-    assert(!stable.camera && !stable.voice);
-    auto end = 1057 + (hold ? int(i) : -int(i + 1));
-    auto held = keys.update(!voice, voice, end);
-    auto up = keys.update(false, false, end + (hold ? 1 : 0));
-    assert(voice ? up.voice_up : up.camera_up);
-    auto click = keys.update(false, false, end + 36);
-    assert((voice ? held.voice : held.camera) == (hold ? B::Hold : B::None));
-    assert((voice ? click.voice : click.camera) == (hold ? B::None : B::Press));
-    assert(voice ? !held.camera && !click.camera : !held.voice && !click.voice);
-  }
-  pikoo::KeyPair keys;
-  keys.update(false, false, 30);
-  keys.update(false, true, 40);
-  keys.update(false, true, 70);
-  keys.reset(75); // Missing a sample cannot synthesize a release.
-  assert(!keys.update(false, true, 80).voice);
-  assert(!keys.update(false, false, 85).voice);
-  assert(!keys.update(false, false, 115).voice);
-  keys = {};
-  keys.update(false, false, 30);
-  keys.update(true, false, 100);
-  keys.update(true, false, 130);
-  keys.update(true, true, 160);
-  keys.update(false, true, 200);
-  assert(!keys.update(false, true, 226).camera);
-  assert(keys.update(false, true, 1160).voice == B::Hold);
-  keys.update(false, false, 1200);
-  assert(!keys.update(false, false, 1230).voice);
-  for (unsigned delay = 1; delay < 25; ++delay) {
-    pikoo::KeyPair pair;
-    pair.update(false, false, 30);
-    pair.update(true, true, 60);
-    pair.update(true, true, 90);
-    pair.update(false, false, 90 + delay);
-    for (uint64_t t = 91 + delay; t < 150; ++t) {
-      const auto ev = pair.update(false, false, t);
-      assert(!ev.camera && !ev.voice);
+  pikoo::ThreeKeys keys;
+  uint64_t time = 0;
+  auto sample = [&](unsigned mask, unsigned step = 5) {
+    return keys.update(mask & 1, mask & 2, mask & 4, time += step);
+  };
+  auto up = [&] {
+    assert(sample(0).event == Event::None);
+    return sample(0, 25);
+  };
+  for (int i = 0; i < 500; ++i) {
+    keys.reset();
+    for (int n = 0; n < 25; ++n) assert(sample(1, 50).event == Event::None);
+    assert(up().event == Event::None && keys.idle());
+    for (unsigned key : {1u, 2u, 4u}) {
+      assert(sample(key, 50).shutter_down == (key == 4));
+      assert(sample(0).event == Event::None);
+      assert(!sample(key).shutter_down);
+      for (int n = 3; n < 200; ++n) assert(sample(key).event == Event::None);
+      auto hold = sample(key);
+      assert(hold.event == (key == 1 ? Event::Voice : key == 2 ? Event::Camera : Event::None));
+      assert(sample(key, 50).event == Event::None);
+      auto release = up();
+      assert(release.released == key && release.event == Event::None && release.duration >= 1000);
+      assert(!sample(key).pressed);
+      assert(sample(key, 30).pressed == key);
+      auto short_press = up();
+      assert(short_press.released == key && short_press.duration == 35);
+      assert(short_press.event == (key == 4 ? Event::Shutter : Event::None));
+      sample(key);
+      sample(key, 30);
+      sample(key | (key == 4 ? 1 : 4));
+      for (int n = 0; n < 25; ++n) assert(sample(key, 50).event == Event::None);
+      assert(up().event == Event::None);
+      sample(key);
+      sample(key, 30);
+      assert(sample(key, 101).event == Event::None);
+      assert(up().event == Event::None);
     }
   }
   PhotoFlow flow;
@@ -173,7 +165,7 @@ void simulate_photo() {
   assert(flow.send(flow.photo(), 89003, 89603));
   assert(flow.dispatch(89603) && flow.complete(flow.request(), true, 89604));
   assert(flow.stage() == PhotoStage::Answer);
-  std::cout << "PASS: 100 button gestures, chords, preview, review guard, timeout and stale results\n";
+  std::cout << "PASS: 500 three-key cycles, chords, preview, review guard, timeout and stale results\n";
 }
 
 void simulate_shutter() {
@@ -203,8 +195,9 @@ void simulate_shutter() {
   assert(button.update(true, 126) == pikoo::Button::None);
   assert(button.update(false, 160) == pikoo::Button::None);
   assert(button.update(false, 186) == pikoo::Button::Press);
-  assert(pikoo::hardware::ButtonPin.line == (fixture ? -1 : 9));
-  assert(pikoo::hardware::ConversationPin.line == (fixture ? -1 : 10));
+  assert(pikoo::hardware::ButtonPin.line == (fixture ? -1 : 10));
+  assert(pikoo::hardware::ConversationPin.line == (fixture ? -1 : 9));
+  assert(pikoo::hardware::ShutterPin.line == (fixture ? -1 : 11));
   assert(bool(find_driver("conversation_button")) == !fixture);
 
   policy.connect(186, Prompt::Ringback);

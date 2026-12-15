@@ -5,7 +5,7 @@
   "interaction": "camera_companion",
   "display_view": "status",
   "default_wake_model": "hi-pikoo",
-  "extensions": {"wifi": true, "button": true, "audio": true, "volume": true, "wake": true, "display": true, "touch": true, "rgb": true, "sd": false, "camera": true},
+  "extensions": {"wifi": true, "button": true, "audio": true, "volume": true, "wake": false, "display": true, "touch": true, "rgb": true, "sd": false, "camera": true},
   "buses": {
     "control": {"type": "i2c", "port": 0, "sda": 11, "scl": 10},
     "pcm": {"type": "i2s", "port": 0, "mclk": 12, "bclk": 13, "ws": 14, "din": 15, "dout": 16},
@@ -16,8 +16,9 @@
     "microphone": {"driver": "es7210", "control": "control", "pcm": "pcm", "address": 64},
     "speaker": {"driver": "es8311", "control": "control", "pcm": "pcm", "address": 24, "enable": {"expander": "expander", "line": 8}},
     "buttons": [
-      {"id": "camera", "driver": "tca9555", "pin": {"expander": "expander", "line": 9, "active_low": true}},
-      {"id": "conversation", "driver": "tca9555", "pin": {"expander": "expander", "line": 10, "active_low": true}}
+      {"id": "camera", "driver": "tca9555", "pin": {"expander": "expander", "line": 10, "active_low": true}},
+      {"id": "conversation", "driver": "tca9555", "pin": {"expander": "expander", "line": 9, "active_low": true}},
+      {"id": "shutter", "driver": "tca9555", "pin": {"expander": "expander", "line": 11, "active_low": true}}
     ],
     "display": {"driver": "jd9853", "bus": "lcd", "dc": 7, "clock_hz": 20000000, "width": 172, "height": 320, "rotation": 90,
       "panels": [{"cs": 3, "backlight": 5, "reset": {"expander": "expander", "line": 0, "active_low": true}}]},

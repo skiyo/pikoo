@@ -202,7 +202,7 @@ def usb_reference(path, text, interfaces, errors):
     for tool, names in covered.items():
         if names != interfaces[tool][1]:
             errors.append(f"{path} operation list differs for {tool}")
-    for required in ("status", "session trace", "memory status", "memory check", "files status",
+    for required in ("power status", "power stats", "status", "session trace", "memory status", "memory check", "files status",
                      "wake test on", "memory auto off", "export NEW_FILE --legacy"):
         if required not in rows:
             errors.append(f"{path} missing command {required}")
