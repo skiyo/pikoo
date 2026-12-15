@@ -2,8 +2,6 @@
 // Manual controls and numeric USB counters.
 
 [[maybe_unused]] void control_action(pikoo::Button::Action action) {
-#if PIKOO_CAMERA_COMPANION
-#endif
   if (!config_ready)
     return;
   if (action == pikoo::Button::Double) {

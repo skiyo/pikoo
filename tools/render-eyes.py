@@ -10,14 +10,14 @@ output.mkdir(parents=True, exist_ok=True)
 states = [
  ('boot', '启动', '闭眼启动 · 温暖环形提示'),
  ('idle', '待机', '未唤醒闭眼 · 轻微呼吸'),
- ('connecting', '连接', '睁大眼睛 · 暖色连接提示'),
+ ('connecting', '连接', '闭眼等待 · 建立连接'),
  ('listening', '倾听', '视线居中 · 响应输入音量'),
  ('thinking', '思考', '轻微向上看 · 低幅度运动'),
  ('speaking', '说话', '播放音量驱动 · 平滑变化'),
  ('muted', '静音', '闭眼静音 · 降低饱和度'),
- ('offline', '离线', '低幅度提示 · 原因见网页'),
- ('occupied', '会话占用', '侧向视线 · 等待明确接管'),
- ('auth_error', '凭证错误', '克制提示 · 需要重新配对'),
+ ('offline', '离线', '闭眼离线 · 通过 USB 查看状态'),
+ ('occupied', '会话占用', '闭眼等待 · 会话占用'),
+ ('auth_error', '凭证错误', '闭眼提示 · 检查服务配置'),
  ('happy', '开心', '弯弯笑眼 · 演示表情'),
  ('drowsy', '困倦', '低垂眼睑 · 演示表情'),
  ('curious', '疑惑', '上看侧瞥 · 演示表情'),
@@ -38,7 +38,7 @@ for index, (name, title, subtitle) in enumerate(states):
   image.save(output / f'{name}.png')
  x, y = 24 + index % 4 * 310, 132 + index // 4 * 235
  d.rounded_rectangle((x, y, x+300, y+222), 18, fill='#efe9dc')
- d.text((x+16, y+13), f'{index+1:02}  {title}', font=font(17), fill='#63533f')
+ d.text((x+16, y+13), f'{index:02}  {title}', font=font(17), fill='#63533f')
  # Two circular surfaces, retaining the core's unmodified full-resolution snapshots separately.
  for side in range(2):
   eye=image.crop((side*240, 0, (side+1)*240, 240)).resize((124,124), Image.Resampling.LANCZOS)
@@ -47,8 +47,8 @@ for index, (name, title, subtitle) in enumerate(states):
  d.text((x+16,y+184), subtitle, font=font(12), fill='#958168')
 for i, (title, lines) in enumerate([
  ('温暖的色彩', ['暖白眼白  /  琥珀虹膜', '深棕瞳孔  /  小面积高光']),
- ('自然的节奏', ['更新目标 20fps  /  过渡 220ms', '眨眼 150ms  /  间隔 3–5 秒']),
- ('清楚的边界', ['通话状态优先于演示表情', '不推断身份或对话情绪']),
+ ('自然的节奏', ['表情过渡 220ms', '自动眨眼 150ms  /  间隔 3–5 秒']),
+ ('清楚的边界', ['静音和连接状态优先', '不推断身份或对话情绪']),
 ]):
  index=13+i;x,y=24+index%4*310,132+index//4*235
  d.rounded_rectangle((x,y,x+300,y+222),18,fill='#eee5d4')

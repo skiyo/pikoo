@@ -15,13 +15,9 @@
 
 ## 准备适当的环境
 
-固件构建需要 ESP-IDF 5.5.5 和 ESP32-S3 工具链。桌面测试需要 C++17 编译器、Python、OpenSSL 开发头文件与库、Node.js 24+。激活 IDF，使 `IDF_PATH` 可以定位 cJSON。模拟器独立管理锁定的 npm 依赖：
+固件构建需要 ESP-IDF 5.5.5 和 ESP32-S3 工具链。主机测试使用 C++17、Python 3、OpenSSL 和 SQLite 开发库。激活 ESP-IDF 后，脚本通过 `IDF_PATH` 定位 cJSON。外壳装配指南测试使用 Node.js 24+ 的内置测试模块，无需安装额外的 JavaScript 依赖。
 
-```sh
-(cd firmware/simulator && npm ci --ignore-scripts)
-```
-
-macOS 按需要将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录；Linux 安装对应开发包。训练依赖另行管理，普通运行时开发不需要 TensorFlow 或服务密钥。
+macOS 按需将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录。Ubuntu 可安装 `libssl-dev` 和 `libsqlite3-dev`。训练依赖另行管理，普通开发无需 TensorFlow 或服务密钥。
 
 ## 目录职责
 
@@ -32,7 +28,7 @@ macOS 按需要将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录；Linux 安装�
 | `firmware/boards` | 纯 JSON，描述板型接线、实例、交互与默认启用值 |
 | `firmware/platform/esp32` | ESP-IDF 启动、任务、USB、传输、存储及共享总线 |
 | `sdk/plugin` | 公共 C++ 插件接口与注册 API |
-| `firmware/simulator` | 原生假驱动、快门回归及双眼预览 |
+| `firmware/simulator` | 原生模拟驱动、Agent 和快门回归、双眼渲染测试 |
 | `tools` | 安装、配置、打包与检查 |
 | `examples` | 公开配置模板与[可运行插件样例](../examples/README.zh-CN.md) |
 | `models/hi-pikoo` | 已审核的模型、策略及元数据 |
@@ -48,9 +44,9 @@ bash tools/test-local-agent.sh --network --cycles 100
 bash tools/test-local-agent.sh 28800
 ```
 
-`check.sh` 覆盖公开内容与链接、原生身体控制/推理重试/音频/会话/双眼、预览和装配指南、生成规划器、启用 sanitizer 的服务测试及 Python 工具。单独服务命令适合开发时定向验证，完整检查通过且没有修改后无需重复运行。网络夹具使用假凭证和本地 TLS。最后一条加速处理 28,800 秒合成 PCM，不代表真实耗时八小时的板上运行。这些测试不打开麦克风或扬声器。
+`check.sh` 覆盖公开内容与链接、原生身体控制/推理重试/音频/会话/双眼、静态图导出和装配指南、生成规划器、启用 sanitizer 的服务测试及 Python 工具。单独服务命令适合开发时定向验证，完整检查通过且没有修改后无需重复运行。网络夹具使用假凭证和本地 TLS。最后一条加速处理 28,800 秒合成 PCM，不代表真实耗时八小时的板上运行。这些测试不打开麦克风或扬声器。
 
-预览双眼：执行 `bash tools/start-dualeye.sh`，访问 `http://127.0.0.1:8793/dualeye`；用 Ctrl+C 或 `bash tools/stop-dualeye.sh` 停止。预览验证渲染，不验证真实服务。
+按[双眼板指南](dualeye.zh-CN.md#启动预览)离线生成单帧。修改绘制器后，可在安装 Pillow 的环境中运行 `python3 tools/render-eyes.py`，重新生成 `docs/images/dualeye` 下的静态图。提交前核对图片变化。
 
 ## 定向验证与真实语音
 
@@ -67,7 +63,7 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 
 需要 Tingting、Samantha 系统语音、已解除静音的系统输出和清晰收音。判定检查实际结果、写入次数与回执；否定/引用用例还要求识别判定证据及会话未被误关闭。正常批次保持会话；`--snapshot-every N` 单独用于静音/导出/恢复的重连压力测试，默认关闭。经历和测试数据必须留在私有目录，检查原生备份未包含转写，兼容导出的 `history` 为空。
 
-组合用例使用 `testdata/body_voice_compound_cases.json`。可按改动创建仅包含相关条目的私有用例文件，先生成对应语音再执行。`tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` 可用真实付费推理服务验证工具选择和共享 C++ 执行器，不操作设备；结果不能替代真实麦克风、声学或长稳验收。证据范围与实际记录见[验证与发布](release.zh-CN.md)。
+组合用例使用 `testdata/body_voice_compound_cases.json`。可按改动创建仅包含相关条目的私有用例文件，先生成对应语音再执行。如需测试真实模型的动作选择，先用 `bash tools/build-body-host.sh` 编译本地执行器。以下操作调用付费推理服务。`python3 tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` 仅发送合成指令，在电脑上验证工具选择和执行结果。真实麦克风、声学和长稳验收需要另行测试。证据范围与实际记录见[验证与发布](release.zh-CN.md)。
 
 ## 扩展适配器或工具
 

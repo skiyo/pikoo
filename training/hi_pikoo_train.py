@@ -11,7 +11,6 @@ import hashlib
 from importlib.metadata import version
 import json
 import os
-import sys
 import subprocess
 import shutil
 import wave

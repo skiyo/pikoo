@@ -15,13 +15,9 @@ Choose a visible outcome first. To make a second pair of eyes blink, follow the 
 
 ## Set up the right environment
 
-Firmware builds require ESP-IDF 5.5.5 and the target ESP32-S3 toolchain. Host tests require a C++17 compiler, Python, OpenSSL development headers/libraries and Node.js 24+. Activate IDF so `IDF_PATH` exposes cJSON. The simulator has its own locked npm dependencies:
+Firmware builds require ESP-IDF 5.5.5 and the ESP32-S3 toolchain. Host tests use C++17, Python 3, and the OpenSSL and SQLite development libraries. Activate ESP-IDF so `IDF_PATH` points to the checkout with cJSON. The enclosure guide uses the built-in Node.js 24+ test runner with no additional JavaScript dependencies.
 
-```sh
-(cd firmware/simulator && npm ci --ignore-scripts)
-```
-
-On macOS, install OpenSSL and set `OPENSSL_PREFIX` to its installation prefix when needed. Linux needs the OpenSSL development package. Training dependencies are separate; normal runtime development does not require TensorFlow or a service key.
+On macOS, set `OPENSSL_PREFIX` to the OpenSSL installation prefix if needed. On Ubuntu, install `libssl-dev` and `libsqlite3-dev`. Training dependencies are separate. Ordinary development requires no TensorFlow installation or service key.
 
 ## Repository map
 
@@ -32,7 +28,7 @@ On macOS, install OpenSSL and set `OPENSSL_PREFIX` to its installation prefix wh
 | `firmware/boards` | Board JSON for wiring, instances, interaction and startup defaults |
 | `firmware/platform/esp32` | ESP-IDF boot, tasks, USB, transport, storage and shared buses |
 | `sdk/plugin` | Public C++ plugin contracts and registration API |
-| `firmware/simulator` | Native fake drivers, shutter regression and eye preview |
+| `firmware/simulator` | Native test drivers, Agent and shutter regression, eye rendering tests |
 | `tools` | Changing installation, provisioning, packaging or checks |
 | `examples` | Configuration template and [runnable plugins](../examples/README.md) |
 | `models/hi-pikoo` | Updating a reviewed model/policy and its metadata |
@@ -48,9 +44,9 @@ bash tools/test-local-agent.sh --network --cycles 100
 bash tools/test-local-agent.sh 28800
 ```
 
-`check.sh` covers publication/link checks, native body control/inference retry/audio/session/eyes, preview/guide tests, generation planners, sanitized service tests and Python tooling. The explicit service command is useful during focused development; it need not be repeated after an unchanged passing full suite. Network fixtures use fake credentials and local TLS services. The last command accelerates 28,800 seconds of synthetic PCM; it is not eight hours of real elapsed-time board operation. These tests do not open microphones or speakers.
+`check.sh` covers publication/link checks, native body control/inference retry/audio/session/eyes, snapshot export and enclosure guide tests, generation planners, sanitized service tests and Python tooling. The explicit service command is useful during focused development; it need not be repeated after an unchanged passing full suite. Network fixtures use fake credentials and local TLS services. The last command accelerates 28,800 seconds of synthetic PCM; it is not eight hours of real elapsed-time board operation. These tests do not open microphones or speakers.
 
-To preview eyes, run `bash tools/start-dualeye.sh` and open `http://127.0.0.1:8793/dualeye`. Stop with Ctrl+C or `bash tools/stop-dualeye.sh`. Preview poses exercise rendering, not live provider behavior.
+Follow the [DualEye guide](dualeye.md#run-the-preview) to render a frame offline. After a renderer change, run `python3 tools/render-eyes.py` with Pillow installed to regenerate the reference images in `docs/images/dualeye`. Review the image changes before committing.
 
 ## Targeted checks and real speech
 
@@ -67,7 +63,7 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 
 Tingting and Samantha voices, unmuted system output and clear microphone pickup are required. Verification checks actual results, write counts and receipts. Negative/quoted cases additionally require decision evidence and no unintended session closure. Normal batches retain the session; opt-in `--snapshot-every N` separately stresses mute/export/unmute reconnection and defaults off. Keep episode notes and test data private. Verify that native backups omit transcripts and legacy exports have empty `history`.
 
-Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focused change, create a private fixture file containing only affected cases, generate its matching speech files, then run it. Optional `tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` uses the paid reasoning service to check tool selection through the shared C++ executor without operating hardware. It does not establish real microphone, acoustic or endurance acceptance. See [verification and publishing](release.md) for evidence scope and records.
+Compound fixtures are in `testdata/body_voice_compound_cases.json`. For a focused change, create a private fixture file containing only affected cases, generate its matching speech files, then run it. For optional model checks, build the local executor with `bash tools/build-body-host.sh`. The next command sends synthetic requests to the paid reasoning service. `python3 tools/test-body-semantics.py --config /absolute/private/device.json --out /absolute/private/semantic-results.json` checks tool selection through the shared C++ executor without operating hardware. It does not establish real microphone, acoustic or endurance acceptance. See [verification and publishing](release.md) for evidence scope and records.
 
 ## Extend an adapter or tool
 

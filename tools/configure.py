@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Validate or create a private, versioned Pikoo configuration. Never print secrets."""
 import argparse
-import base64
 import getpass
 import json
 import os

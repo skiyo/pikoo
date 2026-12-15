@@ -2,16 +2,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p firmware/build-host
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/core/include -Ifirmware/plugins/eyes/include -Ifirmware/plugins/button/include -Ifirmware/plugins/audio/include -Ifirmware/plugins/volume/include firmware/tests/core_test.cpp -o firmware/build-host/core-test
-firmware/build-host/core-test
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/core/include firmware/tests/playback_jitter_test.cpp -o firmware/build-host/playback-jitter-test
-firmware/build-host/playback-jitter-test
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/core/include firmware/tests/websocket_frame_test.cpp -o firmware/build-host/websocket-frame-test
-firmware/build-host/websocket-frame-test
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/plugins/wake/include firmware/tests/wake_decision_test.cpp -o firmware/build-host/wake-decision-test
-firmware/build-host/wake-decision-test
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Ifirmware/plugins/rgb firmware/tests/rgb_ring_test.cpp -o firmware/build-host/rgb-ring-test
-firmware/build-host/rgb-ring-test
+
+run_native_test() {
+  local binary="firmware/build-host/$1"
+  shift
+  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+    "$@" -o "$binary"
+  "$binary"
+}
+
+run_native_test core-test -Ifirmware/core/include -Ifirmware/plugins/eyes/include \
+  -Ifirmware/plugins/button/include -Ifirmware/plugins/audio/include \
+  -Ifirmware/plugins/volume/include firmware/tests/core_test.cpp
+run_native_test playback-jitter-test -Ifirmware/core/include firmware/tests/playback_jitter_test.cpp
+run_native_test websocket-frame-test -Ifirmware/core/include firmware/tests/websocket_frame_test.cpp
+run_native_test wake-decision-test -Ifirmware/plugins/wake/include firmware/tests/wake_decision_test.cpp
+run_native_test rgb-ring-test -Ifirmware/plugins/rgb firmware/tests/rgb_ring_test.cpp
+
 for profile in waveshare-audio-v1.1 simulator-gpio-shutter; do
   generated="firmware/build-host/$profile"
   profile_args=()
@@ -19,17 +26,11 @@ for profile in waveshare-audio-v1.1 simulator-gpio-shutter; do
     profile_args=(--simulate --profiles firmware/simulator/profiles)
   fi
   python3 tools/hardware_profiles.py --board "$profile" --output "$generated" ${profile_args[@]+"${profile_args[@]}"}
-  "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+  run_native_test "$profile/interaction-test" \
     -I"$generated" -Ifirmware/platform/esp32/main -Isdk/plugin/include \
     -Ifirmware/plugins/interaction -Ifirmware/plugins/camera -Ifirmware/plugins/button/include \
-    firmware/tests/round_interaction_test.cpp -o "$generated/interaction-test"
-  "$generated/interaction-test"
+    firmware/tests/round_interaction_test.cpp
 done
 
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
-  -Ifirmware/plugins/display firmware/tests/lcd147_test.cpp -o firmware/build-host/lcd147-test
-firmware/build-host/lcd147-test
-
-"${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
-  firmware/simulator/session-trace.cpp -o firmware/build-host/session-trace
-firmware/build-host/session-trace
+run_native_test lcd147-test -Ifirmware/plugins/display firmware/tests/lcd147_test.cpp
+run_native_test session-trace firmware/simulator/session-trace.cpp

@@ -30,14 +30,13 @@ Use the [board lockfiles](firmware/boards) and [training requirements](training/
 | [esp_websocket_client](https://components.espressif.com/components/espressif/esp_websocket_client) | 1.8.0 | Device WebSocket transport | Apache-2.0 |
 | [esp_jpeg](https://components.espressif.com/components/espressif/esp_jpeg) / [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) | 1.3.2 / 1.0.2 | JPEG dependencies selected by the board | Apache-2.0 / ESPRESSIF MIT License |
 | [cJSON](https://github.com/DaveGamble/cJSON) | Managed 1.7.19~2 on voice boards, SDK copy for Core | JSON parsing | MIT |
-| [ws](https://github.com/websockets/ws) | 8.23.2 in simulator lockfile | Installed Node WebSocket dependency used by local simulator | MIT |
 | [TensorFlow](https://github.com/tensorflow/tensorflow) | 2.18.1 | Optional training/inference dependency | Apache-2.0 plus bundled third-party notices |
 | [NumPy](https://github.com/numpy/numpy) | 2.0.2 | Optional training dependency | BSD-3-Clause core plus bundled dependencies |
 | [MLX-Audio](https://github.com/Blaizzy/mlx-audio) / [MLX](https://github.com/ml-explore/mlx) | 0.5.9 / 0.32.4 | Optional isolated Apple Silicon runtime for offline transcript review | MIT; dependencies retain their own notices |
 | [PyYAML](https://github.com/yaml/pyyaml) | 6.0.2 | Optional training configuration dependency | MIT |
 | [pypinyin](https://github.com/mozillazg/python-pinyin) | 0.55.0 | Optional research-only transcript-to-phoneme training labels; installed separately | MIT |
 | [webrtcvad-wheels](https://github.com/daanzu/py-webrtcvad-wheels) | 2.0.14 | Optional voice-activity dependency | MIT wrapper; bundled WebRTC VAD retains upstream BSD-style terms |
-| [Node.js](https://github.com/nodejs/node) | Runtime requirement 24+ | Optional simulator runtime; not bundled in Pikoo | MIT and bundled dependency notices |
+| [Node.js](https://github.com/nodejs/node) | Runtime requirement 24+ | Built-in test runner for the enclosure assembly guide (development only) | MIT and bundled dependency notices |
 
 Software binaries, firmware images or containers must include the license texts/notices for the exact dependencies they redistribute. This attribution table is not a substitute for that release-specific bundle. Do not overwrite vendored license headers with Pikoo's license.
 

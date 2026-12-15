@@ -6,7 +6,7 @@ Real family recordings are TEST-only. Actual content labels must precede model
 scores; intended prompts cannot supply vowel/age gold. No partial cohort pass.
 """
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path

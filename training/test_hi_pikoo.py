@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 import tempfile
 import unittest
 from pathlib import Path

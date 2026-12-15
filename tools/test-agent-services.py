@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Silent behavioral tests for the shared C++ Agent and provider adapters."""
-import copy,json,os,subprocess,sys,unittest
+import json, os, subprocess, sys, unittest
 from pathlib import Path
 from configure import validate
 BINARY=sys.argv.pop(1)

@@ -14,7 +14,6 @@ from pathlib import Path
 import select
 import sys
 import time
-import serial
 from monitor_control import ROOT, registry_path, supported, diagnostic, command as send_command
 from usb_serial import ConsoleSerial
 

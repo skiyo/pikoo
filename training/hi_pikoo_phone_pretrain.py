@@ -13,7 +13,6 @@ import math
 import os
 from pathlib import Path
 import shutil
-import sys
 import wave
 import numpy as np
 from phonetic_pretrain import phones, eligible

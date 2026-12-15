@@ -15,14 +15,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: firmware/simulator/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y libssl-dev
-      - run: npm ci --ignore-scripts && npm audit --omit=dev --audit-level=high
-        working-directory: firmware/simulator
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev libsqlite3-dev
       - run: bash tools/check.sh
         env:
           IDF_PATH: .ci

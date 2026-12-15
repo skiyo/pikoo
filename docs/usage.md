@@ -7,7 +7,7 @@ Start with a short spoken question on a configured voice board, or use USB below
 | Activity | First request | How to check it |
 |---|---|---|
 | Read a word | “Read this word.” | On Audio Board, review the picture together. Press K2 to discard or make a fresh physical confirmation to send. |
-| Explore expressions | “Blink left.” | On DualEye, watch from the viewer's left. The [offline preview](dualeye.md#run-the-preview) also works without hardware. |
+| Explore expressions | “Blink left.” | On DualEye, watch from the viewer's left. Without a board, see the [expression snapshots](dualeye.md#run-the-preview). |
 | Prepare a project | “Add cardboard to the shopping list.” | Read back the exact entry, then remove it when done. Lists are shared. |
 | Try a local record | Use the USB steps below. | Find the same ID after a restart. |
 

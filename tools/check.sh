@@ -6,9 +6,6 @@ python_bin="${PIKOO_CHECK_PYTHON:-python3}"
 if [ ! -x "$node_bin" ] || [ "$("$node_bin" -p 'Number(process.versions.node.split(".")[0])')" -lt 24 ]; then
   echo 'Checks require Node.js 24 or newer.'; exit 1
 fi
-if [ ! -d firmware/simulator/node_modules/ws ]; then
-  echo 'Install dependencies first: (cd firmware/simulator && npm ci --ignore-scripts)'; exit 1
-fi
 "$python_bin" tools/check-public-repo.py
 "$python_bin" tools/check_docs.py
 echo 'Checking native audio/session core and eyes'
@@ -17,8 +14,7 @@ bash tools/test-storage.sh
 bash tools/test-body-http.sh
 bash tools/test-core.sh
 bash tools/test-eyes.sh
-echo 'Checking the offline eye preview'
-"$node_bin" --test firmware/simulator/*.test.mjs
+echo 'Checking the enclosure assembly guide'
 "$node_bin" --test hardware/enclosure/tests/guide.test.cjs
 PIKOO_SANITIZE=1 bash tools/test-local-agent.sh --services
 echo 'Checking Python tooling and training units (optional runtime tests may skip)'

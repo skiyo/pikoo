@@ -3,13 +3,11 @@
 import argparse
 import base64
 import hashlib
-import getpass
 import json
 import os
 from pathlib import Path
 import time
 
-import serial
 from usb_serial import ConsoleSerial
 
 MAX_SNAPSHOT = 48 * 1024

@@ -6,11 +6,11 @@ DualEye shares [onboard memory](context-memory.md), lists and configured service
 
 Choose the non-touch DualEye board to give Pikoo a face. Ask “Blink left” and match the result to the child's left as they face the screens. The [`eyes` Skill](../firmware/plugins/eyes/SKILL.md) describes expressions, the [body plugin](../firmware/plugins/body/plugin.hpp) exposes the actions and the [display plugin](../firmware/plugins/display/) drives the screens. A printed [enclosure](../hardware/enclosure/README.md) is optional. For photo experiments use [Audio Board](audio-board.md).
 
-Two circular 240 × 240 panels share the C++ renderer in `firmware/plugins/eyes`. ESP and desktop use the same pose and pixel drawing code. Device lifecycle and output level drive expressions; preview-only poses never change Agent state.
+Two circular 240 × 240 panels show expressions driven by session state and audio level. The device and desktop snapshots share the C++ renderer in `firmware/plugins/eyes`.
 
 The DualEye JSON selects two GC9A01 panels, `display_view: eyes` and `interaction: companion`. The controller drives the panels, the view selects eye rendering, and the preset supplies BOOT and standby behavior. For supported changes to wiring or rotation defaults, start with the board JSON. [Board profiles](hardware-profiles.md)
 
-Run the offline [eye preview](#run-the-preview). It does not capture audio or contact providers. A slow browser receives the latest pose instead of an unbounded frame backlog. Hardware frame rate and transfer time must be measured on the target board.
+Compare four common states below. After a change, [render a local snapshot](#run-the-preview) without connecting a board or a model service.
 
 | Listening | Thinking | Speaking | Muted |
 |:---:|:---:|:---:|:---:|
@@ -36,11 +36,11 @@ Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when
 ## Run the preview
 
 ```sh
-(cd firmware/simulator && npm ci --ignore-scripts)
-bash tools/start-dualeye.sh
+bash tools/build-eyes.sh
+firmware/build-host/pikoo-eyes --snapshot 3 1000 firmware/build-host/listening.ppm
 ```
 
-Open `http://127.0.0.1:8793/dualeye`. Use state/expression controls to compare idle, listening, thinking and speaking poses. English is the default UI; use its language control for Chinese. Stop with Ctrl+C or `bash tools/stop-dualeye.sh`. The preview runs locally and uses no microphone, speaker or model key.
+Run these commands from the repository root with a C++17 compiler. `--snapshot` takes a state number, time in milliseconds and output path. The example renders the listening pose at one second as a 480 × 240 PPM image. The [state IDs](../firmware/plugins/eyes/include/pikoo_eyes.hpp) start at zero. Use 3 for listening, 4 for thinking, 5 for speaking or 6 for mute.
 
 ## Expressions, gaze and mounting
 
@@ -48,14 +48,7 @@ Session state supplies natural expressions; the body controller independently sc
 
 The two backlights share synchronized 20 kHz PWM. On the device `body_set_display` clamps brightness to 5–100% and saves the preference. Use `display_power` for temporary screen sleep during chat. [Controls and recovery](usage.md)
 
-Preview body actions offline using the same C++ controller and renderer:
-
-```sh
-bash tools/build-body-host.sh
-python tools/body-preview.py --out /tmp/pikoo-body-preview
-```
-
-Open the generated `index.html` to compare single-eye blinks, gaze and expiry restoration. The preview does not establish physical mounting direction, brightness, acoustics or hardware latency.
+Run `bash tools/test-eyes.sh` to check both renderers and the mounting map. Run `bash tools/test-body.sh` for blink, gaze and action expiry. See [development and testing](development.md) for prerequisites.
 
 The eyes plugin uses the display wiring and mounting mapping supplied by the board. For pin changes or orientation, start with [Hardware](hardware.md#dualeye-board-and-wiring). Change the shared eyes renderer for expression behavior.
 
@@ -63,7 +56,6 @@ The eyes plugin uses the display wiring and mounting mapping supplied by the boa
 
 Keep pose/state mapping separate from provider messages. A decorative expression does not confirm network readiness or a saved tool action. Check both panels, clipping at the circular boundary and transitions at different expression intensities. Use the shared renderer to avoid platform drift.
 
-For hardware, verify brightness, orientation and SPI timing with audio running. Set orientation through USB (`rotate 90` / `rotate 270`) and restart to check persistence. Browser smoothness cannot establish the panel frame rate; collect board timing and heap/queue metrics separately.
-
+With audio playing on the board, check brightness, orientation and SPI timing. Measure frame rate, heap and queue use on the board. Set orientation over USB with `rotate 90` or `rotate 270` and restart to verify persistence.
 
 ![DualEye state reference](images/dualeye/states.png)

@@ -31,6 +31,10 @@ def markdown(path, text, errors):
     ids, links, blocks = set(), [], []
     fence = None
     for n, line in enumerate(text.splitlines(), 1):
+        # Commands in code spans and fences are invisible to the link checker.
+        for script in re.findall(r"(?<![\w/])((?:tools|training)/[\w.-]+\.(?:sh|py|mjs|command))\b", line):
+            if not (ROOT / script).is_file():
+                errors.append(f"{path}:{n} missing script {script}")
         if fence:
             if re.fullmatch(r" {0,3}" + fence[0] + "{%d,}" % len(fence) + r"\s*", line):
                 if language == "mermaid" and not re.match(

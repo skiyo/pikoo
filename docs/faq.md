@@ -10,7 +10,7 @@ Yes, if [onboard memory](context-memory.md) saved the relevant progress. A missi
 
 ### What can we try without sharing audio?
 
-Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or open the [DualEye preview](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K1 and discard the picture with K2.
+Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K1 and discard the picture with K2.
 
 ### Does it recognize a particular child's voice?
 
@@ -122,7 +122,7 @@ Check `PIKOO_EXTENSIONS`. The build determines whether a plugin exists, the sett
 No. Accelerated PCM replay checks software behavior under synthetic load. Board heap, Wi-Fi, I²S, AEC, power and thermal behavior need hardware measurements. Verification documents state the scope of each result.
 
 ### Can I test without microphones or sound?
-Yes. Native tests use synthetic PCM and memory sinks. The offline eye preview renders states without provider calls or audio devices. See the development guide.
+Yes. Native tests use synthetic PCM and memory sinks. [DualEye snapshots](dualeye.md#run-the-preview) render locally without provider calls or audio devices.
 
 ### Can the firmware package be used commercially?
 Original source uses Apache-2.0. Wake weights and firmware containing them retain separate non-commercial model terms and third-party restrictions. Source licensing alone does not grant commercial model rights; consult the included terms for the intended distribution.

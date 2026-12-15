@@ -8,7 +8,6 @@ variants keep the same frontend and stateful [1,3,40] device interface.
 import os
 os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '2')
 import argparse
-import hashlib
 import json
 import sys
 from pathlib import Path

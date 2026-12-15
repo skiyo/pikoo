@@ -24,7 +24,7 @@ If the picture stays on screen without an answer, check [preview, review and sub
 
 On [DualEye](dualeye.md), wake the device and wait for the greeting. Ask “Blink left”, then “Look right”. Take turns describing what changed. Try “Don't blink”. The agent should reject the gesture, though natural idle animation can continue. The two screens draw eyes and cannot see the child.
 
-If the gesture does not match, compare the [supported actions](capabilities.md) with the [offline preview](dualeye.md#run-the-preview). Network speech recognition and tool selection can make mistakes.
+If the gesture does not match, compare the [supported actions](capabilities.md) with the [DualEye snapshots](dualeye.md#run-the-preview). Network speech recognition and tool selection can make mistakes.
 
 ## Plan a paper rocket
 

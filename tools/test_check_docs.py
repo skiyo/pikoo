@@ -29,6 +29,12 @@ class ManualChecks(unittest.TestCase):
     def test_broken_image(self):
         self.reject("docs/usb.md", "# USB", "![error](nonexistent-fixture.jpg)\n# USB", "missing local file")
 
+    def test_missing_scripts_in_examples(self):
+        errors = []
+        check_docs.markdown("doc.md", "`bash tools/missing.sh`\n```sh\npython3 training/gone.py\n```", errors)
+        self.assertEqual(errors, ["doc.md:1 missing script tools/missing.sh",
+                                  "doc.md:3 missing script training/gone.py"])
+
     def test_stale_action_and_option(self):
         self.reject("docs/storage.md", "device.py migrate-layout", "device.py old-layout", "unknown operation")
         self.reject("docs/storage.md", "--build ", "--old-build ", "unknown flags")
