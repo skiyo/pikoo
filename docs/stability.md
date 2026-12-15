@@ -29,7 +29,7 @@ Collect the trace before muting for [memory and card diagnostics](usb.md). Mute 
 | Observation | What to check |
 |---|---|
 | A different `boot_id` | Check the ESP-IDF `reset_reason` and `boot_auto_allowed`. Only `ESP_RST_POWERON` qualifies for automatic dialing. A reset code cannot identify a faulty battery or switch. |
-| New `session_id` on the same boot | Read `wake_source` for `power_on`, `keyword`, `K2`, `USB`, `photo_resume` or `file_read`. The photo workflow can resume voice in a fresh session. |
+| New `session_id` on the same boot | Read `wake_source` for `power_on`, `keyword`, `K2`, `USB`, `photo_resume` or `file_read`. A confirmed standalone analysis can start voice. Shooting during chat reuses Live. |
 | `keyword` | Check the actual three-frame `wake_score_at_trigger` and normalized block `wake_audio_rms`. RMS measures digital signal level. Check `wake_errors`, `audio_rx_errors` and recent local sounds. |
 | `K2` | Compare `button_duration_ms` with `key_bus_error`. Both keys use one register read. A failed sample or gap over 100 ms requires a fresh release. |
 | A connection cue | Live reported session startup. Inspect `last_session_phase` and `last_disconnect_reason`. The first termination reason survives cleanup until the next call. |
@@ -54,7 +54,7 @@ Pair the boot and session IDs. The ring resets on reboot. NVS holds an unstable-
 | `microphone_start`, `microphone_read`, `queue_overflow`, `*_stall` | Check input errors, queue number and task progress. Verify recovery with a new deliberate wake. |
 | `standby`, `muted`, `K2_exit`, `K2_cancel` | Normal return, mute, long press or cancellation. Pressing K2 before any greeting audio cancels connection. |
 
-On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. After 45 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
+On greeting failure the microphone stays off. The board disconnects, tries a brief nonverbal tone with amber feedback and waits for a new wake. A failed speaker may also silence the tone. With the camera closed, after 45 seconds of inactivity and settled tasks, farewell has up to 10 seconds. Wake resumes after a 500 ms guard following local prompts. [Lifecycle](conversation-lifecycle.md)
 
 ## Optional hardware
 
@@ -86,3 +86,23 @@ Use each pair separately. Times are examples. The collector sends only `status` 
 5. **Fault runs** · In a controlled environment withhold the greeting, delay first audio or disconnect. Verify feedback, zero real `uploaded_samples` increase and return to standby. Also check input/output faults, touch failure, missing SD, K2 without a model and repeated short starts. Record household false wakes separately from adult and child wake success, using times and counts only. Check rendered images and audibility manually.
 
 [Host tests](development.md) cover deterministic simulations. Physical sign-off requires device observations. Real connections may incur provider charges.
+
+## Camera and voice on the same board
+
+**Device tests are separate from virtual-clock tests.** Use non-private material. Voice and confirmed analysis can incur charges and transmit audio or a photo. The collector only sends `status`. Start each log separately once its target state is steady. Use a fresh output path per run.
+
+```sh
+python tools/stability.py watch --port PORT --setup both --seconds 1820 --out preview.jsonl
+python tools/stability.py audit preview preview.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 1820 --out review.jsonl
+python tools/stability.py audit review review.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 1800 --out camera-chat.jsonl
+python tools/stability.py audit camera-chat camera-chat.jsonl
+```
+
+1. From standby, open preview without voice. Keep a usable image in view for 30 minutes. For the next run, take one photo, wait for the review guard, then keep it on screen for 30 minutes. Require no radio, Live attempts or confirmed uploads. Compare `camera_first_frame_ms` and median displayed fps under identical light and exposure against the previous firmware. Accept at most a 10% median fps drop.
+2. During one established call, log 100 successful captures with K1 and retake between shots. Stay connected for the entire log. Check that speech remains intelligible both ways and the microphone indicator stays visible. The audit checks sampled upload progress, unchanged connection counters, queue errors and playback gaps. Close the camera, wait silently and check the 45-second idle farewell separately.
+3. With a test image, confirm vision while asking an unrelated question. Repeat from standby with Live faster and slower than vision. Check `active_transports`, `vision_reuse`, `vision_preconnects`, `vision_result_ms` and `vision_audio_ms`. Use `session trace` to distinguish `vision_accepted`, first audio and `vision_drained`. In standalone mode `uploaded_samples` must not advance before drain. Hold K2 during analysis and check for text only, without redial.
+4. Cancel and retake 100 times. Check `vision_cancelled` and `vision_stale` and listen for any old answer. Disconnect Live independently, test failed vision with a working call and verify fresh consent on every retry. With a 256 KiB JPEG and concurrent reasoning, record `internal_min`, `internal_largest`, `psram_peak`, `vision_stack_free` and `http_deferred`. Compare voice and image latency with the baseline. No resets, stalls or unconfirmed uploads are acceptable.
+
+Sampling cannot certify what was heard or exclude brief events between polls. Review the trace and the actual screen and audio as well. [Controls](camera.md) · [Worker boundaries](architecture.md)

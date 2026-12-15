@@ -10,7 +10,7 @@ An adult chooses the providers in [device configuration](docs/configuration.md).
 |---|---|
 | Say the wake phrase | The detector recognizes a phrase. It cannot authenticate a parent or identify a child. |
 | Ask Pikoo to remember a preference | Anyone using the device may recall the record. Relevant text can enter later model requests. Avoid private details. |
-| Review a photo | Inspect the whole frame. Press K2 to discard. K1 or the check mark confirms sending. Anyone holding the device can make this choice. |
+| Review a photo | Inspect the whole frame. Tap × to discard. K1 or the check mark confirms sending. Anyone holding the device can make this choice. |
 | Ask a web question | Query text goes to the selected provider. Check answers and sources together. |
 
 [Tool authorization](docs/capabilities.md) checks the latest request and the proposed action. It does not verify age or provide a separate parental account. Consider what each provider receives before enabling a service.
@@ -52,7 +52,7 @@ Explicit memory, activity notes and family lists live in onboard Flash. USB loca
 
 `agent_secret` uses replaceable ordinary NVS. Keep full Flash backups and private JSON and `AGENT.md` outside Git with restricted permissions. Family exports exclude credentials and still contain private lists, explicit memories and episode notes. Legacy backups may retain transcripts. Defaults use ordinary Flash without secure boot or Flash encryption. Physical Flash access may expose credentials.
 
-USB `status` exposes `drivers`, `interaction_preset`, `display_view` and readiness for diagnosis. Share the board, image identity and relevant fields after removing network details, personal content and identifying device data. A configuration update writes the complete private JSON. An application upgrade preserves private partitions, while a full restore writes the flash backup. Audio Board closes Live and stops the microphone before capture. An unsaved JPEG lives in RAM. Separate confirmation sends the reviewed JPEG to the configured `llm` HTTPS endpoint. Live receives the answer text. Cancellation stops further processing. Bytes already sent cannot be recalled. Photos and their conversational context are excluded from device memory unless the user explicitly asks Pikoo to remember text. [USB maintenance](docs/firmware.md)
+USB `status` exposes `drivers`, `interaction_preset`, `display_view` and readiness for diagnosis. Share the board, image identity and relevant fields after removing network details, personal content and identifying device data. A configuration update writes the complete private JSON. An application upgrade preserves private partitions, while a full restore writes the flash backup. During a call Audio Board continues sending microphone audio through capture and review. Hold K2 to end voice. Standalone preview stays offline. Confirmed standalone analysis can open Live with generated silence until playback drains. An unsaved JPEG lives in RAM. Separate confirmation sends the reviewed JPEG and relevant question to the configured `llm` HTTPS endpoint. Live receives the answer text. Cancellation stops further processing. Bytes already sent cannot be recalled. Photos and their conversational context are excluded from device memory unless the user explicitly asks Pikoo to remember text. [USB maintenance](docs/firmware.md)
 
 ## Network and tool boundaries
 

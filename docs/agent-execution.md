@@ -81,8 +81,8 @@ Starting at −6 dB with a −4 dB ceiling, a +3 dB request can reach only −4 
 |---|---|
 | One backend delegation | 4 model rounds, up to 4 calls per response. Normally 30 s overall, 60 s for guarded weather requests. |
 | Search or extraction | 8 s, or 28 s for a forecast search, capped by remaining task time |
-| Asynchronous display or camera control | Up to 6.5 s, bounded by the same task deadline |
-| [Photo review and vision](camera.md) | A shutter ends the originating Live task. Review has 30 s and a confirmed image request has 25 s. |
+| Asynchronous display or camera control | Up to 6.5 s before the shutter. Capture has 18 s plus 500 ms for display, bounded by the task deadline. |
+| [Photo review and vision](camera.md) | Voice continues during review without a viewing timer. Allow 20 s for network setup and 25 s for a confirmed request. |
 
 Interrupting invalidates pending work and changes the playback generation. An expired or stale [ToolTask](plugin-sdk.md) cannot deliver a second result. If speech cuts out, read the state before trying again. A new call ID can cause a second relative change.
 

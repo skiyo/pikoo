@@ -18,10 +18,10 @@ Use this board for a [reading activity](agent.md) or a voice session. K2 manages
 |---|---|
 | ON/OFF | Physical battery power. USB can keep the board powered when switched OFF. |
 | Press K2 | Start chat, cancel connection, interrupt speech or renew the listening timer depending on state |
-| Hold K2 | Exit to standby, including during camera use |
+| Hold K2 | End voice. Leave the camera open and keep any pending analysis on screen. |
 | Hold K1, then press K1 | Open local preview, then capture after the first frame. [Review the image](camera.md) before sending. |
 
-After 45 seconds of inactivity, once speech and pending work finish, Live can say goodbye. Standby turns off the screen, ring and Wi-Fi. Local wake stays enabled unless muted or disabled. [Session timing](conversation-lifecycle.md)
+With the camera closed, 45 seconds of inactivity and no pending work can trigger farewell. While the camera stays open, an existing call can keep streaming audio and incurring charges. Closing it restarts the timer. In ordinary standby the screen, ring and Wi-Fi turn off. Local wake remains available unless muted or disabled. [Session timing](conversation-lifecycle.md)
 
 ## Buttons change with the screen
 
@@ -30,7 +30,9 @@ After 45 seconds of inactivity, once speech and pending work finish, Live can sa
 | Standby | Short opens files when SD and touch are enabled. Hold for preview. | Short starts a call when unmuted. | Check the displayed page first. |
 | Calling or chatting | Hold for preview when available. | Cancel connection, interrupt or renew listening. Hold to end. | No photo consent here. |
 | Viewfinder | Short captures a visible frame. Hold closes. | Short can add voice. | Shutter or ×. |
-| Photo review | New short press sends to vision. Hold to retake. | Short cancels. | Save locally, retake, cancel or separately send. |
+| Photo review | Fresh press sends after 600 ms. Hold to retake. | Start or interrupt voice. | Save locally, retake, discard or separately send. |
+| Analyzing | Press to stop and review. Hold to close. | Start or interrupt voice. | Tap × to stop and review. |
+| Answer | Press for preview. Hold to close. | Start or interrupt voice. | Use K1. |
 | File browser | Short confirms the displayed permission, deletion or reading prompt. Hold acts as ×. | Exit with K2 when unmuted. | Select, page, open or cancel. |
 | Reading aloud | Hold for ×. | Stop reading. | × stops further playback. |
 

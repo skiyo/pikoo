@@ -10,7 +10,7 @@ Yes, if [onboard memory](context-memory.md) saved the relevant progress. A missi
 
 ### What can we try without sharing audio?
 
-Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K1 and discard the picture with K2.
+Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K1 and tap × to discard the picture.
 
 ### Does it recognize a particular child's voice?
 

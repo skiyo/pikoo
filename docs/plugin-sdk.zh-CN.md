@@ -63,7 +63,7 @@ ID 用小写字母开头，共 1 至 15 位，可含数字、下划线和连字�
 [正式插件](../firmware/plugins/camera/plugin.hpp)调用 `r.action` 注册 `camera_control`，共享实现使用 `register_async_tool`。摄像头允许按需探测，语音操作还要求屏幕、相机工作任务和语音连接可用。[样例](../examples/plugins/camera/plugin.hpp)只演示打开和关闭。
 
 1. 启动回调复制动作并保存 `ToolTask`。会话任务在执行前检查 `active`、截止时间、依赖和当前交互状态。本地动作期限为 6500 ms，受整轮任务期限约束。
-2. [设备适配](../firmware/platform/esp32/main/agent_tools.inc)要等到真实帧才返回打开成功。语音拍摄还需稳定至少 250 ms。快门结束原 Live 任务，JPEG 上屏才表示进入复核。只有实体键或触控能确认发送。[照片流程](camera.zh-CN.md)
+2. [设备适配](../firmware/platform/esp32/main/agent_tools.inc)要等到真实帧才返回打开成功。语音拍摄还需稳定至少 250 ms。拍摄保留 Live 连接，复核 JPEG 上屏后才返回成功。只有实体键或触控能确认发送。[照片流程](camera.zh-CN.md)
 3. 常规完成调用一次 `complete_tool`，取消使用 `cancel_tool`。旧会话回执丢弃。仍有效但已到期的票据返回 `timeout`。
 
 ## 5. 验证

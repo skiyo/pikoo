@@ -54,7 +54,7 @@
 - **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。熄屏停止本地取景，保留对话。
 - **会话。** `stop_speaking` 打断播报，`sleep` 结束聊天，`mute_microphone` 还会停止本地唤醒。通过 USB 或双眼板 BOOT 键恢复采音。
 - **双眼板。** `happy`、`curious`、`drowsy`、`neutral` 默认 3000 毫秒。`look_left`、`look_right`、`look_front` 默认 2000 毫秒。可选 `duration_ms` 为 1～10000。`blink`、`blink_left`、`blink_right` 固定 350 毫秒。
-- **相机。** `status` 查询状态，`open` 和 `close` 控制本地取景。`capture` 需要拍照或视觉请求，快门结束原 Live 任务。复核画面证明已拍摄。只有[实体确认](camera.zh-CN.md)才会发送照片。
+- **相机。** `status` 查询状态，`open` 和 `close` 控制本地取景。`capture` 需要拍照或视觉请求，拍摄时保留 Live 连接。复核画面证明已拍摄。只有[实体确认](camera.zh-CN.md)才会发送照片。
 
 ## 时钟、天气与网络
 

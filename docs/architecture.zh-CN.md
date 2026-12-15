@@ -73,6 +73,16 @@ flowchart TD
 
 ESP32-S3 上 cJSON 优先分配 PSRAM，为 Wi-Fi、TLS 和 DMA 留出内部内存。音频为单声道 PCM16，支持 16/24 kHz，使用 900 ms 预缓冲与有界 PSRAM 队列。USB 状态提供内部堆低水位、最大连续块、后端栈余量和队列峰值；这些板上指标与桌面 RSS 不同。
 
+## 圆板的视觉并发
+
+[照片控制器](../firmware/platform/esp32/main/photo_controller.inc)负责取景、复核和结果，实体确认识图时才申请联网。语音控制器独立申请联网。任一方结束后，另一方仍可继续使用网络。
+
+- [视觉任务](../firmware/platform/esp32/main/vision_worker.inc)一次只处理一张已复核、只读的照片。取消旧请求后，若传输尚未退出，最多暂存一个新请求。独立 HTTPS 客户端以 1 KiB 为单位流式发送 Base64，完成后关闭连接，绝不自动重发 JPEG。
+- [普通推理任务](../firmware/platform/esp32/main/backend_worker.inc)可以并行推进。识图时暂停后台记忆整理，资源紧张时释放空闲连接并暂缓新请求。暂定并发条件为内部空闲至少 48 KiB、连续块至少 12 KiB、PSRAM 空闲至少 768 KiB，上传队列低于四分之一。视觉单独请求的三个内存门槛为 24、6 和 384 KiB，队列低于一半。需要用实机校准，使用代理时还要覆盖两层 TLS。
+- 会话任务校验相机流程、照片、请求三个编号，匹配后显示文字。等待对话空隙或独立预连接就绪，再提交一次引用形式的观察结果。`session.commentary.appended` 匹配只说明服务已接收。首个有效语音写入 I²S、播放排空另行记录。Live 使用连续音频流，已有对话中回执后的第一段有效声音只能估算时延，无法证明具体说了什么。
+
+[按键与确认](camera.zh-CN.md) · [实机验收](stability.zh-CN.md)
+
 ## 存储边界
 
 私有配置位于 `agent_secret`，`agent_data` 只用于迁移。板载 SQLite 保存共享记忆，RAM 保留近期对话。独立的 SD 插件处理照片和成品。参见[任务记忆和本机文件](storage.zh-CN.md)。

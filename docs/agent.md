@@ -18,7 +18,7 @@ On [Audio Board](audio-board.md), fit the OV5640 and the rear touch display. Con
 2. Check the entire picture together. Retake it if anything private is visible. To finish without sending, cancel the review.
 3. To share the chosen picture, press K1 or tap the check mark. Wait for the answer. Then ask “What does it mean?” or “Can you use it in a sentence?”
 
-If the picture stays on screen without an answer, check [preview, review and submission](camera.md). A shutter sound confirms neither an upload nor a successful reading.
+If the picture stays on screen without an answer, check [preview, review and submission](camera.md). The shutter gives visual feedback. Check for a separate analysis result.
 
 ## Make a face, then change the rules
 

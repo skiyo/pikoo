@@ -14,7 +14,7 @@ stateDiagram-v2
     state "连接中" as Connecting
     state "问候" as Greeting
     state "聊天" as Chat
-    state "照片复核与识图" as Photo
+    state "识图语音预连接" as Preparing
     state "道别" as Farewell
     state "静音" as Muted
     state "问候播放排空" as Drain
@@ -35,8 +35,10 @@ stateDiagram-v2
     Drain --> Chat : 问候播完排空
     Drain --> Offline : 播放失败或超时
     Chat --> Chat : 插话打断当前回复
-    Chat --> Photo : 拍摄并停麦
-    Photo --> Connecting : 恢复语音
+    Chat --> Chat : 拍照与复核保留通话
+    Standby --> Preparing : 独立确认识图
+    Preparing --> Chat : 答案播放排空
+    Preparing --> Standby : 取消或失败
     Chat --> Farewell : 超时无交流
     Farewell --> Cooldown : 播完或超时
     Chat --> Standby : 长按 K2 或断线
@@ -54,7 +56,7 @@ stateDiagram-v2
 
 接通音仅表示 Live 已启动。从拨号至收到有效的 `session.started` 共用 20 秒，包含 Wi-Fi、校时、代理、TLS 及 WebSocket 握手。握手成功不会重置计时。接通音和问候各自计时。问候失败时保持停麦，退出后等待下一次明确唤醒。退出时唤醒检测有 500 毫秒保护期，并避开本地提示音。单独确认的[作品朗读](files.zh-CN.md)使用 `file_read` 连接，麦克风保持关闭。
 
-取景可与聊天并行。拍照会暂停语音并进入[照片复核流程](camera.zh-CN.md)。只有新的实体确认可以发送 JPEG。识图后会重新连接 Live，播报答案后恢复收听。长按 K2 退出到待机。
+[相机](camera.zh-CN.md)打开时暂停 45 秒空闲道别，关闭后重新计时。已有通话在拍摄和复核时继续传输音频。长按 K2 只挂断语音，相机仍可显示等待中的识图结果。只有新的实体确认可以发送 JPEG。从独立取景确认识图还允许并行准备 Live，答案播放排空前只传合成静音。
 
 圆板进入收听后连续 45 秒无有效交流，且当前用户发言、播报和任务结束后，先停麦，再由 Live 道别，播完断开。接通音独立限时 3 秒。问候首个有效音频最多等 10 秒，从首个有效音频开始，播放和排空最多用 10 秒。道别限时 10 秒。最近输入尚待判定时，最多再留 3 秒。计入建连、问候和道别后，无人说话的一轮也可能超过一分钟。问候和道别期间只向 Live 发送合成静音帧，连接时间仍计入会话。断网或超时没有本地人声兜底。直接断电无法道别。待机关闭 Wi-Fi、屏幕和灯环，唤醒音频仅在本地处理。DualEye 使用 `companion` 和 60 秒空闲超时。显式结束清理短期上下文，普通休眠时在 RAM 最多保留 5 分钟。
 

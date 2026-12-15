@@ -73,6 +73,16 @@ All service connections verify TLS certificates. Direct networking is the defaul
 
 cJSON allocations prefer PSRAM on ESP32-S3, reserving internal memory for Wi-Fi, TLS and DMA. PCM16 mono supports 16/24 kHz with a 900 ms prebuffer and bounded PSRAM queue. USB status exposes internal-heap low water, largest free block, backend stack headroom and queue peaks. These are board metrics, distinct from host RSS.
 
+## Concurrent vision on Audio Board
+
+The [photo controller](../firmware/platform/esp32/main/photo_controller.inc) owns the preview, review and answer. Its Wi-Fi request begins at physical confirmation. The voice controller holds a separate request. Either one can release its own request without taking the network away from the other.
+
+- The [vision worker](../firmware/platform/esp32/main/vision_worker.inc) takes one immutable reviewed image at a time. A replacement can wait in a single pending slot while a cancelled transport unwinds. The worker streams Base64 in 1 KiB blocks, owns a separate HTTPS client and closes it after the response. A JPEG is never retried automatically.
+- The [reasoning worker](../firmware/platform/esp32/main/backend_worker.inc) can continue a normal task in parallel. Vision pauses background summaries. Under pressure the workers discard idle connections and defer requests. Initial concurrent admission requires 48 KiB free internal RAM, a 12 KiB contiguous block, 768 KiB free PSRAM and the upload queue below one quarter. For vision alone the limits are 24, 6 and 384 KiB and below half the queue. Calibrate these values on hardware, including both TLS layers if a proxy is used.
+- The session checks camera session, photo and request IDs before showing text. It waits for a conversational gap or a ready standalone preconnection, then submits one quoted observation. A matching `session.commentary.appended` acknowledges receipt. The first voiced I²S write and playback drain are recorded separately. Live has a continuous audio timeline. During a call the next voiced block after acknowledgment is a timing estimate, not proof of the words spoken.
+
+[Controls and consent](camera.md) · [Device acceptance](stability.md)
+
 ## Storage boundaries
 
 `agent_secret` holds private settings. `agent_data` supplies the legacy migration. Onboard SQLite stores shared memory, RAM holds short-term context and a separate SD plugin handles files. See [Shared activities and local files](storage.md).

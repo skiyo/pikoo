@@ -24,8 +24,10 @@ stateDiagram-v2
     Drain --> Chat : Playback drained
     Drain --> Offline : Playback error or timeout
     Chat --> Chat : Interrupt current reply
-    Chat --> Photo : Shutter closes microphone
-    Photo --> Connecting : Resume voice
+    Chat --> Chat : Capture or review during voice
+    Standby --> Preparing : Confirm standalone vision
+    Preparing --> Chat : Answer playback drained
+    Preparing --> Standby : Cancel or fail
     Chat --> Farewell : Inactivity
     Farewell --> Cooldown : Playback drained or timeout
     Chat --> Standby : Hold K2 or disconnect
@@ -43,7 +45,7 @@ Audio Board `camera_companion` has these common entry points.
 
 The cue means Live has started. The 20-second deadline runs from dial through a valid `session.started`. It includes Wi-Fi, clock sync, proxy negotiation, TLS and the WebSocket upgrade. The upgrade does not restart the clock. The cue and greeting use separate timers. On greeting failure the mic stays closed until a fresh wake and successful greeting. Exit guards wake detection for 500 ms and suppresses local cues. A separately confirmed [library reading](files.md) starts a `file_read` connection with the mic closed.
 
-Preview can coexist with chat. Capture suspends voice and starts the [photo review flow](camera.md). Only a new physical confirmation can send a JPEG. After analysis, a fresh Live connection can play the answer and resume listening. Hold K2 to exit to standby.
+[Camera use](camera.md) pauses the 45-second idle farewell. The timer restarts on close. An active call continues streaming through the shutter and review. K2 ends voice on a long press and leaves the camera open. A pending answer can still appear on screen. A fresh physical confirmation is required to transmit each JPEG. From standalone preview this also allows Live setup alongside analysis, with silence until answer playback drains.
 
 Audio Board starts its farewell after 45 seconds without effective interaction in chat, once the active utterance, playback or task settles. It stops capture, requests a Live farewell and disconnects after playback. The connection cue has its own 3-second deadline. Allow 10 seconds for the first voiced greeting audio, then 10 seconds from that first audio for playback and drain. Farewell has a 10-second deadline. A pending transcript gets up to 3 extra seconds to settle before farewell. Setup, greeting and farewell can bring a silent session past one minute. Only generated silence is sent as audio during these intervals, which still count as session time. There is no prerecorded speech on failure or timeout. Cutting power cannot trigger a farewell. In standby it turns off Wi-Fi, the display and the ring, keeping wake audio local. DualEye uses `companion` and a 60-second idle timeout. Explicit End clears recent context. Idle standby keeps it in RAM for up to five minutes.
 

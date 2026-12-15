@@ -10,7 +10,7 @@
 
 ### 不分享语音能先试什么？
 
-可以运行[插件样例](../examples/README.zh-CN.md)，通过 [USB 读写记忆](local-agent.zh-CN.md)，或[生成双眼表情图](dualeye.zh-CN.md#启动预览)。演示相机时也可以从待机长按 K1 打开本地取景，拍摄后用 K2 丢弃照片。
+可以运行[插件样例](../examples/README.zh-CN.md)，通过 [USB 读写记忆](local-agent.zh-CN.md)，或[生成双眼表情图](dualeye.zh-CN.md#启动预览)。演示相机时也可以从待机长按 K1 打开本地取景，拍摄后点 × 丢弃照片。
 
 ### 能认出是哪个孩子在说话吗？
 

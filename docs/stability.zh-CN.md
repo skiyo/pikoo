@@ -29,7 +29,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | 观察到的信号 | 如何排查 |
 |---|---|
 | `boot_id` 改变 | 查看 `reset_reason` 对应的 ESP-IDF 复位类型和 `boot_auto_allowed`。只有 `ESP_RST_POWERON` 可触发开机拨号。不能凭复位类型推断电池或开关故障。 |
-| 同一 `boot_id` 下 `session_id` 增加 | 查看 `wake_source`。可能为 `power_on`、`keyword`、`K2`、`USB`、`photo_resume` 或 `file_read`。相机按需恢复语音可产生新会话。 |
+| 同一 `boot_id` 下 `session_id` 增加 | 查看 `wake_source`。可能为 `power_on`、`keyword`、`K2`、`USB`、`photo_resume` 或 `file_read`。独立拍照确认识图可发起语音。通话中拍摄复用已有连接。 |
 | `keyword` | 对照命中的三帧均分 `wake_score_at_trigger` 和触发音频块的归一化 `wake_audio_rms`。后者表示数字信号电平，不能代表室内声压。检查 `wake_errors`、`audio_rx_errors` 和附近的设备提示音。 |
 | `K2` | 查看 `button_duration_ms` 和 `key_bus_error`。K1、K2 共用一次寄存器读取。读取失败或采样间隔超过 100 ms 后需先确认松键。 |
 | 响过接通音 | 查看 `last_session_phase` 和 `last_disconnect_reason`。接通音只表明 Live 已报告启动。第一项结束原因保留到下次会话，清理动作不会覆盖它。 |
@@ -54,7 +54,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K2","value":140}
 | `microphone_start`、`microphone_read`、`queue_overflow`、`*_stall` | 查看采音错误、队列编号和对应任务。修复后通过下一次主动唤醒验证可恢复性。 |
 | `standby`、`muted`、`K2_exit`、`K2_cancel` | 区分正常返回、静音、长按退出和连接中取消。问候尚无语音时短按 K2 会取消。 |
 
-问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。成功后无有效交流 45 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
+问候失败会保持停麦，关闭连接，尝试播放短促非人声失败音并显示琥珀色灯效，随后待机。扬声器故障时声音提示也可能不可用。不会自动重拨。相机关闭后无有效交流 45 秒且当前任务结束才道别，道别最多 10 秒。提示音结束有 500 ms 唤醒保护期。[时序](conversation-lifecycle.zh-CN.md)
 
 ## 可选硬件
 
@@ -86,3 +86,23 @@ python tools/stability.py audit matrix both.jsonl screen.jsonl camera.jsonl neit
 5. **独立故障实验**　在可控测试环境中让 Live 不返回问候、延迟首帧或断线，分别验证提示、真实 `uploaded_samples` 零增量和待机。单独验证音频输入输出故障、触控失效、无 SD、模型不可用时 K2 仍可用，以及连续短启动保护。家庭背景音与成人、儿童正常唤醒分开统计，只记录次数、时间和判定。人工检查复核画面和听感。
 
 [主机测试](development.zh-CN.md)覆盖确定性模拟场景。实机通过还需要上述现场记录，真实服务连接可能产生费用。
+
+## 同板相机与语音验收
+
+**虚拟时钟测试与实机测试分别记录。** 选用不含个人信息的测试材料。语音和确认识图可能计费，并向服务商传输音频或照片。采集器只发送 `status`。每组单独执行，先让设备进入对应的稳定状态，再启动日志，每次使用新文件。
+
+```sh
+python tools/stability.py watch --port PORT --setup both --seconds 1820 --out preview.jsonl
+python tools/stability.py audit preview preview.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 1820 --out review.jsonl
+python tools/stability.py audit review review.jsonl
+python tools/stability.py watch --port PORT --setup both --seconds 1800 --out camera-chat.jsonl
+python tools/stability.py audit camera-chat camera-chat.jsonl
+```
+
+1. 从待机进入独立取景，在有效画面下保持 30 分钟。下一组拍一张照片，等复核保护期结束后保留 30 分钟。要求无线网络未开启、Live 尝试和确认为零增量。同光照、同曝光对比上版 `camera_first_frame_ms` 和实际传屏帧率中位数。帧率中位数降幅最多 10%。
+2. 在同一通已建立的对话中用 K1 完成 100 次拍摄，每次之间重拍。采集期间保持通话。确认双向语音清楚、麦克风标志可见。工具检查采样间的上传进度、连接计数、队列异常和播放间断。另行关闭相机，保持安静，核对 45 秒空闲道别。
+3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K2，检查只显示文字，不重新拨号。
+4. 连续取消和重拍 100 次，核对 `vision_cancelled`、`vision_stale` 并听辨是否混入旧答案。分别断开 Live、在正常通话中模拟识图失败，确认重试都要新手势。用 256 KiB JPEG 同时执行普通推理，记录 `internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` 和 `http_deferred`，对比旧版语音与识图时延。要求无复位、卡死和未经确认的上传。
+
+定时采样无法证明实际播报内容，也可能漏掉两次采样间的短暂变化。请同时检查事件轨迹、屏幕和实际听感。[操作](camera.zh-CN.md) · [任务协作](architecture.zh-CN.md)

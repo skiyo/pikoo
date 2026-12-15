@@ -18,7 +18,7 @@ Exit the library. Hold K1 for preview. After the first frame, press K1 to captur
 |---|---|---|
 | Tap Save | Write the reviewed JPEG and check the receipt. You can still choose analysis. | No image upload |
 | Tap the green check or press K1 again | No automatic save | Sends this JPEG to the configured vision service. May incur charges. |
-| Retake, cancel or wait for expiry | Release the pending image. An earlier saved copy remains. | No new submission. Cancel can resume a prior chat. |
+| Retake or discard | Release the pending image. An earlier saved copy remains. | No new submission. An existing chat continues. |
 
 With no card, [analysis](camera.md) still works if configured. Without reliable review, both save and upload are blocked.
 

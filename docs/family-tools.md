@@ -54,7 +54,7 @@ For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 by
 - **Display.** `percent` accepts 0…100 and `delta_percent` accepts −100…100. Device brightness clamps to 5–100%. Use `display_power` for temporary sleep. Screen sleep stops local preview and leaves chat open.
 - **Session.** `stop_speaking` interrupts, `sleep` ends chat and `mute_microphone` also stops local wake. Restore capture via USB or the DualEye BOOT button.
 - **DualEye.** `happy`, `curious`, `drowsy` and `neutral` default to 3000 ms. `look_left`, `look_right` and `look_front` default to 2000 ms. Optional `duration_ms` is 1–10000. `blink`, `blink_left` and `blink_right` last 350 ms.
-- **Camera.** `status` reads state, `open` and `close` change local preview. `capture` needs a photo or visual request and ends the Live task at shutter. The review screen confirms capture. Only [physical confirmation](camera.md) sends the photo.
+- **Camera.** `status` reads state, `open` and `close` change local preview. `capture` needs a photo or visual request and keeps Live open. The review screen confirms capture. Only [physical confirmation](camera.md) sends the photo.
 
 ## Clock, forecasts and web
 
