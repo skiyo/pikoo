@@ -86,6 +86,18 @@ void open_viewfinder(uint64_t at) {
   if (local_wake_test()) return;
   screen_sleep=false;
   camera_hint_until = camera_button_feedback_until = 0;
+#if PIKOO_HAS_TOUCH
+  // Only an explicit open can recover a lost touch link. A failed LCD
+  // transfer, a missing boot-time panel or a dead worker stays isolated.
+  if (photo_flow.stage() == PhotoStage::Idle && !module_seen &&
+      display_ready && display_enabled && board::lcd147::transfer_healthy() &&
+      board::module_ack()) {
+    touch_ready = true;
+    module_seen = true;
+    panel_health = Health::Ready;
+    history.note(at, "touch_recovered");
+  }
+#endif
   if (!photo_screen_ready()) {
 #if PIKOO_LIBRARY
     if (module_seen && display_ready && touch_ready) shelf_request = true;
@@ -160,7 +172,8 @@ void photo_error(uint64_t at, const char *message) {
 bool confirm_module() {
 #if PIKOO_HAS_TOUCH
   if (module_seen && board::module_ack()) return true;
-  display_fault();
+  // Fail this confirmation only. The input task handles sustained loss.
+  history.note(now(), "photo_probe_failed");
 #endif
   return false;
 }

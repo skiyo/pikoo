@@ -83,7 +83,8 @@ Narration narration = Narration::None;
 struct { bool running = false; bool busy() { return running; } } backend;
 struct { void fault(uint32_t, int, pikoo::diagnostic::Summary) {} } journal;
 int esp_reset_reason() { return 0; }
-void display_fault() { display_ready = false; }
+enum class Health { Ready, Missing };
+Health panel_health = Health::Ready;
 bool local_wake_test() { return false; }
 void rgb_failure() {}
 void cancel_summary() {}
@@ -246,7 +247,7 @@ void offer_and_play(bool cold) {
 // card queue. Opening an archived JPEG never sends a vision request.
 void album_test() {
   board::present = true;
-  display_ready = true; // previous test simulated a disconnected screen
+  display_ready = true;
   const auto initial = uploads;
   auto press = [](char key) {
     shelf_rendered(shelf_revision, true);
@@ -596,6 +597,31 @@ int main() {
   auto count = uploads;
   send_photo(photo_display.revision, clock_ms);
   assert(count == uploads && !round_network);
+  assert(display_ready && photo_flow.stage() == PhotoStage::Review);
+
+  // Lost touch ACK during a retake must never strand a healthy SPI panel.
+  reset_photo();
+  module_seen = touch_ready = false;
+  panel_health = Health::Missing;
+  open_viewfinder(++clock_ms);
+  assert(photo_flow.stage() == PhotoStage::Idle && !module_seen);
+  board::present = true;
+  display_ready = false;
+  open_viewfinder(++clock_ms);
+  assert(!module_seen && !display_ready);
+  display_ready = true;
+  open_viewfinder(++clock_ms);
+  assert(module_seen && touch_ready && panel_health == Health::Ready);
+  assert(sensor_transition(clock_ms));
+  camera_preview = true;
+  preview_frame_at = clock_ms;
+  assert(!sensor_transition(clock_ms));
+  take_photo(++clock_ms);
+  assert(sensor_transition(clock_ms));
+  tick_photo(++clock_ms, false);
+  assert(!sensor_transition(clock_ms) && photo_flow.stage() == PhotoStage::Review);
+  open_viewfinder(++clock_ms);
+  assert(sensor_transition(clock_ms) && count == uploads && !round_network);
 
   // Use the real farewell control and Live message with fake audio and time.
   reset_photo();

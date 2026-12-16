@@ -99,6 +99,14 @@ int main() {
     assert(press.release() && !press.release());
   }
   assert(!map_touch(90, 172, 0) && !map_touch(90, 0, 320));
+  TouchBackoff link{};
+  for (auto at : {0u, 100u, 300u, 700u, 1500u}) {
+    assert(link.due(at) && !link.failed(at));
+    assert(!link.due(at + 1) && !link.failed(at + 1));
+  }
+  assert(link.failed(3100));
+  link.clear();
+  assert(link.due(3101) && !link.misses);
   // Physical targets TL, TR, BL, BR and centre on the 30499 panel.
   // These samples must stay independent of the coordinate transform.
   const Calibration measured{{{36, 12}, {33, 298}, {159, 8}, {156, 312}, {83, 167}}};

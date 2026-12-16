@@ -60,6 +60,13 @@ bool preview_ready(uint64_t at) {
   const auto frame = preview_frame_at.load();
   return camera_preview && frame && at >= frame && at - frame < 1000;
 }
+// Avoid competing with sensor register programming on the shared bus.
+// The input task still samples physical keys, including K2 to close.
+bool sensor_transition(uint64_t at) {
+  std::lock_guard<std::mutex> lock(photo_mutex);
+  return photo_display.stage == PhotoStage::Capture ||
+         (photo_display.stage == PhotoStage::Preview && !preview_ready(at));
+}
 void publish_photo(std::shared_ptr<const pikoo::camera::Image> image = {},
                    const char *message = "", std::string answer = {}) {
   std::lock_guard<std::mutex> lock(photo_mutex);

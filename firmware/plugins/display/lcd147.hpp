@@ -240,6 +240,22 @@ struct Calibration {
     return -1;
   }
 };
+// The touch controller shares I2C with the OV5640. Only count real failed
+// transactions. A deferred poll must never be interpreted as a finger-up.
+struct TouchBackoff {
+  uint64_t next = 0;
+  unsigned misses = 0;
+  bool due(uint64_t at) const { return at >= next; }
+  void clear() { *this = {}; }
+  bool failed(uint64_t at) {
+    if (!due(at))
+      return false;
+    next = at + (100u << (misses < 4 ? misses : 4));
+    if (misses < 6)
+      ++misses;
+    return misses == 6;
+  }
+};
 struct Gesture {
   uint64_t page = 0;
   Point start{}, last{};

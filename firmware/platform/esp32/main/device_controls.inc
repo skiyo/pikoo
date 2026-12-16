@@ -271,8 +271,8 @@ void input_task(void *) {
 #if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
   board::lcd147::Gesture gesture;
   board::lcd147::Calibration calibration;
-  uint64_t touch_retry = 0, last_trace = 0;
-  unsigned touch_errors = 0;
+  uint64_t last_trace = 0;
+  board::lcd147::TouchBackoff touch_retry;
   [[maybe_unused]] unsigned touch_card = 0;
 #endif
 #if PIKOO_DRIVER_JD9853
@@ -461,13 +461,24 @@ void input_task(void *) {
       gesture.cancel();
       signal_display();
       printf("PIKOO_CALIBRATION timeout\n");
-    } else if (display_enabled && touch_enabled && touch_ready &&
-               (monitor || (visible_ui && screen_visible()))) {
+    }
+#if PIKOO_HAS_CAMERA
+    else if (camera_active && sensor_transition(sample_at)) {
+      gesture.cancel();
+      shutter_latch.reject();
+      touch_retry.clear();
+    }
+#endif
+    else if (display_enabled && touch_enabled && touch_ready &&
+             (monitor || (visible_ui && screen_visible()))) {
       if (!raw_key && interval == 50)
         interval = 20;
       uint16_t x = 0, y = 0;
-      const auto sample = sample_at >= touch_retry ? board::touch_read(x, y)
-                                                   : board::TouchSample::Error;
+      const bool polled = touch_retry.due(sample_at);
+      const auto sample = polled ? board::touch_read(x, y)
+                                 : board::TouchSample::Error;
+      if (sample != board::TouchSample::Error)
+        touch_retry.clear();
       const int angle = rotation();
       const auto point = map_touch(angle, x, y);
       const bool down = sample == board::TouchSample::Down;
@@ -477,15 +488,22 @@ void input_task(void *) {
           sample == board::TouchSample::Multiple || (down && !point) ||
           raw_key || (down && wake_display(sample_at))) {
         gesture.cancel();
-        if (sample == board::TouchSample::Error && sample_at >= touch_retry) {
-          touch_retry = sample_at + (100u << std::min(4u, touch_errors++));
-          if (touch_errors >= 3 && !board::module_ack()) {
-            display_fault();
+        if (sample == board::TouchSample::Error && polled) {
+          if (!touch_retry.misses)
+            history.note(sample_at, "touch_read_error");
+          if (touch_retry.failed(sample_at) && !board::module_ack()) {
+            // Revoke review immediately. Losing touch does not quarantine
+            // a healthy SPI controller or strand its graphics task.
+            touch_ready = false;
+            module_seen = false;
+            if (display_ready)
+              panel_health = Health::Missing;
+            touch_retry.clear();
+            history.note(sample_at, "touch_unavailable");
             signal_session();
           }
         }
       } else {
-        touch_errors = 0;
         if (down && point &&
             (watch_touch || (tracing && sample_at >= last_trace + 100))) {
           last_trace = sample_at;
