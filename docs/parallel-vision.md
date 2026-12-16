@@ -20,7 +20,7 @@ sequenceDiagram
     U->>P: Confirm this picture
     par One vision request
         P->>V: JPEG and relevant question
-        V-->>P: Observation for the screen
+        V-->>P: Spoken answer and detailed observation
     and Existing call
         U->>P: Ask another question
         P->>L: Ongoing microphone audio
@@ -31,7 +31,7 @@ sequenceDiagram
     L-->>P: Receipt, then audio if generated
 ```
 
-The local Agent checks for recent speech, pending replies, prompts and other work before speaking up. It can show text while waiting. There is no second greeting. **The microphone stays live.** Hold K1 to end the call. An analysis you already confirmed can finish on screen without redialing.
+The local Agent checks for recent speech, pending replies, prompts and other work before speaking up. The photograph stays on screen. There is no second greeting. **The microphone stays live.** Hold K1 to end the call. An analysis you already confirmed can finish on screen without redialing.
 
 ## From standby
 
@@ -48,7 +48,7 @@ sequenceDiagram
     P->>P: Acquire Wi-Fi and sync time
     par Independent vision request
         P->>V: One reviewed JPEG
-        V-->>P: Text for the screen
+        V-->>P: Structured observation, keep picture visible
     and Optional voice setup
         P->>L: Connect without a greeting
         L-->>P: Session ready
@@ -60,12 +60,12 @@ sequenceDiagram
     P->>L: Start real microphone audio
 ```
 
-Both services can incur charges. Text can appear first. If Live connects first it waits with synthetic silence until the spoken answer drains. Holding K1 during preparation cancels voice, leaving the confirmed image request active.
+Both services can incur charges. The storage indicators can appear first. If Live connects first it waits with synthetic silence until the spoken answer drains. Holding K1 during preparation cancels voice, leaving the confirmed image request active.
 
 | Event | Camera and vision | Voice |
 |---|---|---|
 | Vision fails or you stop analysis | Return to review while the display works. A retry needs fresh consent. | Release a photo-only connection. Keep a user-started call. |
-| Live fails while Wi-Fi works | Allow the confirmed request to finish and show text. | No automatic redial. |
+| Live fails while Wi-Fi works | Allow the confirmed request to finish and retain the photo. | No automatic redial. |
 | K1 held before a result arrives | Keep the picture and any pending request. | Remain disconnected. Start voice explicitly to allow a pending answer to be spoken. |
 | K1 or USB `wake` starts a new call on the same answer after narration was offered | Keep the text until close or retake. Never resubmit the image. | On entering chat, queue the quoted text once via `session.thinking.append` for follow-ups without requesting a replay. |
 | Wi-Fi lost | Local preview still works. An unfinished send returns to review. | A connected call can end. |
@@ -82,4 +82,4 @@ Both services can incur charges. Text can appear first. If Live connects first i
 | [Live Agent](../firmware/core/pikoo_agent.cpp) | Submit bounded, quoted text through `session.commentary.append`. Check `session.commentary.appended` against the outgoing event ID. A camera tool receipt alone cannot authorize this request. |
 | [Playback](../firmware/platform/esp32/main/audio_pipeline.inc) | Track the audio generation and the first voiced write. A continuous stream cannot identify the exact words the family heard. |
 
-The reviewed JPEG is released after successful analysis unless a separately authorized file operation still holds it. A follow-up can use the temporary observation. For unseen detail, take another photo. Cancellation cannot recall bytes already sent. See [privacy](../SECURITY.md), [USB evidence](usb.md#camera-and-voice-diagnostics) and [fault isolation](troubleshooting.md#photo-or-voice).
+Vision has a 1,024-token output budget. Live gets a short answer first. After its receipt, `session.thinking.append` delivers quoted detail one acknowledged piece at a time. Each content field is at most 500 bytes including instructions and quoting. Changing the selection retires pending pieces. Sent bytes cannot be withdrawn. The display retains decoded pixels. The file worker releases the JPEG after writing. See [privacy](../SECURITY.md), [USB evidence](usb.md#camera-and-voice-diagnostics) and [troubleshooting](troubleshooting.md#photo-or-voice).

@@ -63,7 +63,7 @@ The [production plugin](../firmware/plugins/volume/plugin.hpp) binds its capabil
 The [production plugin](../firmware/plugins/camera/plugin.hpp) registers `camera_control` via `r.action` and `register_async_tool`. The sensor can be probed on demand. Voice operation also requires the display, camera worker and voice connection. The [sample](../examples/plugins/camera/plugin.hpp) handles open and close only.
 
 1. Copy the action and retain the `ToolTask` in the start callback. Check `active`, deadline, dependencies and interaction state on the session task before acting. The local deadline is 6500 ms, capped by the enclosing task.
-2. The [adapter](../firmware/platform/esp32/main/agent_tools.inc) waits for a real frame before reporting preview. Neither the tool nor touch can trigger capture or send. Explain the two separate K3 gestures. [Photo flow](camera.md)
+2. The [adapter](../firmware/platform/esp32/main/agent_tools.inc) waits for a real frame before reporting preview. The tool cannot capture or send. Tap the white shutter or K3 for capture. Only a fresh K3 tap after review can send. [Photo flow](camera.md)
 3. Use `complete_tool` once for normal completion or `cancel_tool` for cancellation. Stale session results are discarded. An active but expired ticket yields `timeout`.
 
 The receipt for `open` contains `state=preview` and `frame_ready=true`. Reject a model-supplied `capture` or `send`. [From confirmation to speech](parallel-vision.md)

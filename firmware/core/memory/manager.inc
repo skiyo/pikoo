@@ -323,6 +323,8 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
     return;
   if (e.id.empty() && !fresh_task(q)) {
     for (auto &item : store_.episodes({}, false, false, "title:" + title)) {
+      if (!item.photo_uid.empty())
+        continue;
       if (item.title != title ||
           (item.goal != goal && !(item.id == last_id_ && goal.empty())))
         continue;

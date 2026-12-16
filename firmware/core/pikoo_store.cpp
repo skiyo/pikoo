@@ -269,7 +269,13 @@ bool SqlMemory::open(const char *path, bool initialize, const S &legacy) {
       return false;
   }
   Op check(Op::Check);
-  return number(db_, "PRAGMA user_version") == 3 && run(check);
+  return number(db_, "PRAGMA user_version") == 3 && run(check) &&
+         exec(db_, "CREATE UNIQUE INDEX IF NOT EXISTS photo_uid ON episodes("
+                   "json_extract(payload,'$.photo_uid')) WHERE "
+                   "json_extract(payload,'$.photo_uid') IS NOT NULL;"
+                   "CREATE UNIQUE INDEX IF NOT EXISTS photo_seal ON episodes("
+                   "json_extract(payload,'$.file_seal')) WHERE "
+                   "json_extract(payload,'$.file_seal') IS NOT NULL;");
 }
 
 bool SqlMemory::load_backup(const S &raw, bool initial) {
@@ -388,6 +394,21 @@ bool SqlMemory::write(const Op &q) {
       if (bytes < 0 || bytes >= Op::Budget * 9 / 10)
         return false;
     }
+    if (!q.key.empty() && text(r.get(), "photo_uid") == q.key &&
+        field(r.get(), "revision") &&
+        field(r.get(), "revision")->valueint > 1) {
+      Stmt old(db_, "SELECT payload FROM episodes WHERE id=?",
+               {text(r.get(), "id")});
+      if (old.step() != SQLITE_ROW)
+        return false;
+      auto prior = parse(old.col());
+      if (text(prior.get(), "photo_uid") != q.key ||
+          text(prior.get(), "file_seal") != text(r.get(), "file_seal") ||
+          !field(prior.get(), "revision") ||
+          field(prior.get(), "revision")->valueint !=
+              field(r.get(), "revision")->valueint - 1)
+        return false;
+    }
     if (!put(db_, row, seq->valueint, true))
       return false;
   }
@@ -447,10 +468,18 @@ bool SqlMemory::read(Op &q) {
     if (q.offer)
       sql += " AND state='unfinished'";
     if (q.day)
-      sql += " AND json_extract(payload,'$.updated_at') BETWEEN " +
+      sql += " AND "
+             "coalesce(json_extract(payload,'$.captured_at'),json_extract("
+             "payload,'$.updated_at')) BETWEEN " +
              std::to_string(q.day) + " AND " + std::to_string(q.day + 86399);
     S key = q.key;
-    if (key.rfind("title:", 0) == 0) {
+    if (key == "photos") {
+      key.clear();
+      sql += " AND json_extract(payload,'$.photo_uid') IS NOT NULL AND ?1=''";
+    } else if (key.rfind("seal:", 0) == 0) {
+      key.erase(0, 5);
+      sql += " AND json_extract(payload,'$.file_seal')=?1";
+    } else if (key.rfind("title:", 0) == 0) {
       key.erase(0, 6);
       sql += " AND json_extract(payload,'$.title')=?1";
     } else if (key.rfind("goal:", 0) == 0) {
@@ -497,6 +526,16 @@ bool SqlMemory::maintain() {
                  "(json_extract(payload,'$.updated_at') "
                  "BETWEEN 1700000000 AND " +
                  std::to_string(cutoff) + "))";
+  if (!exec(db_,
+            ("UPDATE episodes SET payload=json_set(payload,'$.description',"
+             "substr(json_extract(payload,'$.description'),1,96)) WHERE id IN "
+             "(SELECT id" +
+             candidates +
+             " AND length(json_extract(payload,'$.description'))>96 ORDER BY "
+             "seq LIMIT 8)")
+                .c_str()))
+    return false;
+  candidates += " AND json_extract(payload,'$.photo_uid') IS NULL";
   if (size < Op::Budget * 9 / 10) {
     if (!exec(db_, ("UPDATE episodes SET "
                     "payload=json_set(payload,'$.summary',substr(json_extract("

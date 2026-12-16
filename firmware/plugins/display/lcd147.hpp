@@ -9,7 +9,31 @@
 namespace board::lcd147 {
 // Six RGB565 rows use at most 3,840 bytes of DMA-capable RAM at 320 px.
 constexpr int TransferRows = 6;
-enum class Screen { Status, Preview, Review, Sending, Answer, Library };
+enum class Screen {
+  Status,
+  Preview,
+  Review,
+  Sending,
+  Answer,
+  Library,
+  Grid,
+  Picture,
+  Delete,
+  Confirm,
+  Calibrate
+};
+enum class Mark : uint8_t { None, Busy, Good, Failed };
+struct Overlay {
+  char pressed = 0;
+  uint8_t tiles = 0, stars = 0, target = 0;
+  Mark stored = Mark::None, remembered = Mark::None;
+  bool talking = false;
+  bool operator==(const Overlay &o) const {
+    return pressed == o.pressed && tiles == o.tiles && stars == o.stars &&
+           target == o.target && stored == o.stored &&
+           remembered == o.remembered && talking == o.talking;
+  }
+};
 
 // The producer owns this native-endian RGB565 buffer until draw() returns.
 struct Frame {
@@ -34,6 +58,8 @@ struct Scene {
   float level = 0;
   bool save_ready = false;
   std::string_view buttons{};
+  Overlay ui{};
+  Frame tiles[4]{};
 };
 
 struct Panel {
@@ -82,34 +108,185 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
   }
 }
 
-enum class Action { None, Library, Retake, Cancel, Save };
-
-// Drawing and hit testing share these rectangles in logical panel coordinates.
-constexpr Rect button(Panel size, Screen screen, Action action) {
-  const bool wide = size.width > size.height;
-  const int left = content(size).width;
-  const bool review = screen == Screen::Review;
-  const bool answer = screen == Screen::Answer;
-  const bool preview = screen == Screen::Preview;
-  if (action == Action::Cancel && (preview || review || answer || screen == Screen::Sending))
-    return wide ? Rect{left + (review ? 1 : 24), 49, 44, 44}
-                : Rect{2, 243, 40, 48};
-  if ((preview && action == Action::Library) || (answer && action == Action::Retake))
-    return wide ? Rect{left + 24, 95, 44, 44} : Rect{45, 243, 40, 48};
-  if (review && action == Action::Retake)
-    return wide ? Rect{left + 47, 49, 44, 44} : Rect{45, 243, 40, 48};
-  if (review && action == Action::Save)
-    return wide ? Rect{left + 1, 96, 44, 48} : Rect{88, 243, 40, 48};
+// Controls use their actual visible outline, including the round shutter.
+// A key is local navigation only. No touch target can grant upload consent.
+enum class Action : char {
+  None = 0,
+  Library = 'a',
+  Retake = 'r',
+  Cancel = 'x',
+  Save = 's',
+  Snap = 'o',
+  Continue = 'c'
+};
+constexpr bool landscape(Panel p) { return p.width > p.height; }
+constexpr Rect button(Panel p, Screen s, Action a) {
+  const bool w = landscape(p);
+  switch (s) {
+  case Screen::Preview:
+    if (a == Action::Snap)
+      return w ? Rect{241, 31, 66, 66} : Rect{12, 243, 66, 66};
+    if (a == Action::Library)
+      return w ? Rect{241, 110, 66, 50} : Rect{94, 251, 66, 50};
+    break;
+  case Screen::Review:
+    if (a == Action::Save)
+      return w ? Rect{241, 30, 66, 52} : Rect{12, 239, 66, 52};
+    if (a == Action::Retake)
+      return w ? Rect{241, 91, 66, 52} : Rect{94, 239, 66, 52};
+    break;
+  case Screen::Sending:
+    if (a == Action::Cancel)
+      return w ? Rect{241, 109, 66, 50} : Rect{94, 250, 66, 50};
+    break;
+  case Screen::Answer:
+    if (a == Action::Continue)
+      return w ? Rect{241, 113, 66, 50} : Rect{94, 250, 66, 50};
+    break;
+  default:
+    break;
+  }
   return {};
 }
-
-constexpr Action touch_action(Panel size, Screen screen, Point point) {
-  if (content(size).contains(point))
+constexpr bool inside(Rect r, Point p, bool circle = false) {
+  if (!r.contains(p))
+    return false;
+  // Half-pixel centres keep even-sized shapes symmetric.
+  int radius = circle ? r.width : 30;
+  int dx = 2 * (p.x - r.x) + 1 - r.width, dy = 2 * (p.y - r.y) + 1 - r.height;
+  dx = (dx < 0 ? -dx : dx) - r.width + radius;
+  dy = (dy < 0 ? -dy : dy) - r.height + radius;
+  return dx <= 0 || dy <= 0 || dx * dx + dy * dy <= radius * radius;
+}
+constexpr Action touch_action(Panel p, Screen s, Point pt) {
+  if (content(p).contains(pt))
     return Action::None;
-  for (auto action : {Action::Cancel, Action::Retake, Action::Library, Action::Save})
-    if (button(size, screen, action).contains(point))
-      return action;
+  for (auto a : {Action::Snap, Action::Library, Action::Retake, Action::Save,
+                 Action::Cancel, Action::Continue})
+    if (inside(button(p, s, a), pt, a == Action::Snap))
+      return a;
   return Action::None;
+}
+constexpr Rect tile(Panel p, int i) {
+  return landscape(p) ? Rect{3 + 112 * (i % 2), 3 + 84 * (i / 2), 108, 81}
+                      : Rect{4 + 84 * (i % 2), 60 + 64 * (i / 2), 80, 60};
+}
+constexpr Rect shelf_key(Panel p, Screen page, int i, int n) {
+  if (i < 0 || i >= n || !n)
+    return {};
+  if (page == Screen::Library) {
+    int cols = landscape(p) ? n : (n > 3 ? 3 : n);
+    int w = p.width / cols;
+    return {(i % cols) * w + (w - 44) / 2,
+            p.height - 45 - 46 * ((n - 1) / cols - i / cols), 44, 44};
+  }
+  if (!landscape(p))
+    return {9 + (i % 2) * 82, 225 + 48 * (i / 2), 72, 46};
+  if ((page == Screen::Grid || page == Screen::Delete) && i >= 2)
+    return {229 + (i - 2) * 46, 123, 44, 44};
+  if (page == Screen::Confirm)
+    return {241, 68 + 53 * i, 66, 46};
+  return {237, 28 + 47 * i, 74, 44};
+}
+constexpr char hit(Panel p, Screen page, Point pt,
+                   std::string_view buttons = {}, uint8_t tiles = 0) {
+  if (page == Screen::Grid)
+    for (int i = 0; i < 4; i++)
+      if ((tiles & (1 << i)) && tile(p, i).contains(pt))
+        return char('1' + i);
+  for (int i = 0; i < int(buttons.size()); ++i)
+    if (buttons[i] != ' ' &&
+        inside(shelf_key(p, page, i, int(buttons.size())), pt))
+      return buttons[i];
+  return char(touch_action(p, page, pt));
+}
+constexpr Point calibration_point(Panel p, int i) {
+  return i == 4
+             ? Point{p.width / 2, p.height / 2}
+             : Point{(i & 1) ? p.width - 21 : 20, (i & 2) ? p.height - 21 : 20};
+}
+// Report orientation candidates without mutating the user's mounting profile.
+struct Calibration {
+  Point raw[5]{};
+  int candidate(int degrees) const {
+    for (int variant = 0; variant < 4; ++variant) {
+      bool ok = true;
+      for (int i = 0; i < 5; i++) {
+        auto p = map_touch(degrees, raw[i].x, raw[i].y);
+        if (!p) {
+          ok = false;
+          break;
+        }
+        auto size = panel(degrees);
+        if (variant & 1)
+          p->x = size.width - 1 - p->x;
+        if (variant & 2)
+          p->y = size.height - 1 - p->y;
+        auto t = calibration_point(size, i);
+        int dx = p->x - t.x, dy = p->y - t.y;
+        if (dx * dx + dy * dy > 16 * 16)
+          ok = false;
+      }
+      if (ok)
+        return variant;
+    }
+    return -1;
+  }
+};
+struct Gesture {
+  uint64_t page = 0;
+  Point start{}, last{};
+  bool locked = true, down = false, can_swipe = false;
+  char pressed = 0;
+  void cancel() { *this = Gesture{}; }
+  // No position is supplied by the controller on UP. Check the last sampled
+  // contact, and never interpret a missing sample as a release.
+  char update(bool contact, Point pos, char key, uint64_t token, bool swipe) {
+    if (locked || !token || (down && token != page)) {
+      cancel();
+      locked = contact;
+      return 0;
+    }
+    if (!contact) {
+      char result = 0;
+      if (down) {
+        result = pressed;
+        int dx = last.x - start.x, dy = last.y - start.y;
+        if (swipe && can_swipe && (dx >= 38 || dx <= -38) && dy > -25 &&
+            dy < 25)
+          result = dx < 0 ? '>' : '<';
+      }
+      down = false;
+      pressed = 0;
+      return result;
+    }
+    if (!down) {
+      page = token;
+      start = pos;
+      down = true;
+      pressed = key;
+      can_swipe = swipe && (!key || (key >= '1' && key <= '4'));
+    } else if (key != pressed)
+      pressed = 0;
+    last = pos;
+    return 0;
+  }
+};
+// A release cannot validate a press that woke the panel, overlapped a
+// touch, or crossed an error. Only a new physical DOWN re-arms this latch.
+struct ShutterLatch {
+  bool blocked = true;
+  void press(bool lit) { blocked = !lit; }
+  void reject() { blocked = true; }
+  bool release() {
+    const bool valid = !blocked;
+    blocked = true;
+    return valid;
+  }
+};
+constexpr int DimAfter = 30000;
+constexpr int dimmed(int percent) {
+  return percent > 0 ? (percent < 5 ? 1 : percent / 5) : 0;
 }
 
 constexpr Rect fit(Rect window, Frame frame) {
@@ -140,4 +317,5 @@ bool backlight_signal_high();
 void isolate_display();
 uint32_t backlight_errors();
 void suspend(bool sleeping);
+void dim(bool reduced);
 } // namespace board::lcd147

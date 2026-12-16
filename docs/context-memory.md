@@ -63,9 +63,11 @@ For a scoped clear, specify a literal goal or title and repeat the same target i
 
 ### Can we pick up a photo discussion tomorrow?
 
-The JPEG stays in RAM unless you [save it to a card](files.md). SQLite receives no image. In the current conversation, a quoted description can support a follow-up. If a detail is missing, take and confirm a fresh picture. There is no automatic second upload.
+Ask “What was the yellow flower we photographed?” The Agent searches titles, objects, attributes, tags, descriptions and available capture times. Equal matches require clarification. Inside the album it checks the selected file number and seal. Browsing does not resubmit the JPEG. Tap the eye to [review again](camera.md).
 
-While [LiveAgent](../firmware/core/pikoo_agent.cpp) holds a photo observation, it skips automatic transcript learning. Ask explicitly to remember a text conclusion, for example “Remember that we will measure the leaf tomorrow.” Verify the receipt. Forgetting the note and deleting the card file are separate actions. [What goes to Live](parallel-vision.md)
+A single analysis produces a short reply and up to 2,048 UTF-8 bytes of detail. After screening, an ordinary episode can carry `photo_uid`, `file_id`, `file_seal`, `description` and `captured_at`. SQLite stores no JPEG. Unknown dates stay unknown. See the [album](files.md) for originals. Updates check the revision. Capacity maintenance shortens old unpinned detail first and keeps summaries and links.
+
+[LiveAgent](../firmware/core/pikoo_agent.cpp) skips transcript learning while holding photo context. A confirmed observation needs no extra summarizer call. With `memory auto off` new observations stay in the current conversation. Filters can miss personal data, so inspect each image before sending. See [Live delivery](parallel-vision.md).
 
 ## Write and retrieve a record
 

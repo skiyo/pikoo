@@ -73,6 +73,67 @@ static void backlight_sleep_test() {
 
 int main() {
   backlight_sleep_test();
+  assert(dimmed(70) == 14 && dimmed(1) == 1 && dimmed(0) == 0);
+  Gesture g;
+  auto tick = [&](bool down, char key, uint64_t rev = 1, int x = 12) {
+    return g.update(down, {x, 20}, key, rev, true);
+  };
+  assert(!tick(true, 'o') && !tick(false, 0));
+  assert(!tick(true, 'o') && tick(false, 0) == 'o');
+  assert(!tick(true, 'o') && !tick(true, 0) && !tick(true, 'o') &&
+         !tick(false, 0));
+  assert(!tick(true, 'o') && !tick(false, 0, 2));
+  assert(!tick(true, 'o'));
+  g.cancel();
+  assert(!tick(false, 0));
+  assert(!tick(true, 0) && !tick(true, 0, 1, 80) && tick(false, 0) == '<');
+  assert(!tick(true, 'd') && !tick(true, 0, 1, 80) && !tick(false, 0));
+  ShutterLatch press;
+  for (int i = 0; i < 500; ++i) {
+    press.press(false); // first K3 wakes the screen
+    assert(!press.release());
+    press.press(true);
+    press.reject(); // overlapping touch, even if released first
+    assert(!press.release());
+    press.press(true);
+    assert(press.release() && !press.release());
+  }
+  assert(!map_touch(90, 172, 0) && !map_touch(90, 0, 320));
+  for (int a : {0, 90, 180, 270}) {
+    Calibration probe{};
+    auto size = panel(a);
+    for (int x = 0; x < 172; x++)
+      for (int y = 0; y < 320; y++) {
+        auto p = *map_touch(a, x, y);
+        for (int i = 0; i < 5; i++) {
+          auto q = calibration_point(size, i);
+          if (q.x == p.x && q.y == p.y)
+            probe.raw[i] = {x, y};
+        }
+        for (auto page :
+             {Screen::Grid, Screen::Picture, Screen::Delete, Screen::Confirm}) {
+          std::string_view keys = page == Screen::Grid      ? "cw<>"
+                                  : page == Screen::Delete  ? "dfzx"
+                                  : page == Screen::Confirm ? "x"
+                                                            : "mid";
+          auto key = hit(size, page, p, keys, 15);
+          if (page != Screen::Grid && viewport(size).contains(p))
+            assert(!key);
+          if (p.y < 26 && (!landscape(size) || p.x >= 228))
+            assert(!key);
+          int hits = 0;
+          for (int n = 0; n < int(keys.size()); ++n)
+            hits += inside(shelf_key(size, page, n, int(keys.size())), p);
+          if (page == Screen::Grid)
+            for (int n = 0; n < 4; n++)
+              hits += tile(size, n).contains(p);
+          assert(hits == int(bool(key)));
+        }
+      }
+    assert(probe.candidate(a) == 0);
+    probe.raw[4] = {0, 0};
+    assert(probe.candidate(a) == -1);
+  }
   std::vector<uint16_t> pixels(320 * 240);
   for (size_t i = 0; i < pixels.size(); ++i)
     pixels[i] = uint16_t(i * 31);
@@ -85,7 +146,7 @@ int main() {
       assert(image.x == 2 && image.width == 224 && image.height == 168);
     // An updated viewfinder must match a full redraw, including byte order.
     // Use padding to catch a mistaken assumption of tightly packed rows.
-    const View preview{angle, Screen::Preview, name("Pikoo"), {}, true, true, false};
+    const View preview{angle, Screen::Preview, {}, {}, true, true, false};
     assert(qvga_preview(preview, frame, 1));
     assert(!qvga_preview(preview, {}, 1) && !qvga_preview(preview, frame, 0));
     assert(!qvga_preview(preview, {pixels.data(),320,240,319}, 1));
@@ -151,7 +212,7 @@ int main() {
     }
     VoiceWave wave;
     for (auto status : {"CONNECTING", "LISTENING", "THINKING", "SPEAKING"}) {
-      View v{angle, Screen::Status, name("Didi"), {}, true, true, false};
+      View v{angle, Screen::Status, {}, {}, true, true, false};
       std::snprintf(v.title.data(), v.title.size(), "%s", status);
       wave.update(v, .2f, 50000);
       View next = v;
@@ -161,12 +222,13 @@ int main() {
       auto pixel = [&](const View &view, int x, int y) {
         return artwork({x,y}, size, view, {}, {}, false);
       };
-      assert(pixel(v, cx, cy) != Background);
+      if (std::string_view(status) != "CONNECTING")
+        assert(pixel(v, cx, cy) != Background);
       for (int x = 0; x < size.width; ++x) {
         for (int y = 0; y < size.height; ++y) {
           if (std::abs(y - cy) >= WaveRadius)
             assert(pixel(v, x, y) == pixel(next, x, y));
-          if (size.width == 320 && x >= area.width && y < 48) {
+          if (size.width == 320 && x >= area.width && y < 26) {
             View photo = v;
             photo.screen = Screen::Review;
             const auto icon = pixel(photo, x, y);
@@ -180,12 +242,11 @@ int main() {
     }
     for (Screen state : {Screen::Preview, Screen::Review, Screen::Sending,
                          Screen::Answer, Screen::Status}) {
-      View view{angle, state, name("EXTRA LONG NAME"), {}, true, true, false};
+      View view{angle, state, {}, {}, true, true, false};
       View silent = view;
       view.microphone = true;
       assert(!view.same_layout(silent));
-      assert(header({size.width == 320 ? 240 : 97, size.width == 320 ? 34 : 24}, size, view)
-             == 0xF9E8);
+      assert(header({size.width - 78, 14}, size, view) == Coral);
       std::snprintf(view.title.data(), view.title.size(), "VISION UNAVAILABLE");
       int save = 0, library = 0, cancel = 0, retake = 0;
       for (int u = 0; u < 172; ++u) {
@@ -199,26 +260,31 @@ int main() {
           cancel += action == Action::Cancel;
           library += action == Action::Library;
           const auto pixel = artwork(p, size, view, frame, image, false);
-          if (image.contains(p) && state != Screen::Status && state != Screen::Answer) {
+          if (image.contains(p) && state != Screen::Status) {
             const int x = (p.x - image.x) * frame.width / image.width;
             const int y = (p.y - image.y) * frame.height / image.height;
             assert(pixel == pixels[y * frame.stride + x]);
           }
         }
       }
-      assert(save == (state == Screen::Review
-                          ? button(size, state, Action::Save).width *
-                                button(size, state, Action::Save).height
-                          : 0));
       assert((save > 0) == (state == Screen::Review));
-      assert((retake > 0) == (state == Screen::Review || state == Screen::Answer));
+      assert((retake > 0) == (state == Screen::Review));
+      assert((cancel > 0) == (state == Screen::Sending));
       assert((library > 0) == (state == Screen::Preview));
-      assert((cancel > 0) == (state == Screen::Preview || state == Screen::Review ||
-                              state == Screen::Answer || state == Screen::Sending));
-      if (state == Screen::Review || state == Screen::Preview) {
-        auto hint = size.width == 320 ? Point{296, 118} : Point{143, 264};
-        assert(touch_action(size, state, hint) == Action::None);
-      }
+      for (int y = 0; y < size.height; y++)
+        for (int x = 0; x < size.width; x++) {
+          Point pt{x, y};
+          char c = hit(size, state, pt);
+          if (state == Screen::Preview && c == 'o') {
+            auto b = button(size, state, Action::Snap);
+            int u = 2 * (x - b.x) - 65, v = 2 * (y - b.y) - 65;
+            assert(u * u + v * v <= 66 * 66);
+          }
+          if (c)
+            assert(controls(pt, size, view) != Rail);
+          if (image.contains(pt))
+            assert(!c);
+        }
     }
   }
   std::puts("PASS: LCD147 image integrity, answer bounds and touch actions in all rotations");

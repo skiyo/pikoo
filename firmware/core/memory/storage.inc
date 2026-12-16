@@ -72,6 +72,7 @@ int rank_record(const std::string &payload, const std::string &term, int mode) {
     e.goal = text(r, "goal");
     e.title = text(r, "title");
     e.summary = text(r, "summary");
+    e.description = text(r, "description");
     e.progress = text(r, "progress");
     for (auto k : {"tags", "characters"}) {
       auto a = field(r, k);
@@ -102,8 +103,10 @@ bool validate_store_row(const std::string &row, int seq) {
       return false;
     if (!one_of(f->string,
                 {"id", "type", "source", "seq", "tags", "updated_at"}) &&
-        !(ep ? one_of(f->string, {"goal", "characters", "title", "summary",
-                                  "progress", "sessions", "revision", "status"})
+        !(ep ? one_of(f->string,
+                      {"goal", "characters", "title", "summary", "progress",
+                       "sessions", "revision", "status", "photo_uid", "file_id",
+                       "file_seal", "captured_at", "description"})
              : one_of(f->string, {"key", "value", "subject", "created_at"})))
       return false;
   }

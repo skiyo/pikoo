@@ -57,6 +57,7 @@ struct Capture {
   std::shared_ptr<const Image> image;
 };
 
+std::shared_ptr<const Image> thumbnail(std::string &, unsigned, unsigned);
 std::shared_ptr<const Image> album_image(std::string &, unsigned, unsigned);
 bool progressing(uint64_t at);
 bool start();

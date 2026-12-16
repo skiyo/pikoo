@@ -90,10 +90,13 @@ struct LightPin {
 };
 lcd147::Backlight<LightPin> light;
 
+std::atomic<bool> reduced{false};
+int effective(int value) { return reduced ? lcd147::dimmed(value) : value; }
 bool present_frame() {
   std::lock_guard<std::mutex> lock(light_mutex);
   if (!enabled || suspended || panel_fault || quarantined) return false;
-  if (light.present(level) && !panel_fault) return true;
+  if (light.present(effective(level)) && !panel_fault)
+    return true;
   panel_fault = true;
   light.blank();
   return false;
@@ -220,6 +223,13 @@ void isolate_display() {
 }
 uint32_t backlight_errors() { return light.errors; }
 
+void dim(bool value) {
+  if (reduced.exchange(value) == value)
+    return;
+  std::lock_guard<std::mutex> guard(light_mutex);
+  if (enabled && !suspended && !light.brightness(effective(level)))
+    panel_fault = true;
+}
 void suspend(bool sleeping) {
   // Only graphics sends panel commands. Clamp the backlight independently
   // of SPI health and before the display task can park.
@@ -266,10 +276,12 @@ bool draw(const Scene &scene) {
       std::strcmp(scene.status, "SPEAKING") != 0;
   const auto angle = rotation();
   const auto size = panel(angle);
-  View view{angle, sample ? demo_screen : scene.screen,
-            name(scene.agent), {}, scene.wifi,
-            scene.usb_host, sample};
+  View view{angle,      sample ? demo_screen : scene.screen,
+            {},         {},
+            scene.wifi, scene.usb_host,
+            sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
+  view.ui = scene.ui;
   view.fade = scene.fade;
   view.save_ready = scene.save_ready;
   std::copy_n(scene.buttons.begin(),
@@ -279,7 +291,8 @@ bool draw(const Scene &scene) {
   static VoiceWave wave;
   wave.update(view, scene.level, started);
   // Repaint just the moving band when the status and connection icons are unchanged.
-  const bool wave_only = view.animated() && previous && previous->same_layout(view);
+  const bool wave_only = view.screen == Screen::Status && view.animated() &&
+                         previous && previous->same_layout(view);
   const bool qvga = qvga_preview(view, scene.frame, scene.frame_id);
   const bool image_only = qvga && previous_qvga && previous && view == *previous;
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
@@ -295,10 +308,11 @@ bool draw(const Scene &scene) {
                          scene.frame);
 #if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
   const bool library = scene.screen == Screen::Library;
-  const auto body = content(size);
-  const PhotoText answer(scene.answer, library ? size.width : body.width,
-                         library ? size.height - 46 : body.height,
-                         library || size.width > size.height ? 8 : 50);
+
+  const PhotoText answer(
+      library ? scene.answer : std::string_view{}, size.width,
+      size.height - (!landscape(size) && scene.buttons.size() > 3 ? 92 : 46),
+      8);
 #endif
   int64_t rendering = 0;
   Rect region{0, 0, size.width, size.height};
@@ -306,6 +320,14 @@ bool draw(const Scene &scene) {
     region = {0, size.height / 2 - WaveRadius, size.width, 2 * WaveRadius};
   else if (image_only)
     region = viewport(size);
+  else if (previous && previous->rotation == angle &&
+           previous_frame == scene.frame_id &&
+           previous->screen == view.screen && landscape(size) &&
+           (view.screen == Screen::Review || view.screen == Screen::Answer ||
+            view.screen == Screen::Sending || view.screen == Screen::Preview ||
+            view.screen == Screen::Picture) &&
+           !sample && !previous->sample)
+    region = {228, 0, 92, size.height};
   const int end = region.y + region.height;
   for (int y = region.y; y < end; y += rows) {
     const int count = std::min(rows, end - y);
@@ -314,13 +336,13 @@ bool draw(const Scene &scene) {
       preview_rows(strip, scene.frame, size, y, count);
     } else {
       for (int j = 0; j < count; ++j)
-        for (int x = 0; x < size.width; ++x)
-          strip[j * size.width + x] =
-              __builtin_bswap16(artwork({x, y + j}, size, view,
-                                        scene.frame, image, sample));
+        for (int x = 0; x < region.width; ++x)
+          strip[j * region.width + x] = __builtin_bswap16(
+              artwork({x + region.x, y + j}, size, view, scene.frame, image,
+                      sample, scene.tiles));
     }
 #if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
-    if (scene.screen == Screen::Answer || library)
+    if (library)
       answer.draw(strip, size.width, y, count, __builtin_bswap16(White));
 #endif
     rendering += esp_timer_get_time() - slice;
@@ -377,7 +399,8 @@ esp_err_t set_brightness(int percent) {
   saved = false;
   if (!enabled || percent < 0 || percent > 100)
     return ESP_ERR_INVALID_ARG;
-  if (!light.brightness(percent)) return ESP_FAIL;
+  if (!light.brightness(effective(percent)))
+    return ESP_FAIL;
   level = percent;
   nvs_handle_t nvs;
   if (nvs_open("pikoo", NVS_READWRITE, &nvs) == ESP_OK) {

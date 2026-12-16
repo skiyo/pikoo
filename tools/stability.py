@@ -32,7 +32,7 @@ vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnec
 vision_cancelled vision_stale http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
 audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
-screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
+screen_dim photo_storage photo_memory screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
 """.split())
 CAMERA_STATES = {
     "photo_stage": {"idle", "preview", "capturing", "review", "sending", "answer"},

@@ -30,9 +30,9 @@ The [generated catalog](../../tools/plugin_catalog.py) binds 13 service tools an
 
 ## Follow an observation into Live
 
-A photo request has its own identity and deadline. [`vision_request`](pikoo_backend.cpp) prepares a Responses request. The platform streams the [JPEG body](include/pikoo_vision.hpp) on a dedicated transport. `vision_answer` accepts text from a completed response.
+A photo request has its own identity and deadline. [`vision_request`](pikoo_backend.cpp) prepares a Responses request. The platform streams the [JPEG body](include/pikoo_vision.hpp) on a dedicated transport. `decode_vision` validates the structured observation in a completed response.
 
-After the controller verifies the current shot, [`LiveAgent::submit_observation`](pikoo_agent.cpp) sends a quoted observation without a tool delegation. The prompt and escaped data together fit in 500 bytes. A shortened observation carries `partial`. Check the matching event receipt separately from actual playback. [Platform handoff and failure cases](../../docs/parallel-vision.md)
+After the controller checks the image, [LiveAgent](pikoo_agent.cpp) sends a brief answer followed by silent details. Each piece fits in 500 bytes including escaping and instructions, and has its own receipt. A signed file reference and photo identifier link a saved observation. Changing the image retires pending receipts. [Platform handoff and failure cases](../../docs/parallel-vision.md)
 
 ## Follow a result to storage
 

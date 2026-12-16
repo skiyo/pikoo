@@ -36,11 +36,11 @@ commands.update({'files status','files enable','files off','files list','memory 
 commands.update(f'volume {db}' for db in range(-50,1))
 
 commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
-                 'touch check', 'button check', 'button check off', 'rgb status',
+                 'touch check', 'touch calibrate', 'touch trace', 'touch stop', 'button check', 'button check off', 'rgb status',
                  'rotate 0', 'rotate 180'})
 RECEIPTS = ('PIKOO_POWER ', 'PIKOO_FILES ', 'PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
             'PIKOO_BODY_RESULT ', 'PIKOO_DEVICE ', 'PIKOO_TOUCH ',
-            'PIKOO_SCREEN_TOUCH ', 'PIKOO_BUTTON ', 'PIKOO_RGB ')
+            'PIKOO_SCREEN_TOUCH ', 'PIKOO_CALIBRATION ', 'PIKOO_BUTTON ', 'PIKOO_RGB ')
 
 
 def supported(value):
@@ -58,6 +58,10 @@ def wait_seconds(value):
     # Up to 15 s to join Wi-Fi, 60 s for weather and a short serial margin.
     if value.startswith('agent ask '):
         return 80
+    if value == 'touch calibrate':
+        return 63
+    if value == 'touch trace':
+        return 33
     if value == 'memory check':
         return 65
     if value.startswith(('agent memory ', 'memory forget ', 'memory auto ')):

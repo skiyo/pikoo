@@ -115,4 +115,4 @@ See [Firmware and USB](firmware.md) for upgrades and recovery or [Troubleshootin
 
 ## Hand the device over together
 
-Show how to mute with BOOT on [DualEye](dualeye.md) or USB `mute` on [Audio Board](audio-board.md). On Audio Board hold K1 for a second to start or hang up. Practice local preview with K2 and a K3 tap, then discard with ×.
+Show how to mute with BOOT on [DualEye](dualeye.md) or USB `mute` on [Audio Board](audio-board.md). On Audio Board hold K1 for a second to start or hang up. Practice local preview with K2 and a K3 tap, then hold K2 to discard.

@@ -17,20 +17,7 @@ std::atomic<const char *> last_file_error{"none"};
 std::atomic<bool> files_allowed{false}, files_ready{false};
 std::atomic<unsigned> file_generation{1};
 std::atomic<uint64_t> writing_token{0};
-struct MediaJob {
-  enum Kind { Work, Photo, Album, Works, Open, Delete, Read, Usb } kind;
-  explicit MediaJob(Kind k) : kind(k) {}
-  uint64_t token = 0;
-  unsigned generation = 0, offset = 0, count = 0;
-  pikoo::FileEntry file;
-  pikoo::FileKind category = pikoo::FileKind::None;
-  std::string content;
-  std::vector<pikoo::FileEntry> entries;
-  bool ok = false, photos = false;
-#if PIKOO_HAS_CAMERA
-  std::shared_ptr<const pikoo::camera::Image> image;
-#endif
-};
+#include "media_job.inc"
 std::mutex media_lock;
 std::deque<MediaJob> media_jobs, media_results;
 std::atomic<bool> media_pending{false};
@@ -223,6 +210,25 @@ void update_sd(void *) {
       case MediaJob::Usb:
         job.ok = files->list(job.kind == MediaJob::Album || job.photos,
                              job.offset, job.entries, job.count, job.category);
+#if PIKOO_HAS_CAMERA
+        if (job.ok && job.kind == MediaJob::Album) {
+          if (job.entries.size() > 4)
+            job.entries.resize(4);
+          for (size_t i = 0; i < job.entries.size() && available(); ++i) {
+            auto &e = job.entries[i];
+            std::string bytes;
+            if (files->read(e, bytes))
+              job.tiles[i] = pikoo::camera::thumbnail(bytes, e.width, e.height);
+            // Query on this worker through the SQLite queue. No access to
+            // mutable session data and no four sequential waits on Live.
+            if (job.tiles[i] && family_ready &&
+                !pikoo::FamilyStore::lookup_photo(pikoo::run_memory, e.seal,
+                                                  e.id)
+                     .id.empty())
+              job.stars |= 1 << i;
+          }
+        }
+#endif
         break;
       case MediaJob::Delete:
         job.ok = files->erase(job.file);
@@ -235,6 +241,7 @@ void update_sd(void *) {
           job.image = pikoo::camera::album_image(job.content, job.file.width,
                                                  job.file.height);
           job.ok = bool(job.image);
+          job.content.clear();
 #else
           job.ok = false;
 #endif

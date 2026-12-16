@@ -66,6 +66,14 @@ public:
     return true;
   }
 
+  bool review_existing(uint64_t at) {
+    if (stage_ != PhotoStage::Idle)
+      return false;
+    photo_ = next();
+    review_for(at);
+    return true;
+  }
+
   bool review(uint32_t id, uint64_t at) {
     if (stage_ != PhotoStage::Capture || !matches(id) || expired(at))
       return false;

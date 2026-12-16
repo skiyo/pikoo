@@ -89,7 +89,7 @@ def decode_backup(data, legacy=False):
         obj.setdefault('episodes' if row['id'].startswith('ep_') else 'memory',[]).append(row)
     old=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
     if (len(old)>MAX_SNAPSHOT or len(obj['memory'])>128 or len(obj.get('episodes',[]))>32
-            or any(e.get('type') not in ('story','game','lesson','promise','idea','topic') for e in obj.get('episodes',[]))):
+            or any('photo_uid' in e or e.get('type') not in ('story','game','lesson','promise','idea','topic') for e in obj.get('episodes',[]))):
         raise SystemExit("A lossless v2 export is impossible. Use the native backup.")
     return old
 

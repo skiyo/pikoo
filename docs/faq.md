@@ -10,7 +10,7 @@ Yes, if [onboard memory](context-memory.md) saved the relevant progress. A missi
 
 ### What can we try without sharing audio?
 
-Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K2 and tap × to discard the picture.
+Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K2 and hold K2 to discard the picture.
 
 ### Does it recognize a particular child's voice?
 
@@ -32,7 +32,7 @@ Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `st
 
 ### Can speech alone send a photo?
 
-No. A voice request can open preview. Only a K3 tap takes a photo. Wait for a complete review plus 600 ms, then tap K3 again to send. Each retry needs fresh confirmation. [Camera](camera.md)
+No. A voice request can open preview. Tap the white circle or K3 to take a photo. Wait for a complete review plus 600 ms, then tap K3 again to send. Each retry needs fresh confirmation. [Camera](camera.md)
 
 ### Will the camera or call close on its own?
 

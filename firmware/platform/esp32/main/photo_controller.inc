@@ -2,6 +2,9 @@
 // Session-side photo lifecycle. Neither USB nor Agent calls can confirm a send.
 
 #if PIKOO_HAS_CAMERA
+#if PIKOO_DRIVER_JD9853
+#include "photo_archive.inc"
+#endif
 void stop_vision(VisionStage outcome) {
   {
     std::lock_guard<std::mutex> lock(vision_mutex);
@@ -33,7 +36,9 @@ void clear_photo_speech(uint64_t at) {
   if (photo_voice.submitted && voice_connected && !net_down && !voice_exit &&
       !agent.recent_input(at) && !backend.busy() && !agent.working())
     agent.interrupt(at);
-  agent.clear_observation();
+  ++selection_epoch;
+  agent.clear_observation(voice_connected && !muted && !voice_exit &&
+                          !stop_request);
 }
 
 void reset_photo() {
@@ -50,6 +55,9 @@ void reset_photo() {
   ++photo_session;
   pikoo::camera::cancel();
   photo_flow.clear();
+#if PIKOO_DRIVER_JD9853
+  current_record = {};
+#endif
   photo_question.clear();
   photo_shutter = 0;
   publish_photo();
@@ -115,6 +123,9 @@ void open_viewfinder(uint64_t at) {
   preview_opened_at = at;
   preview_first_ms = 0;
   photo_flow.preview(at);
+#if PIKOO_DRIVER_JD9853
+  current_record = {};
+#endif
   publish_photo();
   if (round_policy.phase() == RoundPhase::Standby) {
     ++stream_epoch;
@@ -154,31 +165,25 @@ bool confirm_module() {
   return false;
 }
 #if PIKOO_HAS_SD
-uint32_t saving_photo = 0, saved_photo = 0;
 void save_photo(uint32_t revision, uint64_t at, unsigned card) {
   auto shot = photo_snapshot();
   if (revision != shot.revision || shot.stage != PhotoStage::Review ||
-      !shot.image || saving_photo == shot.photo || saved_photo == shot.photo ||
-      !photo_screen_ready() || !photo_flow.matches(shot.photo) ||
-      photo_flow.expired(at) ||
+      !shot.image || !fully_lit(at) || !photo_screen_ready() ||
+      !photo_flow.matches(shot.photo) || photo_flow.expired(at) ||
       !pikoo::camera_companion::confirmation_ready(shot.shown, at) ||
       !pikoo::camera_companion::review_evidence(
           confirm_module(), board::lcd147::transfer_healthy(),
           board::lcd147::screen_visible(), shot.rendered, shot.photo) ||
       keys_block_send || stop_request || voice_exit)
     return;
-  MediaJob job(MediaJob::Photo);
-  job.generation = card; // queue_file rechecks the generation from the touch edge
-  job.image = shot.image;
-  job.token = shot.photo;
-  if (queue_file(std::move(job))) {
-    saving_photo = shot.photo;
-    publish_photo(shot.image, "SAVING");
-  } else
-    publish_photo(shot.image, "NO CARD");
+  store_original(shot, card);
 }
 #endif
 void send_photo(uint32_t revision, uint64_t at) {
+#if PIKOO_DRIVER_JD9853
+  if (!fully_lit(at))
+    return;
+#endif
   const auto displayed = photo_flow.photo();
   const auto current = photo_snapshot();
   if (current.revision != revision || current.stage != PhotoStage::Review ||
@@ -202,6 +207,14 @@ void send_photo(uint32_t revision, uint64_t at) {
     photo_error(at, "OFFLINE");
     return;
   }
+#if PIKOO_DRIVER_JD9853
+  current_record.learn = family.can_learn();
+  current_record.policy = family.photo_policy();
+#if PIKOO_HAS_SD
+  if (current_record.disk == Mark::None)
+    current_record.card = current_card();
+#endif
+#endif
   ++photo_sends;
   photo_confirmed_at = at;
   vision_stage = VisionStage::WaitingNetwork;
@@ -370,7 +383,6 @@ void tick_photo(uint64_t at, bool disconnected) {
     case PhotoAction::Library:
       if (photo_flow.stage() == PhotoStage::Preview) {
         reset_photo();
-        if (round_policy.phase() != RoundPhase::Standby) round_standby();
         shelf_request = true;
       }
       break;
@@ -418,6 +430,9 @@ void tick_photo(uint64_t at, bool disconnected) {
 #if PIKOO_HAS_SD
       check_media();
 #endif
+#if PIKOO_DRIVER_JD9853
+      begin_record(result.id, at);
+#endif
       photo_shutter = at;
       history.note(at, "camera_review", result.id);
       ESP_LOGI("camera", "photo_ready id=%lu width=%u height=%u bytes=%u",
@@ -464,7 +479,14 @@ void tick_photo(uint64_t at, bool disconnected) {
       history.note(at, "vision_result_ms", result->elapsed_ms);
       stop_vision(VisionStage::Completed);
       photo_answer = std::move(result);
-      publish_photo({}, "", photo_answer->observation);
+      auto shot = photo_snapshot();
+#if PIKOO_DRIVER_JD9853
+      archive_observation(shot, photo_answer->details, at);
+#endif
+      auto display = std::make_shared<pikoo::camera::Image>(*shot.image);
+      display->jpeg.reset();
+      display->bytes = 0;
+      publish_photo(std::move(display));
     }
     break;
   }

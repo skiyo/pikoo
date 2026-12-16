@@ -67,6 +67,16 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 实际帧率、板上双层 TLS 内存需求、听感和服务端延迟需要按[同板验收流程](stability.zh-CN.md)另行记录。
 
+### 离线检查屏幕
+
+可选的[界面模拟器](../firmware/simulator/photo-screen.cpp)使用合成图片和固件的 RGB565 绘制代码。安装 Cairo 和 pkg-config 后，在仓库根目录运行以下命令。生成的十二个界面可用于检查布局和颜色。触控安装方向、实际帧率和电流需要在实机上测量。
+
+```sh
+c++ -std=c++17 -O2 -Ifirmware/plugins/display firmware/simulator/photo-screen.cpp \
+  $(pkg-config --cflags --libs cairo) -o /tmp/pikoo-screen
+/tmp/pikoo-screen /tmp/pikoo-screens.png
+```
+
 ## 定向验证与真实语音
 
 `bash tools/test-body.sh` 同时运行身体控制器和 [Agent 3.0 测试](../firmware/tests/agent_v3_test.cpp)。400 条用例由 25 组意图 × 2 种语言 × 8 种表达组成，使用已给定的参数检查授权。该测试还覆盖快照转换、存储写满、任务取消和天气来源缺失。模型选择工具、语音识别和实机动作需要独立验证。

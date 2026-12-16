@@ -17,11 +17,10 @@ static unsigned foreground_reasons(uint64_t at) {
     mask |= PowerManager::Display;
 #endif
 #if PIKOO_HAS_CAMERA
-  if (camera_active) mask |= PowerManager::Camera;
+  if (photo_flow.stage() == PhotoStage::Preview ||
+      photo_flow.stage() == PhotoStage::Capture)
+    mask |= PowerManager::Camera;
   if (vision_radio || vision_busy) mask |= PowerManager::Vision;
-#endif
-#if PIKOO_LIBRARY
-  if (shelf_open) mask |= PowerManager::Library;
 #endif
   return mask;
 }
@@ -63,6 +62,10 @@ static void wait_session() {
   };
   if (at < 30000) until(30000);
   until(family.context_deadline());
+#if PIKOO_LIBRARY
+  if (shelf_open && library.until > at)
+    until(library.until);
+#endif
   until(wake_test_until_ms);
   if (retry > at) until(retry);
   if (wake && quiet_until > at) until(quiet_until);
@@ -90,6 +93,9 @@ void session_task(void *) {
     if (!backend.busy() || backend.token() != writing_token)
       writing_token = 0;
     media_tick();
+#endif
+#if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
+    archive_tick();
 #endif
     if (family_ready && !active && !awake)
       pikoo::compact_when_idle();
@@ -187,14 +193,14 @@ void session_task(void *) {
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
 #if PIKOO_LIBRARY
-      if (shelf_open) {
+      if (shelf_open && !album_open) {
         const bool reading = reader_pending();
         close_library();
         round_standby();
         if (!reading && wake.source == Source::K1) conversation_press(now(), wake);
       } else
 #endif
-      if (wake.source == Source::K1)
+          if (wake.source == Source::K1)
         conversation_press(now(), wake);
       else if (round_policy.phase() == RoundPhase::Standby &&
                (wake.source != Source::Keyword || local_wake_capture()))
@@ -506,6 +512,20 @@ void session_task(void *) {
 #endif
     }
     publish_state();
+#if PIKOO_DRIVER_JD9853
+    static unsigned prior_indicators = ~0u;
+    const unsigned indicators = (unsigned(visual_state.load()) << 4) |
+                                (unsigned(uploading) << 3) |
+                                (unsigned(network_ready()) << 2) |
+#if PIKOO_HAS_SD
+                                (unsigned(current_card() != 0) << 1) |
+#endif
+                                unsigned(usb_serial_jtag_is_connected());
+    if (indicators != prior_indicators) {
+      prior_indicators = indicators;
+      signal_display();
+    }
+#endif
 #if PIKOO_CAMERA_COMPANION
     wait_session();
 #else

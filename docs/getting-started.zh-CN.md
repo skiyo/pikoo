@@ -115,4 +115,4 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 
 ## 第一次和孩子一起用
 
-示范怎样用[双眼板](dualeye.zh-CN.md) BOOT 或[圆板](audio-board.zh-CN.md) USB `mute` 静音。圆板长按 K1 一秒通话或挂断。长按 K2 取景，短按 K3 拍照，点 × 丢弃。
+示范怎样用[双眼板](dualeye.zh-CN.md) BOOT 或[圆板](audio-board.zh-CN.md) USB `mute` 静音。圆板长按 K1 一秒通话或挂断。长按 K2 取景，短按 K3 拍照，长按 K2 丢弃。

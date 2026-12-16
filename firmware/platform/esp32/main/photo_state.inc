@@ -39,6 +39,9 @@ std::atomic<bool> camera_active{false};
 // The TX worker may outlive a button gesture. Only a matching event can
 // leave its queue. The speaker separately reports the first I2S write.
 std::atomic<uint32_t> observation_allowed{0}, observation_played{0};
+// Spoken delivery can finish before the last context ACK. Invalidate
+// context chunks on image/connection changes, not playback completion.
+std::atomic<uint32_t> selection_epoch{1};
 bool observation_control = false;
 bool ack_logged = false;
 std::atomic<uint32_t> vision_cancels{0}, vision_stale{0}, vision_reuse{0},
@@ -67,6 +70,9 @@ void publish_photo(std::shared_ptr<const pikoo::camera::Image> image = {},
                    0, 0};
   camera_active = photo_flow.stage() != PhotoStage::Idle;
   photo_events.clear();
+#if PIKOO_DRIVER_JD9853
+  page_changed();
+#endif
 }
 void local_photo_action(PhotoAction action, uint32_t revision, unsigned card = 0) {
   std::lock_guard<std::mutex> lock(photo_mutex);

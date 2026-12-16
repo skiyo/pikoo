@@ -27,6 +27,11 @@ struct Episode {
   std::vector<std::string> characters, tags;
   unsigned revision = 0, sessions = 1;
   long long updated = 0;
+  // An optional observation belongs to an ordinary episode. No path or JPEG.
+  std::string photo_uid{}, file_seal{}, description{};
+  unsigned file_id = 0;
+  long long captured_at = 0;
+  std::string observation() const;
 };
 class FamilyStore {
 public:
@@ -49,6 +54,15 @@ public:
   void set_timezone(const std::string &zone) { timezone_ = zone; }
   void focus(const std::string &key) { focus_ = key; }
   bool put_episode(Episode &e);
+  static Episode lookup_photo(const MemoryStore &read, const std::string &seal,
+                              unsigned file_id);
+  Episode photo(const std::string &seal, unsigned file_id) const {
+    return lookup_photo(storage_, seal, file_id);
+  }
+  uint64_t photo_policy() const { return photo_policy_; }
+  bool stage_photo(Episode &e, StoreOp &batch);
+  void finish_photo(bool committed);
+  bool photo_pending() const { return photo_sequence_ != 0; }
   bool erase_episode(const std::string &id);
   std::vector<Episode> episodes(const std::string &term = {},
                                 bool unfinished = false, bool offer = false,
@@ -60,6 +74,7 @@ public:
                      bool confirmed);
   std::string maintenance(const std::string &command);
   void block_learning() {
+    ++photo_policy_;
     ++revision_;
     suppress_ = true;
   }
@@ -93,6 +108,8 @@ private:
   Commit commit_;
   std::vector<std::pair<std::string, std::string>> working_;
   uint64_t expire_at_ = 0, revision_ = 0;
+  int photo_sequence_ = 0;
+  uint64_t photo_policy_ = 0;
   bool suppress_ = false, offered_ = false;
   std::string focus_, timezone_ = "Asia/Shanghai";
 };
@@ -148,6 +165,7 @@ struct VisionResult {
   std::string question, observation;
   int http_status = 0;
   uint32_t elapsed_ms = 0;
+  Episode details{};
 };
 
 class LiveAgent {
@@ -178,7 +196,8 @@ public:
   void start(uint64_t now, bool greet, unsigned rate = Rate,
              bool photo_controls = false, bool reader = false);
   bool submit_observation(const VisionResult &result, bool speak = true);
-  void clear_observation();
+  void clear_observation(bool notify = false);
+  bool sending_photo_detail() const { return sending_detail_; }
   bool observation_accepted() const { return observation_accepted_; }
   bool observation_failed() const { return observation_failed_; }
   bool can_announce(uint64_t at) const {
@@ -234,6 +253,11 @@ private:
   uint32_t observation_session_ = 0, observation_request_ = 0;
   bool observation_accepted_ = false, observation_failed_ = false;
   bool observation_spoken_ = false;
+  std::string detail_event_, detail_tail_;
+  bool sending_detail_ = false;
+  void send_detail();
+  std::vector<std::string> old_photo_events_;
+  void retire_photo_event(std::string &id);
   uint64_t utterance_at_ = 0;
   std::string input_window_;
   std::string interrupt_event_;

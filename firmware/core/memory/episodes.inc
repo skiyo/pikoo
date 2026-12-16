@@ -47,7 +47,35 @@ bool safe_topic(const std::string &s) {
   }
   return true;
 }
+bool hex_key(const std::string &s, size_t n) {
+  return s.size() == n && s.find_first_not_of("0123456789abcdef") == s.npos;
+}
+bool valid_photo(const cJSON *r) {
+  if (!field(r, "photo_uid"))
+    return !field(r, "file_id") && !field(r, "file_seal") &&
+           !field(r, "description") && !field(r, "captured_at");
+  const auto desc = text(r, "description");
+  auto stamp = field(r, "captured_at"), file = field(r, "file_id");
+  if (!hex_key(text(r, "photo_uid"), 32) || !cJSON_IsNumber(stamp) ||
+      !(stamp->valuedouble == 0 ||
+        (stamp->valuedouble >= 1700000000. &&
+         stamp->valuedouble <= 4102444800. &&
+         stamp->valuedouble == double((long long)stamp->valuedouble))) ||
+      !cJSON_IsString(field(r, "description")) || desc.size() > 2048 ||
+      !safe_topic(desc) ||
+      TurnPolicy(desc).has({"证件号", "护照号", "车牌号", "姓名",
+                            "passport number", "full name", "license plate"}) ||
+      text(r, "summary").empty())
+    return false;
+  if (!file)
+    return !field(r, "file_seal");
+  return cJSON_IsNumber(file) && file->valueint >= 1 &&
+         file->valueint <= 99999999 && file->valuedouble == file->valueint &&
+         hex_key(text(r, "file_seal"), 64);
+}
 bool valid_episode(const cJSON *r) {
+  if (!valid_photo(r))
+    return false;
   if (!cJSON_IsObject(r) || text(r, "source") != "automatic" ||
       (field(r, "goal") &&
        (!cJSON_IsString(field(r, "goal")) || text(r, "goal").size() > 96 ||
@@ -132,6 +160,14 @@ Episode read_episode(const cJSON *r) {
     e.characters.emplace_back(v->valuestring);
   for (auto v = field(r, "tags")->child; v; v = v->next)
     e.tags.emplace_back(v->valuestring);
+  e.photo_uid = text(r, "photo_uid");
+  if (!e.photo_uid.empty()) {
+    e.description = text(r, "description");
+    e.captured_at = (long long)field(r, "captured_at")->valuedouble;
+    e.file_seal = text(r, "file_seal");
+    if (auto id = field(r, "file_id"))
+      e.file_id = id->valueint;
+  }
   legacy_keyword(r, e);
   return e;
 }
@@ -157,6 +193,15 @@ Json write_episode(const Episode &e, int seq) {
   };
   add("characters", e.characters);
   add("tags", e.tags);
+  if (!e.photo_uid.empty()) {
+    set_text(r.get(), "photo_uid", e.photo_uid);
+    set_text(r.get(), "description", e.description);
+    cJSON_AddNumberToObject(r.get(), "captured_at", double(e.captured_at));
+    if (e.file_id || !e.file_seal.empty()) {
+      cJSON_AddNumberToObject(r.get(), "file_id", e.file_id);
+      set_text(r.get(), "file_seal", e.file_seal);
+    }
+  }
   return r;
 }
 bool pinned(const cJSON *o, const std::string &id) {
@@ -208,6 +253,73 @@ bool fit_snapshot(cJSON *o, const std::string &keep) {
 }
 } // namespace
 
+std::string Episode::observation() const {
+  std::string data = description;
+  for (auto *list : {&characters, &tags})
+    for (auto &item : *list)
+      if (data.find(item) == std::string::npos)
+        data += " " + item;
+  if (!progress.empty())
+    data += "\n" + progress;
+  return data;
+}
+Episode FamilyStore::lookup_photo(const MemoryStore &read,
+                                  const std::string &seal, unsigned file_id) {
+  if (!read || !file_id || !hex_key(seal, 64))
+    return {};
+  StoreOp q(StoreOp::Episodes);
+  q.key = "seal:" + seal;
+  q.limit = 1;
+  if (!read(q) || q.rows.size() != 1)
+    return {};
+  auto row = parse(q.rows.front());
+  if (!valid_episode(row.get()))
+    return {};
+  auto e = read_episode(row.get());
+  return e.file_id == file_id && e.file_seal == seal ? e : Episode{};
+}
+// Prepare on the session task. Only the owned command crosses to SQLite.
+// Publish the new sequence to RAM after FULL sync, never before it.
+bool FamilyStore::stage_photo(Episode &e, StoreOp &op) {
+  if (!storage_ || !can_learn() || photo_pending() || e.photo_uid.empty())
+    return false;
+  auto root = copy(data_.get());
+  reset_rows(root.get());
+  auto seq = get(root.get(), "sequence");
+  if (!seq || seq->valueint >= 2147483646)
+    return false;
+  const int n = seq->valueint + 1;
+  op = StoreOp(StoreOp::Apply);
+  op.previous = json(root.get());
+  cJSON_SetNumberValue(seq, n);
+  op.base = json(root.get());
+  if (e.id.empty()) {
+    e.id = "ep_" + std::to_string(n);
+    e.revision = 1;
+  } else {
+    if (!e.revision || !e.file_id)
+      return false;
+    ++e.revision;
+  }
+  auto row = write_episode(e, n);
+  if (!valid_episode(row.get()))
+    return false;
+  op.rows.push_back(json(row.get()));
+  op.key = e.photo_uid;
+  photo_sequence_ = n;
+  return true;
+}
+void FamilyStore::finish_photo(bool committed) {
+  if (!photo_sequence_)
+    return;
+  if (committed) {
+    reset_rows(data_.get());
+    cJSON_SetNumberValue(get(data_.get(), "sequence"), photo_sequence_);
+    ++revision_;
+  } else
+    ++save_errors;
+  photo_sequence_ = 0;
+}
 bool FamilyStore::automatic() const {
   return !cJSON_IsFalse(field(data_.get(), "memory_auto"));
 }

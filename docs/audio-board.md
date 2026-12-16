@@ -31,11 +31,12 @@ In standalone use, opening the camera leaves Wi-Fi and the microphone off. Sendi
 |---|---|---|---|---|
 | Standby | Talk | Preview | Ignore | Screen asleep |
 | Call | Hang up | Preview | Ignore | No image confirmation |
-| Preview | Toggle voice | Close | Capture a visible frame | Library or close |
+| Preview | Toggle voice | Close | Capture a visible frame | White shutter or album |
 | Capturing | Toggle voice | Cancel and close | Ignore | Wait for review |
-| Review | Toggle voice | Discard and close | Confirm analysis | Retake, save or discard |
+| Review | Toggle voice | Discard and close | Confirm analysis | Retake or save |
 | Sending | Toggle voice | Cancel and close | Ignore | × returns to review |
-| Answer | Toggle voice | Close | Ignore | Continue or close |
+| Answer | Toggle voice | Close | Ignore | Tap camera to continue |
+| Album | Toggle voice | Exit | Confirm only on a new prompt | Tap a thumbnail or swipe |
 | Library | Exit and talk | Exit | Only on a new permission, reading or deletion prompt | Browse, turn pages, choose or cancel |
 | Reading | Stop reading | Stop and exit | Ignore | × stops playback |
 
@@ -55,7 +56,7 @@ Wait for the review page to finish drawing and another 600 ms before a fresh ges
 
 The centered waveform follows listening or playback level. The USB icon means a data host was detected. Check the charging LED for battery charging. For orientation and touch diagnostics see [Display checks](hardware-profiles.md#audio-board-147-inch-display).
 
-The seven LEDs breathe warm white while the 1.47-inch screen is lit and Pikoo is idle. Ice blue indicates a voice connection or actual playback, and mint green indicates microphone capture. If the microphone stays on during playback, two green LEDs stay visible alongside the blue. Lilac indicates a delegated Agent task in progress. One amber pulse confirms muting, and two flag a failed operation. The separate charging indicator follows the battery charger. At low brightness, the ring refreshes every 4 ms and alternates adjacent values across the LEDs to smooth the fade.
+The ring parks during standby, including still review, results and album browsing without an active call. Ice blue indicates a voice connection or actual playback, and mint green indicates microphone capture. If the microphone stays on during playback, two green LEDs stay visible alongside the blue. Lilac indicates a delegated Agent task in progress. One amber pulse confirms muting, and two flag a failed operation. The separate charging indicator follows the battery charger. At low brightness, the ring refreshes every 4 ms and alternates adjacent values across the LEDs to smooth the fade.
 
 Use `rgb status` over USB to read the current effect, actual capture and preview flags, and the last RGB frame. While idle, `rgb test colors` plays red, green and blue and then lights each LED in sequence. Other samples include `rgb test listening`, `rgb test speaking`, `rgb test preview`, `rgb test shutter`, `rgb test review` and `rgb test sending`. Samples stop in five seconds, at the start of a real operation, or with `rgb test off`. They control the ring only. The preview, shutter and submission indications follow the current camera operation. `extension rgb off` turns the ring off, including its microphone indicator.
 

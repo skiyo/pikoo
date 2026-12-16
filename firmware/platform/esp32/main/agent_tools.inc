@@ -119,7 +119,7 @@ void tick_device_action(uint64_t at) {
       round_policy.phase() != RoundPhase::Chat || voice_exit)
     return done("unavailable");
   auto stage = photo_flow.stage();
-  if (op.action == "capture") return done("physical_K3_required");
+  if (op.action == "capture") return done("local_shutter_required");
   if (stage != PhotoStage::Idle && stage != PhotoStage::Preview)
     return done("busy");
   if (op.action == "close") {

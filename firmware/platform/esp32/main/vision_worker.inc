@@ -75,7 +75,8 @@ void vision_task(void *) {
                 vision_stage = reading ? VisionStage::WaitingResult : VisionStage::Uploading;
             });
         result.http_status = reply.status;
-        if (vision_token == id) result.observation = pikoo::vision_answer(reply);
+        if (vision_token == id)
+          pikoo::decode_vision(reply, result);
         mbedtls_platform_zeroize(reply.body.data(), reply.body.size());
       }
       mbedtls_platform_zeroize(request.authorization.data(), request.authorization.size());

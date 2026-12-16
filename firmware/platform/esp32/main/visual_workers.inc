@@ -2,6 +2,19 @@
 // Local display and LED feedback are independent of Live readiness.
 
 #if PIKOO_HAS_DISPLAY
+#if PIKOO_DRIVER_JD9853
+// Static pages have only a dim deadline and explicit invalidations. An
+// outstanding speech pulse or review gate may schedule one earlier redraw.
+void park_page(unsigned refresh = 0, bool allow_dim = true) {
+  const auto at = now();
+  const auto due = dim_at.load();
+  uint64_t wait = refresh ? refresh : portMAX_DELAY;
+  if (allow_dim && due && !reduced_light)
+    wait = std::min(wait, due > at ? due - at : uint64_t(1));
+  park(health.display,
+       wait == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(wait));
+}
+#endif
 void graphics_task(void *) {
   pikoo::eyes::Animator animator;
   while (true) {
@@ -14,24 +27,46 @@ void graphics_task(void *) {
                           started >= display_pause_until.load());
 #endif
 #if PIKOO_CAMERA_COMPANION
-    const bool standby =
-        !display_enabled || screen_sleep || (round_policy.phase() == RoundPhase::Standby &&
 #if PIKOO_DRIVER_JD9853
-                         board::lcd147::demo() == board::lcd147::Screen::Status &&
-#endif
-                         started >= camera_button_feedback_until.load() &&
-                         started >= camera_hint_until.load()
+    bool stationary = false;
 #if PIKOO_HAS_CAMERA
-                         && !camera_active
+    const auto stage = photo_snapshot().stage;
+    stationary = stage == PhotoStage::Review || stage == PhotoStage::Answer;
 #endif
 #if PIKOO_LIBRARY
-                         && !shelf_open
+    stationary |= shelf_open.load();
 #endif
-                        );
+    const auto dim_deadline = dim_at.load();
+    const bool dim_now = stationary && dim_deadline && started >= dim_deadline;
+    // Close the gate before dimming. Re-arm only after the lamp recovers.
+    if (dim_now)
+      reduced_light = true;
+#endif
+    const bool standby =
+        !display_enabled || screen_sleep ||
+        (round_policy.phase() == RoundPhase::Standby &&
+#if PIKOO_DRIVER_JD9853
+         !calibrate_until &&
+         board::lcd147::demo() == board::lcd147::Screen::Status &&
+#endif
+         started >= camera_button_feedback_until.load() &&
+         started >= camera_hint_until.load()
+#if PIKOO_HAS_CAMERA
+         && !camera_active
+#endif
+#if PIKOO_LIBRARY
+         && !shelf_open
+#endif
+        );
 #if PIKOO_DRIVER_JD9853
     if (display_ready) {
       PowerManager::Lease panel(power, PowerManager::Display);
       board::lcd147::suspend(standby);
+      board::lcd147::dim(dim_now);
+      if (!dim_now && reduced_light && board::lcd147::transfer_healthy()) {
+        review_after = now() + 600;
+        reduced_light = false;
+      }
       if (!board::lcd147::transfer_healthy()) display_fault();
     }
 #else
@@ -114,48 +149,73 @@ void graphics_task(void *) {
 #endif
       board::lcd147::Scene scene{agent_config.name, label, network_ready(),
                                 usb_serial_jtag_is_connected()};
+      const auto draw_panel = [](const board::lcd147::Scene &frame) {
+        PowerManager::Lease panel(power, PowerManager::Display);
+        return board::lcd147::draw(frame);
+      };
       scene.level = input.level;
+      scene.ui.pressed = pressed_control;
+      if (calibrate_until) {
+        scene.screen = board::lcd147::Screen::Calibrate;
+        scene.ui.target = calibration_target;
+        if (!draw_panel(scene))
+          display_fault();
+        park(health.display, pdMS_TO_TICKS(1000));
+        continue;
+      }
       scene.microphone = uploading && board::microphone_active();
 #if PIKOO_LIBRARY
       if (shelf_open) {
         auto page = shelf_copy();
-        scene.screen = board::lcd147::Screen::Library;
+        scene.screen = page.screen;
+        scene.ui = page.ui;
+        scene.ui.pressed = pressed_control;
         scene.answer = page.text;
         scene.buttons = page.buttons;
         scene.frame_id = uint64_t(page.revision) << 32;
 #if PIKOO_HAS_CAMERA
+        for (int i = 0; i < 4; i++)
+          if (auto tile = page.tiles[i])
+            scene.tiles[i] = {tile->pixels.get(), tile->width, tile->height,
+                              tile->width};
         if (page.image)
           scene.frame = {page.image->pixels.get(), page.image->width,
                          page.image->height, page.image->width};
 #endif
-        bool shown = board::lcd147::draw(scene);
+        bool shown = draw_panel(scene);
         if (!shown && !board::lcd147::transfer_healthy())
           display_fault();
         shelf_rendered(page.revision,
                        shown && board::lcd147::screen_visible() && module_seen);
-        vTaskDelay(pdMS_TO_TICKS(50));
+        park_page(shown ? 0 : 150);
         continue;
       }
 #endif
 #if PIKOO_HAS_CAMERA
       const auto photo = photo_snapshot();
       auto image = photo.image;
+      if (photo.stage == PhotoStage::Answer ||
+          photo.stage == PhotoStage::Review) {
+        scene.ui.stored = photo_disk;
+        scene.ui.remembered = photo_memory;
+      }
       if (photo.stage == PhotoStage::Review || photo.stage == PhotoStage::Sending) {
         scene.screen = photo.stage == PhotoStage::Sending
                            ? board::lcd147::Screen::Sending : board::lcd147::Screen::Review;
         scene.status = photo.message;
         if (photo.stage == PhotoStage::Review) {
 #if PIKOO_HAS_SD
-          scene.save_ready = current_card() &&
-                             strcmp(photo.message, "SAVING") &&
-                             strcmp(photo.message, "SAVED");
+          scene.save_ready = current_card() && photo_disk != Mark::Busy &&
+                             photo_disk != Mark::Good;
 #endif
-          scene.fade = photo.shown && started > photo.shown
-                         ? std::min<uint64_t>(6, (started - photo.shown) / 100) : 0;
+          scene.fade =
+              fully_lit(started) && photo.shown && started >= photo.shown + 600
+                  ? 6
+                  : 0;
         }
       } else if (photo.stage == PhotoStage::Answer) {
         scene.screen = board::lcd147::Screen::Answer;
-        scene.answer = photo.answer;
+        scene.ui.talking = state == State::Speaking && !reduced_light;
         scene.frame_id = photo.photo;
       } else if (photo.stage == PhotoStage::Capture) {
         scene.status = "CAPTURING";
@@ -170,41 +230,55 @@ void graphics_task(void *) {
         scene.frame = {image->pixels.get(), image->width, image->height, image->width};
         scene.frame_id = image->at;
       }
-      const bool displayed = board::lcd147::draw(scene);
+      const bool displayed = draw_panel(scene);
       static unsigned failed_frames = 0;
       if (displayed) failed_frames = 0;
       else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
       const bool visible = displayed && module_seen && board::lcd147::screen_visible();
-      std::lock_guard<std::mutex> lock(photo_mutex);
-      if (photo_display.revision == photo.revision) {
-        if (!visible || !image || !scene.frame || photo.stage != PhotoStage::Review) {
-          photo_display.shown = 0;
-          photo_display.rendered = 0;
-        } else if (!photo_display.shown) {
-          photo_display.rendered = photo.photo;
-          photo_display.shown = now();
-        }
-        camera_preview = visible && scene.screen == board::lcd147::Screen::Preview;
-        if (camera_preview && scene.frame_id != preview_frame_at.load()) {
-          ++preview_displayed;
-          static uint64_t start = 0;
-          static uint32_t frames = 0;
-          if (!start || !preview_frame_at) {
-            start = started;
-            frames = 0;
-            preview_fps_x10 = 0;
-          } else if (++frames && started >= start + 1000) {
-            preview_fps_x10 = uint32_t(frames * 10000ULL / (started - start));
-            frames = 0;
-            start = started;
+      {
+        std::lock_guard<std::mutex> lock(photo_mutex);
+        if (photo_display.revision == photo.revision) {
+          if (!visible || !image || !scene.frame ||
+              photo.stage != PhotoStage::Review) {
+            photo_display.shown = 0;
+            photo_display.rendered = 0;
+          } else if (!photo_display.shown) {
+            photo_display.rendered = photo.photo;
+            photo_display.shown = now();
           }
-          preview_latency_ms = uint32_t(now() - scene.frame_id);
+          camera_preview =
+              visible && scene.screen == board::lcd147::Screen::Preview;
+          if (camera_preview && scene.frame_id != preview_frame_at.load()) {
+            ++preview_displayed;
+            static uint64_t start = 0;
+            static uint32_t frames = 0;
+            if (!start || !preview_frame_at) {
+              start = started;
+              frames = 0;
+              preview_fps_x10 = 0;
+            } else if (++frames && started >= start + 1000) {
+              preview_fps_x10 = uint32_t(frames * 10000ULL / (started - start));
+              frames = 0;
+              start = started;
+            }
+            preview_latency_ms = uint32_t(now() - scene.frame_id);
+          }
+          preview_frame_at = camera_preview ? scene.frame_id : 0;
         }
-        preview_frame_at = camera_preview ? scene.frame_id : 0;
+      }
+      if (photo.stage == PhotoStage::Review ||
+          photo.stage == PhotoStage::Answer ||
+          photo.stage == PhotoStage::Sending) {
+        unsigned refresh = !displayed ? 150 : scene.ui.talking ? 120 : 0;
+        if (photo.stage == PhotoStage::Review && !scene.fade && !reduced_light)
+          refresh = 100;
+        park_page(refresh, photo.stage != PhotoStage::Sending);
+        continue;
       }
 #else
       static unsigned failed_frames = 0;
-      if (board::lcd147::draw(scene)) failed_frames = 0;
+      if (draw_panel(scene))
+        failed_frames = 0;
       else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
 #endif
 #else
@@ -260,7 +334,8 @@ void rgb_task(void *) {
 #if PIKOO_CAMERA_COMPANION
     if (round_policy.phase() == RoundPhase::Standby
 #if PIKOO_HAS_CAMERA
-        && !camera_active
+        && (!camera_active || photo == PhotoStage::Review ||
+            photo == PhotoStage::Answer)
 #endif
         && !board::rgb::temporary_effect(now()))
       state.enabled = false;

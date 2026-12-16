@@ -38,6 +38,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 
 ## Camera and voice diagnostics
 
+The display reports dimming as `screen_dim`. `photo_storage` and `photo_memory` report the card and SQLite receipts separately. Values are 0 for no action, 1 for pending, 2 for committed, and 3 for failed. A dimmed review requires a new confirmation after the panel has been bright for 600 ms.
+
 On an Audio Board with the camera compiled in, compare two `status` snapshots from the same `boot_id`. Inspect `session trace` before its 64 events roll over. The following **illustrative excerpts** omit other fields. The first is a review during chat. The second shows what can happen after a separate physical confirmation.
 
 ```text
@@ -105,6 +107,8 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | `rotate 90` · `rotate 270` · `rotate 0` · `rotate 180` | Both displays support 90/270, only Audio Board supports 0/180 | Verify orientation and touch mapping after restart. |
 | `button check` · `button check off` | Idle Audio Board | Temporary key test. Expect `PIKOO_BUTTON check=armed duration_ms=15000`. |
 | `display sample` · `display review` · `touch check` | Audio Board with relevant modules ready | Inspect display and `PIKOO_TOUCH` events locally. No photo consent is issued. |
+| `touch trace` · `touch stop` | Audio Board touch | Report raw and mapped coordinates and rotation for 30 seconds. Stop early if needed. |
+| `touch calibrate` | Muted Audio Board in standby with camera and call closed | Tap five targets within a minute. Read `flip_mask` as 0 matching, 1 horizontal, 2 vertical, 3 both, -1 inconclusive. Local only, no capture or settings change. |
 | `rgb status` · `rgb test colors` · `rgb test off` | Audio Board, use effects only when idle | Inspect `PIKOO_RGB` and the ring. [More patterns](audio-board.md). |
 | `eyes freeze` · `eyes resume` | DualEye | Pause and resume the display animation. |
 

@@ -303,6 +303,25 @@ std::shared_ptr<const Image> album_image(std::string &bytes, unsigned w,
   raw.height = h;
   return decode(&raw, true);
 }
+
+std::shared_ptr<const Image> thumbnail(std::string &bytes, unsigned w,
+                                       unsigned h) {
+  auto source = album_image(bytes, w, h);
+  if (!source || !source->width || !source->height)
+    return {};
+  auto tile = std::make_shared<Image>();
+  tile->width = 108;
+  tile->height = 81;
+  tile->pixels = allocate<uint16_t>(108 * 81);
+  if (!tile->pixels)
+    return {};
+  for (int y = 0; y < 81; ++y)
+    for (int x = 0; x < 108; ++x)
+      tile->pixels.get()[y * 108 + x] =
+          source->pixels.get()[(y * source->height / 81) * source->width +
+                               x * source->width / 108];
+  return tile;
+}
 void preview(bool enabled) {
   if (preview_requested.exchange(enabled) == enabled)
     return;

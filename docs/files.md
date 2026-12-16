@@ -7,22 +7,18 @@
 ## Enable saving once
 
 1. Use [Audio Board v1.1](audio-board.md) with the rear touch module. Insert a working FAT card. Pikoo never formats it. In [USB maintenance](firmware.md), `extension sd on` persists the plugin override. Check `files status` for `mounted=1`.
-2. Hold K2 to preview and touch the library icon. Capture stops. Read the disclosure and tap K3 to allow saving or × to cancel. USB `files enable` works in muted standby. Permission is device-wide. `files off` revokes it and keeps existing files.
+2. Hold K2 to preview and touch the album icon. Capture stops. Read the disclosure and tap K3 to allow saving or × to cancel. USB `files enable` works in muted standby. Permission is device-wide. `files off` revokes it and keeps existing files.
 3. Check `mounted`, `allowed` and `ready` are 1. Browse locally with wake test off. Unmute before requesting online narration. Hold K2 to exit.
 
 ## Keep a photograph
 
-Hold K2 for preview and tap K3 to capture. Inspect the whole image, release and wait another 600 ms after full rendering before a new gesture.
+Tap the white shutter or K3. After 600 ms of full review, Save writes only to the card. A separate K3 tap submits for analysis. Vision and Live may both charge. Successful recognition saves automatically on an authorized card, reusing a manual copy of the same shot. With a missing, full or unauthorized card, [text memory](context-memory.md) can still succeed. Failure returns to review without resubmission.
 
-| Action in review | Local result | Online effect |
-|---|---|---|
-| Tap Save | Write the reviewed JPEG and check the receipt. You can still choose analysis. | No image upload |
-| Tap K3 again | No automatic save | One JPEG goes to vision. Live can reuse or prepare a session. Both may incur charges. |
-| Retake or discard | Release the pending image. An earlier saved copy remains. | No new submission. An existing chat continues. |
+### Four pictures per page
 
-**Want both a copy and an answer?** Save first. Wait for `SAVED` on the review screen. `NOT SAVED` and `NO CARD` mean there is no confirmed copy. After the image is redrawn, wait another 600 ms and confirm analysis separately. Successful analysis releases the temporary picture. A spoken answer or text on screen cannot confirm a file write. [Voice during review](parallel-vision.md)
+Tap the album in preview. The newest photos come first. Tap a thumbnail to open, swipe to switch and tap the grid to return. The camera opens preview. The document opens writing. Browsing alone stays offline. Hold K1 to talk or continue an existing call. Switching photos changes the text context. A gold star marks a memory. For missing detail tap the eye, review for 600 ms and tap K3 to request analysis. See [camera controls](camera.md) and [voice](parallel-vision.md).
 
-With no card, [analysis](camera.md) still works if configured. Without reliable review, both save and upload are blocked.
+**Back up before deleting.** Tap the bin in single-photo view. Choose the bin for the original, crossed star for the memory or combined icon for both. Check the selection and tap K3 afresh. Tap × to cancel. Deleting only the original detaches the memory. Check both results because either operation can fail independently. Existing backups remain.
 
 ## Create and reopen a work
 
@@ -43,10 +39,10 @@ flowchart TD
     R -->|Cancel| B
 ```
 
-Open **相册** for photos or **我的作品** for documents. Choose **全部** to find every kind of writing, including poems. The other four filters cover stories, notes, reports and plans. Use left/right to move through entries in descending number order, the check to open and arrows to page through text.
+Tap the document icon in the grid to open writing. Choose **全部** to find every kind of writing, including poems. The other four filters cover stories, notes, reports and plans. Use left/right to move through entries in descending number order, the check to open and arrows to page through text.
 
 - **Read aloud** uses a potentially billable Live session. Tap Play, verify the title and tap K3. After checking the file again, the board sends this work in chunks with the mic and tools off. Hold K1 to stop and return to your page. Hold K2 or tap × to stop and exit. Sent text cannot be recalled.
-- **Delete permanently** removes the selected photo or document. Make a private copy first. Tap Delete, verify the title, then press K3. Tap × to abandon the confirmation. The associated experience remains until separately forgotten.
+- **Delete permanently** removes the selected document. Make a private copy first. Tap Delete, verify the title, then press K3. Tap × to abandon the confirmation. The associated experience remains until separately forgotten.
 
 ## Move the card to a computer
 

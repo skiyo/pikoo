@@ -30,9 +30,9 @@
 
 ## 从识图结果追到 Live
 
-照片请求有独立标识和截止时间。[`vision_request`](pikoo_backend.cpp) 准备 Responses 请求，平台用独立连接分块发送 [JPEG 正文](include/pikoo_vision.hpp)。`vision_answer` 从已完成的响应中提取文字。
+照片请求有独立标识和截止时间。[`vision_request`](pikoo_backend.cpp) 准备 Responses 请求，平台用独立连接分块发送 [JPEG 正文](include/pikoo_vision.hpp)。`decode_vision` 从完整响应中提取并校验结构化观察。
 
-控制器核对当前照片后，[`LiveAgent::submit_observation`](pikoo_agent.cpp) 把观察结果作为引用数据交给 Live，独立于工具委派。提示词与转义后的数据合计最多 500 字节，缩短时标注 `partial`。分别检查匹配的事件回执和实际播放。[平台交接和异常处理](../../docs/parallel-vision.zh-CN.md)
+控制器核对照片后，[LiveAgent](pikoo_agent.cpp) 先提交简短讲解，再逐段静默发送详细内容。每段含转义和提示最多 500 字节，并各自核对事件回执。文件签名和照片标识用于关联已保存的观察。切换图片会作废迟到的回执。[平台交接和异常处理](../../docs/parallel-vision.zh-CN.md)
 
 ## 从执行结果追到持久化
 

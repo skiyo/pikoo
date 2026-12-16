@@ -85,8 +85,19 @@ void report_extensions() {
   const auto photo = photo_snapshot();
   constexpr const char *stages[] = {"idle", "preview", "capturing", "review", "sending", "answer"};
   cJSON_AddBoolToObject(status.get(), "camera_preview", preview_ready(now()));
-  cJSON_AddBoolToObject(status.get(), "confirmation_ready",
-                        pikoo::camera_companion::confirmation_ready(photo.shown, now()));
+  cJSON_AddBoolToObject(
+      status.get(), "confirmation_ready",
+#if PIKOO_DRIVER_JD9853
+      fully_lit(now()) &&
+#endif
+          pikoo::camera_companion::confirmation_ready(photo.shown, now()));
+#if PIKOO_DRIVER_JD9853
+  cJSON_AddBoolToObject(status.get(), "screen_dim", reduced_light);
+  cJSON_AddNumberToObject(status.get(), "photo_storage",
+                          int(photo_disk.load()));
+  cJSON_AddNumberToObject(status.get(), "photo_memory",
+                          int(photo_memory.load()));
+#endif
   cJSON_AddStringToObject(status.get(), "photo_stage", stages[unsigned(photo.stage)]);
   cJSON_AddNumberToObject(status.get(), "camera_preview_frames", pikoo::camera::preview_frames());
   cJSON_AddNumberToObject(status.get(), "camera_display_frames", preview_displayed);
@@ -252,13 +263,18 @@ void input_task(void *) {
 #endif
 #if PIKOO_LIBRARY
   uint32_t shelf_held = 0;
-  bool shelf_down = true;
-  uint64_t shelf_retry = 0;
+#endif
+#if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
+  board::lcd147::Gesture gesture;
+  board::lcd147::Calibration calibration;
+  uint64_t touch_retry = 0, last_trace = 0;
+  unsigned touch_errors = 0;
+  [[maybe_unused]] unsigned touch_card = 0;
+#endif
+#if PIKOO_DRIVER_JD9853
+  [[maybe_unused]] board::lcd147::ShutterLatch shutter_latch;
 #endif
 #if PIKOO_HAS_CAMERA
-  [[maybe_unused]] bool camera_touch_down = true;
-  [[maybe_unused]] uint64_t touch_retry = 0;
-  [[maybe_unused]] unsigned touch_errors = 0;
 #if PIKOO_HAS_BUTTON
   uint32_t held_revision = 0;
   PhotoStage held_stage = PhotoStage::Idle;
@@ -267,12 +283,17 @@ void input_task(void *) {
 #endif
   while (true) {
     unsigned interval = 5;
+    [[maybe_unused]] bool accept_key = false, raw_key = false;
 #if PIKOO_HAS_BUTTON
 #if PIKOO_CAMERA_COMPANION
     {
       using Event = pikoo::ThreeKeys::Event;
       const auto at = now();
-      const bool watching = at < watch_button_until;
+      const bool watching = at < watch_button_until
+#if PIKOO_DRIVER_JD9853
+                            || calibrate_until.load() != 0
+#endif
+          ;
       bool voice = false, camera = false, shutter = false;
       const bool enabled = button_ready && button_enabled;
       const bool sample = enabled && at >= retry_keys;
@@ -289,6 +310,7 @@ void input_task(void *) {
       }
       const auto ev = ok ? keys.update(voice, camera, shutter, at) : pikoo::ThreeKeys::Result{};
       keys_block_send = (enabled && ev.blocked) || watching;
+      raw_key = ok && (voice || camera || shutter);
       if (ev.pressed)
         history.note(at, ev.pressed == 1 ? "K1_down" : ev.pressed == 2 ? "K2_down" : "K3_down");
       if (ev.released)
@@ -306,6 +328,14 @@ void input_task(void *) {
           last_mask = mask;
         }
       } else if (ok) {
+#if PIKOO_DRIVER_JD9853
+        if (raw_key) {
+          if (ev.shutter_down)
+            shutter_latch.press(fully_lit(at));
+          if (wake_display(at))
+            shutter_latch.reject();
+        }
+#endif
         if (ev.shutter_down) {
 #if PIKOO_LIBRARY
           const auto page = shelf_shown.load();
@@ -350,21 +380,9 @@ void input_task(void *) {
           }
           signal_session();
         } else if (ev.event == Event::Shutter && shutter_key_ready && !keys_block_send) {
+          accept_key = true;
           last_key_action = "K3.short";
           history.note(at, "K3_short", ev.duration);
-#if PIKOO_LIBRARY
-          if (shelf_open) {
-            if (shelf_held) shelf_post(shelf_held, 'k');
-          } else
-#endif
-          {
-#if PIKOO_HAS_CAMERA
-            const auto action = pikoo::camera_companion::camera_action(held_stage, false, held_ready);
-            if (action != PhotoAction::None)
-              local_photo_action(action, held_revision);
-#endif
-          }
-          signal_session();
         }
       }
     }
@@ -408,99 +426,180 @@ void input_task(void *) {
       button = pikoo::Button(pikoo::hardware::ShutterButton);
 #endif
 #endif
-#if PIKOO_HAS_TOUCH
+#if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
+    using namespace board::lcd147;
+    const auto sample_at = now();
+    const bool calibrating = calibrate_until != 0;
+    const bool tracing = sample_at < trace_until;
+    bool monitor = watch_touch || tracing || calibrating;
+    bool visible_ui = false;
 #if PIKOO_HAS_CAMERA
-    const auto displayed = photo_snapshot();
-    const bool preview = displayed.stage == PhotoStage::Preview && preview_ready(now());
-    if (display_enabled && touch_enabled && touch_ready && now() >= touch_retry &&
-        board::lcd147::screen_visible() &&
-        (preview || displayed.stage == PhotoStage::Review || displayed.stage == PhotoStage::Sending ||
-         displayed.stage == PhotoStage::Answer)) {
-      uint16_t x, y;
-      const auto sample = board::touch_read(x, y);
-      const bool down = sample == board::TouchSample::Down;
-      if (sample == board::TouchSample::Error) {
-        camera_touch_down = true; // require a real release after an error
-        touch_retry = now() + (100u << std::min(4u, touch_errors++));
-        if (touch_errors >= 3) {
-          touch_ready = false;
-          if (!board::module_ack()) display_fault();
-        }
-      } else touch_errors = 0;
-      if (down && !camera_touch_down && !keys_block_send) {
-        const auto angle = board::lcd147::rotation();
-        const auto point = board::lcd147::map_touch(angle, x, y);
-        if (point) {
-          using board::lcd147::Screen;
-          const auto screen = preview ? Screen::Preview :
-              displayed.stage == PhotoStage::Review ? Screen::Review :
-              displayed.stage == PhotoStage::Answer ? Screen::Answer : Screen::Sending;
-          const auto action = board::lcd147::touch_action(board::lcd147::panel(angle), screen, *point);
-          if (action == board::lcd147::Action::Library) {
+    visible_ui = camera_active;
+#endif
 #if PIKOO_LIBRARY
-            local_photo_action(PhotoAction::Library, displayed.revision);
+    visible_ui |= shelf_open;
 #endif
-          } else if (action == board::lcd147::Action::Retake && displayed.stage == PhotoStage::Answer)
-            local_photo_action(PhotoAction::Open, displayed.revision);
-          else if (action == board::lcd147::Action::Cancel)
-            local_photo_action(displayed.stage == PhotoStage::Sending
-                                   ? PhotoAction::StopSending : PhotoAction::Cancel,
-                               displayed.revision);
-          else if (displayed.stage == PhotoStage::Review &&
-                   pikoo::camera_companion::confirmation_ready(displayed.shown, now())) {
-            if (action == board::lcd147::Action::Retake)
-              local_photo_action(PhotoAction::Retake, displayed.revision);
-#if PIKOO_HAS_SD
-            else if (action == board::lcd147::Action::Save) {
-              if (const auto card = current_card())
-                local_photo_action(PhotoAction::Save, displayed.revision, card);
-              else check_media();
-            }
-#endif
+    if (calibrating && sample_at >= calibrate_until) {
+      calibrate_until = 0;
+      gesture.cancel();
+      signal_display();
+      printf("PIKOO_CALIBRATION timeout\n");
+    } else if (display_enabled && touch_enabled && touch_ready &&
+               (monitor || (visible_ui && screen_visible()))) {
+      if (!raw_key && interval == 50)
+        interval = 20;
+      uint16_t x = 0, y = 0;
+      const auto sample = sample_at >= touch_retry ? board::touch_read(x, y)
+                                                   : board::TouchSample::Error;
+      const int angle = rotation();
+      const auto point = map_touch(angle, x, y);
+      const bool down = sample == board::TouchSample::Down;
+      if (down || gesture.down || sample != board::TouchSample::Released)
+        shutter_latch.reject();
+      if (sample == board::TouchSample::Error ||
+          sample == board::TouchSample::Multiple || (down && !point) ||
+          raw_key || (down && wake_display(sample_at))) {
+        gesture.cancel();
+        if (sample == board::TouchSample::Error && sample_at >= touch_retry) {
+          touch_retry = sample_at + (100u << std::min(4u, touch_errors++));
+          if (touch_errors >= 3 && !board::module_ack()) {
+            display_fault();
+            signal_session();
           }
         }
-      }
-      camera_touch_down = sample != board::TouchSample::Released;
-    } else
-      camera_touch_down = true;
-#endif
-#if PIKOO_LIBRARY
-    if (shelf_open && display_enabled && touch_enabled && touch_ready &&
-        now() >= shelf_retry && board::lcd147::screen_visible()) {
-      uint16_t x = 0, y = 0;
-      auto sample = board::touch_read(x, y);
-      if (sample == board::TouchSample::Error)
-        shelf_retry = now() + 250;
-      if (!shelf_down && sample == board::TouchSample::Down) {
-        auto angle = board::lcd147::rotation();
-        auto point = board::lcd147::map_touch(angle, x, y);
-        if (point)
-          shelf_touch(angle, *point);
-      }
-      shelf_down = sample != board::TouchSample::Released;
-    } else
-      shelf_down = true;
-#endif
-    if (watch_touch && display_enabled && touch_enabled && touch_ready) {
-      uint16_t x, y;
-      if (board::touch_read(x, y) == board::TouchSample::Down) {
-        char line[112]{};
-        int count = snprintf(line, sizeof(line), "PIKOO_TOUCH %u %u\n", x, y);
-        const auto rotation = board::lcd147::rotation();
-        if (const auto point = board::lcd147::map_touch(rotation, x, y)) {
-          const auto action = board::lcd147::touch_action(
-              board::lcd147::panel(rotation), board::lcd147::demo(), *point);
-          count += snprintf(line + count, sizeof(line) - count,
-                            "PIKOO_SCREEN_TOUCH %d %d action=%s\n", point->x, point->y,
-                            action == board::lcd147::Action::Cancel ? "cancel" :
-                            action == board::lcd147::Action::Library ? "library" :
-                            action == board::lcd147::Action::Retake ? "retake" :
-                            action == board::lcd147::Action::Save ? "save" : "none");
+      } else {
+        touch_errors = 0;
+        if (down && point &&
+            (watch_touch || (tracing && sample_at >= last_trace + 100))) {
+          last_trace = sample_at;
+          char line[120];
+          int n = snprintf(
+              line, sizeof line,
+              "PIKOO_TOUCH %u %u\nPIKOO_SCREEN_TOUCH %d %d rotation=%d\n",
+              unsigned(x), unsigned(y), point->x, point->y, angle);
+          std::lock_guard<std::mutex> lock(usb_output_mutex);
+          usb_serial_jtag_write_bytes(line, n, pdMS_TO_TICKS(100));
+          watch_touch = false;
         }
-        std::lock_guard<std::mutex> lock(usb_output_mutex);
-        usb_serial_jtag_write_bytes(line, count, pdMS_TO_TICKS(100));
-        watch_touch = false;
+        if (calibrating) {
+          auto step = calibration_target.load();
+          if (down && !gesture.down && step < 5)
+            calibration.raw[step] = {x, y};
+          if (gesture.update(down, {x, y}, 't', step + 1, false) == 't' &&
+              step < 5) {
+            if (step == 4) {
+              printf("PIKOO_CALIBRATION rotation=%d flip_mask=%d\n", angle,
+                     calibration.candidate(angle));
+              calibrate_until = 0;
+              gesture.cancel();
+            } else
+              calibration_target = step + 1;
+            signal_display();
+          }
+        } else if (!visible_ui || keys_block_send || !fully_lit(sample_at) ||
+                   !screen_visible()) {
+          gesture.cancel();
+        }
+#if PIKOO_LIBRARY
+        else if (shelf_open) {
+          auto page = shelf_copy();
+          const char key = down ? hit(panel(angle), page.screen, *point,
+                                      page.buttons, page.ui.tiles)
+                                : 0;
+          const auto token = library_gate(page.revision)
+                                 ? (uint64_t(page.revision) << 1) | 1
+                                 : 0;
+          const char action = gesture.update(
+              down, point.value_or(Point{}), key, token,
+              page.screen == Screen::Picture || page.screen == Screen::Grid);
+          if (action)
+            shelf_post(page.revision, action);
+        }
+#endif
+#if PIKOO_HAS_CAMERA
+        else {
+          auto shot = photo_snapshot();
+          Screen screen = shot.stage == PhotoStage::Preview  ? Screen::Preview
+                          : shot.stage == PhotoStage::Answer ? Screen::Answer
+                          : shot.stage == PhotoStage::Review ? Screen::Review
+                                                             : Screen::Sending;
+          const bool ready =
+              shot.stage == PhotoStage::Preview ? preview_ready(sample_at)
+              : shot.stage == PhotoStage::Review
+                  ? pikoo::camera_companion::confirmation_ready(shot.shown,
+                                                                sample_at)
+                  : shot.stage == PhotoStage::Answer ||
+                        shot.stage == PhotoStage::Sending;
+          const char key = down ? hit(panel(angle), screen, *point) : 0;
+#if PIKOO_HAS_SD
+          if (down && !gesture.down)
+            touch_card = current_card();
+#endif
+          const char action =
+              gesture.update(down, point.value_or(Point{}), key,
+                             ready ? uint64_t(shot.revision) << 1 : 0, false);
+          switch (action) {
+          case 'o':
+            local_photo_action(PhotoAction::Shutter, shot.revision);
+            break;
+          case 'c':
+            local_photo_action(PhotoAction::Open, shot.revision);
+            break;
+          case 'r':
+            local_photo_action(PhotoAction::Retake, shot.revision);
+            break;
+          case 'x':
+            local_photo_action(PhotoAction::StopSending, shot.revision);
+            break;
+#if PIKOO_LIBRARY
+          case 'a':
+            local_photo_action(PhotoAction::Library, shot.revision);
+            break;
+#endif
+#if PIKOO_HAS_SD
+          case 's':
+            if (touch_card && touch_card == current_card())
+              local_photo_action(PhotoAction::Save, shot.revision, touch_card);
+            else
+              check_media();
+            break;
+#endif
+          default:
+            break;
+          }
+          if (action)
+            signal_session();
+        }
+#endif
       }
+    } else
+      gesture.cancel();
+    if (pressed_control.exchange(gesture.pressed) != gesture.pressed)
+      signal_display();
+#endif
+#if PIKOO_HAS_BUTTON && PIKOO_CAMERA_COMPANION
+    // Process UP only after the touch sample for this tick. Mixed gestures
+    // are rejected on both sides, including an I2C failure during K3.
+    if (accept_key
+#if PIKOO_DRIVER_JD9853
+        && shutter_latch.release()
+#endif
+    ) {
+#if PIKOO_LIBRARY
+      if (shelf_open) {
+        if (shelf_held)
+          shelf_post(shelf_held, 'k');
+      } else
+#endif
+      {
+#if PIKOO_HAS_CAMERA
+        auto action = pikoo::camera_companion::camera_action(held_stage, false,
+                                                             held_ready);
+        if (action != PhotoAction::None)
+          local_photo_action(action, held_revision);
+#endif
+      }
+      signal_session();
     }
 #endif
     vTaskDelay(pdMS_TO_TICKS(interval));
@@ -597,6 +696,17 @@ void controls_task(void *) {
         }
         if (!used) continue;
         command[used] = 0;
+#if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
+        if (calibrate_until && strcmp(command, "status")) {
+          if (!strcmp(command, "touch stop")) {
+            calibrate_until = 0;
+            signal_display();
+          } else
+            printf("PIKOO_CALIBRATION busy\n");
+          used = 0;
+          continue;
+        }
+#endif
         std::optional<PowerManager::Lease> maintenance;
         if (database.accepts(command) || !strncmp(command, "extension ", 10) ||
             !strncmp(command, "agent ", 6) || !strncmp(command, "memory ", 7) ||
@@ -716,6 +826,32 @@ void controls_task(void *) {
         } else if (display_ready && display_enabled &&
                    !strcmp(command, "display review")) {
           board::lcd147::show_demo(board::lcd147::Screen::Review);
+#endif
+#if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
+        } else if (!strcmp(command, "touch trace")) {
+          trace_until = now() + 30000;
+          printf("PIKOO_TOUCH trace_ms=30000\n");
+        } else if (!strcmp(command, "touch stop")) {
+          watch_touch = false;
+          trace_until = 0;
+        } else if (!strcmp(command, "touch calibrate")) {
+          if (usb_safe && display_ready && display_enabled && touch_ready &&
+              touch_enabled && !active && !round_network && !wakes.pending() &&
+              !local_wake_test()
+#if PIKOO_HAS_CAMERA
+              && !camera_active && !vision_busy
+#endif
+#if PIKOO_LIBRARY
+              && !shelf_open && !shelf_request
+#endif
+          ) {
+            screen_sleep = false;
+            calibration_target = 0;
+            calibrate_until = now() + 60000;
+            signal_display();
+            printf("PIKOO_CALIBRATION points=5\n");
+          } else
+            printf("PIKOO_CALIBRATION needs_muted_idle\n");
 #endif
         } else if (PIKOO_HAS_TOUCH && touch_ready && touch_enabled &&
                    !strcmp(command, "touch check")) {

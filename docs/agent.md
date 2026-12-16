@@ -19,7 +19,7 @@ On [Audio Board](audio-board.md), fit the OV5640 and the rear touch display. Con
 3. Wait 600 ms after full review. Tap K3 again to send this picture.
 4. Keep chatting while you wait. Try “How does the moon move?” Once Pikoo has read the word, ask “Can you use it in a sentence?”
 
-The red mic means voice upload is still active. Hold K1 to end the call and keep the screen open. A result can arrive as text even when speech is unavailable. [Check the two paths](parallel-vision.md) · [Retake or discard](camera.md)
+The red mic means voice upload is still active. Hold K1 to end the call and keep the screen open. The photo and storage indicators survive a voice failure. [Check the two paths](parallel-vision.md) · [Retake or discard](camera.md)
 
 ## Make a face, then change the rules
 

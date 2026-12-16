@@ -192,6 +192,10 @@ def serial_response(port, command, seconds=3):
         until = time.monotonic()+seconds
         while time.monotonic() < until:
             raw.extend(s.read(4096))
+            if command == 'touch calibrate' and any(
+                    line.startswith(b'PIKOO_CALIBRATION ') and b'points=' not in line
+                    for line in raw.split(b'\n')[:-1]):
+                break
             if command.startswith(('memory ', 'agent memory ')) and b'PIKOO_AGENT_MEMORY ' in raw:
                 if b'\n' in raw[raw.index(b'PIKOO_AGENT_MEMORY '):]:
                     break

@@ -163,6 +163,68 @@ int main() {
     assert(live.submit_observation(seen, false));
     assert(sent.find("session.thinking.append") != std::string::npos);
     assert(!live.observation_accepted());
+    assert(field(wire.get(), "max_output_tokens")->valueint == 1024);
+    assert(sent.find("session.thinking.append") != std::string::npos);
+    live.clear_observation();
+    // A real Responses envelope, but no transport or camera is used.
+    auto reply = parse(ok.body);
+    auto message = cJSON_GetArrayItem(field(reply.get(), "output"), 1);
+    auto item = cJSON_GetArrayItem(field(message, "content"), 0);
+    auto data = parse(
+        R"({"title":"一朵花","spoken":"这是一朵向日葵。","objects":["向日葵"],
+                        "tags":["植物"],"attributes":["黄色"],"uncertainty":"不知道具体品种"})");
+    std::string detail;
+    for (int i = 0; i < 90; ++i)
+      detail += "黄色的花瓣和绿色的叶子。";
+    cJSON_AddStringToObject(data.get(), "description", detail.c_str());
+    cJSON_ReplaceItemInObject(item, "text",
+                              cJSON_CreateString(json(data.get()).c_str()));
+    assert(!decode_vision(ok, seen));
+    assert(decode_vision({7, 200, json(reply.get())}, seen));
+    assert(seen.details.description == detail.substr(0, 2046));
+    ++seen.request_id;
+    assert(live.submit_observation(seen, true));
+    auto ack = [&](std::string kind) {
+      auto request = parse(sent);
+      assert(text(request.get(), "content").size() <= 500);
+      auto id = text(request.get(), "event_id");
+      live.receive(R"({"type":"session.)" + kind +
+                       R"(.appended","client_event_id":")" + id + "\"}",
+                   4);
+      return id;
+    };
+    assert(sent.find("这是一朵向日葵。") != sent.npos &&
+           sent.find("叶子") == sent.npos);
+    ack("commentary");
+    std::string received;
+    int pieces = 0;
+    while (true) {
+      auto msg = parse(sent);
+      assert(text(msg.get(), "type") == "session.thinking.append");
+      auto s = text(msg.get(), "content");
+      received += text(parse(s.substr(s.find('{'))).get(), "observation");
+      auto prior = sent;
+      ack("thinking");
+      assert(++pieces < 20);
+      if (prior == sent)
+        break;
+    }
+    assert(pieces >= 6 && received == "\n" + seen.details.observation());
+    assert(live.observation_accepted());
+    // ACKs for a retired detail must never deliver bytes to the new picture.
+    ++seen.request_id;
+    assert(live.submit_observation(seen, false));
+    ack("thinking");
+    auto stale = text(parse(sent).get(), "event_id");
+    ++seen.request_id;
+    seen.observation = "A blue ball.";
+    seen.details = {};
+    assert(live.submit_observation(seen, false));
+    const auto latest = sent;
+    live.receive(R"({"type":"session.thinking.appended","client_event_id":")" +
+                     stale + "\"}",
+                 6);
+    assert(!live.observation_accepted() && sent == latest);
     live.clear_observation();
     live.flush_context();
     assert(temporary.snapshot().find("这是一只猫。") == std::string::npos);

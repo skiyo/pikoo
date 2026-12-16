@@ -32,7 +32,7 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 
 ### Take a picture without leaving the conversation
 
-Hold **K2** on [Audio Board](docs/audio-board.md) for one second. Frame a leaf, then tap **K3**. Review it without a time limit. Touch Save for a local copy or wait 600 ms after the image finishes drawing and tap K3 again to share just this frame.
+Hold **K2** for one second on [Audio Board](docs/audio-board.md). Frame a leaf and tap the white shutter or **K3**. Save keeps just a local copy. For analysis, wait 600 ms after full review and tap K3 afresh. On success, Pikoo saves to an authorized card and can remember details when automatic memory is on.
 
 **Want to talk too?** Hold **K1** for a second to start or stop Live. After 20 quiet seconds Pikoo says goodbye even with the camera open. A confirmed request holds the timer through narration. The picture stays on screen.
 

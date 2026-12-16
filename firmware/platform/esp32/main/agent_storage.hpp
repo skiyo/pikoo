@@ -10,6 +10,8 @@ bool provision_agent(const std::string &payload);
 bool forget_agent_credentials();
 bool start_memory(FamilyStore &store);
 bool run_memory(StoreOp &);
+bool queue_photo_memory(StoreOp &&);
+bool poll_photo_memory(bool &);
 void compact_when_idle();
 bool legacy_for_migration(std::string &);
 bool init_family_store(FamilyStore &store);

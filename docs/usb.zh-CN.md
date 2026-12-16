@@ -38,6 +38,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 
 ## 相机与语音诊断
 
+查看 `screen_dim` 判断屏幕是否变暗。`photo_storage` 和 `photo_memory` 分别表示原图存卡和 SQLite 记忆回执。0 表示未执行，1 处理中，2 提交成功，3 失败。变暗时先唤亮，等满 600 毫秒再重新确认。
+
 在编入相机的圆板上，比较同一 `boot_id` 下两次 `status`，并在 64 条事件被覆盖前查看 `session trace`。以下是**虚构的节选**，省略了其他字段。第一行表示通话中正在复核，其余行展示另行实体确认后可能收到的记录。
 
 ```text
@@ -105,6 +107,8 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | `rotate 90` · `rotate 270` · `rotate 0` · `rotate 180` | 两种屏幕均支持 90/270，仅圆板支持 0/180 | 重启后核对方向和触控映射。 |
 | `button check` · `button check off` | 圆板待机 | 临时按键测试。检查 `PIKOO_BUTTON check=armed duration_ms=15000`。 |
 | `display sample` · `display review` · `touch check` | 圆板对应模块就绪 | 检查画面和 `PIKOO_TOUCH` 坐标，测试不能授权发送照片。 |
+| `touch trace` · `touch stop` | 圆板触控 | 30 秒内输出原始坐标、映射坐标和方向。停止可提前结束。 |
+| `touch calibrate` | 圆板静音待机，关闭相机和通话 | 一分钟内依次轻点五个亮点。仅报告 `flip_mask`，0 正常、1 左右、2 上下、3 两者、-1 不匹配。不写设置，不联网，不拍摄。 |
 | `rgb status` · `rgb test colors` · `rgb test off` | 圆板，空闲时测试 | 查看 `PIKOO_RGB` 和灯环。[其他灯效](audio-board.zh-CN.md)。 |
 | `eyes freeze` · `eyes resume` | 双眼板 | 观察眼睛动画暂停和恢复。 |
 

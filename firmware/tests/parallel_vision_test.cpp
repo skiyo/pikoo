@@ -6,6 +6,9 @@
 #include "photo_flow.hpp"
 #include "session_trace.hpp"
 #include "ov5xxx.hpp"
+#include "lcd147.hpp"
+#include "pikoo_files.hpp"
+#include "pikoo_policy.hpp"
 #include "pikoo_vision.hpp"
 #include "pikoo_core.hpp"
 #include "pikoo_interaction.hpp"
@@ -19,6 +22,7 @@
 
 #define PIKOO_CAMERA_COMPANION 1
 #define PIKOO_HAS_CAMERA 1
+#define PIKOO_LIBRARY 1
 #define PIKOO_HAS_TOUCH 1
 #define ESP_LOGI(...) ((void)0)
 using TaskHandle_t = void *;
@@ -41,7 +45,6 @@ Capture take() { return std::exchange(still, {}); }
 }
 namespace board {
 namespace lcd147 {
-enum class Screen { Status };
 void show_demo(Screen) {}
 bool transfer_healthy() { return true; }
 bool screen_visible() { return true; }
@@ -74,7 +77,7 @@ pikoo::diagnostic::Trace history;
 pikoo::diagnostic::Inbox wakes;
 Policy round_policy;
 pikoo::AgentConfig agent_config;
-enum class Narration { None, WaitingPhoto, Photo, Greeting, Farewell };
+enum class Narration { Reading, None, WaitingPhoto, Photo, Greeting, Farewell };
 Narration narration = Narration::None;
 struct { bool running = false; bool busy() { return running; } } backend;
 struct { void fault(uint32_t, int, pikoo::diagnostic::Summary) {} } journal;
@@ -111,9 +114,36 @@ void start_listening() {
   narration = Narration::None;
   round_policy.listen(now());
 }
+std::atomic<bool> shelf_open{false}, album_open{false}, shelf_request{false},
+    shelf_exit{false};
+bool touch_ready = true, sd_enabled = true, files_allowed = true, lit = true;
+unsigned card = 5;
+unsigned current_card() { return card; }
+void signal_session() {}
+void page_changed() {}
+void check_media() {}
+bool fully_lit(uint64_t) { return lit; }
+void set_file_consent(bool allow) { files_allowed = allow; }
+void close_library();
+#include "media_job.inc"
+std::optional<MediaJob> file_task;
+bool queue_file(MediaJob job) {
+  assert(!file_task);
+  file_task = std::move(job);
+  return true;
+}
+using board::lcd147::Mark;
+struct Record {
+  pikoo::Episode entry;
+  Mark disk = Mark::None;
+} current_record;
+Mark photo_disk;
+std::deque<Record> pending_records;
+void begin_record(uint32_t) { current_record = {}; }
+auto &family = store;
 #include "round_lifecycle.inc"
 #include "photo_controller.inc"
-auto &family = store;
+#include "library.inc"
 unsigned manual_cancels = 0;
 void cancel_backend() { ++manual_cancels; }
 #include "conversation_controls.inc"
@@ -207,9 +237,113 @@ void offer_and_play(bool cold) {
   playback.drained(chunk);
   tick_photo_voice(++clock_ms, false);
   assert(uploading && !photo_voice.submitted && round_policy.phase() == Phase::Chat);
-  assert(photo_flow.stage() == PhotoStage::Answer && !photo_display.image);
+  assert(photo_flow.stage() == PhotoStage::Answer && photo_display.image &&
+         !photo_display.image->jpeg);
 }
 
+// Use real page revision gates, gestures delivered at release and a fake
+// card queue. Opening an archived JPEG never sends a vision request.
+void album_test() {
+  board::present = true;
+  display_ready = true; // previous test simulated a disconnected screen
+  const auto initial = uploads;
+  auto press = [](char key) {
+    shelf_rendered(shelf_revision, true);
+    clock_ms += 601;
+    shelf_post(shelf_revision, key);
+    library_tick(clock_ms);
+  };
+  auto finish_card = [](MediaJob::Kind expected) {
+    assert(file_task && file_task->kind == expected);
+    MediaJob result = std::move(*file_task);
+    file_task.reset();
+    result.ok = true;
+    auto frame = std::make_shared<pikoo::camera::Image>();
+    frame->jpeg = std::make_shared<uint8_t>(42);
+    if (expected == MediaJob::Album) {
+      result.count = 2;
+      for (unsigned i = 0; i < 2; ++i) {
+        pikoo::FileEntry file;
+        file.id = i + 1;
+        file.kind = pikoo::FileKind::Photo;
+        file.seal = std::string(64, 'a' + i);
+        result.entries.push_back(file);
+        result.tiles[i] = frame;
+      }
+    } else if (expected == MediaJob::Open)
+      result.image = frame;
+    library_result(result);
+  };
+  auto open = []() {
+    open_viewfinder(++clock_ms);
+    local_photo_action(PhotoAction::Library, photo_display.revision);
+    tick_photo(++clock_ms, false);
+    library_tick(clock_ms);
+    assert(album_open && !camera_active);
+  };
+  open();
+  finish_card(MediaJob::Album);
+  assert(!round_network && library.page == Page::Grid);
+  press('1');
+  finish_card(MediaJob::Open);
+  assert(library.selected.id == 1 && !voice_connected);
+  ++clock_ms;
+  conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
+  ready();
+  start_listening();
+  auto epoch = connection_epoch;
+  press(0);
+  assert(library.injected == epoch && uploading);
+  const auto token = selection_epoch.load();
+  press('>');
+  assert(selection_epoch != token);
+  finish_card(MediaJob::Open);
+  press(0);
+  assert(library.selected.id == 2 && library.injected == epoch && uploading);
+  ++clock_ms;
+  conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
+  assert(!voice_connected && !round_network && album_open &&
+         library.page == Page::Picture);
+  press('i');
+  assert(!shelf_open && photo_flow.stage() == PhotoStage::Review &&
+         photo_display.image && current_record.entry.file_id == 2 &&
+         !round_network && uploads == initial);
+  reset_photo();
+  open();
+  finish_card(MediaJob::Album);
+  press('2');
+  finish_card(MediaJob::Open);
+  press('d');
+  auto stale = library.serial;
+  press('d');
+  assert(library.page == Page::Verify && !file_task);
+  shelf_rendered(shelf_revision, true);
+  shelf_post(library.serial, 'k'); // too soon
+  clock_ms += 601;
+  shelf_post(stale, 'k'); // page changed
+  lit = false;
+  shelf_post(library.serial, 'k');
+  lit = true;
+  library_tick(clock_ms);
+  assert(!file_task);
+  press('k');
+  assert(file_task && file_task->file.id == 2 && file_task->removal == 'd');
+  shelf_exit = true;
+  library_tick(++clock_ms);
+  finish_card(MediaJob::Delete);
+  assert(!shelf_open && !round_network && uploads == initial);
+  open();
+  finish_card(MediaJob::Album);
+  press('1');
+  finish_card(MediaJob::Open);
+  press('d');
+  press('d');
+  ++card;
+  press('k');
+  assert(!file_task && !album_open);
+  std::cout << "PASS: signed album, selection changes, Live continuity and K3 "
+               "delete barriers\n";
+}
 int main() {
   PhotoVoice timing;
   timing.confirm(true);
@@ -511,6 +645,7 @@ int main() {
     assert(!uploading && !round_network && quiet_until == clock_ms + 500);
   }
 
+  album_test();
   Resources r{64000, 16000, 900000, 0, 80};
   assert(r.admit(true));
   r.queued = 25;

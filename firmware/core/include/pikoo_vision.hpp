@@ -40,5 +40,6 @@ struct JpegBody {
 };
 HttpRequest vision_request(const AgentConfig &config, uint32_t id,
                            uint64_t deadline, const std::string &question);
+bool decode_vision(const HttpResult &, VisionResult &);
 std::string vision_answer(const HttpResult &result);
 } // namespace pikoo

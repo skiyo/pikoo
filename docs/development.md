@@ -67,6 +67,16 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 These tests cannot measure frame rate, dual TLS memory demand on a board, audible gaps or provider latency. Record those separately in the [same-board procedure](stability.md).
 
+### Inspect the screen offline
+
+The optional [screen simulator](../firmware/simulator/photo-screen.cpp) uses synthetic pictures and the firmware RGB565 renderer. With Cairo and pkg-config installed, run these commands from the repository root. Inspect the twelve views for layout and color. Touch orientation, frame rate and current still require a physical device.
+
+```sh
+c++ -std=c++17 -O2 -Ifirmware/plugins/display firmware/simulator/photo-screen.cpp \
+  $(pkg-config --cflags --libs cairo) -o /tmp/pikoo-screen
+/tmp/pikoo-screen /tmp/pikoo-screens.png
+```
+
 ## Targeted checks and real speech
 
 `bash tools/test-body.sh` runs both the body controller and [Agent 3.0 tests](../firmware/tests/agent_v3_test.cpp). The 400 cases supply arguments for 25 intents × 2 languages × 8 forms. They exercise policy decisions. The same binary tests snapshot conversion, full storage, ordered task cancellation and missing weather sources. Model tool selection, speech recognition and hardware actions need independent evidence.

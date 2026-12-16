@@ -33,6 +33,9 @@ class DeviceSafetyTests(unittest.TestCase):
         self.assertGreater(monitor_control.wait_seconds('memory episodes'), 5)
         for cmd in ('agent memory {}', 'memory forget ep_3', 'memory auto on', 'memory auto off'):
             self.assertGreater(monitor_control.wait_seconds(cmd), 15)
+        for cmd, window in [('touch calibrate', 60), ('touch trace', 30)]:
+            self.assertTrue(monitor_control.supported(cmd))
+            self.assertGreater(monitor_control.wait_seconds(cmd), window)
         self.assertEqual(monitor_control.wait_seconds('memory status'), 3)
         for cmd in ['agent ask hi\nmute','agent export','memory export','memory list\nend','agent ask '+'嗯'*200]:
             self.assertFalse(monitor_control.supported(cmd))

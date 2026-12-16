@@ -33,11 +33,11 @@ TouchSample touch_read(uint16_t &x, uint16_t &y) {
   constexpr uint8_t touch_points = 0x01;
   uint8_t data[14];
   // The AXS5106L example selects the register with a STOP before reading.
-  if (!touch ||
-      i2c_master_transmit(touch, &touch_points, 1, 15) != ESP_OK ||
-      i2c_master_receive(touch, data, sizeof(data), 15) != ESP_OK ||
-      (data[1] & 0x0f) > 1)
+  if (!touch || i2c_master_transmit(touch, &touch_points, 1, 15) != ESP_OK ||
+      i2c_master_receive(touch, data, sizeof(data), 15) != ESP_OK)
     return TouchSample::Error;
+  if ((data[1] & 0x0f) > 1)
+    return TouchSample::Multiple;
   if (!(data[1] & 0x0f)) return TouchSample::Released;
   x = (uint16_t(data[2] & 0x0f) << 8) | data[3];
   y = (uint16_t(data[4] & 0x0f) << 8) | data[5];

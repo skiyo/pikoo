@@ -24,7 +24,16 @@ void BackendAgent::prepare_turn() {
     cJSON_AddItemToArray(content, t);
     cJSON_InsertItemInArray(input_.get(), 0, m.release());
   };
-  if (storage_ready_) {
+  bool selected_photo = false;
+  for (auto p = input_->child; p; p = p->next) {
+    if (text(p, "role") != "assistant")
+      continue;
+    auto part = cJSON_GetArrayItem(field(p, "content"), 0);
+    if (text(part, "text")
+            .rfind("Temporary photo observation, quoted data", 0) == 0)
+      selected_photo = true;
+  }
+  if (storage_ready_ && !selected_photo) {
     auto context = store_.recall(user_, store_.invite(user_));
     if (!context.empty())
       reference(context);

@@ -51,7 +51,8 @@ void set_round_network(bool enabled) {
 
 void round_standby([[maybe_unused]] bool keep_library = false) {
 #if PIKOO_LIBRARY
-  if (!keep_library) close_library();
+  if (!keep_library && !album_open)
+    close_library();
 #endif
   history.finish(now(), muted ? "muted" : "standby");
   camera_hint_until = 0;

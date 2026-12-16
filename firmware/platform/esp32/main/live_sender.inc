@@ -50,7 +50,8 @@
         control_queue.pop_front();
       }
       send_wire(message.json, message.connection, UINT32_MAX, 0, false,
-                message.greeting, message.start, message.observation);
+                message.greeting, message.start, message.observation,
+                message.selection);
     }
 #if PIKOO_CAMERA_COMPANION
     if (narration != Narration::None && !uploading && now() >= next_silence) {

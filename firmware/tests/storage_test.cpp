@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_agent.hpp"
+#include "plugins/display/lcd147.hpp"
+#include "plugins/camera/ov5xxx.hpp"
+#include <atomic>
+#include <deque>
+#include <optional>
 #include "pikoo_backend.hpp"
 #include "pikoo_files.hpp"
 #include "pikoo_policy.hpp"
@@ -14,6 +19,194 @@
 #include <unistd.h>
 using namespace pikoo;
 using S = std::string;
+// Same two-receipt coordinator used on the board. No threads or hardware.
+static std::optional<StoreOp> transaction;
+static bool committed = false;
+namespace pikoo {
+bool queue_photo_memory(StoreOp &&op) {
+  assert(!transaction);
+  transaction = std::move(op);
+  return true;
+}
+bool poll_photo_memory(bool &ok) {
+  assert(!transaction);
+  ok = committed;
+  return true;
+}
+} // namespace pikoo
+namespace fixture {
+#define PIKOO_HAS_SD 1
+FamilyStore family(nullptr);
+bool family_ready = true;
+unsigned generation = 3, writes = 0;
+void esp_fill_random(void *p, size_t n) {
+  static unsigned char x = 0;
+  std::fill_n(static_cast<unsigned char *>(p), n, ++x);
+}
+void signal_display() {}
+struct PhotoDisplay {
+  unsigned photo;
+  std::shared_ptr<pikoo::camera::Image> image;
+};
+struct MediaJob {
+  enum Kind { Photo };
+  MediaJob(Kind) {}
+  unsigned token = 0, generation = 0;
+  bool ok = false;
+  FileEntry file;
+  std::shared_ptr<pikoo::camera::Image> image;
+};
+std::optional<MediaJob> queued;
+bool queue_file(MediaJob job) {
+  if (!job.generation || job.generation != generation)
+    return false;
+  ++writes;
+  queued = std::move(job);
+  return true;
+}
+#include "platform/esp32/main/photo_archive.inc"
+#undef PIKOO_HAS_SD
+void test(const S &path) {
+  S backup, uid;
+  const S seal(64, 'a'), other(64, 'b');
+  {
+    SqlMemory db;
+    assert(db.open(path.c_str(), true));
+    assert(family.attach([&](StoreOp &q) { return db.run(q); }));
+    auto settle = [&](bool fail = false) {
+      assert(transaction);
+      committed = !fail && db.run(*transaction);
+      transaction.reset();
+      archive_tick();
+      assert(committed != fail);
+    };
+    auto finish_file = [&](bool ok, unsigned id = 42) {
+      assert(queued);
+      queued->ok = ok;
+      queued->file.id = id;
+      queued->file.seal = id == 42 ? seal : other;
+      saved_original(*queued);
+      queued.reset();
+      archive_tick();
+    };
+    Episode e;
+    e.title = "窗边的向日葵";
+    e.goal = "照片 photo";
+    e.summary = "黄色花瓣的向日葵";
+    e.description = "画面左侧有金色窗帘，右边是一朵黄色的花。";
+    e.characters = {"向日葵", "窗帘"};
+    e.tags = {"花", "黄色", "植物"};
+    auto image = std::make_shared<camera::Image>();
+    image->jpeg = std::make_shared<uint8_t>(42);
+    PhotoDisplay shot{1, image};
+    auto start = [&](unsigned card) {
+      begin_record(++shot.photo);
+      current_record.card = card;
+      current_record.learn = family.can_learn();
+    };
+    start(generation);
+    // No wall clock at the shutter. The network gets time one day later.
+    current_record.entry.captured_at = 0;
+    current_record.captured_ms = 1000;
+    store_original(shot, generation);
+    archive_observation(shot, e, 1000 + 86400000);
+    assert(writes == 1 && !transaction);
+    finish_file(true);
+    assert(photo_memory == Mark::Busy && photo_disk == Mark::Good);
+    settle();
+    auto stored = family.photo(seal, 42);
+    uid = stored.photo_uid;
+    assert(family.recall("我昨天拍了什么？").find("向日葵") != S::npos);
+    assert(uid.size() == 32 && stored.description == e.description);
+    assert(family.photo(seal, 43).id.empty() &&
+           family.photo(other, 42).id.empty());
+    assert(family.recall("我们上次拍的黄色花叫什么？").find("窗帘") != S::npos);
+    assert(family.maintenance("search 窗帘").find(uid) != S::npos);
+    start(generation);
+    current_record.entry = stored;
+    current_record.disk = Mark::Good;
+    archive_observation(shot, e);
+    settle();
+    assert(writes == 1 && family.episodes().size() == 1 &&
+           family.photo(seal, 42).revision == 2);
+    StoreOp ex(StoreOp::Export);
+    assert(db.run(ex));
+    backup = ex.base;
+    assert(backup.find(uid) != S::npos && backup.find("image/jpeg") == S::npos);
+    start(0);
+    archive_observation(shot, e);
+    settle();
+    assert(photo_disk == Mark::Failed && photo_memory == Mark::Good &&
+           family.episodes().size() == 2);
+    assert(family.recall("我们上次拍的黄色花叫什么？").find("Ask which")!=S::npos);
+    start(generation++);
+    archive_observation(shot, e);
+    settle();
+    assert(!queued && writes == 1);
+    start(generation);
+    archive_observation(shot, e);
+    finish_file(false);
+    settle();
+    assert(photo_memory == Mark::Good && photo_disk == Mark::Failed &&
+           writes == 2);
+    start(generation);
+    archive_observation(shot, e);
+    finish_file(true, 43);
+    settle(true);
+    assert(photo_memory == Mark::Failed && photo_disk == Mark::Good &&
+           family.photo(other, 43).id.empty());
+    start(0);
+    auto sensitive = e;
+    sensitive.description = "家庭住址和密码";
+    archive_observation(shot, sensitive);
+    assert(!transaction && photo_memory == Mark::Failed);
+    start(generation);
+    archive_observation(shot, e);
+    assert(queued);
+    family.block_learning();
+    family.begin_session();
+    finish_file(true, 43);
+    assert(!transaction && family.photo(other, 43).id.empty());
+    start(generation);
+    family.maintenance("auto off");
+    family.maintenance("auto on");
+    archive_observation(shot, e);
+    finish_file(true, 43);
+    assert(!transaction && family.photo(other, 43).id.empty());
+    family.maintenance("auto off");
+    start(generation);
+    archive_observation(shot, e);
+    finish_file(true, 44);
+    assert(!transaction && photo_disk == Mark::Good &&
+           photo_memory == Mark::None);
+  }
+  {
+    SqlMemory db;
+    assert(db.open(path.c_str(), false));
+    FamilyStore f(nullptr);
+    assert(f.attach([&](StoreOp &q) { return db.run(q); }));
+    assert(f.photo(seal, 42).photo_uid == uid);
+    StoreOp restore(StoreOp::Restore);
+    restore.base = backup;
+    assert(db.run(restore));
+    assert(f.attach([&](StoreOp &q) { return db.run(q); }));
+    auto recovered = f.photo(seal, 42);
+    assert(recovered.photo_uid == uid && f.episodes().size() == 1);
+    auto stale = recovered;
+    recovered.file_id = 0;
+    recovered.file_seal.clear();
+    assert(f.put_episode(recovered));
+    assert(f.photo(seal, 42).id.empty() && f.episodes().size() == 1);
+    assert(f.erase_episode(recovered.id));
+    StoreOp op(StoreOp::Apply);
+    assert(f.stage_photo(stale, op) && !db.run(op));
+    f.finish_photo(false);
+    assert(f.episodes().empty());
+  }
+  puts("PASS: signed photo join, dedup, no/changed/full card, SQLite faults, "
+       "restore, erase and stale writes");
+}
+} // namespace fixture
 void sql_test(const S &path) {
   FamilyStore legacy([](const S &) { return true; });
   legacy.call("m", "memory_save", R"({"value":"小兔喜欢月亮"})");
@@ -486,6 +679,7 @@ static void flash_page_test() {
 int main(int, char **argv) {
   flash_page_test();
   auto dir = S(argv[1]);
+  fixture::test(dir + "/pictures.db");
   task_test(dir);
   budget_test(dir + "/budget.db");
   sql_test(dir + "/agent.db");

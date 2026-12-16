@@ -37,7 +37,10 @@ bool enqueue_control(std::string s) {
   }
   ControlMessage control{connection_epoch.load(), std::move(s), greeting_control, start_control};
 #if PIKOO_HAS_CAMERA
-  if (observation_control) control.observation = observation_allowed.load();
+  if (agent.sending_photo_detail())
+    control.selection = selection_epoch.load();
+  if (observation_control)
+    control.observation = observation_allowed.load();
 #endif
   control_queue.push_back(std::move(control));
   if (sender_handle) xTaskNotifyGive(sender_handle);
@@ -46,11 +49,15 @@ bool enqueue_control(std::string s) {
 bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
                bool synthetic_silence = false, bool greeting = false,
-               bool start = false, [[maybe_unused]] uint32_t observation = 0) {
+               bool start = false, [[maybe_unused]] uint32_t observation = 0,
+               [[maybe_unused]] uint32_t selection = 0) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
   if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
 #if PIKOO_HAS_CAMERA
+  if (selection &&
+      (selection != selection_epoch || muted || stop_request || voice_exit))
+    return false;
   if (observation && (observation != observation_allowed || voice_exit || stop_request || muted))
     return false;
 #endif
@@ -136,6 +143,7 @@ void end_socket() {
   ws_established = false;
 #if PIKOO_HAS_CAMERA
   observation_allowed = 0;
+  ++selection_epoch;
 #endif
   ++connection_epoch;
   {

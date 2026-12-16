@@ -25,9 +25,14 @@ bool declines(const TurnPolicy &t) {
                 "不想继续", "不想玩", "算了", "no story", "no thanks",
                 "not today", "don't ask", "stop suggesting"});
 }
+bool photo_recall(const TurnPolicy &p) {
+  return p.has({"拍的", "拍了", "拍过", "拍到", "拍下", "那张照片",
+                "photographed", "photo of", "picture of", "photos from",
+                "did i photograph"});
+}
 bool memory_route(const TurnPolicy &p) {
-  return p.task_context() || resume_request(p) || invitation(p) ||
-         fresh_task(p) ||
+  return photo_recall(p) || p.task_context() || resume_request(p) ||
+         invitation(p) || fresh_task(p) ||
          p.has({"上次", "之前的", "上回", "约定", "学到哪", "记得", "记忆",
                 "别记", "不要记录", "我叫什么", "几岁", "家里有谁", "who is",
                 "how old", "my name", "last time", "remember", "our progress"});
@@ -55,7 +60,8 @@ std::string clues(std::string value) {
 }
 int topic_score(const Episode &e, const std::string &u) {
   auto f = object();
-  set_text(f.get(), "value", e.summary + " " + e.progress);
+  set_text(f.get(), "value",
+           e.summary + " " + e.progress + " " + e.description);
   set_text(f.get(), "subject", e.title);
   set_text(f.get(), "key", e.goal);
   auto tags = cJSON_AddArrayToObject(f.get(), "tags");
@@ -103,20 +109,21 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
   if (user.empty() || declines(t) || no_learning(t) || t.denied_read() ||
       !t.save_text().empty() || t.weather() || (invitation(t) && !offer))
     return {};
+  const bool photos = photo_recall(t);
   const bool fresh = fresh_task(t), resume = resume_request(t);
   const bool list = t.has({"哪些", "讲过什么", "做过什么", "学过什么",
                            "what tasks", "which ", "list "});
   const bool review = t.has({"到哪", "上次的结论", "进度", "where did we"});
   const bool open_only = resume && !review;
   const bool requested =
-      offer || fresh || resume || list || review ||
+      photos || offer || fresh || resume || list || review ||
       t.has({"上次", "上回", "昨天", "以前", "讲过", "再讲", "再听", "约定",
              "记得", "之前", "后来", "last time", "yesterday", "again",
              "remember", "previous", "earlier"});
-  if (!requested ||
-      (!resume && !review && !offer && !fresh && !list && t.memory_read() &&
-       !t.has({"上次", "昨天", "之前", "以前", "过去", "约定", "last time",
-               "yesterday", "previous", "earlier"})))
+  if (!requested || (!photos && !resume && !review && !offer && !fresh &&
+                     !list && t.memory_read() &&
+                     !t.has({"上次", "昨天", "之前", "以前", "过去", "约定",
+                             "last time", "yesterday", "previous", "earlier"})))
     return {};
   long long yesterday = 0;
   if (t.has({"昨天", "yesterday"})) {
@@ -126,6 +133,8 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
       yesterday = (((now + minutes * 60) / 86400) - 1) * 86400 - minutes * 60;
   }
   const bool general =
+      (photos && t.has({"拍了什么", "拍过什么", "拍了哪些", "拍到什么",
+                        "did i photograph", "photos from"})) ||
       clues(t.user).empty() ||
       one_of(t.user,
              {"继续", "继续吧", "接着讲", "继续讲", "接着做", "接着上次的",
@@ -135,7 +144,7 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
                      ? focus_
                      : std::string{};
   auto hits = episodes((offer || general) ? "" : t.user, open_only || offer,
-                       offer, {}, yesterday);
+                       offer, photos ? "photos" : "", yesterday);
   if (!current.empty() && std::none_of(hits.begin(), hits.end(), [&](auto &e) {
         return e.id == current;
       }))
@@ -155,12 +164,13 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
   int best = 0;
   for (const auto &rank : ranked) {
     const auto &e = hits[rank.second];
-    if (!eligible_topic(e) ||
+    if ((photos && e.photo_uid.empty()) || !eligible_topic(e) ||
         ((open_only || offer) && e.status == "completed") ||
         (offer && e.status != "unfinished"))
       continue;
     if (t.has({"昨天", "yesterday"})) {
-      if (!yesterday || e.updated < yesterday || e.updated >= yesterday + 86400)
+      const auto stamp = e.photo_uid.empty() ? e.updated : e.captured_at;
+      if (!yesterday || stamp < yesterday || stamp >= yesterday + 86400)
         continue;
     }
     int score = rank.first;
@@ -179,6 +189,8 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
       set_text(row, "summary", clip_utf8(e.summary, fresh ? 96 : 384));
     if (!fresh && !list) {
       set_text(row, "progress", e.progress);
+      if (!e.photo_uid.empty())
+        set_text(row, "description", e.description);
       auto names = cJSON_AddArrayToObject(row, "characters");
       for (auto &v : e.characters)
         cJSON_AddItemToArray(names, cJSON_CreateString(v.c_str()));

@@ -158,7 +158,7 @@ struct ControlMessage {
   uint32_t connection;
   std::string json;
   bool greeting = false, start = false;
-  uint32_t observation = 0;
+  uint32_t observation = 0, selection = 0;
 };
 std::deque<ControlMessage> control_queue;
 bool start_control = false; // session task only
@@ -191,6 +191,15 @@ BootJournal journal;
 pikoo::camera_companion::Policy round_policy;
 std::atomic<bool> round_network{false};
 std::atomic<bool> camera_key_ready{false}, conversation_key_ready{false}, shutter_key_ready{false};
+#if PIKOO_DRIVER_JD9853
+std::atomic<uint64_t> dim_at{0}, review_after{0}, calibrate_until{0},
+    trace_until{0};
+std::atomic<bool> reduced_light{false};
+std::atomic<uint8_t> calibration_target{0};
+std::atomic<char> pressed_control{0};
+void page_changed();
+void signal_display();
+#endif
 std::atomic<bool> voice_exit{false}, keys_block_send{false};
 std::atomic<const char *> last_key_action{"none"};
 std::atomic<uint64_t> camera_hint_until{0};
@@ -198,6 +207,7 @@ std::atomic<uint64_t> camera_hint_until{0};
 // zero frames are permitted during greetings, farewells and photo answers.
 enum class Narration { None, Greeting, Farewell, WaitingPhoto, Photo, Reading };
 #if PIKOO_LIBRARY
+std::atomic<bool> album_open{false};
 std::atomic<bool> shelf_open{false}, shelf_exit{false}, shelf_request{false};
 bool reader_pending();
 bool start_reader();
@@ -285,14 +295,18 @@ bool sync_capture() {
   std::lock_guard<std::mutex> lock(capture_policy_mutex);
   if (audio_ready) {
 #if PIKOO_LIBRARY
-    if (shelf_open)
+    if (shelf_open && !album_open)
       return board::capture_enabled(false);
 #endif
 #if PIKOO_CAMERA_COMPANION
     const auto mode = pikoo::camera_companion::microphone(
-        round_policy.phase(), muted || !audio_enabled, wake_ready && wake_enabled
+        round_policy.phase(), muted || !audio_enabled,
+        wake_ready && wake_enabled
 #if PIKOO_HAS_CAMERA
             && !camera_active
+#endif
+#if PIKOO_LIBRARY
+            && !shelf_open
 #endif
         ,
         capture_active && network_ready());
@@ -372,6 +386,26 @@ std::atomic<uint32_t> captured_samples{0}, processed_samples{0},
 std::atomic<float> processed_level{0};
 uint32_t boot_id;
 TaskHandle_t session_handle = nullptr, graphics_handle = nullptr, rgb_handle = nullptr;
+#if PIKOO_DRIVER_JD9853
+void signal_display() {
+  if (graphics_handle)
+    xTaskNotifyGive(graphics_handle);
+}
+void page_changed() {
+  dim_at = esp_timer_get_time() / 1000 + board::lcd147::DimAfter;
+  pressed_control = 0;
+  signal_display();
+}
+bool wake_display(uint64_t at) {
+  dim_at = at + board::lcd147::DimAfter;
+  if (!reduced_light)
+    return false;
+  // The graphics task owns the physical PWM transition and its 600 ms gate.
+  signal_display();
+  return true;
+}
+bool fully_lit(uint64_t at) { return !reduced_light && at >= review_after; }
+#endif
 void signal_session() { if (session_handle) xTaskNotifyGive(session_handle); }
 TaskHandle_t capture_handle = nullptr, process_handle = nullptr,
              playback_handle = nullptr, sender_handle = nullptr,

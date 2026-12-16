@@ -2,51 +2,47 @@
 
 **English** | [简体中文](camera.zh-CN.md) · [Documentation](README.md)
 
-**Try this offline.** From standalone standby hold K2 for a second. Point at a non-private card and tap K3 once when the preview is moving. Inspect the frame and tap × to discard. No network or card is needed.
+**Try an offline shot first.** From standby, hold K2 for a second. Frame a card with no personal details and tap the white circle on the right. Check the still after lifting your finger. Hold K2 to discard and close. No network or card is required.
 
 [Hardware requirements](audio-board.md) · [Service setup](configuration.md#pick-the-services-for-a-task) · [How voice and vision cooperate](parallel-vision.md)
 
 ## From a question to an answer
 
-1. **Frame and capture.** Hold K2 or explicitly ask for preview during a call. Only a new K3 tap can take the picture. A spoken question can guide later analysis.
-2. **Review it together.** Check the whole picture, especially the background. Wait 600 ms after the image finishes drawing. Release the keys and screen before making a choice below. Voice, model calls and USB cannot confirm for you.
-3. **Decide whether to go online.** Analysis sends one JPEG and the related question to the vision service. Live gets the observation text. Both services may charge. You can ask follow-ups after analysis. Save first if you want the original picture.
+Tap the white circle or K3 to take a picture. The left side shows the whole image. Touching it in preview or review has no effect. Controls highlight on contact and act on release. Slide off to cancel. After the whole still appears, wait 600 ms before acting.
 
-| Goal | On the review screen | What happens |
+**Analysis may incur vision and Live charges.** Inspect the background. Only a new K3 tap sends one JPEG and the relevant question. Successful recognition also attempts to save the file on an authorized SD card and write an observation to SQLite when automatic memory is on. You can turn either off over [USB](usb.md) first.
+
+| Goal | Action | Result |
 |---|---|---|
-| Discard | Tap × | Close the camera. A current call and earlier saved copies survive. |
-| Retake | Tap the curved arrow | Return to preview without sending. |
-| Keep it locally | Tap Save | Requires an [authorized card](files.md). Wait for `SAVED`. The picture stays in review. Saving never submits it for analysis. |
-| Ask about the photo | Tap K3 again | Confirm one online request. No automatic save. |
+| Retake or discard | Tap the curved arrow or hold K2 | No submission. Previous copies remain. |
+| Keep just the original | Tap the download icon | Save on an [authorized card](files.md) without analysis. |
+| Ask about the photo | Tap K3 after review | Tap × while sending to cancel. Bytes already sent cannot be recalled. |
+| Take another | Tap the camera on the result screen | Return to preview. An existing call continues. |
 
-**During a call** the red mic indicates real audio upload. From standby, confirmation can start Live and vision in parallel. Live skips the greeting and uses synthetic silence until the result finishes playing. Holding K1 during preparation cancels voice. The result can still appear on screen.
+The picture stays visible. A green check confirms a card copy. A gold star confirms a committed memory. A red exclamation mark signals a failure for that destination. Ask follow-ups after Live speaks. The red mic signals real audio upload. Standalone preparation sends synthetic silence.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Idle
-    Idle --> Preview : Hold K2 or request preview
-    Preview --> Capture : Tap K3 on visible frame
-    Capture --> Review : JPEG displayed
-    Review --> Preview : Retake
-    Review --> Saving : New local save gesture
-    Saving --> Review : Check result before optional analysis
-    Review --> Sending : Fresh K3 tap after 600 ms
-    Sending --> Review : Stop, failure or timeout
-    Sending --> Answer : Vision result
-    Review --> Idle : Discard
-    Preview --> Idle : Close
-    Sending --> Idle : Hold K2
-    Answer --> Preview : Touch continue
-    Answer --> Idle : Close camera
+    [*] --> Preview
+    Preview --> Capture
+    Capture --> Review
+    Review --> Preview
+    Review --> Review
+    Review --> Sending
+    Sending --> Review
+    Sending --> Answer
+    Answer --> Preview
+    Preview --> Album
+    Album --> Preview
+    Album --> Review
+    Answer --> [*]
 ```
 
 ## Controls and time limits
 
-Hold K2 to close at any stage. Touch the library icon in preview to stop capture and browse files. On the answer page tap the return arrow for another picture or × to close.
+Hold K2 to close. Preview, review and result stay open. After 30 idle seconds in review, results or the album, brightness falls to 20% of its setting. The first touch or K3 press only wakes the display. Wait 600 ms before confirming. An early, held or cross-page press, a read fault or multiple contacts cannot confirm.
 
-**Only K3 can capture or send.** Release after capture. Wait for the complete review plus 600 ms before pressing again. The photo revision must match at press, release and execution. Early taps, a held key, a touch on the K3 label, a tool and USB cannot authorize upload. A failed send returns to review and requires a new gesture.
-
-The preview, review and answer stay until closed. The independent 20-second voice clock continues except during a confirmed analysis and its narration. Hold K1 to hang up without losing the picture. A tap on × while sending cancels local handling. Data already transmitted cannot be recalled.
+Tap the album to stop capture. Open a thumbnail, swipe between photos and hold K1 to start or end a call. Live says goodbye after 20 quiet seconds. Confirmed analysis defers the timer through narration. The picture survives hangup.
 
 | Fault check | Budget |
 |---|---|
@@ -61,11 +57,11 @@ Preview targets up to 15 fps at 320 × 240. Capture tries 1024 × 768 and can fa
 
 ## If something goes wrong
 
-- **Backwards text.** Hold a card marked `ABC 123 →` in front of the lens. In landscape, the K3 label should be on the right and the arrow should point right in both preview and local review. Tap × to discard. If only the picture is mirrored, check the [board profile](../firmware/boards/waveshare-audio-v1.1.json). The Audio Board sets `camera.hmirror` to `true` to compensate for the fitted OV5640. The driver checks the setting each time it opens the sensor. A failed write or readback reports `sensor_orientation`. Display rotation changes the whole interface. Previously saved JPEGs stay unchanged.
+- **Backwards text.** Hold a card marked `ABC 123 →` in front of the lens. In landscape, the white shutter should be on the right and the arrow should point right in both preview and local review. Hold K2 to discard. If only the picture is mirrored, check the [board profile](../firmware/boards/waveshare-audio-v1.1.json). The Audio Board sets `camera.hmirror` to `true` to compensate for the fitted OV5640. The driver checks the setting each time it opens the sensor. A failed write or readback reports `sensor_orientation`. Display rotation changes the whole interface. Previously saved JPEGs stay unchanged.
 
 - Analysis works without a card. If you cannot see the photo clearly or the module cannot be verified, skip saving and sending. `not_probed` means the camera has yet to be probed. Open it and look for a real frame.
 - A stopped or failed request requires fresh confirmation. Pikoo never automatically resends the photo. Cancellation cannot recall bytes already sent.
-- For text without sound, check [voice and vision diagnostics](usb.md#camera-and-voice-diagnostics) before uploading again. Even if Live fails, you can read the screen. During USB maintenance, `extension camera off` disables the compiled camera and `extension camera default` restores the startup setting.
+- Missing narration? Check [USB evidence](usb.md#camera-and-voice-diagnostics) before submitting again. The screen keeps the photo and icons. Use `extension camera off` or `extension camera default` during maintenance.
 
 [Diagnose the display or camera](troubleshooting.md) · [Photo state machine](../firmware/plugins/interaction/photo_flow.hpp) · [Data flow](../SECURITY.md)
 
