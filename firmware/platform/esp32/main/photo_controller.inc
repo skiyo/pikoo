@@ -270,7 +270,7 @@ void dispatch_vision(uint64_t at) {
     vision_token = id;
     vision_stage = VisionStage::Queued;
     vision_pending = VisionRequest{{photo_session, current.photo, id, photo_question, {}},
-                                   current.image, photo_confirmed_at, photo_flow.deadline()};
+                                   current.image, photo_confirmed_at, at, photo_flow.deadline()};
   }
   history.note(at, "vision_queued", id);
   xTaskNotifyGive(vision_handle);

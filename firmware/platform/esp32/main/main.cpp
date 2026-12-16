@@ -949,8 +949,17 @@ extern "C" void app_main() {
   }
 #if PIKOO_HAS_RGB
   rgb_ready = board::rgb::init() == ESP_OK;
-  if (rgb_ready && xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, &rgb_handle) != pdPASS)
-    rgb_ready = false;
+  if (rgb_ready) {
+#if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+    // Keep internal RAM for simultaneous Live + vision handshakes. Only
+    // the animation task's stack moves. RMT still reads the driver's grb buffer.
+    rgb_ready = xTaskCreatePinnedToCoreWithCaps(
+        rgb_task, "rgb", 3072, nullptr, 2, &rgb_handle, tskNO_AFFINITY,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
+#else
+    rgb_ready = xTaskCreate(rgb_task, "rgb", 3072, nullptr, 2, &rgb_handle) == pdPASS;
+#endif
+  }
   if (!rgb_ready) health.fail(TaskHealth::Rgb);
 #endif
 #if PIKOO_HAS_BUTTON || PIKOO_HAS_TOUCH

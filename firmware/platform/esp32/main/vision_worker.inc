@@ -64,6 +64,8 @@ void vision_task(void *) {
     auto &result = job.result;
     const auto id = result.request_id;
     if (acquire_http(true, job.deadline, vision_token, id, client)) {
+      const auto admitted = now();
+      history.note(admitted, "vision_queue_ms", int(admitted - job.queued_at));
       {
         std::lock_guard<std::mutex> lock(vision_mutex);
         if (vision_token == id) vision_stage = VisionStage::Encoding;
@@ -74,8 +76,9 @@ void vision_task(void *) {
             vision_scope, {job.image->jpeg.get(), job.image->bytes},
             [](uint64_t token, bool reading) {
               std::lock_guard<std::mutex> lock(vision_mutex);
-              if (vision_token == token)
-                vision_stage = reading ? VisionStage::WaitingResult : VisionStage::Uploading;
+              if (vision_token != token) return;
+              vision_stage = reading ? VisionStage::WaitingResult : VisionStage::Uploading;
+              if (reading) history.note(now(), "vision_uploaded");
             });
         result.http_status = reply.status;
         if (vision_token == id)

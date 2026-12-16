@@ -46,6 +46,8 @@ On an Audio Board with the camera compiled in, compare two `status` snapshots fr
 PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}
 PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"vision_confirm","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":94010,"event":"vision_queued","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94022,"event":"vision_queue_ms","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":95110,"event":"vision_uploaded","value":0}
 PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","value":3300}
 PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
@@ -69,7 +71,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 `vision_stage` follows `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result`. Terminal values are `completed`, `failed` and `cancelled`. `idle` means no active workflow. Encoding streams during upload, so the intermediate states are not independent timers. A poll can miss a short transition.
 
-In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. The two `_ms` events carry elapsed time instead. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
+In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. `vision_queue_ms` measures the wait for HTTP admission. `vision_uploaded` marks the end of the local request write. The server may still reject it. The other `_ms` events report time since confirmation. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
 
 ## Memory and files
 

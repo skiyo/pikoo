@@ -93,7 +93,7 @@ std::atomic<uint64_t> vision_token{0}, vision_scope{0};
 struct VisionRequest {
   pikoo::VisionResult result;
   std::shared_ptr<const pikoo::camera::Image> image;
-  uint64_t confirmed_at, deadline;
+  uint64_t confirmed_at, queued_at, deadline;
 };
 std::mutex vision_mutex;
 std::optional<VisionRequest> vision_pending;

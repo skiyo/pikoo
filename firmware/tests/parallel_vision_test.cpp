@@ -709,6 +709,14 @@ int main() {
   // insufficient internal memory for either request after starting Wi-Fi.
   const Resources low{18027, 8704, 7500816, 0, 80};
   assert(!low.admit(true) && !low.admit(false));
+  // Cold start on the round board. Preserve TLS guard thresholds and
+  // recover internal heap by placing the RGB worker stack in PSRAM.
+  for (auto free : {48063u, 48831u}) {
+    Resources cold{free, 31744, 7000000, 0, 80};
+    assert(!cold.admit(true) && cold.admit(false));
+    cold.internal += 3072;
+    assert(cold.admit(true));
+  }
   Resources boundary{48 * 1024, 12 * 1024, 768 * 1024, 0, 80};
   assert(boundary.admit(true));
   --boundary.largest;

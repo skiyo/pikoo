@@ -46,6 +46,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}
 PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"vision_confirm","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":94010,"event":"vision_queued","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94022,"event":"vision_queue_ms","value":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":95110,"event":"vision_uploaded","value":0}
 PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","value":3300}
 PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
@@ -69,7 +71,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 `vision_stage` 按 `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result` 推进，结束时为 `completed`、`failed` 或 `cancelled`。`idle` 表示当前没有任务。编码与上传交错进行，这些状态没有各自独立的时限。轮询也可能漏掉短暂变化。
 
-独立拍照时，确认可能早于新的 Live 会话编号。请在同一次启动内，按 `vision_confirm`、`vision_queued`、`vision_offered`、`vision_accepted` 的请求编号串联事件。两项 `_ms` 事件的值是耗时。[排查结果缺失](troubleshooting.zh-CN.md#照片和语音分别排查) · [采样验收](stability.zh-CN.md#同板相机与语音验收)
+独立拍照时，确认可能早于新的 Live 会话编号。请在同一次启动内，按 `vision_confirm`、`vision_queued`、`vision_offered`、`vision_accepted` 的请求编号串联事件。`vision_queue_ms` 是等待 HTTP 资源的毫秒数。`vision_uploaded` 表示本机已写完请求，服务端仍可能拒绝。其他视觉 `_ms` 事件记录从确认开始的耗时。[排查结果缺失](troubleshooting.zh-CN.md#照片和语音分别排查) · [采样验收](stability.zh-CN.md#同板相机与语音验收)
 
 ## 记忆和文件
 
