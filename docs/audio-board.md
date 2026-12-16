@@ -19,6 +19,7 @@ Use this board for a [reading activity](agent.md) or a voice session. K1 control
 | ON/OFF | Physical battery power. USB can keep the board powered when switched OFF. |
 | Hold K1 for 1 s | Toggle Live. During connection this cancels. During a call it ends voice immediately. |
 | Hold K2 for 1 s | Open or close the camera independently. |
+| Hold K1 + K2 for 3 s in standby | [Set up Wi-Fi by phone](configuration.md#wifi-setup). Hold K2 for 1 s to exit. |
 | Tap K3 | Take one picture, then [review](camera.md) and tap again to send. In Files, confirm only the displayed action. |
 
 Short K1/K2 presses and a K3 hold of one second do nothing. A hold fires once. Release all keys after boot, a chord or a read fault. [Live says goodbye](conversation-lifecycle.md) after 20 quiet seconds even in preview or review. A confirmed analysis defers the timer until narration drains.

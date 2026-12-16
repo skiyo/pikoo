@@ -118,6 +118,26 @@ void simulate_photo() {
       assert(up().event == Event::None);
     }
   }
+  for (unsigned first : {1u, 2u, 3u}) {
+    keys.reset();
+    for (int n=0; n<70; ++n) assert(sample(3,50).event == Event::None);
+    up();
+    assert(sample(first).event == Event::None);
+    if (first != 3) assert(sample(3,50).event == Event::None);
+    for (int n=0; n<59; ++n) assert(sample(3,50).event == Event::None);
+    assert(sample(3,50).event == Event::Setup);
+    for (int n=0; n<20; ++n) assert(sample(3,50).event == Event::None);
+    assert(sample(1).event == Event::None && up().event == Event::None);
+  }
+  for (unsigned interrupted : {0u,1u,2u,4u,7u,3u}) {
+    sample(3);
+    sample(interrupted, interrupted == 3 ? 101 : 5);
+    for (int n=0; n<70; ++n) assert(sample(3,50).event == Event::None);
+    assert(up().event == Event::None);
+  }
+  for(int n=0;n<8;++n)sample(1,50);
+  for(int n=0;n<70;++n)assert(sample(3,50).event==Event::None);
+  assert(up().event == Event::None);
   PhotoFlow flow;
   assert(!flow.capture(0, 100));
   flow.preview(100);

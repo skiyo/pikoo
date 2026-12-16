@@ -27,3 +27,13 @@ done
   firmware/platform/esp32/main/agent_storage.cpp firmware/tests/agent_v3_test.cpp \
   "${objects[@]}" -o "$out/test-v3"
 "$out/test-v3"
+
+# The host double supplies only the IDF calls used by the real Wi-Fi driver.
+mkdir -p "$out/idf/lwip" "$out/idf/mbedtls"
+for h in esp_err esp_check esp_event esp_netif esp_netif_sntp esp_timer esp_wifi \
+         esp_http_server esp_random lwip/sockets mbedtls/platform_util; do
+  : > "$out/idf/$h.h"
+done
+"${cxx[@]}" -I"$out/idf" -Ifirmware/plugins/wifi -Ifirmware/plugins/display \
+  firmware/tests/wifi_test.cpp "${objects[@]}" -o "$out/test-wifi"
+"$out/test-wifi"

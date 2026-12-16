@@ -33,6 +33,16 @@ class ConfigTest(unittest.TestCase):
  def test_unknown_protocol(self):
   self.c['llm']['protocol']='guess'
   with self.assertRaises(ValueError):validate(self.c)
+ def test_network_list(self):
+  profiles = [dict(ssid='网'+str(i), password='') for i in range(10)]
+  self.c['wifi'] = dict(networks=profiles)
+  validate(self.c)
+  validate(dict(version=1, wifi=dict(networks=[])))
+  for value in (None, {}, profiles+[profiles[0]], profiles[:1]*2,
+                [dict(ssid='x',password='bad')], [dict(ssid='x')],
+                [dict(ssid='a'*33,password='')], [dict(ssid='wifi',password='a'*64)]):
+   with self.assertRaises(ValueError):validate(dict(version=1,wifi=dict(networks=value)))
+  with self.assertRaises(ValueError):validate(dict(version=1,_wifi_slot=0))
  def test_utf8_limit(self):
   self.c['wifi']['ssid']='网'*11
   with self.assertRaises(ValueError):validate(self.c)

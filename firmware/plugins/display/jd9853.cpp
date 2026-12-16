@@ -281,6 +281,9 @@ bool draw(const Scene &scene) {
             scene.wifi, scene.usb_host,
             sample};
   std::snprintf(view.title.data(), view.title.size(), "%s", scene.status);
+  if (scene.screen == Screen::WifiSetup)
+    std::copy_n(scene.agent.begin(), std::min(scene.agent.size(), view.agent.size()-1),
+                view.agent.begin());
   view.ui = scene.ui;
   view.fade = scene.fade;
   view.save_ready = scene.save_ready;
@@ -339,7 +342,7 @@ bool draw(const Scene &scene) {
         for (int x = 0; x < region.width; ++x)
           strip[j * region.width + x] = __builtin_bswap16(
               artwork({x + region.x, y + j}, size, view, scene.frame, image,
-                      sample, scene.tiles));
+                      sample, scene.tiles, scene.setup_code));
     }
 #if PIKOO_HAS_CAMERA || PIKOO_HAS_SD
     if (library)

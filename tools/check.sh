@@ -14,8 +14,8 @@ bash tools/test-storage.sh
 bash tools/test-body-http.sh
 bash tools/test-core.sh
 bash tools/test-eyes.sh
-echo 'Checking the enclosure assembly guide'
-"$node_bin" --test hardware/enclosure/tests/guide.test.cjs
+echo 'Checking the enclosure assembly guide and phone setup page'
+"$node_bin" --test hardware/enclosure/tests/guide.test.cjs firmware/tests/wifi_page.test.cjs
 PIKOO_SANITIZE=1 bash tools/test-local-agent.sh --services
 echo 'Checking Python tooling and training units (optional runtime tests may skip)'
 "$python_bin" -m unittest discover -s tools -p 'test_*.py'

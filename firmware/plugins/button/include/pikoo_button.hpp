@@ -53,7 +53,7 @@ class Button {
 // the first raw edge so bounce cannot move K3 into a later confirmation.
 class ThreeKeys {
  public:
-  enum class Event { None, Voice, Camera, Shutter };
+  enum class Event { None, Voice, Camera, Shutter, Setup };
   struct Result {
     Event event = Event::None;
     bool shutter_down = false, blocked = true;
@@ -74,6 +74,23 @@ class ThreeKeys {
       raw_ = mask;
       edge_ = now;
     }
+    // An intentional K1+K2 chord owns both edges. A partial release,
+    // a third key or a missed sample blocks every action until full release.
+    if (mask == 3 && armed_ && !fired_ &&
+        (key_ == 3 || !key_ || ((key_ == 1 || key_ == 2) && now - start_ <= 250))) {
+      if (key_ != 3) {
+        key_ = 3;
+        start_ = now;
+        valid_ = false;
+      }
+      if (now - start_ >= 3000) {
+        r.duration = uint32_t(now - start_);
+        r.event = Event::Setup;
+        armed_ = false;
+      }
+      return r;
+    }
+    if (key_ == 3) armed_ = false;
     if ((mask & (mask - 1)) || (key_ && mask && key_ != mask))
       armed_ = false;
     if (!mask) {

@@ -6,6 +6,7 @@
 
 namespace pikoo {
 bool load_agent_config(AgentConfig &out);
+bool save_wifi_profiles(const WifiProfiles &profiles);
 bool provision_agent(const std::string &payload);
 bool forget_agent_credentials();
 bool start_memory(FamilyStore &store);

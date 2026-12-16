@@ -77,8 +77,22 @@ def validate(c):
                 or set(settings) != {'enabled'}
                 or type(settings['enabled']) is not bool):
             raise ValueError('Invalid plugin settings')
-    wifi=c.get('wifi',{})
-    if 'wifi' in c and (not bounded(wifi.get('ssid'),32) or not bounded(wifi.get('password'),63,False) or wifi['password'] and len(wifi['password'].encode())<8):raise ValueError('Invalid Wi-Fi settings')
+    if '_wifi_slot' in c:
+        raise ValueError('Reserved configuration key')
+    if 'wifi' in c:
+        wifi = c['wifi']
+        profiles = wifi['networks'] if set(wifi) == {'networks'} else [wifi]
+        if not isinstance(profiles, list) or len(profiles) > 10:
+            raise ValueError('Expected at most 10 Wi-Fi networks')
+        names = set()
+        for profile in profiles:
+            if (not isinstance(profile, dict) or set(profile) != {'ssid', 'password'}
+                    or not bounded(profile['ssid'], 32)
+                    or not bounded(profile['password'], 63, False)
+                    or profile['password'] and len(profile['password'].encode()) < 8
+                    or profile['ssid'] in names):
+                raise ValueError('Invalid or duplicate Wi-Fi settings')
+            names.add(profile['ssid'])
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))
     if not bounded(agent.get('profile',''),2048,False):
         raise ValueError('Invalid household profile')

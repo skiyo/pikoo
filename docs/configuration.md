@@ -40,6 +40,31 @@ For photo analysis on Audio Board, select an image-capable `openai_responses` mo
 
 Use the same `llm` endpoint and credential for reasoning and images. Verify that the gateway accepts image input. A successful text request through `openai_chat_completions` only tests text. Search and SD access are independent. [Separate connection, analysis and speech failures](troubleshooting.md#photo-or-voice)
 
+<a id="wifi-setup"></a>
+
+## Change Wi-Fi away from home
+
+Provision the Audio Board once over USB. After that you only need a phone and the display to switch networks. Use a 2.4 GHz home network or mobile hotspot. Web sign-in, enterprise identity prompts and 5 GHz-only networks are unsupported.
+
+1. Close Live, the camera and Files. In standby, hold **K1 + K2 together for three seconds** and release. The first QR code appears. Keyword listening pauses during setup.
+2. Scan with a phone and join the temporary WPA2 network starting with `PIKOO-`. Stay connected if the phone warns about no internet. For manual entry, type the two password lines consecutively.
+3. Scan the second code or open `http://192.168.4.1/` in the browser. Select a nearby network or type its exact name, enter the password and tap Verify and save (验证并保存). Use the same network name to update a password. Remove (移除) forgets a saved network after confirmation.
+4. Pikoo allows up to 12 seconds to verify the new connection. It saves only after joining the requested network and receiving an IP address. Look for `SAVED` on the device. The hotspot closes and the board returns to standby. Failed checks and writes leave the list intact. Getting an IP address does not verify model service access.
+
+Hold K2 for one second or tap Exit (退出) to leave early. Three minutes of inactivity ends setup even with the page polling. The hotspot accepts one phone and generates a new password each time. A parent should keep the screen private. Setup starts no Live, image analysis or time sync. To share the same phone's hotspot, use a second phone for setup or preload the credentials over USB.
+
+### Saved networks
+
+Store up to 10 networks. Remove one before adding an eleventh. Updating a name in place takes no extra slot. The Audio Board leaves the radio off in standby. On demand it tries the last successful network first, then scans and ranks other known networks by signal strength. It never joins an unknown network or starts a setup hotspot automatically. Voice still has one 20-second connection budget and may time out before reaching every entry.
+
+At first boot the firmware migrates `wifi.ssid` and `wifi.password` to a separate list in `agent_secret`. Phone edits leave service keys, proxy settings and family records untouched. Every Wi-Fi build supports USB provisioning. This fragment uses fictional values.
+
+```json
+{"wifi":{"networks":[{"ssid":"Home-24","password":"example-home"},{"ssid":"Trip-24","password":"example-trip"}]}}
+```
+
+**Check what will be replaced before writing.** USB still replaces the other service settings, so use a complete private file. Omitting `wifi` keeps the on-device list. The single-entry format adds or updates that name and places it first. The `wifi.networks` array replaces the entire list. An empty array clears all networks. Use only one format. USB validates syntax only. Check passwords before writing. Phone edits do not update the private file on the computer.
+
 ## Import a private AGENT.md
 
 Copy the [fictional example](../examples/AGENT.example.md) outside Git and name it `AGENT.md`. The tool reads only the explicit `--agent-file` argument. Keep repository development instructions in `AGENTS.md`. Use UTF-8 and level-two headings. Personality, Communication and Rules replace `agent.instructions` when present. Family and Profile populate the read-only `agent.profile`. Use one line per person with a comma after the name. Supplying a file without profile sections clears that field. Unknown sections fail validation.
@@ -83,7 +108,8 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | Field | Meaning and constraint |
 |---|---|
 | `version` | Integer `1` |
-| `wifi.ssid` | Required when configuring Wi-Fi, 1–32 bytes, use 2.4 GHz Wi-Fi |
+| `wifi.ssid` | Single network name, 1–32 bytes, 2.4 GHz |
+| `wifi.networks` | 0–10 unique names with passwords, same per-entry limits |
 | `wifi.password` | Empty for open network; otherwise 8–63 bytes |
 | `agent.name` | 1–64 bytes; default Pikoo when the whole agent section is omitted |
 | `agent.language` | 1–32 bytes; default `en`; use `zh-CN` for Chinese |

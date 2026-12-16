@@ -155,6 +155,8 @@ Both read-only commands return `PIKOO_POWER`. Check `pm` and `meter` before usin
 
 Use `button check` for 15 seconds of action suppression. A 1 indicates a pressed key. Look for K1.hold, K2.hold or K3.short and release all keys afterward. Check `session trace` for debounced edges such as `K1_down` and `K1_up`. The release `value` is the duration in milliseconds. Tapping K1 or K2 only records these edges. Compare `status` fields `audio_powered`, `key_guard`, `wake_listening`, `sd_retries` and `sd_generation` with [acceptance checks](stability.md).
 
+On Audio Board, `status` reports the network count in `wifi_saved`, [phone setup](configuration.md#wifi-setup) in `wifi_setup` and radio activity in `wifi_radio`. During `button check`, `K1K2.hold` tests the gesture without opening a hotspot. During setup only USB status queries are accepted.
+
 ### Verify the Audio Board backlight
 
 Close the viewfinder and library and let any hint expire. In standby read `status`. `screen_sleep=true` means the driver sent the panel sleep commands without reporting a transfer error. `display_visible=false` means the software has no lit frame. Also check `backlight_held_low=true`, `backlight_signal_high=false` and `backlight_errors=0`. These report a low pad hold, no high pulse during the sample and the number of backlight operation errors since boot.

@@ -2,6 +2,7 @@
 #pragma once
 #include "lcd147.hpp"
 #include "status_font.hpp"
+#include "setup_code.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -12,7 +13,7 @@ namespace board::lcd147::render {
 struct View {
   int rotation;
   lcd147::Screen screen;
-  std::array<char, 10> agent{};
+  std::array<char, 14> agent{};
   std::array<char, 21> title{};
   bool wifi, usb_host, sample;
   std::array<uint8_t, 17> bars{};
@@ -406,7 +407,37 @@ inline uint16_t picture(Point p, Rect a, Frame f) {
                   (p.x - a.x) * f.width / a.width];
 }
 inline uint16_t artwork(Point p, Panel size, const View &v, Frame f, Rect image,
-                        bool sample, const Frame *tiles = nullptr) {
+                        bool sample, const Frame *tiles = nullptr,
+                        const SetupCode *code = nullptr) {
+  if (v.screen == Screen::WifiSetup) {
+    bool wide = size.width > size.height;
+    int x = p.x - (wide ? 8 : 12), y = p.y - (wide ? 12 : 8);
+    if (code && x >= 0 && y >= 0 && x < 148 && y < 148)
+      return code->dark(x / 4 - 4, y / 4 - 4) ? 0 : 0xffff;
+    int cx = wide ? 238 : 86, top = wide ? 21 : 167;
+    auto line = [&](std::string_view s, int dy, int scale = 2) {
+      return text_at(p, s, cx - int(s.size()) * 3 * scale, top + dy, scale);
+    };
+    if (v.ui.target == 2) {
+      int dx = x - 74, dy = y - 74;
+      if (dx * dx + dy * dy < 48 * 48) {
+        bool check = (dx >= -27 && dx <= -7 && std::abs(dy - dx - 25) <= 5) ||
+                     (dx >= -7 && dx <= 29 && std::abs(dy + dx - 11) <= 5);
+        return check ? Background : Accent;
+      }
+      return line("CONNECTED", 42) || line("SAVED", 70) ? Accent : Background;
+    }
+    if (line(v.ui.target ? "2  WEB" : "1  WIFI", 0)) return Accent;
+    if (line("HOLD K2 EXIT", 119, 1)) return White;
+    if (v.ui.target) {
+      if (line("192.168.4.1", 48)) return White;
+    } else {
+      if (line(std::string_view(v.agent.data()), 25) ||
+          line(std::string_view(v.title.data(), 8), 60) ||
+          line(std::string_view(v.title.data()+8, 8), 80)) return White;
+    }
+    return Background;
+  }
   if (v.screen == Screen::Calibrate) {
     auto center = calibration_point(size, v.ui.target);
     int dx = p.x - center.x, dy = p.y - center.y, r = dx * dx + dy * dy;

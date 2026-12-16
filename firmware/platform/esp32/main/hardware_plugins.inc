@@ -4,7 +4,7 @@
 const pikoo::Plugin extensions[] = {
     {"wifi", bool(PIKOO_HAS_WIFI), wifi_enabled,
      [] {
-       if (agent_config.ssid.empty())
+       if (!has_networks())
          return PluginState::NeedsConfig;
        if (network_ready())
          return PluginState::Ready;

@@ -77,6 +77,7 @@ pikoo::diagnostic::Trace history;
 pikoo::diagnostic::Inbox wakes;
 Policy round_policy;
 pikoo::AgentConfig agent_config;
+bool has_networks() { return !agent_config.networks.empty(); }
 enum class Narration { Reading, None, WaitingPhoto, Photo, Greeting, Farewell };
 Narration narration = Narration::None;
 struct { bool running = false; bool busy() { return running; } } backend;
@@ -360,7 +361,7 @@ int main() {
 
   vision_handle = &uploads;
   camera_worker = true;
-  agent_config.ssid = "synthetic";
+  agent_config.networks.push_back({"synthetic", ""});
   agent_config.live.url = "wss://fixture.invalid";
   agent_config.llm = {"openai_responses", "https://fixture.invalid", "", "fixture"};
   agent.configure(agent_config);

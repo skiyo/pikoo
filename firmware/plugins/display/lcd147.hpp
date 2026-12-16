@@ -20,7 +20,8 @@ enum class Screen {
   Picture,
   Delete,
   Confirm,
-  Calibrate
+  Calibrate,
+  WifiSetup
 };
 enum class Mark : uint8_t { None, Busy, Good, Failed };
 struct Overlay {
@@ -44,6 +45,7 @@ struct Frame {
   }
 };
 
+struct SetupCode;
 struct Scene {
   std::string_view agent;
   const char *status;
@@ -60,6 +62,7 @@ struct Scene {
   std::string_view buttons{};
   Overlay ui{};
   Frame tiles[4]{};
+  const SetupCode *setup_code = nullptr;
 };
 
 struct Panel {

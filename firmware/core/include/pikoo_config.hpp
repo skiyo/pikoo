@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <utility>
 namespace pikoo {
 struct Endpoint {
   std::string host, path;
@@ -23,9 +24,33 @@ struct PluginSetting {
   std::string id;
   bool enabled;
 };
+struct WifiProfile {
+  std::string ssid, password;
+  bool valid() const {
+    return !ssid.empty() && ssid.size() <= 32 && password.size() <= 63 &&
+           (password.empty() || password.size() >= 8) &&
+           ssid.find('\0') == std::string::npos &&
+           password.find('\0') == std::string::npos;
+  }
+};
+using WifiProfiles = std::vector<WifiProfile>;
+constexpr size_t MaxNetworks = 10;
+// Index zero is the preferred network. Do not evict another saved network.
+inline bool prefer_network(WifiProfiles &book, WifiProfile profile) {
+  if (!profile.valid()) return false;
+  for (auto i=book.begin(); i!=book.end(); ++i) {
+    if (i->ssid == profile.ssid) {
+      book.erase(i);
+      break;
+    }
+  }
+  if (book.size() >= MaxNetworks) return false;
+  book.insert(book.begin(), std::move(profile));
+  return true;
+}
 struct AgentConfig {
   static constexpr size_t Limit = 16384;
-  std::string ssid, password;
+  WifiProfiles networks;
   std::string name = "Pikoo", language = "en", instructions;
   std::string profile; // Private, read-only household data, never a system instruction.
   ServiceConfig live, llm, search;

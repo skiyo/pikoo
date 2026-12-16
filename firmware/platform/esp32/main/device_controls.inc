@@ -166,6 +166,10 @@ void report_extensions() {
   cJSON_AddBoolToObject(status.get(), "live_open", voice_connected);
 #if PIKOO_HAS_WIFI
   cJSON_AddBoolToObject(status.get(), "wifi_radio", pikoo::wifi::radio_running());
+  cJSON_AddNumberToObject(status.get(), "wifi_saved", pikoo::wifi::count());
+#if PIKOO_WIFI_SETUP
+  cJSON_AddBoolToObject(status.get(), "wifi_setup", wifi_setup);
+#endif
 #endif
   cJSON_AddNumberToObject(status.get(), "live_greetings", live_greetings);
   cJSON_AddNumberToObject(status.get(), "live_farewells", live_farewells);
@@ -323,10 +327,23 @@ void input_task(void *) {
           printf("PIKOO_BUTTON K1=%d K2=%d K3=%d action=%s duration_ms=%u blocked=%d\n",
                  voice, camera, shutter, ev.event == Event::Voice ? "K1.hold" :
                  ev.event == Event::Camera ? "K2.hold" :
-                 ev.event == Event::Shutter ? "K3.short" : "none",
+                 ev.event == Event::Shutter ? "K3.short" :
+                 ev.event == Event::Setup ? "K1K2.hold" : "none",
                  unsigned(ev.duration), ev.blocked);
           last_mask = mask;
         }
+#if PIKOO_WIFI_SETUP
+      } else if (wifi_setup || setup_request || ev.event == Event::Setup) {
+        if (wifi_setup && ev.event == Event::Camera) {
+          setup_exit = true;
+          signal_session();
+        } else if (!wifi_setup && ev.event == Event::Setup &&
+                   conversation_key_ready && camera_key_ready &&
+                   round_policy.phase() == RoundPhase::Standby) {
+          setup_request = true;
+          signal_session();
+        }
+#endif
       } else if (ok) {
 #if PIKOO_DRIVER_JD9853
         if (raw_key) {
@@ -651,6 +668,12 @@ void controls_task(void *) {
          usb_ok && read < 256 && usb_serial_jtag_read_bytes(&c, 1, read ? 0 :
              (transfer == Transfer::None && !database.pending()
                   ? portMAX_DELAY : pdMS_TO_TICKS(1000))) == 1; ++read) {
+#if PIKOO_WIFI_SETUP
+      // Exclude USB maintenance transfers while the phone owns configuration.
+      std::lock_guard<std::mutex> guard(setup_interlock);
+      if (transfer != Transfer::None || database.pending())
+        usb_active_until = now() + 30000;
+#endif
       const bool usb_safe = muted && !awake && visual_state == State::Muted;
       if (transfer != Transfer::None) {
         if (c == '\r' && payload.empty())
@@ -696,6 +719,13 @@ void controls_task(void *) {
         }
         if (!used) continue;
         command[used] = 0;
+#if PIKOO_WIFI_SETUP
+        if (wifi_setup && strcmp(command, "status")) {
+          printf("PIKOO_WIFI_SETUP busy\n");
+          used = 0;
+          continue;
+        }
+#endif
 #if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853
         if (calibrate_until && strcmp(command, "status")) {
           if (!strcmp(command, "touch stop")) {
@@ -866,6 +896,9 @@ void controls_task(void *) {
                                                         : Transfer::Import;
           too_long = false;
           transfer_deadline = now() + 30000;
+#if PIKOO_WIFI_SETUP
+          usb_active_until = transfer_deadline;
+#endif
           ESP_LOGI("pikoo", "agent usb ready");
         } else if (usb_safe && !strcmp(command, "agent reboot")) {
           ESP_LOGI("pikoo", "agent usb result=ok_reboot");

@@ -60,6 +60,7 @@
 #include "eye_state.hpp"
 #if PIKOO_DRIVER_JD9853
 #include "lcd147.hpp"
+#include "setup_code.hpp"
 #endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
@@ -233,6 +234,18 @@ bool prompt_pending() {
   return (request & PromptMask) && request != prompt_complete.load();
 }
 #endif
+#if PIKOO_WIFI_SETUP
+std::atomic<bool> wifi_setup{false}, setup_request{false}, setup_exit{false};
+std::atomic<uint64_t> usb_active_until{0};
+std::mutex setup_interlock;
+#endif
+bool has_networks() {
+#if PIKOO_HAS_WIFI
+  return pikoo::wifi::count() != 0;
+#else
+  return false;
+#endif
+}
 bool network_ready() {
 #if PIKOO_HAS_WIFI
   return wifi_enabled && pikoo::wifi::connected();
@@ -272,6 +285,9 @@ std::atomic<uint64_t> quiet_until{0};
 std::atomic<bool> local_tone_active{false};
 
 bool local_wake_capture() {
+#if PIKOO_WIFI_SETUP
+  if (wifi_setup) return false;
+#endif
 #if PIKOO_HAS_CAMERA
   if (camera_active) return false;
 #endif
@@ -294,6 +310,9 @@ bool local_wake_capture() {
 bool sync_capture() {
   std::lock_guard<std::mutex> lock(capture_policy_mutex);
   if (audio_ready) {
+#if PIKOO_WIFI_SETUP
+    if (wifi_setup) return board::capture_enabled(false);
+#endif
 #if PIKOO_LIBRARY
     if (shelf_open && !album_open)
       return board::capture_enabled(false);
@@ -683,6 +702,9 @@ std::string execute_body(const std::string &id, const std::string &name,
 // Keep isolation until the session task invalidates all pre-expiry events.
 bool local_wake_test() { return wake_test_until_ms.load() != 0; }
 void post_wake(Wake wake) {
+#if PIKOO_WIFI_SETUP
+  if (wifi_setup) return;
+#endif
   if (!muted && !local_wake_test() && wake.epoch == stream_epoch)
     { wakes.post(wake); signal_session(); }
 }
@@ -761,6 +783,9 @@ extern "C" void app_main() {
   agent.memory_enabled = family_ready;
   agent.drain_progress = [](uint64_t at) { observe_playback(at, true); };
   agent_ready = pikoo::load_agent_config(agent_config);
+#if PIKOO_HAS_WIFI
+  pikoo::wifi::initialize(std::move(agent_config.networks), pikoo::save_wifi_profiles);
+#endif
   load_extensions();
   if (!agent_ready || !PIKOO_HAS_AUDIO || agent_config.live.url.empty()) muted = true;
 #if PIKOO_HAS_VOLUME

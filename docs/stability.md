@@ -133,6 +133,10 @@ Run `button check` before enabling services. Tap K1, K2 and K3 separately. Check
 
 Compare the same assembly, battery voltage, card and settings on `bdd51e5` and the candidate. Use an external current meter on the battery path with USB detached. Log mean, peak, elapsed time and wake configuration. Below 10 mA is a standby target. Require 500 real sleep/resume cycles, stable memory and 72 hours without unexpected calls, resets or stalled workers. Check USB reconnection, panel recovery, audio continuity and median preview FPS within 10% of baseline. USB counters and virtual time tests cannot certify battery current or endurance.
 
+### Audio Board Wi-Fi acceptance
+
+In standby use `status` to check `wifi_saved` and `wifi_radio`. Follow [phone setup](configuration.md#wifi-setup) on two phone platforms. Check a wrong password, manual exit, three idle minutes, a second network and a power cycle. Failed tests must keep the old network. Verify `wifi_setup` and `wifi_radio` turn off after exit. Take the preferred network out of range and hold K1 to measure total connection time on the alternative. With all known networks absent there must be no automatic hotspot. Calls can cost money. Keep real names, credentials and QR codes out of logs.
+
 ### Shutter and photo memory acceptance
 
 In muted standby run `touch calibrate` for five targets. Use `touch trace` for corners, shutter, background and swipes. Use a nonsensitive subject and test card. After 30 seconds verify that the first tap or K3 only restores brightness. Confirm analysis only when provider charges are acceptable. Measure preview rate, brightness and battery current. Change cards and fill one. Check the green check and gold star independently. After reboot ask about an old photo, switch to an unrecognized one and check for stale details. Test all three removal scopes, previous backups and bad seals.

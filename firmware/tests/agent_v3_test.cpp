@@ -323,6 +323,40 @@ void asynchronous() {
   assert(req.body.find("weather_unverified") != req.body.npos);
 }
 } // namespace
+static void wifi_storage() {
+  using namespace pikoo;
+  using namespace fixture;
+  blobs.clear();
+  blobs["config"] = R"({"version":1,"agent":{"name":"P","language":"en"},"wifi":{"ssid":"old","password":"fixture1"}})";
+  AgentConfig c;
+  failed_key="config";
+  assert(load_agent_config(c) && c.networks.size()==1 && !save_wifi_profiles({}));
+  failed_key.clear();
+  assert(load_agent_config(c) && c.name=="P" && c.networks[0].ssid=="old");
+  auto saved = blobs["config"];
+  assert(saved.find("fixture1")==std::string::npos);
+  assert(save_wifi_profiles({{"test","fixture2"},{"old","fixture1"}}));
+  assert(blobs["config"]==saved && load_agent_config(c) && c.networks.size()==2);
+  failed_key="wifi0";
+  assert(!save_wifi_profiles({}) && load_agent_config(c) && c.networks.size()==2);
+  failed_key="config";
+  assert(!provision_agent(R"({"version":1,"wifi":{"networks":[]}})"));
+  assert(load_agent_config(c) && c.networks.size()==2);
+  failed_key.clear();
+  assert(provision_agent(R"({"version":1,"wifi":{"ssid":"old","password":"fixture3"}})"));
+  assert(!save_wifi_profiles({}) && load_agent_config(c) && c.networks.size()==2);
+  assert(c.networks.front().password=="fixture3");
+  assert(provision_agent(R"({"version":1})") && load_agent_config(c) && c.networks.size()==2);
+  assert(save_wifi_profiles({}) && load_agent_config(c) && c.networks.empty());
+  assert(!provision_agent(R"({"version":1,"_wifi_slot":0})"));
+  assert(!provision_agent(R"({"version":1,"wifi":{"networks":[{"ssid":"a","password":""},{"ssid":"a","password":""}]}})"));
+  blobs["wifi1"]=blobs["wifi0"];
+  blobs["wifi0"]="corrupt";
+  assert(load_agent_config(c) && c.networks.empty() && !save_wifi_profiles({}));
+  assert(provision_agent(R"({"version":1,"wifi":{"networks":[]}})"));
+  assert(forget_agent_credentials() && blobs.empty() && !load_agent_config(c));
+}
+
 int main() {
   language_tests();
   storage_tests();
@@ -330,6 +364,7 @@ int main() {
   working_memory_test();
   memory_tests();
   asynchronous();
+  wifi_storage();
   std::cout << "PASS Agent 3.0: 400 bilingual policy fixtures (not live model "
                "scores), storage, weather and task cancellation\n";
 }

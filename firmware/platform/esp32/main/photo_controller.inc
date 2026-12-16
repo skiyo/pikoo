@@ -202,7 +202,7 @@ void send_photo(uint32_t revision, uint64_t at) {
     photo_error(at, "VISION UNAVAILABLE");
     return;
   }
-  if (!wifi_enabled || !agent_ready || agent_config.ssid.empty() ||
+  if (!wifi_enabled || !agent_ready || !has_networks() ||
       local_wake_test() || stop_request) {
     photo_error(at, "OFFLINE");
     return;

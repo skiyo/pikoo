@@ -155,6 +155,8 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 
 用 `button check` 屏蔽按键动作 15 秒，1 表示按下。检查 K1.hold、K2.hold 或 K3.short，结束后松开全部按键。`session trace` 也会保留消抖后的 `K1_down`、`K1_up` 等事件。松键时的 `value` 是按下毫秒数。K1、K2 短按只记事件。用 `status` 核对 `audio_powered`、`key_guard`、`wake_listening`、`sd_retries` 和 `sd_generation`。[验收步骤](stability.zh-CN.md)
 
+圆板 `status` 中的 `wifi_saved` 是保存的网络数量，`wifi_setup` 表示正在[手机配网](configuration.zh-CN.md#wifi-setup)，`wifi_radio` 表示无线电是否开启。`button check` 中的 `K1K2.hold` 只验证手势，不开热点。配网时 USB 仅接受状态查询。
+
 ### 复核圆板背光
 
 正常待机时，先关闭取景和作品库，等临时提示结束，再读 `status`。`screen_sleep=true` 表示面板休眠命令已发出且驱动未报告错误。`display_visible=false` 表示软件没有点亮画面。还要检查 `backlight_held_low=true`、`backlight_signal_high=false` 和 `backlight_errors=0`。前两项表示已锁定低电平且读取时未发现高脉冲，后一项是本次启动以来的背光操作错误数。

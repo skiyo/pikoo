@@ -21,7 +21,7 @@ void on_network_lost() {
 }
 void apply_wifi() {
   std::lock_guard<std::mutex> lock(wifi_policy_mutex);
-  if (!agent_ready || agent_config.ssid.empty())
+  if (!agent_ready || !has_networks())
     return;
   bool enabled = wifi_enabled;
 #if PIKOO_CAMERA_COMPANION
@@ -29,8 +29,7 @@ void apply_wifi() {
 #endif
   if (!wifi_driver_ready && enabled)
     wifi_driver_ready =
-        pikoo::wifi::configure(agent_config.ssid, agent_config.password,
-                               on_network_lost) == ESP_OK;
+        pikoo::wifi::configure(on_network_lost) == ESP_OK;
   if (wifi_driver_ready && pikoo::wifi::set_enabled(enabled) != ESP_OK)
     ESP_LOGW("pikoo", "Could not apply the Wi-Fi setting");
 }

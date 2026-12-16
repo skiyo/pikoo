@@ -110,13 +110,28 @@ bool decode_config(const std::string &payload, AgentConfig &out,
       c.plugins.push_back({std::move(id), cJSON_IsTrue(enabled) != 0});
     }
   }
-  auto wifi = field(o.get(), "wifi");
-  c.ssid = text(wifi, "ssid");
-  c.password = text(wifi, "password");
-  if (wifi && (!cJSON_IsString(field(wifi, "password")) || c.ssid.empty() ||
-               c.ssid.size() > 32 || c.password.size() > 63 ||
-               (!c.password.empty() && c.password.size() < 8)))
-    return reject("wifi_settings");
+  if (auto wifi = field(o.get(), "wifi")) {
+    auto networks = field(wifi, "networks");
+    if (networks && (!cJSON_IsArray(networks) || wifi->child->next))
+      return reject("wifi_settings");
+    auto add = [&](const cJSON *item) {
+      if (!cJSON_IsObject(item) || cJSON_GetArraySize(item) != 2 ||
+          !cJSON_IsString(field(item, "password")) ||
+          !cJSON_IsString(field(item, "ssid")) || c.networks.size() >= MaxNetworks)
+        return false;
+      WifiProfile p{text(item, "ssid"), text(item, "password")};
+      if (!p.valid()) return false;
+      for (const auto &known : c.networks)
+        if (known.ssid == p.ssid) return false;
+      c.networks.push_back(std::move(p));
+      return true;
+    };
+    if (networks) {
+      for (auto item = networks->child; item; item = item->next)
+        if (!add(item)) return reject("wifi_settings");
+    } else if (!add(wifi))
+      return reject("wifi_settings");
+  }
   auto a = field(o.get(), "agent");
   if (a) {
     c.name = text(a, "name");

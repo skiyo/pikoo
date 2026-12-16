@@ -88,6 +88,8 @@ flowchart TD
 
 [四项核心能力](firmware/core/README.zh-CN.md)负责设备状态、记忆、时钟和搜索。[13 个插件](firmware/plugins/README.zh-CN.md)接入硬件和交互。Skill 告诉模型如何使用能力。设备从全目录的 [20 个工具](docs/family-tools.zh-CN.md)中筛选可用项，执行前再次检查权限和状态。
 
+**外出换网**　圆板待机时同时长按 K1 + K2 三秒，用手机[扫码添加 Wi-Fi](docs/configuration.zh-CN.md#wifi-setup)。最多保存 10 个网络，待机时不扫描。
+
 ### Hi Pikoo 唤醒模型
 
 圆板上电待机，默认关闭麦克风、灯环、屏幕、Wi-Fi 和唤醒检测。长按 K1 开始对话。通过 USB 执行 `extension wake on` 可恢复本地“Hi, Pikoo”检测，会持续采音、推理并增加耗电。双眼板保留原有默认唤醒。[模型限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)

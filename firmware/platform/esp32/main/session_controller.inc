@@ -73,6 +73,72 @@ static void wait_session() {
   park(health.session, delay == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(delay));
 }
 #endif
+#if PIKOO_WIFI_SETUP
+// The portal has no route through the Agent. Only a fresh physical chord in
+// standby may acquire the radio, mute keyword capture and wake the panel.
+static bool setup_tick(uint64_t at) {
+  static std::optional<PowerManager::Lease> lease;
+  if (setup_request.exchange(false) && !wifi_setup) {
+    std::unique_lock<std::mutex> guard(setup_interlock, std::try_to_lock);
+    if (!guard || at < usb_active_until || at < watch_button_until ||
+        !wifi_enabled || !agent_ready || !display_ready || !display_enabled ||
+        !module_seen || calibrate_until || at < display_pause_until ||
+        round_policy.phase() != RoundPhase::Standby || awake || active ||
+        round_network || backend.busy() || wakes.pending() || local_wake_test() ||
+        stop_request || voice_exit || prompt_pending() || diagnostic_tone ||
+        pikoo::wifi::radio_running()
+#if PIKOO_HAS_CAMERA
+        || camera_active || vision_busy
+#endif
+#if PIKOO_LIBRARY
+        || shelf_open
+#endif
+        ) return false;
+    {
+      std::lock_guard<std::mutex> pending(body_queue_mutex);
+      if (!body_queue.empty()) return false;
+    }
+    setup_exit = false;
+    wifi_setup = true;
+    guard.unlock();
+    lease.emplace(power, PowerManager::Network);
+    wakes.reset();
+    sync_capture();
+    signal_audio();
+    screen_sleep = false;
+    board::lcd147::show_demo(board::lcd147::Screen::Status);
+    wifi_driver_ready = pikoo::wifi::configure(on_network_lost) == ESP_OK;
+    if (!board::microphone_active() && wifi_driver_ready && pikoo::wifi::start_setup(at)) {
+      history.note(at, "wifi_setup_open");
+      last_key_action = "K1K2.hold";
+      signal_display();
+    } else {
+      history.note(at, "wifi_setup_failed");
+      setup_exit = true;
+    }
+  }
+  if (!wifi_setup) return false;
+  if (setup_exit || !display_ready || !display_enabled || !module_seen ||
+      !button_ready || !button_enabled || !wifi_enabled)
+    pikoo::wifi::end_setup();
+  else
+    pikoo::wifi::poll(at);
+  if (pikoo::wifi::setting_up()) {
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(80));
+    return true;
+  }
+  wakes.reset();
+  quiet_until = now() + 500;
+  reset_watch = true;
+  wifi_setup = false;
+  lease.reset();
+  history.note(now(), "wifi_setup_close");
+  sync_capture();
+  signal_workers();
+  signal_display();
+  return false;
+}
+#endif
 void session_task(void *) {
   uint32_t usb_memory_counter = 0;
 #if PIKOO_HAS_CAMERA
@@ -117,6 +183,12 @@ void session_task(void *) {
       health.fail(TaskHealth::Display);
       history.note(check_at, "display_stall");
     }
+#endif
+#if PIKOO_WIFI_SETUP
+    if (setup_tick(check_at)) continue;
+#endif
+#if PIKOO_HAS_WIFI
+    pikoo::wifi::poll(check_at);
 #endif
 #if PIKOO_HAS_CAMERA
     // The sensor loop blocks while acquiring a still. Honor the dedicated
@@ -416,7 +488,7 @@ void session_task(void *) {
 #if PIKOO_CAMERA_COMPANION
           if (usb && agent_ready && !agent_config.llm.url.empty() && muted &&
               round_policy.phase() == RoundPhase::Standby && wifi_enabled &&
-              !agent_config.ssid.empty() && !backend.busy() &&
+              has_networks() && !backend.busy() &&
               (!network_ready() || time(nullptr) < 1700000000)) {
             if (deferred_usb_ask.empty()) {
               deferred_usb_ask = r.args;

@@ -46,6 +46,9 @@ void graphics_task(void *) {
         !display_enabled || screen_sleep ||
         (round_policy.phase() == RoundPhase::Standby &&
 #if PIKOO_DRIVER_JD9853
+#if PIKOO_WIFI_SETUP
+         !wifi_setup &&
+#endif
          !calibrate_until &&
          board::lcd147::demo() == board::lcd147::Screen::Status &&
 #endif
@@ -155,6 +158,25 @@ void graphics_task(void *) {
       };
       scene.level = input.level;
       scene.ui.pressed = pressed_control;
+#if PIKOO_WIFI_SETUP
+      if (wifi_setup && pikoo::wifi::setting_up()) {
+        auto card = pikoo::wifi::setup_screen();
+        if (card.name.empty()) continue;
+        board::lcd147::SetupCode code;
+        const std::string data = card.step ? "http://192.168.4.1/" :
+            "WIFI:T:WPA;S:" + card.name + ";P:" + card.password + ";;";
+        scene.screen = board::lcd147::Screen::WifiSetup;
+        scene.agent = card.name;
+        scene.status = card.password.c_str();
+        scene.ui.target = card.step;
+        scene.frame_id = 1 + card.step;
+        if (card.step != 2 && code.encode(data))
+          scene.setup_code = &code;
+        if (!draw_panel(scene)) display_fault();
+        park(health.display, pdMS_TO_TICKS(400));
+        continue;
+      }
+#endif
       if (calibrate_until) {
         scene.screen = board::lcd147::Screen::Calibrate;
         scene.ui.target = calibration_target;

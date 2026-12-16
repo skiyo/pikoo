@@ -13,7 +13,6 @@ namespace {
 constexpr char SecretPartition[] = "agent_secret";
 constexpr char DataPartition[] = "agent_data";
 constexpr char Namespace[] = "edge";
-constexpr auto ReadOnly = NVS_READONLY;
 constexpr auto Write = NVS_READWRITE;
 
 struct Handle {
@@ -117,33 +116,144 @@ bool commit_slot(Handle &h, const std::string &snapshot, uint8_t slot, uint32_t 
 }
 } // namespace
 
-bool load_agent_config(AgentConfig &out) {
-  Handle h;
-  if (!init_secrets() || !h.open(SecretPartition, ReadOnly))
-    return false;
-  auto payload = h.blob("config", AgentConfig::Limit);
+namespace {
+// Only a USB configuration change needs a second slot. The config blob selects
+// the committed book so power loss cannot pair new keys with the wrong profiles.
+std::mutex secret_lock;
+int active_book = -1;
+constexpr size_t BookLimit = 3072;
+const char *book_name(int slot) { return slot ? "wifi1" : "wifi0"; }
+
+int selector(const cJSON *root) {
+  const auto *v = field(root, "_wifi_slot");
+  if (!v) return -1; // original inline format
+  if (!cJSON_IsNumber(v) || (v->valuedouble != 0 && v->valuedouble != 1))
+    return -2;
+  return v->valueint;
+}
+bool read_book(Handle &h, int slot, WifiProfiles &book) {
+  auto raw = h.blob(book_name(slot), BookLimit);
+  AgentConfig config;
   std::string error;
-  const bool ok = decode_config(payload, out, error);
-  mbedtls_platform_zeroize(payload.data(), payload.size());
+  bool ok = decode_config(raw, config, error);
+  if (ok) {
+    auto o = parse(raw);
+    ok = cJSON_IsArray(field(field(o.get(), "wifi"), "networks"));
+  }
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  if (ok) book = std::move(config.networks);
   return ok;
+}
+bool write_book(Handle &h, int slot, const WifiProfiles &book) {
+  auto o = object();
+  if (!o || !cJSON_AddNumberToObject(o.get(), "version", 1)) return false;
+  auto node = cJSON_AddObjectToObject(o.get(), "wifi");
+  auto items = node ? cJSON_AddArrayToObject(node, "networks") : nullptr;
+  if (!items || book.size() > MaxNetworks) return false;
+  for (auto &p : book) {
+    auto entry = object();
+    if (!p.valid() || !entry ||
+        !cJSON_AddStringToObject(entry.get(), "ssid", p.ssid.c_str()) ||
+        !cJSON_AddStringToObject(entry.get(), "password", p.password.c_str()) ||
+        !cJSON_AddItemToArray(items, entry.get())) return false;
+    entry.release();
+  }
+  auto raw = json(o.get());
+  std::string error;
+  AgentConfig check;
+  bool ok = raw.size() <= BookLimit && decode_config(raw, check, error) &&
+            check.networks.size() == book.size() && h.save(book_name(slot), raw);
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  return ok;
+}
+bool install_config(Handle &h, cJSON *o, const WifiProfiles &book, int previous) {
+  int next = previous == 0 ? 1 : 0;
+  cJSON_DeleteItemFromObjectCaseSensitive(o, "wifi");
+  if (!cJSON_AddNumberToObject(o, "_wifi_slot", next)) return false;
+  auto raw = json(o);
+  std::string error;
+  AgentConfig check;
+  bool ok = decode_config(raw, check, error) && write_book(h, next, book) &&
+            h.save("config", raw);
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  if (ok) {
+    // Disable old in-memory writers until boot loads the new configuration.
+    active_book = -1;
+    if (nvs_erase_key(h.value, book_name(1 - next)) == ESP_OK)
+      nvs_commit(h.value);
+  }
+  return ok;
+}
+} // namespace
+
+bool load_agent_config(AgentConfig &out) {
+  std::lock_guard<std::mutex> guard(secret_lock);
+  active_book = -1;
+  Handle h;
+  if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
+  auto raw = h.blob("config", AgentConfig::Limit);
+  std::string error;
+  bool ok = decode_config(raw, out, error);
+  auto o = ok ? parse(raw) : object();
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  if (!ok || !o) return false;
+  int slot = selector(o.get());
+  if (slot == -1) {
+    // On migration failure the original credentials still work. Retry at boot.
+    if (install_config(h, o.get(), out.networks, -1)) active_book = 0;
+  } else {
+    out.networks.clear();
+    if (slot >= 0 && read_book(h, slot, out.networks)) active_book = slot;
+    // A damaged list must never revive a forgotten SSID from another slot.
+  }
+  return true;
+}
+bool save_wifi_profiles(const WifiProfiles &book) {
+  std::lock_guard<std::mutex> guard(secret_lock);
+  Handle h;
+  return active_book >= 0 && h.open(SecretPartition, Write) &&
+         write_book(h, active_book, book);
 }
 bool provision_agent(const std::string &payload) {
   AgentConfig config;
   std::string error;
-  if (!decode_config(payload, config, error))
-    return false;
+  if (!decode_config(payload, config, error)) return false;
+  auto o = parse(payload);
+  if (!o || field(o.get(), "_wifi_slot")) return false;
+  std::lock_guard<std::mutex> guard(secret_lock);
   Handle h;
-  return init_secrets() && h.open(SecretPartition, Write) &&
-         h.save("config", payload);
+  if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
+  auto old = h.blob("config", AgentConfig::Limit);
+  if (old.empty() && !missing(h, "config")) return false;
+  auto prev = parse(old);
+  if (!old.empty() && !prev) return false;
+  int slot = selector(prev.get());
+  // An explicit array replaces the list. A legacy single entry only updates
+  // that network. A USB edit of just the services preserves the phone's list.
+  if (!field(field(o.get(), "wifi"), "networks")) {
+    WifiProfiles book;
+    if (slot >= 0) {
+      if (!read_book(h, slot, book)) return false;
+    } else if (!old.empty()) {
+      AgentConfig legacy;
+      if (slot != -1 || !decode_config(old, legacy, error)) return false;
+      book = std::move(legacy.networks);
+    }
+    if (!config.networks.empty() && !prefer_network(book, config.networks[0]))
+      return false;
+    config.networks = std::move(book);
+  }
+  mbedtls_platform_zeroize(old.data(), old.size());
+  return install_config(h, o.get(), config.networks, slot);
 }
 bool forget_agent_credentials() {
+  std::lock_guard<std::mutex> guard(secret_lock);
   Handle h;
-  if (!init_secrets() || !h.open(SecretPartition, Write))
-    return false;
-  for (const char *key : {"config", "credentials"}) {
+  if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
+  active_book = -1;
+  for (const char *key : {"config", "credentials", "wifi0", "wifi1"}) {
     auto r = nvs_erase_key(h.value, key);
-    if (r != ESP_OK && r != ESP_ERR_NVS_NOT_FOUND)
-      return false;
+    if (r != ESP_OK && r != ESP_ERR_NVS_NOT_FOUND) return false;
   }
   return nvs_commit(h.value) == ESP_OK;
 }
@@ -155,7 +265,7 @@ bool legacy_for_migration(std::string &out) {
     return false;
   Handle h;
   auto err =
-      nvs_open_from_partition(DataPartition, Namespace, ReadOnly, &h.value);
+      nvs_open_from_partition(DataPartition, Namespace, NVS_READONLY, &h.value);
   if (err == ESP_ERR_NVS_NOT_FOUND) {
     out.clear();
     return true;
