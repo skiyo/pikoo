@@ -11,6 +11,7 @@
 #include "platform/esp32/main/wl_pages.hpp"
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -429,36 +430,53 @@ void file_test(const S &root) {
   puts("1,000 files, tamper, key isolation, interrupted write, photo and "
        "deletion passed");
 }
-void interruption_test(const S &path) {
+// Re-exec before opening SQLite so the interrupted writer cannot inherit
+// the parent process's initialized SQLite runtime or filesystem locks.
+[[noreturn]] void interrupted_writer(const S &path, int limit) {
+  sqlite3 *db = nullptr;
+  if (sqlite3_open(path.c_str(), &db) != SQLITE_OK)
+    _exit(1);
+  if (sqlite3_exec(db,
+                   "PRAGMA journal_mode=PERSIST;PRAGMA "
+                   "synchronous=FULL;PRAGMA cache_size=4;BEGIN IMMEDIATE;",
+                   nullptr, nullptr, nullptr))
+    _exit(2);
+  for (int j = 0; j < limit; ++j) {
+    auto sql = "DELETE FROM memories WHERE seq BETWEEN " +
+               std::to_string(j * 40) + " AND " +
+               std::to_string((j + 1) * 40);
+    if (sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr))
+      _exit(3);
+  }
+  if (sqlite3_db_cacheflush(db) != SQLITE_OK)
+    _exit(4);
+  _exit(0);
+}
+
+void interruption_test(const S &path, const char *program) {
   // Kill a process after spilling pages of an uncommitted transaction. This
   // tests SQLite recovery on the host, not real flash controller power loss.
   unsigned seed = 42;
   for (int i = 0; i < 100; ++i) {
     int limit = 1 + rand_r(&seed) % 40;
+    const auto count = std::to_string(limit);
     pid_t pid = fork();
     assert(pid >= 0);
     if (!pid) {
-      sqlite3 *db = nullptr;
-      if (sqlite3_open(path.c_str(), &db) != SQLITE_OK)
-        _exit(1);
-      if (sqlite3_exec(db,
-                       "PRAGMA journal_mode=PERSIST;PRAGMA "
-                       "synchronous=FULL;PRAGMA cache_size=4;BEGIN IMMEDIATE;",
-                       nullptr, nullptr, nullptr))
-        _exit(2);
-      for (int j = 0; j < limit; ++j) {
-        auto sql = "DELETE FROM memories WHERE seq BETWEEN " +
-                   std::to_string(j * 40) + " AND " +
-                   std::to_string((j + 1) * 40);
-        if (sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr))
-          _exit(3);
-      }
-      if (sqlite3_db_cacheflush(db) != SQLITE_OK)
-        _exit(4);
-      _exit(0);
+      execl(program, program, "--interrupt", path.c_str(), count.c_str(),
+            static_cast<char *>(nullptr));
+      _exit(127);
     }
-    int status;
-    assert(waitpid(pid, &status, 0) == pid && status == 0);
+    int status = 0;
+    pid_t waited;
+    do {
+      waited = waitpid(pid, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited != pid || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+      fprintf(stderr, "Interrupted writer round %d, wait=%d status=%d error=%d\n",
+              i, int(waited), status, waited < 0 ? errno : 0);
+      abort();
+    }
     SqlMemory db;
     assert(db.open(path.c_str(), false));
     StoreOp q(StoreOp::Check);
@@ -691,13 +709,16 @@ static void flash_page_test() {
 }
 
 
-int main(int, char **argv) {
+int main(int argc, char **argv) {
+  if (argc == 4 && S(argv[1]) == "--interrupt")
+    interrupted_writer(argv[2], std::atoi(argv[3]));
+  assert(argc == 2);
   flash_page_test();
   auto dir = S(argv[1]);
   fixture::test(dir + "/pictures.db");
   task_test(dir);
   budget_test(dir + "/budget.db");
   sql_test(dir + "/agent.db");
-  interruption_test(dir + "/agent.db");
+  interruption_test(dir + "/agent.db", argv[0]);
   file_test(dir + "/PIKOO");
 }
