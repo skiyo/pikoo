@@ -263,7 +263,8 @@ struct VoiceWave {
   int64_t last_us = 0;
 
   void update(View &view, float level, int64_t us) {
-    view.phase = view.ui.talking ? (us / 120000) % 16 : 0;
+    view.phase = (view.ui.talking || view.screen == Screen::Sending)
+                     ? (us / 120000) % 16 : 0;
     const std::string_view title(view.title.data());
     const bool talking = title == "SPEAKING";
     const bool thinking = title == "THINKING";
@@ -327,6 +328,66 @@ inline uint16_t wave_pixel(Point p, Panel size, const View &view) {
   return blend(Background, color, d < 16 ? 2 * (17 - d) : 2);
 }
 
+// Only the small badge changes while a reviewed photo is being sent.
+// The status header, cancel target and image stay fixed.
+constexpr Rect transfer_panel(Panel size) {
+  return landscape(size) ? Rect{246, 33, 56, 70} : Rect{16, 237, 56, 70};
+}
+inline bool transfer_only(const View &before, const View &after) {
+  if (after.screen != Screen::Sending || before.screen != Screen::Sending ||
+      before.sample || after.sample)
+    return false;
+  View changed = before;
+  changed.phase = after.phase;
+  changed.ui.transfer = after.ui.transfer;
+  changed.ui.percent = after.ui.percent;
+  return changed == after;
+}
+
+// Clockwise from twelve o'clock, 64 sectors. Called on the annulus only.
+constexpr int sector(int x, int y) {
+  const int u = mag(x), v = mag(y);
+  const int a = u <= v ? (v ? (8 * u + v / 2) / v : 0)
+                       : 16 - (8 * v + u / 2) / u;
+  const int b = y > 0 ? 32 - a : a;
+  return (x < 0 ? 64 - b : b) & 63;
+}
+
+inline uint16_t transfer_pixel(Point p, Panel size, const View &v) {
+  const auto panel = transfer_panel(size);
+  if (!panel.contains(p)) return Rail;
+  const int x = p.x - panel.x - 28, y = p.y - panel.y - 28;
+  const auto stage = v.ui.transfer;
+  const bool sending = stage == Transfer::Uploading;
+  const bool looking = stage == Transfer::Recognizing;
+  const auto ink = looking ? Gold : sending ? Accent : Blue;
+  // Completed stages become mint dots. The active one is a wider pill.
+  if (y >= 32) {
+    for (int i = 0; i != 3; ++i) {
+      const bool current = i == int(stage);
+      const int dx = std::max(0, mag(x - 16 * (i - 1)) - (current ? 4 : 0));
+      if (dx * dx + (y - 36) * (y - 36) <= 9)
+        return current ? ink : i < int(stage) ? Accent : Key;
+    }
+    return Rail;
+  }
+  const int r = x * x + y * y;
+  if (r > 20 * 20 && r <= 25 * 25) {
+    const int tick = sector(x, y);
+    if (sending)
+      return tick < (v.ui.percent * 64 / 100) ? Accent : Key;
+    // Indeterminate phases signal activity, never a guessed percentage.
+    const int age = (4 * int(v.phase) + 64 - tick) & 63;
+    return age < 5 ? ink : age < 17 ? blend(Key, ink, 17 - age) : Key;
+  }
+  if (r <= 16 * 16) {
+    const int lift = sending ? (mag(int(v.phase) - 8) / 2 - 2) : 0;
+    if (mark(looking ? 'i' : sending ? 'h' : 'W', x, y + lift))
+      return ink;
+  }
+  return Rail;
+}
+
 inline uint16_t controls(Point p, Panel size, const View &view) {
   const bool wide = landscape(size);
   if (p.y < 26)
@@ -362,11 +423,7 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
     return key_pixel(p, button(size, view.screen, key), char(key), view);
   const int x = p.x - (wide ? 274 : 44);
   if (view.screen == Screen::Sending) {
-    int y = p.y - (wide ? 69 : 274), r = x * x + y * y;
-    if (mark('h', x, y))
-      return Accent;
-    if (r > 350 && r <= 520)
-      return (x < 0 && y < 0) ? Key : Accent;
+    return transfer_pixel(p, size, view);
   } else if (view.screen == Screen::Review) {
     int dx = p.x - (wide ? 265 : 74), dy = p.y - (wide ? 157 : 306);
     auto color = view.fade ? Gold : Muted;

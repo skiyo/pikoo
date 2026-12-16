@@ -56,7 +56,9 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
   bool reusable = false;
   const char *stage = "connect";
   int transport_code = 0, header_status = 0;
+  const auto body_bytes = r.body.size() + (image.data ? image.extra_bytes() : 0);
   size_t sent_bytes = 0;
+  uint8_t reported = 0;
   std::string wire =
       "POST " + url.path + " HTTP/1.1\r\nHost: " + host +
       "\r\nContent-Type: application/json\r\nAccept: "
@@ -64,7 +66,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
       "keep-alive\r\n" +
       (r.authorization.empty() ? ""
                                : "Authorization: " + r.authorization + "\r\n") +
-      "Content-Length: " + std::to_string(r.body.size() + (image.data ? image.extra_bytes() : 0)) + "\r\n\r\n";
+      "Content-Length: " + std::to_string(body_bytes) + "\r\n\r\n";
   auto now = uint64_t(esp_timer_get_time() / 1000);
   int timeout =
       now < r.deadline ? int(std::min<uint64_t>(r.deadline - now, 15000)) : 0;
@@ -91,12 +93,20 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
         // the HTTP request or advancing the cursor on a zero return.
         sent += count;
         sent_bytes += count;
+        if (progress && count && body_bytes && sent_bytes > wire.size()) {
+          const auto written = sent_bytes - wire.size();
+          const auto percent = uint8_t(100 * written / body_bytes);
+          if (percent > reported && written < body_bytes) {
+            reported = percent;
+            progress(r.token, percent);
+          }
+        }
       }
       return true;
     };
-    if (progress) progress(r.token, false);
+    if (progress) progress(r.token, 0);
     if (send(wire) && send(r.body) && (!image.data || image.write(send))) {
-      if (progress) progress(r.token, true);
+      if (progress) progress(r.token, 100);
       stage = "read";
       HttpResponse response;
       char buffer[2048];

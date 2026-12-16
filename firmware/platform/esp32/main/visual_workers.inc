@@ -226,6 +226,18 @@ void graphics_task(void *) {
         scene.screen = photo.stage == PhotoStage::Sending
                            ? board::lcd147::Screen::Sending : board::lcd147::Screen::Review;
         scene.status = photo.message;
+        if (photo.stage == PhotoStage::Sending) {
+          using board::lcd147::Transfer;
+          const auto stage = vision_stage.load();
+          scene.ui.transfer = stage == VisionStage::WaitingResult ||
+                                      stage == VisionStage::Completed
+                                  ? Transfer::Recognizing
+                              : stage == VisionStage::Uploading
+                                  ? Transfer::Uploading
+                                  : Transfer::Connecting;
+          if (scene.ui.transfer == Transfer::Uploading)
+            scene.ui.percent = vision_percent;
+        }
         if (photo.stage == PhotoStage::Review) {
 #if PIKOO_HAS_SD
           scene.save_ready = current_card() && photo_disk != Mark::Busy &&
@@ -292,7 +304,8 @@ void graphics_task(void *) {
       if (photo.stage == PhotoStage::Review ||
           photo.stage == PhotoStage::Answer ||
           photo.stage == PhotoStage::Sending) {
-        unsigned refresh = !displayed ? 150 : scene.ui.talking ? 120 : 0;
+        unsigned refresh = !displayed ? 150 :
+            (photo.stage == PhotoStage::Sending || scene.ui.talking) ? 120 : 0;
         if (photo.stage == PhotoStage::Review && !scene.fade && !reduced_light)
           refresh = 100;
         park_page(refresh, photo.stage != PhotoStage::Sending);

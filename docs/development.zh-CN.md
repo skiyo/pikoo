@@ -75,6 +75,7 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 c++ -std=c++17 -O2 -Ifirmware/plugins/display firmware/simulator/photo-screen.cpp \
   $(pkg-config --cflags --libs cairo) -o /tmp/pikoo-screen
 /tmp/pikoo-screen /tmp/pikoo-screens.png
+/tmp/pikoo-screen /tmp/pikoo-progress.png --progress
 ```
 
 ## 定向验证与真实语音

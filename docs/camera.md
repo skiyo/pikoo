@@ -21,6 +21,8 @@ Live uses the observation in RAM for immediate follow-ups. To protect audio play
 | Ask about the photo | Tap K3 after review | Tap × while sending to cancel. Bytes already sent cannot be recalled. |
 | Take another | Tap the camera on the result screen | Return to preview. An existing call continues. |
 
+After K3 confirmation, three markers advance from left to right. A blue Wi-Fi symbol with a moving light means connecting. The mint ring around the arrow fills as the device writes the request body. A gold eye with a moving light means the upload is complete and the model has yet to reply. Tap × to cancel during any of these stages.
+
 The picture stays visible. A green check confirms a card copy. A gold star confirms a committed memory. A red exclamation mark signals a failure for that destination. Ask follow-ups after Live speaks. The red mic signals real audio upload. Standalone preparation sends synthetic silence.
 
 ```mermaid

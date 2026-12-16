@@ -15,7 +15,9 @@ public:
   bool connected() const { return connection.transport != nullptr; }
   // Established connections serving an exchange, excluding idle keep-alives.
   static unsigned active() { return active_.load(); }
-  using Notify = void (*)(uint64_t token, bool reading);
+  // Percentage of the request body accepted by the local transport.
+  // 100 means waiting for the server, never successful recognition.
+  using Notify = void (*)(uint64_t token, uint8_t percent);
   HttpResult request(const HttpRequest &, const NetworkConfig &,
                      const std::atomic<uint64_t> &current,
                      const std::atomic<uint64_t> &scope,

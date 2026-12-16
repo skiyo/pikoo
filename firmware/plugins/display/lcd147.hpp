@@ -24,15 +24,19 @@ enum class Screen {
   WifiSetup
 };
 enum class Mark : uint8_t { None, Busy, Good, Failed };
+enum class Transfer : uint8_t { Connecting, Uploading, Recognizing };
 struct Overlay {
   char pressed = 0;
   uint8_t tiles = 0, stars = 0, target = 0;
   Mark stored = Mark::None, remembered = Mark::None;
   bool talking = false;
+  Transfer transfer = Transfer::Connecting;
+  uint8_t percent = 0;
   bool operator==(const Overlay &o) const {
     return pressed == o.pressed && tiles == o.tiles && stars == o.stars &&
            target == o.target && stored == o.stored &&
-           remembered == o.remembered && talking == o.talking;
+           remembered == o.remembered && talking == o.talking &&
+           transfer == o.transfer && percent == o.percent;
   }
 };
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional host-only contact sheet. Synthetic scenes are the only images.
-// Pass the output PNG path. No device, service, media framework or GUI.
+// Pass the output PNG path and optionally --progress. No hardware or services.
 #include "lcd147_render.hpp"
 
 #include "lcd147.hpp"
@@ -14,8 +14,7 @@
 using namespace board::lcd147;
 using C = unsigned;
 using D = double;
-const C white = 0xfffdf6, muted = 0xb8c7cd, black = 0x111b27, mint = 0x7ce3bf,
-        gold = 0xffcd65, navy = 0x111e30, teal = 0x0c272b, ink = 0x182b3a;
+const C white = 0xfffdf6, ink = 0x182b3a;
 const D pi = 3.141592654;
 cairo_t *g;
 void c(C x) {
@@ -173,7 +172,7 @@ void fixtures() {
     cairo_surface_destroy(surface);
   }
 }
-void pass(int i) {
+void pass(int i, Transfer stage = Transfer::Uploading) {
   using namespace board::lcd147::render;
   const auto size = panel(90);
   const Screen stages[] = {Screen::Preview, Screen::Review,  Screen::Sending,
@@ -187,6 +186,10 @@ void pass(int i) {
   v.save_ready = true;
   v.microphone = i == 5 || i == 8;
   v.ui.talking = i == 3;
+  if (i == 2) {
+    v.ui.transfer = stage;
+    v.ui.percent = 43;
+  }
   v.ui.stored = i == 3 ? Mark::Good : Mark::None;
   v.ui.remembered = Mark::Good;
   v.ui.stars = 5;
@@ -222,9 +225,10 @@ void pass(int i) {
   cairo_surface_destroy(screen);
 }
 int main(int argc, char **argv) {
-  assert(argc == 2);
+  const bool progress = argc == 3 && std::string_view(argv[2]) == "--progress";
+  assert(argc == 2 || progress);
   fixtures();
-  const int W = 1060, H = 940;
+  const int W = 1060, H = progress ? 235 : 940;
   auto paper = cairo_image_surface_create(CAIRO_FORMAT_RGB24, W * 2, H * 2);
   g = cairo_create(paper);
   cairo_scale(g, 2, 2);
@@ -233,7 +237,7 @@ int main(int argc, char **argv) {
   box(0, 0, W, H, 0, 0xf2f4f6);
   const char *s[] = {"01   取景  /  点白圈或按 K3",
                      "02   复核  /  按 K3 确认识图",
-                     "03   识图中  /  可取消",
+                     "03   上传中  /  可取消",
                      "04   已保存并记住  /  语音讲解",
                      "05   相册  /  点选一张照片",
                      "06   看图聊天  /  长按 K1 开启或结束",
@@ -243,15 +247,19 @@ int main(int argc, char **argv) {
                      "10   思考中",
                      "11   正在说",
                      "12   网络异常"};
-  for (int j = 0; j < 12; j++) {
+  const char *steps[] = {"01   连接服务", "02   上传照片", "03   等待识别"};
+  for (int j = 0; j < (progress ? 3 : 12); j++) {
     int x = 23 + 347 * (j % 3), y = 45 + 232 * (j / 3);
-    label(x, y - 17, 14, s[j], ink, true);
+    label(x, y - 17, 14, progress ? steps[j] : s[j], ink, true);
     box(x - 4, y - 4, 328, 180, 12, 0x080e18);
     cairo_save(g);
     cairo_translate(g, x, y);
     cairo_rectangle(g, 0, 0, 320, 172);
     cairo_clip(g);
-    pass(j);
+    if (progress)
+      pass(2, static_cast<Transfer>(j));
+    else
+      pass(j);
     cairo_restore(g);
   }
   assert(cairo_status(g) == CAIRO_STATUS_SUCCESS);

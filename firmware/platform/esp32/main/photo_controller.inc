@@ -237,6 +237,7 @@ void send_photo(uint32_t revision, uint64_t at) {
 #endif
   ++photo_sends;
   photo_confirmed_at = at;
+  vision_percent = 0;
   vision_stage = VisionStage::WaitingNetwork;
   cancel_summary();
   vision_radio = true;

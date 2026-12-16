@@ -71,7 +71,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 `vision_stage` follows `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result`. Terminal values are `completed`, `failed` and `cancelled`. `idle` means no active workflow. Encoding streams during upload, so the intermediate states are not independent timers. A poll can miss a short transition.
 
-In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. `vision_queue_ms` measures the wait for HTTP admission. `vision_uploaded` marks the end of the local request write. The server may still reject it. The other `_ms` events report time since confirmation. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
+In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. `vision_queue_ms` measures the wait for HTTP admission. `vision_uploading` marks the start of the write. During upload, `status` reports the fraction of the request body written locally in `vision_upload_percent`. `vision_uploaded` marks the end of the local request write. The server may still reject it. The other `_ms` events report time since confirmation. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
 
 ## Memory and files
 

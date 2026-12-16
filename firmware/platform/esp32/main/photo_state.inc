@@ -48,6 +48,7 @@ std::atomic<uint32_t> vision_cancels{0}, vision_stale{0}, vision_reuse{0},
     vision_connects{0}, vision_latency{0}, vision_first_voice{0},
     vision_deferred{0}, preview_fps_x10{0};
 std::atomic<VisionStage> vision_stage{VisionStage::Idle};
+std::atomic<uint8_t> vision_percent{0};
 std::optional<pikoo::VisionResult> photo_answer;
 bool vision_radio = false; // session task owns both radio users
 bool session_radio = false;

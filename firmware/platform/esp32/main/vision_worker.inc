@@ -74,11 +74,20 @@ void vision_task(void *) {
       if (request.token && job.image && vision_token == id) {
         auto reply = client.request(request, agent_config.network, vision_token,
             vision_scope, {job.image->jpeg.get(), job.image->bytes},
-            [](uint64_t token, bool reading) {
-              std::lock_guard<std::mutex> lock(vision_mutex);
-              if (vision_token != token) return;
-              vision_stage = reading ? VisionStage::WaitingResult : VisionStage::Uploading;
-              if (reading) history.note(now(), "vision_uploaded");
+            [](uint64_t token, uint8_t percent) {
+              {
+                std::lock_guard<std::mutex> lock(vision_mutex);
+                if (vision_token != token) return;
+                vision_percent = percent;
+                vision_stage = percent == 100 ? VisionStage::WaitingResult
+                                              : VisionStage::Uploading;
+              }
+              // Wake the panel for transitions only. It samples the current
+              // percentage on its animation tick, never for every TCP write.
+              if (percent == 0 || percent == 100) {
+                history.note(now(), percent ? "vision_uploaded" : "vision_uploading");
+                signal_display();
+              }
             });
         result.http_status = reply.status;
         if (vision_token == id)

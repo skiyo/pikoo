@@ -264,6 +264,58 @@ int main() {
         for (int y = 48; y < size.height; ++y)
           assert(pixel(v, 270, y) == Background);
     }
+    // All transfer feedback stays inside a single small non-interactive
+    // rectangle. A changed header or pressed cancel key must still repaint.
+    {
+      View base{angle, Screen::Sending, {}, {}, true, true, false};
+      auto badge = transfer_panel(size);
+      VoiceWave wave;
+      assert(sector(0, -22) == 0 && sector(22, 0) == 16 &&
+             sector(0, 22) == 32 && sector(-22, 0) == 48);
+      for (auto phase : {Transfer::Connecting, Transfer::Uploading, Transfer::Recognizing}) {
+        auto next = base;
+        next.ui.transfer = phase;
+        next.ui.percent = phase == Transfer::Uploading ? 50 : 0;
+        wave.update(next, 0, 480000);
+        assert(!(next == base) && transfer_only(base, next));
+        auto still = next;
+        wave.update(still, 0, 0);
+        int changed = 0;
+        for (int y = 0; y < size.height; ++y)
+          for (int x = 0; x < size.width; ++x) {
+            const Point p{x, y};
+            if (badge.contains(p)) {
+              assert(!area.contains(p) && !hit(size, Screen::Sending, p));
+              changed += controls(p, size, next) != controls(p, size, still);
+            } else {
+              assert(controls(p, size, next) == controls(p, size, base));
+            }
+          }
+        assert(changed > 0);
+        next.ui.pressed = 'x';
+        assert(!transfer_only(base, next));
+        next.ui.pressed = 0;
+        next.wifi = false;
+        assert(!transfer_only(base, next));
+      }
+      base.ui.transfer = Transfer::Uploading;
+      int previous = 0;
+      for (int percent = 0; percent <= 100; ++percent) {
+        base.ui.percent = percent;
+        int lit = 0, total = 0;
+        for (int y = -25; y <= 25; ++y)
+          for (int x = -25; x <= 25; ++x) {
+            const int r = x*x + y*y;
+            if (r <= 400 || r > 625) continue;
+            ++total;
+            lit += controls({badge.x + 28 + x, badge.y + 28 + y}, size, base) == Accent;
+          }
+        assert(lit >= previous && (percent || !lit));
+        if (percent == 50) assert(lit * 2 == total);
+        if (percent == 100) assert(lit == total);
+        previous = lit;
+      }
+    }
     for (Screen state : {Screen::Preview, Screen::Review, Screen::Sending,
                          Screen::Answer, Screen::Status}) {
       View view{angle, state, {}, {}, true, true, false};

@@ -119,6 +119,8 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "camera_http_status", photo_http_status);
   cJSON_AddNumberToObject(status.get(), "photo_silence_frames", photo_silence_frames);
   cJSON_AddStringToObject(status.get(), "vision_stage", name(vision_stage.load()));
+  if (vision_stage == VisionStage::Uploading)
+    cJSON_AddNumberToObject(status.get(), "vision_upload_percent", vision_percent.load());
   cJSON_AddBoolToObject(status.get(), "vision_worker", vision_handle != nullptr);
   cJSON_AddNumberToObject(status.get(), "vision_stack_free",
                          vision_handle ? uxTaskGetStackHighWaterMark(vision_handle) : 0);

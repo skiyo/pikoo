@@ -75,6 +75,7 @@ The optional [screen simulator](../firmware/simulator/photo-screen.cpp) uses syn
 c++ -std=c++17 -O2 -Ifirmware/plugins/display firmware/simulator/photo-screen.cpp \
   $(pkg-config --cflags --libs cairo) -o /tmp/pikoo-screen
 /tmp/pikoo-screen /tmp/pikoo-screens.png
+/tmp/pikoo-screen /tmp/pikoo-progress.png --progress
 ```
 
 ## Targeted checks and real speech

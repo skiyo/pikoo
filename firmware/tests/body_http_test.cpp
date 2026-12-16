@@ -22,6 +22,21 @@ int attempts = 0, mode = 0;
 int64_t clock_us = 1000000;
 std::atomic<uint64_t> token{1}, scope{1};
 std::vector<std::string> wires;
+std::vector<uint8_t> progress;
+size_t expected_body = 0;
+void check_progress(uint64_t id, uint8_t percent) {
+  assert(id == token && percent <= 100);
+  if (progress.empty()) {
+    assert(percent == 0);
+  } else {
+    assert(percent > progress.back());
+    auto split = wires.front().find("\r\n\r\n");
+    assert(split != std::string::npos);
+    const size_t accepted = wires.front().size() - split - 4;
+    assert(percent == 100 * accepted / expected_body);
+  }
+  progress.push_back(percent);
+}
 } // namespace
 int64_t esp_timer_get_time() { return clock_us; }
 int esp_transport_destroy(esp_transport_handle_t t) {
@@ -50,6 +65,11 @@ int esp_transport_write(esp_transport_handle_t t, const char *p, int n, int time
     n = 1024;
   }
   std::lock_guard<std::mutex> guard(mock_mutex);
+  if (mode == 9) {
+    // Simulate partial writes followed by a disconnect mid-body.
+    if (wires.front().size() >= 100000) return -1;
+    n = std::min(n, 317);
+  }
   wires[t->attempt - 1].append(p, n);
   return n;
 }
@@ -128,13 +148,20 @@ int main() {
   r.body = "prefix";
   r.scope = scope;
   r.retry_transport = true;
-  for (int m : {5, 6}) {
+  expected_body = r.body.size() + jpeg.extra_bytes();
+  for (int m : {5, 6, 9}) {
     mode = m;
     attempts = 0;
     wires.clear();
     clock_us = 1000000;
-    auto result = client.request(r, {}, token, scope, jpeg);
+    progress.clear();
+    auto result = client.request(r, {}, token, scope, jpeg, check_progress);
     assert(attempts == 1 && result.status == (mode == 5 ? 200 : 0));
+    if (m == 9) {
+      assert(progress.size() > 1 && progress.back() < 100);
+      continue;
+    }
+    assert(progress.size() == 101 && progress.back() == 100);
     auto begin = wires.front().find("\r\n\r\n") + 4;
     assert(wires.front().size() - begin == r.body.size() + jpeg.extra_bytes());
     assert(wires.front().find("Content-Length: " + std::to_string(wires.front().size() - begin)

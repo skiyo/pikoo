@@ -323,6 +323,9 @@ bool draw(const Scene &scene) {
     region = {0, size.height / 2 - WaveRadius, size.width, 2 * WaveRadius};
   else if (image_only)
     region = viewport(size);
+  else if (previous && scene.frame_id && previous_frame == scene.frame_id &&
+           transfer_only(*previous, view))
+    region = transfer_panel(size);
   else if (previous && previous->rotation == angle &&
            previous_frame == scene.frame_id &&
            previous->screen == view.screen && landscape(size) &&
