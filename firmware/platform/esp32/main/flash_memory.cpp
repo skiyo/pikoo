@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "nvs_flash.h"
 #include "wear_levelling.h"
 #include "wl_pages.hpp"
@@ -139,7 +140,13 @@ void worker(void *) {
     if (job->boot)
       job->ok = mount(db);
     else if (healthy) {
+      // Only photo jobs are asynchronous. Yield to the viewfinder (2)
+      // and audio during FULL-sync writes, without lowering the priority
+      // of reads or synchronous commands waiting for a receipt.
+      const auto priority = uxTaskPriorityGet(nullptr);
+      if (job->notify) vTaskPrioritySet(nullptr, 1);
       job->ok = db.run(job->op);
+      if (job->notify) vTaskPrioritySet(nullptr, priority);
       if (job->ok && job->op.mode == StoreOp::Apply)
         dirty = true;
       // Require a fresh session and empty RAM after USB replacement.

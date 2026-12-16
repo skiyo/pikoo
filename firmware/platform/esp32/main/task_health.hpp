@@ -16,6 +16,33 @@ struct TaskPulse {
     return elapsed > int32_t(limit);
   }
 };
+// Only the session task owns the probe. Flash commits can preempt a
+// PSRAM-backed display task in the middle of a frame. Give it a chance to
+// complete a strip before latching a permanent fault. A wedged DMA transfer
+// still has the much shorter, independent timeout in the panel driver.
+class DisplayWatch {
+public:
+  enum State { Current, Probe, Waiting, Stalled, Recovered };
+  State check(const TaskPulse &pulse, uint64_t ms, bool writing) {
+    if (!pulse.late(ms, 2500)) {
+      const bool recovered = probing_;
+      probing_ = false;
+      return recovered ? Recovered : Current;
+    }
+    if (!probing_) {
+      probing_ = true;
+      retry_at_ = ms + 500;
+      return Probe;
+    }
+    if (pulse.late(ms, 8000)) return Stalled;
+    if (writing) retry_at_ = ms + 500;
+    return ms >= retry_at_ ? Stalled : Waiting;
+  }
+private:
+  bool probing_ = false;
+  uint64_t retry_at_ = 0;
+};
+
 struct TaskHealth {
   TaskPulse capture, processing, playback, sender, display, live_rx, session;
   std::atomic<uint32_t> failures{0};

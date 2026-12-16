@@ -202,7 +202,7 @@ void finish(int status = 200) {
   vision_completed = response;
   tick_photo(++clock_ms, false);
 }
-void offer_and_play(bool cold) {
+void offer_and_play(bool cold, bool lose_panel = false) {
   const auto n = sent.size();
   tick_photo_voice(++clock_ms, false);
   tick_photo_voice(++clock_ms, false);
@@ -227,6 +227,14 @@ void offer_and_play(bool cold) {
   observation_played = chunk.observation;
   tick_photo_voice(clock_ms, true);
   assert(vision_first_voice != 0 && photo_voice.first_voice);
+  if (lose_panel) {
+    const auto before = uploads;
+    display_ready = false;
+    clock_ms += 24;
+    tick_photo(clock_ms, false);
+    assert(photo_answer && voice_connected && photo_voice.submitted);
+    assert(uploading != cold && uploads == before);
+  }
   if (cold) {
     // A complete answer can still be in the speaker at the old 15s cutoff.
     clock_ms = photo_voice.submitted + 15005;
@@ -394,7 +402,13 @@ int main() {
     finish();
     assert(photo_voice.defers_idle(false, true));
     if (!live_first) cold_ready();
-    offer_and_play(true);
+    offer_and_play(true, live_first);
+    if (live_first) {
+      // Keep the idle boundary relative to the exact drain timestamp.
+      tick_photo(clock_ms, false);
+      assert(voice_connected && uploading && photo_answer);
+      display_ready = true;
+    }
     assert(!photo_voice.defers_idle(false, true)); // result page stays open
     reset_photo();
     assert(round_network && uploading);

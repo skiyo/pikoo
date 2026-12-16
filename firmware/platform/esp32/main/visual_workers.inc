@@ -156,6 +156,7 @@ void graphics_task(void *) {
         PowerManager::Lease panel(power, PowerManager::Display);
         return board::lcd147::draw(frame);
       };
+      scene.strip_done = [] { health.display.beat(now()); };
       scene.level = input.level;
       scene.ui.pressed = pressed_control;
 #if PIKOO_WIFI_SETUP

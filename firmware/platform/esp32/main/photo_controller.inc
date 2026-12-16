@@ -371,7 +371,14 @@ void tick_photo_voice(uint64_t at, bool playing) {
 }
 
 void tick_photo(uint64_t at, bool disconnected) {
-  if ((!photo_screen_ready() || local_wake_test()) && photo_flow.stage() != PhotoStage::Idle) {
+  // A completed, confirmed observation belongs to the current Live
+  // conversation. Losing the display must not hang up mid-syllable. Before
+  // completion the display remains mandatory, including for every retry.
+  const bool speaking_answer = photo_flow.stage() == PhotoStage::Answer &&
+      photo_answer && voice_connected && !photo_voice.blocked && !disconnected &&
+      !muted && !voice_exit && !stop_request;
+  if (photo_flow.stage() != PhotoStage::Idle &&
+      (local_wake_test() || (!photo_screen_ready() && !speaking_answer))) {
     reset_photo();
     return;
   }

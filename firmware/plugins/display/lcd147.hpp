@@ -63,6 +63,7 @@ struct Scene {
   Overlay ui{};
   Frame tiles[4]{};
   const SetupCode *setup_code = nullptr;
+  void (*strip_done)() = nullptr; // Graphics task, after DMA releases the buffer.
 };
 
 struct Panel {

@@ -141,6 +141,9 @@ static bool setup_tick(uint64_t at) {
 #endif
 void session_task(void *) {
   uint32_t usb_memory_counter = 0;
+#if PIKOO_HAS_DISPLAY
+  DisplayWatch display_watch;
+#endif
 #if PIKOO_HAS_CAMERA
   bool camera_stalled = false;
 #endif
@@ -173,7 +176,15 @@ void session_task(void *) {
       }
     }
 #if PIKOO_HAS_DISPLAY
-    if (display_ready && health.display.late(check_at, 2500)) {
+    const auto display_check = display_watch.check(
+        health.display, check_at, (power.reasons() & PowerManager::Database) != 0);
+    if (display_ready && display_check == DisplayWatch::Probe) {
+      history.note(check_at, "display_late", int(power.reasons()));
+      if (graphics_handle) xTaskNotifyGive(graphics_handle);
+    }
+    if (display_ready && display_check == DisplayWatch::Recovered)
+      history.note(check_at, "display_resumed");
+    if (display_ready && display_check == DisplayWatch::Stalled) {
       // Isolate the backlight independently of SPI and its DMA buffers.
 #if PIKOO_DRIVER_JD9853
       board::lcd147::isolate_display();

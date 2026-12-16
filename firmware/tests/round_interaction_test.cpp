@@ -3,6 +3,7 @@
 #include "camera_plugin.hpp"
 #include "ov5xxx.hpp"
 #include "photo_flow.hpp"
+#include "task_health.hpp"
 #include "hardware_profile.hpp"
 #include "pikoo_button.hpp"
 #include <cassert>
@@ -397,7 +398,32 @@ void simulate_shutter() {
             << " shutter, ringback, greeting gate, inactivity and camera readiness\n";
 }
 
+void test_display_progress() {
+  DisplayWatch watch;
+  TaskPulse display;
+  for (const auto start : {0ULL, 0xfffffff0ULL}) {
+    display.beat(start);
+    assert(watch.check(display, start + 2500, false) == DisplayWatch::Current);
+    assert(watch.check(display, start + 2501, true) == DisplayWatch::Probe);
+    assert(watch.check(display, start + 5000, true) == DisplayWatch::Waiting);
+    assert(watch.check(display, start + 5100, false) == DisplayWatch::Waiting);
+    display.beat(start + 5201);
+    assert(watch.check(display, start + 5200, false) == DisplayWatch::Recovered);
+    assert(watch.check(display, start + 8000, false) == DisplayWatch::Probe);
+    assert(watch.check(display, start + 8500, false) == DisplayWatch::Stalled);
+    display.park();
+    assert(watch.check(display, start + 15000, true) == DisplayWatch::Recovered);
+    assert(watch.check(display, start + 60000, false) == DisplayWatch::Current);
+    display.beat(start + 60001);
+    assert(watch.check(display, start + 63000, true) == DisplayWatch::Probe);
+    assert(watch.check(display, start + 68002, true) == DisplayWatch::Stalled);
+    display.beat(start + 68005);
+    assert(watch.check(display, start + 68005, false) == DisplayWatch::Recovered);
+  }
+}
+
 int main() {
+  test_display_progress();
   test_sensor_orientation();
   simulate_shutter();
   simulate_photo();

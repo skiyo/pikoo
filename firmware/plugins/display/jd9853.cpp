@@ -365,6 +365,7 @@ bool draw(const Scene &scene) {
         quarantined = false; // repaint from row zero on the next frame
       return false;
     }
+    if (scene.strip_done) scene.strip_done();
   }
   // A frame producer may overwrite the same buffer with its next image.
   previous = view;
