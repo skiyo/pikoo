@@ -10,7 +10,7 @@ An adult chooses the providers in [device configuration](docs/configuration.md).
 |---|---|
 | Say the wake phrase | The detector recognizes a phrase. It cannot authenticate a parent or identify a child. |
 | Ask Pikoo to remember a preference | Anyone using the device may recall the record. Relevant text can enter later model requests. Avoid private details. |
-| Review a photo | Anyone holding the device can confirm. Inspect the frame. Hold K2 to discard or tap K3 after review to send. |
+| Review a photo | Anyone holding the device can confirm. Inspect the frame. Hold K2 to discard or tap ✓ or K3 after review to send one image for analysis. |
 | Ask a web question | Query text goes to the selected provider. Check answers and sources together. |
 
 [Tool authorization](docs/capabilities.md) checks the latest request and the proposed action. It does not verify age or provide a separate parental account. Consider what each provider receives before enabling a service.
@@ -29,7 +29,7 @@ flowchart TD
     J["Photo under review"] -->|Confirmed JPEG and question| M
     M -->|Observation text| A
     A -->|Quoted result for narration| L
-    J -->|Save or successful analysis with permission| C["Card · readable files"]
+    J -->|Successful analysis with storage permission| C["Card · readable files"]
     A -->|Authorized finished work| C
     C -->|Pick one work and confirm reading| L
     D -->|USB| B["Private family export"]
@@ -42,7 +42,7 @@ flowchart TD
 | Wi-Fi names and passwords | Private Flash list. Whole-device backups may contain older values. | [Phone setup](docs/configuration.md#wifi-setup) uses local HTTP over a temporary WPA2 hotspot. Only names are listed. Saved passwords stay out of phone responses, model context and family exports. | Anyone with physical access to the buttons and display can edit networks. Protect the QR codes and remove unused networks. |
 | Instructions, household profile, credentials | Private configuration in Flash | Role instructions and relevant profile lines may enter requests. Credentials authenticate configured endpoints. | Replace the complete private configuration through USB. Voice cannot rewrite it. |
 | Saved facts, progress and lists | Shared SQLite records | Selected context to Live or reasoning. A selected city or query can go to Search. | Check ID and scope before forgetting. Disabling new notes keeps existing ones. |
-| Camera image | JPEG in RAM. Save or successful recognition writes to an authorized card. | Configured `llm` receives one confirmed JPEG and relevant question over HTTPS. | Use `files off` to stop new files. Browsing cannot resubmit an image. |
+| Camera image | JPEG in RAM. Successful recognition triggers an automatic save to an authorized card. | Configured `llm` receives one confirmed JPEG and relevant question over HTTPS. | Use `files off` to stop new files. Browsing cannot resubmit an image. |
 | Observations | With automatic memory on, screened detail, time and identifiers can enter SQLite and backups. Filters can miss private data. | During calls the selected observation can go to Live and relevant follow-ups to reasoning. | Use `memory auto off` to stop new automatic memories. Hold K1 to hang up. |
 | Authored work | Finished file on an authorized card | The LLM creates text. Reading a selected work sends it to Live after confirmation. | Confirm reading and deletion separately. |
 | Backups | Private files on the host | Anyone with access to a copy | Protect or retire copies independently. A full restore can revive deleted records. |
@@ -59,7 +59,7 @@ Explicit memory, activity notes and family lists live in onboard Flash. USB loca
 
 ### Camera and microphone controls on Audio Board
 
-- **Offline photo.** End any existing call. Hold K2 and tap K3 for a local still. Touch Save to make a readable card copy. Upload requires a separate K3 tap after 600 ms of full review.
+- **Offline review.** End an existing call. Hold K2, then tap the shutter or K3. Hold K2 again to discard the picture. The review checkmark sends the photo for analysis. It becomes active 600 ms after the entire picture appears. A fresh K3 press has the same effect.
 - **While chatting.** The mic may upload audio. Preview and review leave the 20-second farewell timer running. Hold K1 to end voice. Touch × during sending to stop analysis. Sent data cannot be recalled.
 - **Standalone analysis.** After confirmation the board may connect to vision and Live in parallel. Live receives synthetic silence until narration drains. Both services may charge. [Compare paths](docs/parallel-vision.md)
 - **After analysis.** Star and check indicate memory and file success respectively. Select one or both for removal and confirm with K3. Manage existing backups separately. [Manage files](docs/files.md)

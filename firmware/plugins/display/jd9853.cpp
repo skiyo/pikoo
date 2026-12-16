@@ -286,7 +286,6 @@ bool draw(const Scene &scene) {
                 view.agent.begin());
   view.ui = scene.ui;
   view.fade = scene.fade;
-  view.save_ready = scene.save_ready;
   std::copy_n(scene.buttons.begin(),
               std::min(scene.buttons.size(), view.buttons.size() - 1),
               view.buttons.begin());

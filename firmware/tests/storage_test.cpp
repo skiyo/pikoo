@@ -112,7 +112,9 @@ void test(const S &path) {
     current_record.entry.captured_at = 0;
     current_record.captured_ms = 1000;
     voice_open = true;
-    store_original(shot, generation);
+    // Capture/review alone must never queue a file. A successful observation
+    // starts exactly one save without an earlier manual download action.
+    assert(!queued && !transaction && !writes);
     archive_observation(shot, e, 1000 + 86400000);
     assert(writes == 1 && !transaction);
     finish_file(true);

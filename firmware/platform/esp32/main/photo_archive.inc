@@ -100,7 +100,7 @@ void archive_observation(const PhotoDisplay &shot,
   if (!shot.photo || r.token != shot.photo)
     return;
 #if PIKOO_HAS_SD
-  // Freeze the destination at confirmation. Never retry a failed manual write.
+  // Only store a new shot after successful analysis. Reuse signed album files.
   if (r.disk == Mark::None)
     store_original(shot, r.card);
 #else

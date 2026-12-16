@@ -60,7 +60,7 @@ Greeting failure keeps the microphone closed and returns to standby with brief a
 
 `display_health` and `camera_health` use `not_probed`, `ready`, `missing`, `fault`, `disabled` and `recovering`. Presence is a boolean only for ready or missing, otherwise null. The camera is probed on demand. A worker alone cannot establish that a sensor is present.
 
-For SKU 30499 require module acknowledgement, successful transfer, backlight and the same fully rendered photo at each step. After 600 ms start a fresh K3 tap. A missing screen blocks upload and saving. Never treat a touch error as release.
+For SKU 30499 require module acknowledgement, successful transfer, backlight and the same fully rendered photo at each step. After 600 ms start a fresh tap on ✓ or a new K3 press. A missing screen blocks upload and saving. Never treat a touch error as release.
 
 ## Physical runs
 
@@ -139,4 +139,4 @@ In standby use `status` to check `wifi_saved` and `wifi_radio`. Follow [phone se
 
 ### Shutter and photo memory acceptance
 
-In muted standby run `touch calibrate` for five targets. Use `touch trace` for corners, shutter, background and swipes. Use a nonsensitive subject and test card. After 30 seconds verify that the first tap or K3 only restores brightness. Confirm analysis only when provider charges are acceptable. Measure preview rate, brightness and battery current. Change cards and fill one. Check the green check and gold star independently. After reboot ask about an old photo, switch to an unrecognized one and check for stale details. Test all three removal scopes, previous backups and bad seals.
+In muted standby run `touch calibrate` for five targets. Use `touch trace` for corners, shutter, checkmark, background and swipes. Use a nonsensitive subject and test card. After 30 seconds verify that the first tap or K3 only restores brightness. Confirm analysis only when provider charges are acceptable. Verify that sliding off ✓ cancels, a mixed K3 and touch gesture never sends, and a single valid confirmation submits once. Measure preview rate, brightness and battery current. Change cards and fill one. Check the green check and gold star independently. After reboot ask about an old photo, switch to an unrecognized one and check for stale details. Test all three removal scopes, previous backups and bad seals.

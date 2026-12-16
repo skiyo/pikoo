@@ -274,6 +274,9 @@ void display_fault() {
 #endif
 #if PIKOO_HAS_CAMERA
 #include "photo_state.inc"
+#if PIKOO_DRIVER_JD9853 && PIKOO_HAS_TOUCH
+#include "photo_touch.inc"
+#endif
 #endif
 PluginState readiness(bool ready) {
   return ready ? PluginState::Ready : PluginState::Unavailable;

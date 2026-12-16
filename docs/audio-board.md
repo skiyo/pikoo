@@ -20,7 +20,7 @@ Use this board for a [reading activity](agent.md) or a voice session. K1 control
 | Hold K1 for 1 s | Toggle Live. During connection this cancels. During a call it ends voice immediately. |
 | Hold K2 for 1 s | Open or close the camera independently. |
 | Hold K1 + K2 for 3 s in standby | [Set up Wi-Fi by phone](configuration.md#wifi-setup). Hold K2 for 1 s to exit. |
-| Tap K3 | Take one picture, then [review](camera.md) and tap again to send. In Files, confirm only the displayed action. |
+| Tap K3 | Take one picture, then [review](camera.md) and tap ✓ or press K3 again to send. In Files, confirm only the displayed action. |
 
 Short K1/K2 presses and a K3 hold of one second do nothing. A hold fires once. Release all keys after boot, a chord or a read fault. [Live says goodbye](conversation-lifecycle.md) after 20 quiet seconds even in preview or review. A confirmed analysis defers the timer until narration drains.
 
@@ -34,7 +34,7 @@ In standalone use, opening the camera leaves Wi-Fi and the microphone off. Sendi
 | Call | Hang up | Preview | Ignore | No image confirmation |
 | Preview | Toggle voice | Close | Capture a visible frame | White shutter or album |
 | Capturing | Toggle voice | Cancel and close | Ignore | Wait for review |
-| Review | Toggle voice | Discard and close | Confirm analysis | Retake or save |
+| Review | Toggle voice | Discard and close | Confirm analysis | Tap ✓ to analyze or the arrow to retake |
 | Sending | Toggle voice | Cancel and close | Ignore | × returns to review |
 | Answer | Toggle voice | Close | Ignore | Tap camera to continue |
 | Album | Toggle voice | Exit | Confirm only on a new prompt | Tap a thumbnail or swipe |
@@ -65,7 +65,7 @@ Use `rgb status` over USB to read the current effect, actual capture and preview
 
 ## Optional microSD
 
-The `sd` plugin is compiled in but starts disabled. [Mount and unmount](hardware-profiles.md#microsd-on-audio-board) with `extension sd on` and `extension sd off`. Wait for both `sd_busy` and `sd_mounted` to be false before removal. An unmounted card may still be inserted. Memory stays in Flash. Photo saving is optional.
+The `sd` plugin is compiled in but starts disabled. [Mount and unmount](hardware-profiles.md#microsd-on-audio-board) with `extension sd on` and `extension sd off`. Wait for both `sd_busy` and `sd_mounted` to be false before removal. An unmounted card may still be inserted. Memory stays in Flash. Successful analysis triggers an automatic save on an authorized card.
 
 [Camera controls](camera.md) · [Troubleshooting](troubleshooting.md) · [Everyday tasks](usage.md)
 

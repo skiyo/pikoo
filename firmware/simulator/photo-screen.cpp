@@ -183,7 +183,6 @@ void pass(int i, Transfer stage = Transfer::Uploading) {
   const char *status[] = {"LISTENING", "THINKING", "SPEAKING", "OFFLINE"};
   if (i >= 8)
     std::snprintf(v.title.data(), v.title.size(), "%s", status[i - 8]);
-  v.save_ready = true;
   v.microphone = i == 5 || i == 8;
   v.ui.talking = i == 3;
   if (i == 2) {
@@ -236,7 +235,7 @@ int main(int argc, char **argv) {
   cairo_set_line_cap(g, CAIRO_LINE_CAP_ROUND);
   box(0, 0, W, H, 0, 0xf2f4f6);
   const char *s[] = {"01   取景  /  点白圈或按 K3",
-                     "02   复核  /  按 K3 确认识图",
+                     "02   复核  /  点对勾或按 K3 识图",
                      "03   上传中  /  可取消",
                      "04   已保存并记住  /  语音讲解",
                      "05   相册  /  点选一张照片",

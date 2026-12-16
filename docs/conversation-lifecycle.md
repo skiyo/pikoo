@@ -39,7 +39,7 @@ stateDiagram-v2
 | Entry | What you hear | When real mic audio begins |
 |---|---|---|
 | Hold K1 or use enabled local wake | Ringback, connection cue and greeting | After greeting drains |
-| Hold K2, tap K3 to capture and tap again after review | Direct answer on successful standalone vision | After playback drains |
+| Hold K2, tap K3 to capture and confirm with ✓ or K3 after review | Direct answer on successful standalone vision | After playback drains |
 | Confirm a [library reading](files.md) | Text from the selected work | The microphone stays closed for the reading. |
 
 An existing conversation continues through capture and review. A standalone preview is local. [Compare both paths](parallel-vision.md)

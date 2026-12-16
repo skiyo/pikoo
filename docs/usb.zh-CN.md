@@ -40,7 +40,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 
 查看 `screen_dim` 判断屏幕是否变暗。`photo_storage` 和 `photo_memory` 分别表示原图存卡和 SQLite 记忆回执。0 表示未执行，1 处理中，2 提交成功，3 失败。变暗时先唤亮，等满 600 毫秒再重新确认。
 
-在编入相机的圆板上，比较同一 `boot_id` 下两次 `status`，并在 64 条事件被覆盖前查看 `session trace`。以下是**虚构的节选**，省略了其他字段。第一行表示通话中正在复核，其余行展示另行实体确认后可能收到的记录。
+在编入相机的圆板上，比较同一 `boot_id` 下两次 `status`，并在 64 条事件被覆盖前查看 `session trace`。以下是**虚构的节选**，省略了其他字段。第一行表示通话中正在复核，其余行展示本机确认后可能收到的记录。点复核页对勾时，`vision_confirm` 之前会出现 `touch_confirm`。短按 K3 时对应事件为 `K3_short`。
 
 ```text
 PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}

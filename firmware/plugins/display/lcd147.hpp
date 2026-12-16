@@ -62,7 +62,6 @@ struct Scene {
   unsigned fade = 6;
   bool microphone = false;
   float level = 0;
-  bool save_ready = false;
   std::string_view buttons{};
   Overlay ui{};
   Frame tiles[4]{};
@@ -118,13 +117,13 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
 }
 
 // Controls use their actual visible outline, including the round shutter.
-// A key is local navigation only. No touch target can grant upload consent.
+// Confirm belongs only to a fully rendered review. It shares the K3 send gate.
 enum class Action : char {
   None = 0,
   Library = 'a',
   Retake = 'r',
   Cancel = 'x',
-  Save = 's',
+  Confirm = 'y',
   Snap = 'o',
   Continue = 'c'
 };
@@ -139,7 +138,7 @@ constexpr Rect button(Panel p, Screen s, Action a) {
       return w ? Rect{241, 110, 66, 50} : Rect{94, 251, 66, 50};
     break;
   case Screen::Review:
-    if (a == Action::Save)
+    if (a == Action::Confirm)
       return w ? Rect{241, 30, 66, 52} : Rect{12, 239, 66, 52};
     if (a == Action::Retake)
       return w ? Rect{241, 91, 66, 52} : Rect{94, 239, 66, 52};
@@ -170,7 +169,7 @@ constexpr bool inside(Rect r, Point p, bool circle = false) {
 constexpr Action touch_action(Panel p, Screen s, Point pt) {
   if (content(p).contains(pt))
     return Action::None;
-  for (auto a : {Action::Snap, Action::Library, Action::Retake, Action::Save,
+  for (auto a : {Action::Snap, Action::Library, Action::Retake, Action::Confirm,
                  Action::Cancel, Action::Continue})
     if (inside(button(p, s, a), pt, a == Action::Snap))
       return a;

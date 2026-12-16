@@ -100,7 +100,7 @@ void report_extensions() {
 #if PIKOO_DRIVER_JD9853
       fully_lit(now()) &&
 #endif
-          pikoo::camera_companion::confirmation_ready(photo.shown, now()));
+          review_ready(photo, now()));
 #if PIKOO_DRIVER_JD9853
   cJSON_AddBoolToObject(status.get(), "screen_dim", reduced_light);
   cJSON_AddNumberToObject(status.get(), "photo_storage",
@@ -285,7 +285,6 @@ void input_task(void *) {
   board::lcd147::Calibration calibration;
   uint64_t last_trace = 0;
   board::lcd147::TouchBackoff touch_retry;
-  [[maybe_unused]] unsigned touch_card = 0;
 #endif
 #if PIKOO_DRIVER_JD9853
   [[maybe_unused]] board::lcd147::ShutterLatch shutter_latch;
@@ -377,7 +376,7 @@ void input_task(void *) {
           held_revision = shown.revision;
           held_stage = shown.stage;
           held_ready = shown.stage == PhotoStage::Preview ? preview_ready(at) :
-              pikoo::camera_companion::confirmation_ready(shown.shown, at);
+              review_ready(shown, at);
 #endif
         }
         if (ev.event == Event::Voice && conversation_key_ready) {
@@ -567,57 +566,15 @@ void input_task(void *) {
 #endif
 #if PIKOO_HAS_CAMERA
         else {
-          auto shot = photo_snapshot();
-          Screen screen = shot.stage == PhotoStage::Preview  ? Screen::Preview
-                          : shot.stage == PhotoStage::Answer ? Screen::Answer
-                          : shot.stage == PhotoStage::Review ? Screen::Review
-                                                             : Screen::Sending;
-          const bool ready =
-              shot.stage == PhotoStage::Preview ? preview_ready(sample_at)
-              : shot.stage == PhotoStage::Review
-                  ? pikoo::camera_companion::confirmation_ready(shot.shown,
-                                                                sample_at)
-                  : shot.stage == PhotoStage::Answer ||
-                        shot.stage == PhotoStage::Sending;
-          const char key = down ? hit(panel(angle), screen, *point) : 0;
-#if PIKOO_HAS_SD
-          if (down && !gesture.down)
-            touch_card = current_card();
-#endif
-          const char action =
-              gesture.update(down, point.value_or(Point{}), key,
-                             ready ? uint64_t(shot.revision) << 1 : 0, false);
-          switch (action) {
-          case 'o':
-            local_photo_action(PhotoAction::Shutter, shot.revision);
-            break;
-          case 'c':
-            local_photo_action(PhotoAction::Open, shot.revision);
-            break;
-          case 'r':
-            local_photo_action(PhotoAction::Retake, shot.revision);
-            break;
-          case 'x':
-            local_photo_action(PhotoAction::StopSending, shot.revision);
-            break;
-#if PIKOO_LIBRARY
-          case 'a':
-            local_photo_action(PhotoAction::Library, shot.revision);
-            break;
-#endif
-#if PIKOO_HAS_SD
-          case 's':
-            if (touch_card && touch_card == current_card())
-              local_photo_action(PhotoAction::Save, shot.revision, touch_card);
-            else
-              check_media();
-            break;
-#endif
-          default:
-            break;
-          }
-          if (action)
+          const auto shot = photo_snapshot();
+          const auto action = photo_touch(gesture, shot, angle, down,
+                                          point.value_or(Point{}), sample_at);
+          if (action != PhotoAction::None) {
+            if (action == PhotoAction::Send)
+              history.note(sample_at, "touch_confirm", shot.photo);
+            local_photo_action(action, shot.revision);
             signal_session();
+          }
         }
 #endif
       }

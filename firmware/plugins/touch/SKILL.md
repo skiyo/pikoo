@@ -1,3 +1,3 @@
 # Touch
 
-Touch feedback is local. A person can tap the white shutter to take a picture. Only a fresh physical K3 tap after review can send it.
+Tap the white shutter for a local photo. The user must review the image and tap the checkmark or press K3 separately to send it for analysis. Never simulate confirmation.

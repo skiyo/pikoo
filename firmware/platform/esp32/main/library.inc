@@ -349,7 +349,7 @@ void select_signed_picture() {
   if (current_record.entry.id.empty())
     current_record.entry.captured_at = file.created >= 1700000000 ? file.created : 0;
   photo_disk = current_record.disk = Mark::Good;
-  publish_photo(std::move(image), "SAVED");
+  publish_photo(std::move(image));
   sync_capture();
 }
 void picture_context(uint64_t at) {
@@ -375,7 +375,7 @@ void picture_context(uint64_t at) {
   seen.request_id = seen.camera_session;
   seen.http_status = 200;
   seen.observation = e.id.empty() ? "No verified details for this photo. Ask "
-                                    "for local review and K3 identification."
+                                    "for review and a checkmark tap or K3 press."
                                   : e.summary;
   seen.details = std::move(e);
   observation_allowed = seen.request_id;

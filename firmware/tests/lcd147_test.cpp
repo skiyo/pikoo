@@ -116,7 +116,7 @@ int main() {
   assert(touch_action(panel(90), Screen::Preview, shutter) == Action::Snap);
   const auto image = *map_touch(90, 107, 45);
   assert(touch_action(panel(90), Screen::Preview, image) == Action::None);
-  assert(touch_action(panel(90), Screen::Review, shutter) == Action::Save);
+  assert(touch_action(panel(90), Screen::Review, shutter) == Action::Confirm);
   for (auto a : {0, 90, 180, 270}) {
     const Point pt = *map_touch(a, 37, 12);
     const Point expected = a == 0 ? Point{37, 307} : a == 90 ? Point{12, 37}
@@ -324,14 +324,29 @@ int main() {
       assert(!view.same_layout(silent));
       assert(header({size.width - 78, 14}, size, view) == Coral);
       std::snprintf(view.title.data(), view.title.size(), "VISION UNAVAILABLE");
-      int save = 0, library = 0, cancel = 0, retake = 0;
+      if (state == Screen::Review) {
+        // The check lights up after review without any SD prerequisites.
+        const auto b = button(size, state, Action::Confirm);
+        Point centre{b.x + b.width / 2, b.y + b.height / 2};
+        const Point check{centre.x + 8, centre.y - 4};
+        const Point face{centre.x - 17, centre.y};
+        view.fade = 0;
+        assert(controls(face, size, view) == Key && controls(check, size, view) == Muted);
+        view.fade = 6;
+        assert(controls(face, size, view) == Accent && controls(check, size, view) == Background);
+        view.ui.pressed = 'y';
+        assert(controls(face, size, view) == Blue && controls(check, size, view) == White);
+        view.ui.pressed = 0;
+        assert(hit(size, state, check) == 'y' && hit(size, state, face) == 'y');
+      }
+      int confirms = 0, library = 0, cancel = 0, retake = 0;
       for (int u = 0; u < 172; ++u) {
         for (int v = 0; v < 320; ++v) {
           const auto p = *map_touch(angle, u, v);
           const auto action = touch_action(size, state, p);
           if (area.contains(p))
             assert(action == Action::None);
-          save += action == Action::Save;
+          confirms += action == Action::Confirm;
           retake += action == Action::Retake;
           cancel += action == Action::Cancel;
           library += action == Action::Library;
@@ -343,7 +358,7 @@ int main() {
           }
         }
       }
-      assert((save > 0) == (state == Screen::Review));
+      assert((confirms > 0) == (state == Screen::Review));
       assert((retake > 0) == (state == Screen::Review));
       assert((cancel > 0) == (state == Screen::Sending));
       assert((library > 0) == (state == Screen::Preview));

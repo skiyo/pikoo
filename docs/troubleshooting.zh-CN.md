@@ -31,8 +31,8 @@
 |---|---|---|
 | 取景消失或切换到空相册 | 取景没有观看倒计时。连续 6 秒没有有效画面会关闭相机，恢复期间最多等 10 秒。`shelf_open` 可判断是否进入了作品库。 | 对照 `camera_preview_drops` 和 `camera_preview_resets`。单次坏帧会跳过，连续三次坏帧或取帧超时才会重启摄像头。检查 `camera_last_drop`、`camera_error` 和 `display_health`。在相册点相机图标可重试。 |
 | 识图开口后屏幕熄灭 | 在 `session trace` 找到 `vision_audio_ms`，检查后面是否有 `display_late`、`display_resumed` 或 `display_stall`。 | 前两项依次表示延迟和恢复。持续无进展才会隔离屏幕。识图已完成时，屏幕故障不应打断本次讲解。收到 `vision_drained` 才算播放排空。 |
-| 通话结束、照片还在 | 检查 20 秒空闲计时、K1、静音和网络。 | 长按 K1 通话。复核页短按 K3 会请求识图。 |
-| 停在复核页 | 检查屏幕、`confirmation_ready` 和 600 毫秒等待。 | 松开全部按键，确实想发送时再短按 K3。 |
+| 通话结束、照片还在 | 检查 20 秒空闲计时、K1、静音和网络。 | 长按 K1 通话。复核页点 ✓ 或短按 K3 会请求识图。 |
+| 停在复核页 | 检查屏幕、`confirmation_ready` 和 600 毫秒等待。 | 松开全部按键，确实想发送时点 ✓ 或再短按 K3。 |
 | `VISION UNAVAILABLE` 或 `NO VISION` | 查看 `vision_worker`、相机构建和[图像输入支持](configuration.zh-CN.md#按任务选择服务)。 | 使用可处理图片的 Responses 端点。单独测试文字聊天无法验证识图。 |
 | `OFFLINE` 或 `VISION NETWORK` | 先看 Wi-Fi 和校时，再查 TLS 与代理。只有 Live 故障时，识图仍可能成功。 | 排查期间保留复核照片，设备不会自动重发。 |
 | `NO MEMORY` 或 `SEND TIMEOUT` | 对比 `http_deferred`、内部堆、最大连续块和音频队列错误。25 秒预算包含排队。 | 等其他任务完成后再决定是否重新确认。 |

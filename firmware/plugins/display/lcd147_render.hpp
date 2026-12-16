@@ -22,13 +22,12 @@ struct View {
   unsigned fade = 6;
   bool microphone = false;
 
-  bool save_ready = false;
   std::array<char, 7> buttons{};
   Overlay ui{};
   uint8_t phase = 0;
   bool same_layout(const View &other) const {
     return ui == other.ui && buttons == other.buttons &&
-           save_ready == other.save_ready && rotation == other.rotation &&
+           rotation == other.rotation &&
            screen == other.screen && agent == other.agent &&
            title == other.title && wifi == other.wifi &&
            usb_host == other.usb_host && sample == other.sample &&
@@ -132,9 +131,6 @@ constexpr bool stroke(char c, int x, int y) {
            (x >= -9 && x <= 9 && mag(y - mag(x + 2) + 6) <= 1 && y < 7) ||
            ((x - 6) * (x - 6) + (y + 4) * (y + 4) <= 3) ||
            (y == 12 && x >= -13 && x <= 8) || (x == -14 && y >= -5 && y <= 11);
-  case 's':
-    return (u <= 1 && y >= -10 && y <= 4) || (mag(y + u - 4) <= 1 && u <= 6) ||
-           (u <= 10 && (y == 10 || y == 9 || (u >= 9 && y >= 5 && y <= 10)));
   case 'r':
     return (r >= 60 && r <= 105 && (x >= -6 || y >= 0)) ||
            (x >= -8 && x <= 0 &&
@@ -178,7 +174,7 @@ constexpr bool stroke(char c, int x, int y) {
     return false;
   }
 }
-constexpr std::string_view symbols = "f*dzmcasrxy<>wpiMUW!h";
+constexpr std::string_view symbols = "f*dzmcarxy<>wpiMUW!h";
 constexpr auto make_masks() {
   std::array<std::array<uint32_t, 27>, symbols.size()> masks{};
   for (size_t i = 0; i < symbols.size(); i++)
@@ -216,16 +212,17 @@ inline uint16_t key_pixel(Point p, Rect b, char key, const View &view) {
     int radius = u * u + v * v;
     return radius >= 54 * 54 && radius < 60 * 60 ? Key : held ? Accent : White;
   }
-  bool primary = key == 's' || (key == 'c' && view.screen == Screen::Answer);
-  bool disabled =
-      (key == 's' && (!view.save_ready || view.ui.stored == Mark::Busy)) ||
-      (view.screen == Screen::Review && !view.fade);
-  bool destructive = key == 'd' || key == 'f' || key == 'z';
-  uint16_t bg = held ? Blue : primary && !disabled ? Accent : Key;
-  if (key == 's' && view.ui.stored == Mark::Good)
-    key = 'y';
-  if (key == 's' && view.ui.stored == Mark::Failed)
-    key = '!';
+  const bool confirm = view.screen == Screen::Review && key == 'y';
+  const bool primary = confirm || (key == 'c' && view.screen == Screen::Answer);
+  const bool disabled = view.screen == Screen::Review && !view.fade;
+  const bool destructive = key == 'd' || key == 'f' || key == 'z';
+  const uint16_t bg = held && !disabled ? Blue : primary && !disabled ? Accent : Key;
+  if (confirm) {
+    // A bold check is the sole primary action, even without a storage card.
+    const bool check = (x >= -14 && x <= -4 && mag(y - x - 12) <= 2) ||
+                       (x >= -4 && x <= 14 && mag(y + x - 4) <= 2);
+    return check ? (disabled ? Muted : held ? White : Background) : bg;
+  }
   if (key == 'r' && view.screen == Screen::Library)
     key = 'p';
   if (key >= '1' && key <= '5')
@@ -241,8 +238,6 @@ inline uint16_t key_pixel(Point p, Rect b, char key, const View &view) {
     return bg;
   if (key == '!')
     return Coral;
-  if (key == 'y' && disabled)
-    return Accent;
   return disabled       ? Muted
          : destructive  ? Coral
          : bg == Accent ? Background
@@ -433,9 +428,7 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
       for (int i = -1; i <= 1; i++)
         if (mag(dx - i * 17) < 6)
           return i == 1 ? color : Key;
-    if (view.title[0] && std::string_view(view.title.data()) != "SAVING" &&
-        std::string_view(view.title.data()) != "SAVED" &&
-        mark('!', dx + 30, dy))
+    if (view.title[0] && mark('!', dx + 30, dy))
       return Coral;
   } else if (view.screen == Screen::Answer) {
     int y = p.y - (wide ? 50 : 260);

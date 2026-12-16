@@ -37,7 +37,7 @@ sequenceDiagram
 
 If screen-off returns `busy`, report the volume change and explain why the screen stayed on. Do not roll back or repeat the first action. To turn the screen off, close the camera first.
 
-For “Read this label”, the [camera tool](plugin-sdk.md#4-asynchronous-camera) can report a live preview. Tap the white shutter or K3 for a still. Press K3 again after review to send. [Vision and Live](parallel-vision.md) handle text and narration separately.
+For “Read this label”, the [camera tool](plugin-sdk.md#4-asynchronous-camera) can report a live preview. Tap the white shutter or K3 for a still. After review, tap ✓ or press K3 again to send. [Vision and Live](parallel-vision.md) handle text and narration separately.
 
 ## From spoken request to finished work
 
@@ -72,7 +72,7 @@ sequenceDiagram
 ## 1. What enters the task
 
 - **Voice.** Live receives a compact capability summary at connection. The session assembles transcript fragments. Body candidates wait for a 2.5-second quiet window so a trailing negation or quotation can be considered. Keywords route work to reasoning. A tool call still needs authorization.
-- **USB.** In muted standby, `agent ask` sends a text task to the backend. `agent memory` accesses the store directly. Buttons and touch use the interaction preset. A K3 review confirmation cannot be synthesized by the model.
+- **USB.** In muted standby, `agent ask` sends a text task to the backend. `agent memory` accesses the store directly. Buttons and touch use the interaction preset. The model cannot confirm a photo by touch or by key.
 - **Context.** The backend reads the latest user utterance. Relevant household records can be added as untrusted reference text. Earlier city mentions can help with a forecast. Neither previous replies nor stored records grant permission for a new action.
 
 ## 2. How a call becomes an action

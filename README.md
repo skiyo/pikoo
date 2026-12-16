@@ -26,13 +26,13 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 | “Tell me a story I haven't heard.” | Recent summaries help avoid familiar plots. | Limited by what was recorded. A summary cannot reproduce every word. |
 | “Remember that I don't eat spicy food.” | [Save a preference](docs/usage.md) and check it later. | LLM + writable memory. Name the person on a shared device. |
 | “Don't remember this.” | Cancel pending learning. Name an existing record separately to delete it. | Ambiguous targets need clarification. Bulk clearing needs confirmation. |
-| “Take a photo of our model car.” | [Review it locally](docs/camera.md) and tap Save to keep a copy. | Audio Board, camera, working review screen and authorized card. No voice-only save. |
+| “Take a photo of our model car.” | [Review it locally](docs/camera.md). Tap ✓ to ask Pikoo about the car. | Audio Board, camera, review screen and vision LLM. Successful analysis saves the original to an authorized card. |
 | “What does this word mean?” | Confirm sending just the reviewed picture, then ask about the answer. | Same camera and screen, vision LLM. No card required. Cancel before sending. |
 | “Turn it down and switch off the screen.” | [Check each action](docs/agent-execution.md) separately. | LLM + available plugins. A later failure can leave the new volume in effect. |
 
 ### Take a picture without leaving the conversation
 
-Hold **K2** for one second on [Audio Board](docs/audio-board.md). Frame a leaf and tap the white shutter or **K3**. Save keeps just a local copy. For analysis, wait 600 ms after full review and tap K3 afresh. On success, Pikoo saves to an authorized card and can remember details when automatic memory is on.
+Hold **K2** for one second on [Audio Board](docs/audio-board.md). Frame a leaf and tap the white shutter or **K3**. Check the picture. After 600 ms, tap the green **✓** or press **K3** again to send it for analysis. On success, Pikoo saves to an authorized card and can remember details when automatic memory is on.
 
 **Want to talk too?** Hold **K1** for a second to start or stop Live. After 20 quiet seconds Pikoo says goodbye even with the camera open. A confirmed request holds the timer through narration. The picture stays on screen.
 

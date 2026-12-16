@@ -13,8 +13,7 @@ enum class PhotoAction {
   Retake,
   Send,
   Cancel,
-  StopSending,
-  Save
+  StopSending
 };
 
 // A display write on a one-way SPI bus alone is insufficient. The

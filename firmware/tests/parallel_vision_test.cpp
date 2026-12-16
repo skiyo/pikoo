@@ -60,6 +60,7 @@ float speaker_level() { return 0; }
 }
 
 #include "photo_state.inc"
+#include "photo_touch.inc"
 uint64_t clock_ms = 100, quiet_until = 0, next_retry = 0;
 uint64_t local_audio_at = 0, narration_at = 0;
 std::atomic<uint64_t> speech_at{0}, camera_button_feedback_until{0}, camera_hint_until{0};
@@ -187,6 +188,58 @@ void compose() {
   tick_photo(clock_ms, false);
   assert(photo_flow.stage() == PhotoStage::Review);
 }
+void confirm_checkmark() {
+  using board::lcd147::Gesture;
+  using board::lcd147::Point;
+  const unsigned before = uploads;
+  const auto shot = photo_snapshot();
+  assert(review_ready(shot, clock_ms));
+  Gesture g;
+  const Point check{274, 56}, picture{92, 64};
+  auto touch = [&](bool down, Point p, const PhotoDisplay &frame, uint64_t at) {
+    return photo_touch(g, frame, 90, down, p, at);
+  };
+  auto ignored = [&](bool down, Point p, const PhotoDisplay &frame, uint64_t at) {
+    assert(touch(down, p, frame, at) == PhotoAction::None);
+  };
+  ignored(false, {}, shot, shot.shown);
+  // A finger already down before the 600 ms gate cannot confirm on release.
+  ignored(true, check, shot, shot.shown + 599);
+  ignored(true, check, shot, shot.shown + 601);
+  ignored(false, {}, shot, clock_ms);
+  ignored(true, picture, shot, clock_ms);
+  ignored(true, check, shot, clock_ms);
+  ignored(false, {}, shot, clock_ms);
+  ignored(true, check, shot, clock_ms);
+  ignored(true, picture, shot, clock_ms);
+  ignored(true, check, shot, clock_ms);
+  ignored(false, {}, shot, clock_ms);
+  ignored(true, check, shot, clock_ms);
+  g.cancel(); // overlapping key, dim wake, I2C failure or multi-touch
+  ignored(true, check, shot, clock_ms);
+  ignored(false, {}, shot, clock_ms);
+  auto stale = shot;
+  ++stale.revision;
+  ignored(true, check, stale, clock_ms);
+  ignored(false, {}, shot, clock_ms);
+  stale = shot;
+  stale.rendered = 0;
+  ignored(true, check, stale, clock_ms);
+  ignored(false, {}, shot, clock_ms);
+  assert(uploads == before && photo_events.empty());
+  ignored(true, check, shot, ++clock_ms);
+  const auto event = touch(false, {}, shot, ++clock_ms);
+  assert(event == PhotoAction::Send);
+  ignored(false, {}, shot, ++clock_ms);
+  local_photo_action(event, shot.revision);
+  // A duplicate action (e.g. simultaneous K3) must not send twice.
+  local_photo_action(PhotoAction::Send, shot.revision);
+  tick_photo(++clock_ms, false);
+  tick_photo(++clock_ms, false);
+  assert(round_network && vision_pending && uploads == before + 1);
+  assert(photo_flow.stage() == PhotoStage::Sending);
+}
+
 void confirm() {
   auto before = uploads;
   send_photo(photo_display.revision, ++clock_ms);
@@ -397,7 +450,8 @@ int main() {
     compose();
     assert(!round_network && !uploading && !voice_connected);
     assert(!photo_voice.defers_idle(false, false)); // untimed review
-    confirm();
+    if (live_first) confirm();
+    else confirm_checkmark();
     assert(photo_voice.defers_idle(true, false));
     if (live_first) cold_ready();
     finish();
@@ -430,7 +484,7 @@ int main() {
       tick_photo(++clock_ms, false);
       clock_ms += 2500;
     }
-    confirm();
+    confirm_checkmark();
     assert(vision_pending->result.question == (!i ? "这是什么树？" : ""));
     assert(uploading && voice_connected && round_policy.phase() == Phase::Chat);
     finish();

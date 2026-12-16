@@ -40,7 +40,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
 
 The display reports dimming as `screen_dim`. `photo_storage` and `photo_memory` report the card and SQLite receipts separately. Values are 0 for no action, 1 for pending, 2 for committed, and 3 for failed. A dimmed review requires a new confirmation after the panel has been bright for 600 ms.
 
-On an Audio Board with the camera compiled in, compare two `status` snapshots from the same `boot_id`. Inspect `session trace` before its 64 events roll over. The following **illustrative excerpts** omit other fields. The first is a review during chat. The second shows what can happen after a separate physical confirmation.
+On an Audio Board with the camera compiled in, compare two `status` snapshots from the same `boot_id`. Inspect `session trace` before its 64 events roll over. The following **illustrative excerpts** omit other fields. The first is a review during chat. The second shows what can happen after a separate local confirmation. A tap on the review checkmark records `touch_confirm` before `vision_confirm`. K3 records `K3_short` instead.
 
 ```text
 PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}

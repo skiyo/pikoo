@@ -12,11 +12,11 @@
 
 ## Keep a photograph
 
-Tap the white shutter or K3. After 600 ms of full review, Save writes only to the card. A separate K3 tap submits for analysis. Vision and Live may both charge. Successful recognition saves automatically on an authorized card, reusing a manual copy of the same shot. With a missing, full or unauthorized card, [text memory](context-memory.md) can still succeed. Failure returns to review without resubmission.
+Tap the white shutter or K3 to capture. Review the full photo for at least 600 ms. Tap **✓** or press **K3** again to send it for analysis. Vision and Live may both charge. Successful recognition automatically saves a new photo to an authorized card. An existing album photo keeps its original file. If the card is missing, full or unauthorized, [text memory](context-memory.md) can still succeed. On recognition failure the board returns to review without saving or resending.
 
 ### Four pictures per page
 
-Tap the album in preview. The newest photos come first. Tap a thumbnail to open, swipe to switch and tap the grid to return. The camera opens preview. The document opens writing. Browsing alone stays offline. Hold K1 to talk or continue an existing call. Switching photos changes the text context. A gold star marks a memory. For missing detail tap the eye, review for 600 ms and tap K3 to request analysis. See [camera controls](camera.md) and [voice](parallel-vision.md).
+Tap the album in preview. The newest photos come first. Tap a thumbnail to open, swipe to switch and tap the grid to return. The camera opens preview. The document opens writing. Browsing alone stays offline. Hold K1 to talk or continue an existing call. Switching photos changes the text context. A gold star marks a memory. For missing detail tap the eye, review for 600 ms and tap ✓ or K3 to request analysis. See [camera controls](camera.md) and [voice](parallel-vision.md).
 
 **Back up before deleting.** Tap the bin in single-photo view. Choose the bin for the original, crossed star for the memory or combined icon for both. Check the selection and tap K3 afresh. Tap × to cancel. Deleting only the original detaches the memory. Check both results because either operation can fail independently. Existing backups remain.
 

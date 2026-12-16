@@ -2,7 +2,7 @@
 
 **English** · [简体中文](parallel-vision.zh-CN.md) · [Documentation](README.md) · [Camera controls](camera.md)
 
-**Hold K1 for voice, hold K2 for the camera, tap K3 for a still.** Tap K3 again after review to authorize a single JPEG. The preview stays local.
+**Hold K1 for voice, hold K2 for the camera, tap K3 for a still.** Tap ✓ or press K3 again after review to authorize a single JPEG. The preview stays local.
 
 > **Development firmware.** The controller tests use simulated time, transport and audio. Verify the mic indicator, speech timing, provider behavior and memory headroom [on a board](stability.md#camera-and-voice-on-the-same-board).
 
@@ -35,7 +35,7 @@ The local Agent checks for recent speech, pending replies, prompts and other wor
 
 ## From standby
 
-Hold K2 for a local preview. Tap K3 to capture, then tap again after review. Before sending, holding K1 can start a normal call. This sequence assumes no separate K1 action.
+Hold K2 for a local preview. Tap K3 to capture, then tap ✓ or press K3 again after review. Before sending, holding K1 can start a normal call. This sequence assumes no separate K1 action.
 
 ```mermaid
 sequenceDiagram

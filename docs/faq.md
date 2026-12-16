@@ -32,7 +32,7 @@ Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `st
 
 ### Can speech alone send a photo?
 
-No. A voice request can open preview. Tap the white circle or K3 to take a photo. Wait for a complete review plus 600 ms, then tap K3 again to send. Each retry needs fresh confirmation. [Camera](camera.md)
+No. A voice request can open preview. Tap the white circle or K3 to take a photo. Wait for a complete review plus 600 ms, then tap ✓ or press K3 again to send. Each retry needs fresh confirmation. [Camera](camera.md)
 
 ### Will the camera or call close on its own?
 

@@ -10,18 +10,17 @@
 
 Tap the white circle or K3 to take a picture. The left side shows the whole image. Touching it in preview or review has no effect. Controls highlight on contact and act on release. Slide off to cancel. After the whole still appears, wait 600 ms before acting.
 
-**Analysis may incur vision and Live charges.** Inspect the background. Only a new K3 tap sends one JPEG and the relevant question. Successful recognition also attempts to save the file on an authorized SD card and write an observation to SQLite when automatic memory is on. You can turn either off over [USB](usb.md) first.
+**Analysis may incur vision and Live charges.** Inspect the background. Tap the green **✓** or press **K3** again to send one JPEG and the relevant question. Successful recognition also attempts to save the file on an [authorized SD card](files.md) and write an observation to SQLite when automatic memory is on. You can turn either off over [USB](usb.md) first.
 
 Live uses the observation in RAM for immediate follow-ups. To protect audio playback, the device queues up to four photo memories for a Flash commit after the call ends. Wait for confirmation before powering off. A power cut can lose pending observations. Originals already saved to the card remain available.
 
 | Goal | Action | Result |
 |---|---|---|
 | Retake or discard | Tap the curved arrow or hold K2 | No submission. Previous copies remain. |
-| Keep just the original | Tap the download icon | Save on an [authorized card](files.md) without analysis. |
-| Ask about the photo | Tap K3 after review | Tap × while sending to cancel. Bytes already sent cannot be recalled. |
+| Ask about the photo | Tap ✓ or press K3 after review | Tap × while sending to cancel. Bytes already sent cannot be recalled. |
 | Take another | Tap the camera on the result screen | Return to preview. An existing call continues. |
 
-After K3 confirmation, three markers advance from left to right. A blue Wi-Fi symbol with a moving light means connecting. The mint ring around the arrow fills as the device writes the request body. A gold eye with a moving light means the upload is complete and the model has yet to reply. Tap × to cancel during any of these stages.
+After confirmation, three markers advance from left to right. A blue Wi-Fi symbol with a moving light means connecting. The mint ring around the arrow fills as the device writes the request body. A gold eye with a moving light means the upload is complete and the model has yet to reply. Tap × to cancel during any of these stages.
 
 The picture stays visible. A green check confirms a card copy. A gold star confirms a committed memory. A red exclamation mark signals a failure for that destination. Ask follow-ups after Live speaks. The red mic signals real audio upload. Standalone preparation sends synthetic silence.
 
@@ -32,7 +31,7 @@ stateDiagram-v2
     Capture --> Review
     Review --> Preview
     Review --> Review
-    Review --> Sending
+    Review --> Sending: Tap checkmark or K3
     Sending --> Review
     Sending --> Answer
     Answer --> Preview

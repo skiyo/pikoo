@@ -217,8 +217,7 @@ void graphics_task(void *) {
 #if PIKOO_HAS_CAMERA
       const auto photo = photo_snapshot();
       auto image = photo.image;
-      if (photo.stage == PhotoStage::Answer ||
-          photo.stage == PhotoStage::Review) {
+      if (photo.stage == PhotoStage::Answer) {
         scene.ui.stored = photo_disk;
         scene.ui.remembered = photo_memory;
       }
@@ -239,14 +238,7 @@ void graphics_task(void *) {
             scene.ui.percent = vision_percent;
         }
         if (photo.stage == PhotoStage::Review) {
-#if PIKOO_HAS_SD
-          scene.save_ready = current_card() && photo_disk != Mark::Busy &&
-                             photo_disk != Mark::Good;
-#endif
-          scene.fade =
-              fully_lit(started) && photo.shown && started >= photo.shown + 600
-                  ? 6
-                  : 0;
+          scene.fade = fully_lit(started) && review_ready(photo, started) ? 6 : 0;
         }
       } else if (photo.stage == PhotoStage::Answer) {
         scene.screen = board::lcd147::Screen::Answer;

@@ -390,8 +390,8 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
                 ". Reply in " + config_.language + ". " + config_.instructions +
                 (capabilities_ ? capabilities_() : "") +
                 (photo_controls
-                     ? " Delegate explicit camera requests. Only a physical "
-                       "K3 press after review can confirm photo upload."
+                     ? " Delegate explicit camera requests. After review the user "
+                       "can tap the checkmark or K3 to send one photo for analysis."
                      : ""));
   auto input = store_.history(0);
   cJSON_AddItemToObject(session, "input", input.release());

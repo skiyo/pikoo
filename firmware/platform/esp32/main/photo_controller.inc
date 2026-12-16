@@ -184,21 +184,6 @@ bool confirm_module() {
 #endif
   return false;
 }
-#if PIKOO_HAS_SD
-void save_photo(uint32_t revision, uint64_t at, unsigned card) {
-  auto shot = photo_snapshot();
-  if (revision != shot.revision || shot.stage != PhotoStage::Review ||
-      !shot.image || !fully_lit(at) || !photo_screen_ready() ||
-      !photo_flow.matches(shot.photo) || photo_flow.expired(at) ||
-      !pikoo::camera_companion::confirmation_ready(shot.shown, at) ||
-      !pikoo::camera_companion::review_evidence(
-          confirm_module(), board::lcd147::transfer_healthy(),
-          board::lcd147::screen_visible(), shot.rendered, shot.photo) ||
-      keys_block_send || stop_request || voice_exit)
-    return;
-  store_original(shot, card);
-}
-#endif
 void send_photo(uint32_t revision, uint64_t at) {
 #if PIKOO_DRIVER_JD9853
   if (!fully_lit(at))
@@ -242,7 +227,7 @@ void send_photo(uint32_t revision, uint64_t at) {
   cancel_summary();
   vision_radio = true;
   const auto phase = round_policy.phase();
-  photo_voice.blocked = false; // A new physical confirmation owns a new request.
+  photo_voice.blocked = false; // Each new local confirmation owns a new request.
   photo_voice.confirm((phase == RoundPhase::Standby || phase == RoundPhase::Offline) &&
                       !muted && !voice_exit && audio_enabled && audio_ready &&
                       !agent_config.live.url.empty());
@@ -422,11 +407,6 @@ void tick_photo(uint64_t at, bool disconnected) {
     case PhotoAction::Shutter:
       take_photo(at);
       break;
-#if PIKOO_HAS_SD
-    case PhotoAction::Save:
-      save_photo(event.revision, at, event.card);
-      break;
-#endif
     case PhotoAction::Send:
       send_photo(event.revision, at);
       break;

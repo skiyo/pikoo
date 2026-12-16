@@ -20,7 +20,7 @@
 | 长按 K1 一秒 | 开关 Live。连接中取消，通话中立即挂断。 |
 | 长按 K2 一秒 | 独立开关相机。 |
 | 待机同时长按 K1 + K2 三秒 | [手机扫码配网](configuration.zh-CN.md#wifi-setup)。长按 K2 一秒退出。 |
-| 短按 K3 | 拍一张照片，[复核](camera.zh-CN.md)后再按一次才发送。在作品库只确认当前页的操作。 |
+| 短按 K3 | 拍一张照片，[复核](camera.zh-CN.md)后点 ✓ 或再短按 K3 发送。在作品库只确认当前页的操作。 |
 
 短按 K1、K2 或按住 K3 满一秒均无动作。长按只触发一次。开机压键、组合键或读取异常后先松开全部按键。取景或复核时也会在 20 秒无交流后[道别](conversation-lifecycle.zh-CN.md)。已确认的识图等播报排空后再计时。
 
@@ -34,7 +34,7 @@
 | 通话 | 挂断 | 取景 | 忽略 | 无照片确认 |
 | 取景 | 切换语音 | 关闭 | 看到画面后拍照 | 点白圈拍照或打开相册 |
 | 拍摄中 | 切换语音 | 取消并关闭 | 忽略 | 等待复核 |
-| 复核 | 切换语音 | 丢弃并关闭 | 确认识图 | 重拍或保存 |
+| 复核 | 切换语音 | 丢弃并关闭 | 确认识图 | 点 ✓ 确认识图或点箭头重拍 |
 | 发送中 | 切换语音 | 取消并关闭 | 忽略 | × 返回复核 |
 | 结果 | 切换语音 | 关闭 | 忽略 | 点相机继续拍照 |
 | 相册 | 切换语音 | 退出 | 仅确认页有效 | 点缩略图或左右滑动 |
@@ -65,7 +65,7 @@
 
 ## 可选 microSD
 
-`sd` 默认编入但启动关闭。用 `extension sd on` 和 `extension sd off` [挂载与卸载](hardware-profiles.zh-CN.md#audio-board-存储卡)。等 `sd_busy` 和 `sd_mounted` 都为 false 后再拔卡。未挂载并不能判断卡槽为空。记忆保存在 Flash，照片可以单独保存到卡。
+`sd` 默认编入但启动关闭。用 `extension sd on` 和 `extension sd off` [挂载与卸载](hardware-profiles.zh-CN.md#audio-board-存储卡)。等 `sd_busy` 和 `sd_mounted` 都为 false 后再拔卡。未挂载并不能判断卡槽为空。记忆保存在 Flash，识图成功后，原图自动尝试存入已授权的卡。
 
 [相机操作](camera.zh-CN.md) · [故障排查](troubleshooting.zh-CN.md) · [日常任务](usage.zh-CN.md)
 
