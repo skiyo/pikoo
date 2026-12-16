@@ -85,6 +85,10 @@ ESP32-S3 上 cJSON 优先分配 PSRAM，为 Wi-Fi、TLS 和 DMA 留出内部内�
 - [普通推理任务](../firmware/platform/esp32/main/backend_worker.inc)可以并行推进。识图时暂停后台记忆整理，资源紧张时释放空闲连接并暂缓新请求。暂定并发条件为内部空闲至少 48 KiB、连续块至少 12 KiB、PSRAM 空闲至少 768 KiB，上传队列低于四分之一。视觉单独请求的三个内存门槛为 24、6 和 384 KiB，队列低于一半。需要用实机校准，使用代理时还要覆盖两层 TLS。
 - 会话任务校验相机流程、照片、请求三个编号，匹配后保留画面并处理观察结果。等待对话空隙或独立预连接就绪，再提交一次引用形式的观察结果。`session.commentary.appended` 匹配只说明服务已接收。首个有效语音写入 I²S、播放排空另行记录。Live 使用连续音频流，已有对话中回执后的第一段有效声音只能估算时延，无法证明具体说了什么。
 
+圆板把取景帧、复核图、JPEG、缩略图以及相机、显示、视觉和推理任务栈放在 PSRAM。Live 的 12 KiB WebSocket 栈仍需一块连续的片内内存。为给它和 DMA 留空间，[圆板构建配置](../firmware/sdkconfig.audio.defaults)允许部分网络静态数据使用 PSRAM，并关闭两项用片内空间换取 Wi-Fi 峰值吞吐量的优化。升级旧构建环境时，用新的 `PIKOO_BUILD_DIR` 生成配置，避免复用旧的 `sdkconfig`。
+
+在 `session trace` 中，`ws_stack_room` 是创建任务前片内最大连续块的字节数。`ws_event_error` 和 `ws_start_error` 分别记录事件注册和启动错误。视觉请求首次推迟时，`vision_ram` 和 `vision_block` 分别记录片内空闲总字节数和最大连续块。
+
 [按键与确认](camera.zh-CN.md) · [实机验收](stability.zh-CN.md)
 
 ## 存储边界

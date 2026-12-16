@@ -85,6 +85,10 @@ The [photo controller](../firmware/platform/esp32/main/photo_controller.inc) own
 - The [reasoning worker](../firmware/platform/esp32/main/backend_worker.inc) can continue a normal task in parallel. Vision pauses background summaries. Under pressure the workers discard idle connections and defer requests. Initial concurrent admission requires 48 KiB free internal RAM, a 12 KiB contiguous block, 768 KiB free PSRAM and the upload queue below one quarter. For vision alone the limits are 24, 6 and 384 KiB and below half the queue. Calibrate these values on hardware, including both TLS layers if a proxy is used.
 - The session checks camera session, photo and request IDs before accepting an observation. It waits for a conversational gap or a ready standalone preconnection, then submits one quoted observation. A matching `session.commentary.appended` acknowledges receipt. The first voiced I²S write and playback drain are recorded separately. Live has a continuous audio timeline. During a call the next voiced block after acknowledgment is a timing estimate, not proof of the words spoken.
 
+The Audio Board keeps preview frames, review images, JPEGs, thumbnails and the camera, display, vision and reasoning stacks in PSRAM. The 12 KiB Live WebSocket stack needs contiguous internal RAM. To leave room for it and DMA, the [board defaults](../firmware/sdkconfig.audio.defaults) allow network libraries to place static data in PSRAM and trade two Wi-Fi peak throughput optimizations for internal space. Use a fresh `PIKOO_BUILD_DIR` when upgrading an existing build to avoid reusing an old `sdkconfig`.
+
+In `session trace`, `ws_stack_room` reports the largest internal block in bytes just before task creation. Check `ws_event_error` for event registration errors and `ws_start_error` for startup errors. On the first vision deferral, `vision_ram` records total free internal bytes and `vision_block` records the largest block.
+
 [Controls and consent](camera.md) · [Device acceptance](stability.md)
 
 ## Storage boundaries

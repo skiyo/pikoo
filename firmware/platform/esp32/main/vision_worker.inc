@@ -36,6 +36,9 @@ bool acquire_http(bool vision, uint64_t deadline,
       ++vision_deferred;
       deferred = true;
       if (vision) {
+        const auto room = available_resources();
+        history.note(now(), "vision_ram", room.internal);
+        history.note(now(), "vision_block", room.largest);
         drop_idle_http = true;
         if (backend_handle) xTaskNotifyGive(backend_handle);
       }

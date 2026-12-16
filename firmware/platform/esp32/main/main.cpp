@@ -905,8 +905,17 @@ extern "C" void app_main() {
       }
     }
 #endif
-    if (xTaskCreatePinnedToCore(backend_task, "backend", 12288, nullptr, 3,
-                                &backend_handle, 1) != pdPASS) {
+    // Like vision, backend only performs HTTP and posts results. Flash
+    // commits remain on internal stacks in the session and storage tasks.
+#if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+    const auto backend_started = xTaskCreatePinnedToCoreWithCaps(
+        backend_task, "backend", 12288, nullptr, 3, &backend_handle, 1,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
+    const auto backend_started = xTaskCreatePinnedToCore(
+        backend_task, "backend", 12288, nullptr, 3, &backend_handle, 1);
+#endif
+    if (backend_started != pdPASS) {
       backend_handle = nullptr;
       health.fail(TaskHealth::Backend);
     }

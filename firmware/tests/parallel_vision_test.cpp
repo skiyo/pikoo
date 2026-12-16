@@ -647,6 +647,14 @@ int main() {
   }
 
   album_test();
+  // An Audio Board with the card mounted had plenty of external RAM but
+  // insufficient internal memory for either request after starting Wi-Fi.
+  const Resources low{18027, 8704, 7500816, 0, 80};
+  assert(!low.admit(true) && !low.admit(false));
+  Resources boundary{48 * 1024, 12 * 1024, 768 * 1024, 0, 80};
+  assert(boundary.admit(true));
+  --boundary.largest;
+  assert(!boundary.admit(true) && boundary.admit(false));
   Resources r{64000, 16000, 900000, 0, 80};
   assert(r.admit(true));
   r.queued = 25;

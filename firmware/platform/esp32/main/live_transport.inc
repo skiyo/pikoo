@@ -396,8 +396,19 @@ void begin(bool replace_socket = true) {
   tx_enabled = true;
   kick_playback();
   if (sender_handle) xTaskNotifyGive(sender_handle);
-  if (esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, socket_event, nullptr) != ESP_OK ||
-      esp_websocket_client_start(ws) != ESP_OK) {
+  const auto registration =
+      esp_websocket_register_events(ws, WEBSOCKET_EVENT_ANY, socket_event, nullptr);
+  if (registration != ESP_OK) {
+    history.note(now(), "ws_event_error", registration);
+    history.finish(now(), "websocket_register");
+    net_down = true;
+    return;
+  }
+  constexpr auto ram = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+  history.note(now(), "ws_stack_room", heap_caps_get_largest_free_block(ram));
+  const auto started = esp_websocket_client_start(ws);
+  if (started != ESP_OK) {
+    history.note(now(), "ws_start_error", started);
     history.finish(now(), "websocket_start");
     net_down = true;
   }
