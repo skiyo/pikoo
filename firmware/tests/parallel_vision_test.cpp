@@ -34,6 +34,8 @@ using pikoo::diagnostic::Source;
 using State = pikoo::Session::State;
 namespace pikoo::camera {
 Capture still;
+bool retry_in_flight = false;
+bool preview_retrying() { return retry_in_flight; }
 void cancel() { still = {}; }
 void snap(uint32_t id) {
   auto image = std::make_shared<Image>();
@@ -366,6 +368,21 @@ int main() {
   agent_config.live.url = "wss://fixture.invalid";
   agent_config.llm = {"openai_responses", "https://fixture.invalid", "", "fixture"};
   agent.configure(agent_config);
+  // No shutter, upload or fallback page while a stalled camera is recovering.
+  open_viewfinder(++clock_ms);
+  camera_preview = true;
+  preview_frame_at = ++clock_ms;
+  tick_photo(clock_ms, false);
+  pikoo::camera::retry_in_flight = true;
+  clock_ms += 6001;
+  tick_photo(clock_ms, false);
+  take_photo(clock_ms);
+  assert(photo_flow.stage() == PhotoStage::Preview && !uploads && !shelf_request);
+  pikoo::camera::retry_in_flight = false;
+  preview_frame_at = ++clock_ms;
+  tick_photo(clock_ms, false);
+  assert(photo_flow.stage() == PhotoStage::Preview);
+  reset_photo();
   for (bool live_first : {false, true}) {
     round_standby();
     compose();

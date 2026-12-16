@@ -46,7 +46,7 @@ Tap the album to stop capture. Open a thumbnail, swipe between photos and hold K
 
 | Fault check | Budget |
 |---|---|
-| No usable preview | 6 seconds |
+| No usable preview | 6 seconds, up to 10 seconds if the sensor is already retrying |
 | Still capture | 18 seconds |
 | Standalone Wi-Fi and clock setup after confirmation | 20 seconds |
 | Live setup and vision once the network is ready | 20 and 25 seconds respectively, potentially in parallel. Vision includes queueing. |

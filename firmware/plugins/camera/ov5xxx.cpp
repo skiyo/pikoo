@@ -29,7 +29,12 @@ std::atomic<const char *> last_error{"not_probed"};
 std::mutex frames;
 std::shared_ptr<const Image> preview_image;
 TaskHandle_t viewer = nullptr; // Same lifetime as the graphics task. Guarded by frames.
-std::atomic<uint32_t> decode_us{0};
+std::atomic<uint32_t> decode_us{0}, drops{0}, resets{0};
+std::atomic<bool> retrying{false};
+std::atomic<const char *> last_drop{"none"};
+// The JPEG converter has a single static working buffer. Album jobs
+// can overlap a camera transition even after cancellation.
+std::mutex jpeg_decoder;
 Capture completed;
 
 uint64_t now() { return esp_timer_get_time() / 1000; }
@@ -143,7 +148,9 @@ private:
 };
 
 std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
-                              std::shared_ptr<uint16_t> spare = {}) {
+                              std::shared_ptr<uint16_t> spare = {},
+                              const char **failure = nullptr) {
+  if (failure) *failure = raw ? "jpeg_invalid" : "frame_timeout";
   if (!raw || raw->format != PIXFORMAT_JPEG || raw->len < 4 ||
       raw->len > MaxJpegBytes || raw->width == 0 || raw->height == 0 ||
       raw->width > 1024 || raw->height > 768 || raw->buf[0] != 0xff ||
@@ -160,11 +167,19 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
     image->pixels = std::move(spare);
   else
     image->pixels = allocate<uint16_t>(count);
-  if (!image->pixels ||
-      !jpg2rgb565_bounded(raw->buf, raw->len,
-                          reinterpret_cast<uint8_t *>(image->pixels.get()),
-                          count * sizeof(uint16_t), retain ? JPG_SCALE_2X : JPG_SCALE_NONE))
+  if (!image->pixels) {
+    if (failure) *failure = "pixel_memory";
     return nullptr;
+  }
+  {
+    std::lock_guard<std::mutex> lock(jpeg_decoder);
+    if (!jpg2rgb565_bounded(raw->buf, raw->len,
+                            reinterpret_cast<uint8_t *>(image->pixels.get()),
+                            count * sizeof(uint16_t), retain ? JPG_SCALE_2X : JPG_SCALE_NONE)) {
+      if (failure) *failure = "jpeg_decode";
+      return nullptr;
+    }
+  }
   if (retain) {
     image->jpeg = allocate<uint8_t>(raw->len);
     if (!image->jpeg)
@@ -223,17 +238,24 @@ void run(void *) {
         preview_timing.failed(now());
       } else {
         std::shared_ptr<Image> image;
+        const char *reason = "none";
+        bool timed_out;
         {
           const Frame frame;
+          timed_out = !frame.value;
           const auto started = esp_timer_get_time();
-          image = decode(frame.value, false, std::move(spare));
+          image = decode(frame.value, false, std::move(spare), &reason);
           decode_us = uint32_t(esp_timer_get_time() - started);
         }
         if (!image) {
-          sensor_ok = false;
-          last_error = "preview_frame";
-          close();
-          preview_timing.failed(now());
+          ++drops;
+          last_drop = reason;
+          if (preview_timing.restart_after_drop(now(), timed_out)) {
+            sensor_ok = false;
+            last_error = reason;
+            ++resets;
+            close();
+          }
         } else {
           preview_timing.decoded(at);
           std::lock_guard<std::mutex> lock(frames);
@@ -256,6 +278,7 @@ void run(void *) {
       spare.reset();
       preview_timing.idle();
     }
+    retrying = preview_timing.retrying();
     }
     if (!preview_requested && (!shot || shot == previous_shot) && mode != Mode::Preview) {
       parked = true;
@@ -357,6 +380,10 @@ Capture take() {
   return result;
 }
 bool detected() { return sensor_ok; }
+bool preview_retrying() { return preview_requested && retrying; }
+uint32_t preview_drops() { return drops; }
+uint32_t preview_resets() { return resets; }
+const char *last_preview_drop() { return last_drop; }
 uint32_t preview_frames() { return previews; }
 uint32_t preview_decode_us() { return decode_us; }
 uint32_t captured_frames() { return photos; }

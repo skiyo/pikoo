@@ -26,6 +26,7 @@ wake_inferences wake_hits wake_errors muted uploading task_failures
 # Optional so the baseline firmware and camera-free builds still collect.
 CAMERA_COUNTERS = set("""
 camera_preview camera_preview_frames camera_display_frames camera_first_frame_ms
+camera_preview_drops camera_preview_resets shelf_open
 camera_preview_latency_ms camera_decode_us camera_preview_fps camera_photos
 confirmation_ready camera_http_status photo_silence_frames vision_worker
 vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnects

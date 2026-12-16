@@ -75,6 +75,24 @@ void simulate_photo() {
   assert(!preview.due(1000000));
   preview.idle();
   assert(preview.due(32000));
+  for (uint64_t at = 32000; at < 132000; at += 300) {
+    assert(preview.due(at));
+    assert(!preview.restart_after_drop(at, false));
+    assert(!preview.due(at + 66) && preview.due(at + 67));
+    assert(!preview.restart_after_drop(at + 67, false));
+    assert(!preview.retrying());
+    preview.decoded(at + 134);
+  }
+  assert(!preview.restart_after_drop(140000, false));
+  assert(!preview.restart_after_drop(140100, false));
+  assert(preview.restart_after_drop(140200, false));
+  assert(preview.retrying() && !preview.due(140599) && preview.due(140600));
+  assert(preview.restart_after_drop(141000, true));
+  assert(preview.retrying() && !preview.due(141799) && preview.due(141800));
+  assert(preview.restart_after_drop(142000, true));
+  assert(!preview.retrying() && !preview.due(150000));
+  preview.idle();
+  assert(preview.due(150001) && !preview.retrying());
   assert(!confirmation_ready(0, 1000));
   for (unsigned mask = 0; mask < 16; ++mask)
     assert(review_evidence(mask & 1, mask & 2, mask & 4, 15, mask & 8 ? 15 : 16) ==
@@ -143,6 +161,8 @@ void simulate_photo() {
   flow.preview(100);
   assert(!flow.preview_stalled(6099, false));
   assert(flow.preview_stalled(6100, false));
+  assert(!flow.preview_stalled(10099, false, true));
+  assert(flow.preview_stalled(10100, false, true));
   for (uint64_t ms = 6101; ms < 1806101; ms += 100)
     assert(!flow.preview_stalled(ms, true) && !flow.expired(ms));
   assert(flow.capture(0, 1806101));

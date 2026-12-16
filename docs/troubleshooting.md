@@ -29,7 +29,7 @@ Use [read-only USB diagnostics](usb.md#camera-and-voice-diagnostics) first. Each
 
 | Symptom | What to check | Next action |
 |---|---|---|
-| Preview disappears near 30 seconds | Check the actual flashed revision. The new controller has no viewing timer. A missing frame for 6 seconds or a display fault can still close it. | Check `camera_error`, `camera_preview`, panel health and the first frame. Reopen after the worker recovers. |
+| Preview disappears or switches to an empty album | Preview has no viewing timer. After 6 seconds without a usable frame (up to 10 seconds during recovery), the controller closes the camera. `shelf_open` identifies the library fallback. | Compare `camera_preview_drops` and `camera_preview_resets`. The camera skips isolated bad JPEGs. Three consecutive drops or a frame timeout trigger a restart. Check `camera_last_drop`, `camera_error` and `display_health`. Tap the camera icon in the album to retry. |
 | Call ends, photo remains | Check the 20-second quiet timer, K1, mute and network. | Hold K1 to talk. Tap K3 on a reviewed photo only to request analysis. |
 | Review stays open | Check the display, `confirmation_ready` and 600 ms delay. | Release all keys. Tap K3 again only when ready to share. |
 | `VISION UNAVAILABLE` or `NO VISION` | Check `vision_worker`, the camera build, and [image support](configuration.md#pick-the-services-for-a-task). | Use an image-capable Responses endpoint. Text chat alone does not test this path. |

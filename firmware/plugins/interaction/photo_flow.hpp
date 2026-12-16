@@ -52,9 +52,12 @@ public:
     preview_progress_ = at;
   }
   // No user deadline. Only a missing or stalled camera can time out.
-  bool preview_stalled(uint64_t at, bool fresh) {
+  bool preview_stalled(uint64_t at, bool fresh, bool retrying = false) {
     if (fresh) preview_progress_ = at;
-    return stage_ == PhotoStage::Preview && at >= preview_progress_ + 6000;
+    // A frame receive can spend 4 s in the driver. Only a bounded
+    // recovery already in progress gets that time back, once per gap.
+    return stage_ == PhotoStage::Preview &&
+           at >= preview_progress_ + (retrying ? 10000 : 6000);
   }
   uint64_t deadline() const { return deadline_; }
   bool capture(uint32_t displayed, uint64_t at) {

@@ -432,7 +432,11 @@ void tick_photo(uint64_t at, bool disconnected) {
       preview_opened_at = 0;
       history.note(at, "camera_first_ms", preview_first_ms);
     }
-    if (photo_flow.preview_stalled(at, preview_ready(at))) fail_photo_capture();
+    if (photo_flow.preview_stalled(at, preview_ready(at),
+                                   pikoo::camera::preview_retrying())) {
+      history.note(at, "preview_stalled");
+      fail_photo_capture();
+    }
     break;
   case PhotoStage::Capture: {
     auto result = pikoo::camera::take();

@@ -33,7 +33,7 @@ struct Image {
 // retry limit. Mark success before moving the decoded image to the UI.
 class PreviewSchedule {
   uint64_t next_ = 0;
-  unsigned failures_ = 0;
+  unsigned failures_ = 0, corrupt_ = 0;
 public:
   static constexpr uint32_t IntervalMs = 67; // At most ~15 starts/s.
   // Sleep until the next start, interruptible by capture or cancel.
@@ -42,14 +42,26 @@ public:
     return at < next_ ? uint32_t(next_ - at) : 1;
   }
   bool due(uint64_t at) const { return failures_ < 3 && at >= next_; }
+  // Bad JPEGs can be isolated. Keep the running sensor and last fresh
+  // viewfinder frame for two drops. A driver timeout already cost 4 s.
+  bool restart_after_drop(uint64_t at, bool timed_out) {
+    if (timed_out || ++corrupt_ >= 3) {
+      failed(at);
+      return true;
+    }
+    next_ = at + IntervalMs;
+    return false;
+  }
+  bool retrying() const { return failures_ > 0 && failures_ < 3; }
   void failed(uint64_t at) {
+    corrupt_ = 0;
     if (failures_ < 3) next_ = at + (400u << failures_++);
   }
   void decoded(uint64_t at) {
-    failures_ = 0;
+    corrupt_ = failures_ = 0;
     next_ = at + IntervalMs;
   }
-  void idle() { failures_ = 0; next_ = 0; }
+  void idle() { corrupt_ = failures_ = 0; next_ = 0; }
 };
 
 struct Capture {
@@ -67,6 +79,10 @@ void snap(uint32_t id);
 void cancel();
 Capture take();
 bool detected();
+bool preview_retrying();
+uint32_t preview_drops();
+uint32_t preview_resets();
+const char *last_preview_drop();
 uint32_t preview_frames();
 uint32_t preview_decode_us();
 uint32_t captured_frames();

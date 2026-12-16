@@ -84,7 +84,13 @@ void report_extensions() {
 #if PIKOO_HAS_CAMERA
   const auto photo = photo_snapshot();
   constexpr const char *stages[] = {"idle", "preview", "capturing", "review", "sending", "answer"};
+#if PIKOO_LIBRARY
+  cJSON_AddBoolToObject(status.get(), "shelf_open", shelf_open.load());
+#endif
   cJSON_AddBoolToObject(status.get(), "camera_preview", preview_ready(now()));
+  cJSON_AddNumberToObject(status.get(), "camera_preview_drops", pikoo::camera::preview_drops());
+  cJSON_AddNumberToObject(status.get(), "camera_preview_resets", pikoo::camera::preview_resets());
+  cJSON_AddStringToObject(status.get(), "camera_last_drop", pikoo::camera::last_preview_drop());
   cJSON_AddBoolToObject(
       status.get(), "confirmation_ready",
 #if PIKOO_DRIVER_JD9853
@@ -464,6 +470,8 @@ void input_task(void *) {
     }
 #if PIKOO_HAS_CAMERA
     else if (camera_active && sensor_transition(sample_at)) {
+      // Leave bus time for SCCB setup while still accepting a K2 hold.
+      if (!raw_key) interval = 20;
       gesture.cancel();
       shutter_latch.reject();
       touch_retry.clear();
