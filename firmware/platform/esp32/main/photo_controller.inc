@@ -3,6 +3,13 @@
 
 #if PIKOO_HAS_CAMERA
 #if PIKOO_DRIVER_JD9853
+// Even a low-priority FULL-sync Flash commit can stop both CPUs while
+// their caches are unavailable. Keep the small observation in RAM until
+// the current voice transport (including farewell) has shut down.
+bool photo_write_idle() {
+  return round_policy.phase() == RoundPhase::Standby && !active && !awake &&
+         !voice_connected && !vision_radio && !wakes.pending();
+}
 #include "photo_archive.inc"
 #endif
 void stop_vision(VisionStage outcome) {

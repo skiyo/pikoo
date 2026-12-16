@@ -42,7 +42,17 @@ public:
   // Count from the end of useful activity, independently of the dial budget.
   static constexpr uint64_t QuietMs = 20000;
 
+  // The service sends a continuous stream, including quiet packets and
+  // occasional low-level samples. Only audible output or transcribed
+  // speech being played should extend a billed chat.
+  static bool audible(bool queued, float speaker_rms, bool recent_text) {
+    return queued && (speaker_rms >= .01f || recent_text);
+  }
+
   void start(uint64_t now) { last_activity_ = now; }
+  uint64_t age(uint64_t now) const {
+    return now >= last_activity_ ? now - last_activity_ : 0;
+  }
 
   bool due(uint64_t now, uint64_t addressed_at, bool speaking, bool working,
            bool finishing_input) {
@@ -136,6 +146,7 @@ public:
     phase_ = Phase::Chat;
   }
 
+  uint64_t quiet_ms(uint64_t now) const { return quiet_.age(now); }
   bool idle_due(uint64_t now, uint64_t addressed_at, bool speaking,
                 bool working, bool finishing_input) {
     return phase() == Phase::Chat &&

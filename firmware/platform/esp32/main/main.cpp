@@ -190,6 +190,7 @@ using pikoo::camera_companion::PromptMask;
 using RoundAction = pikoo::camera_companion::Action;
 BootJournal journal;
 pikoo::camera_companion::Policy round_policy;
+std::atomic<uint32_t> live_quiet_ms{0}, live_idle_blockers{0};
 std::atomic<bool> round_network{false};
 std::atomic<bool> camera_key_ready{false}, conversation_key_ready{false}, shutter_key_ready{false};
 #if PIKOO_DRIVER_JD9853

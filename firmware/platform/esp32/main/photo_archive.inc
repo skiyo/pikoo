@@ -78,6 +78,7 @@ void archive_tick() {
         return;
       family.finish_photo(ok);
     } else {
+      if (!photo_write_idle()) return;
       pikoo::StoreOp op(pikoo::StoreOp::Apply);
       if (family_ready && r.policy == family.photo_policy() &&
           family.stage_photo(r.entry, op)) {
@@ -107,6 +108,19 @@ void archive_observation(const PhotoDisplay &shot,
 #endif
   if (!r.learn || !family.can_learn() || r.policy != family.photo_policy())
     return;
+  // Re-analysing a signed file during the same call supersedes its
+  // uncommitted observation. Never replace the transaction in flight.
+  if (r.disk == Mark::Good && r.entry.file_id && !r.entry.file_seal.empty()) {
+    for (auto it = pending_records.begin(); it != pending_records.end(); ++it) {
+      if (it == pending_records.begin() && family.photo_pending()) continue;
+      if (it->entry.file_id == r.entry.file_id &&
+          it->entry.file_seal == r.entry.file_seal) {
+        if (it->policy == r.policy) r.entry.photo_uid = it->entry.photo_uid;
+        pending_records.erase(it);
+        break;
+      }
+    }
+  }
   if (!family_ready || pending_records.size() >= 4) {
     photo_memory = Mark::Failed;
     return;

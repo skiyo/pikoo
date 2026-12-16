@@ -51,6 +51,13 @@ static void wait_session() {
     previous = mask;
     signal_workers();
   }
+#if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
+  // A hangup can park the session in this iteration. Start deferred work
+  // here so it does not depend on a future key press. The worker signals
+  // the session when its durable receipt is ready.
+  if (!pending_records.empty() && !family.photo_pending() && photo_write_idle())
+    archive_tick();
+#endif
   if (work) {
     // Active streams still have short playback and transport deadlines.
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
@@ -573,17 +580,27 @@ void session_task(void *) {
 #if PIKOO_CAMERA_COMPANION
       if (round_policy.phase() == RoundPhase::Chat) {
         const auto at = now();
+        const bool speaking = pikoo::camera_companion::Inactivity::audible(
+            playing, board::speaker_level(), agent.recent_output_text(at));
+        const bool working = backend.busy() || agent.working();
+        const bool input = agent.recent_input(at);
+        bool pending_photo = false;
+#if PIKOO_HAS_CAMERA
+        pending_photo = photo_voice.defers_idle(
+            photo_flow.stage() == PhotoStage::Sending, photo_answer.has_value());
+#endif
+        live_idle_blockers = unsigned(speaking) | (unsigned(working) << 1) |
+                             (unsigned(input) << 2) | (unsigned(pending_photo) << 3);
         if (agent.farewell_due(at, playing))
           round_standby();
-#if PIKOO_HAS_CAMERA
-        else if (photo_voice.defers_idle(photo_flow.stage() == PhotoStage::Sending,
-                                        photo_answer.has_value()))
+        else if (pending_photo)
           round_policy.camera_activity(at);
-#endif
-        else if (round_policy.idle_due(at, agent.last_addressed_at(), playing,
-                                      backend.busy() || agent.working(),
-                                      agent.recent_input(at)))
+        else if (round_policy.idle_due(at, agent.last_addressed_at(), speaking,
+                                       working, input)) {
+          history.note(at, "idle_farewell", int(round_policy.quiet_ms(at)));
           round_retire(at);
+        }
+        live_quiet_ms = uint32_t(round_policy.quiet_ms(at));
       }
 #else
       if (agent.sleep_due(now(), playing)) {

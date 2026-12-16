@@ -565,6 +565,8 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
       }
       if (!farewell_at_ && photo_observation_.empty()) memory.transcript(o.get(),now);
       last_text_at_ = now;
+      if (text(o.get(), "delta").find_first_not_of(" \t\r\n") != std::string::npos)
+        spoken_text_at_ = now;
     }
   } else if (ready_ && type == "session.delegation.created") {
     const auto d = field(o.get(), "delegation");
@@ -1062,7 +1064,7 @@ void LiveAgent::reset() {
   local_body_id_.clear();
   local_body_provider_.clear();
   local_body_result_.clear();
-  body_turn_at_ = body_routed_serial_ = last_text_at_ = 0;
+  body_turn_at_ = body_routed_serial_ = last_text_at_ = spoken_text_at_ = 0;
   delegation_.clear();
   seen_delegations_.clear();
   delegation_order_.clear();

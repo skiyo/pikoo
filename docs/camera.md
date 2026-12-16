@@ -12,6 +12,8 @@ Tap the white circle or K3 to take a picture. The left side shows the whole imag
 
 **Analysis may incur vision and Live charges.** Inspect the background. Only a new K3 tap sends one JPEG and the relevant question. Successful recognition also attempts to save the file on an authorized SD card and write an observation to SQLite when automatic memory is on. You can turn either off over [USB](usb.md) first.
 
+Live uses the observation in RAM for immediate follow-ups. To protect audio playback, the device queues up to four photo memories for a Flash commit after the call ends. Wait for confirmation before powering off. A power cut can lose pending observations. Originals already saved to the card remain available.
+
 | Goal | Action | Result |
 |---|---|---|
 | Retake or discard | Tap the curved arrow or hold K2 | No submission. Previous copies remain. |

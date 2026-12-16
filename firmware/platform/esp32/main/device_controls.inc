@@ -29,6 +29,10 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "uptime_ms", now());
   cJSON_AddNumberToObject(status.get(), "uploaded_samples", uploaded_samples);
   cJSON_AddNumberToObject(status.get(), "live_attempts", reconnect_count);
+#if PIKOO_CAMERA_COMPANION
+  cJSON_AddNumberToObject(status.get(), "live_quiet_ms", live_quiet_ms.load());
+  cJSON_AddNumberToObject(status.get(), "live_idle_blockers", live_idle_blockers.load());
+#endif
   cJSON_AddBoolToObject(status.get(), "wake_test", local_wake_test());
   cJSON_AddBoolToObject(status.get(), "uploading", uploading);
   cJSON_AddBoolToObject(status.get(), "muted", muted);

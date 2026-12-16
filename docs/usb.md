@@ -63,6 +63,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 | Is a request moving? | `vision_worker`, `vision_stage`, `camera_confirmed_requests`, `camera_http_status` | The worker flag reports creation. The counter records eligible confirmations before upload. Status 0 means no HTTP status was recorded. |
 | When was it heard? | `vision_result_ms`, `vision_audio_ms` | Both start at confirmation. The first ends at worker completion. The second ends when a voiced speaker write is observed. Zero can mean pending. An acknowledgment alone proves no playback. |
 | Why was it slow? | `active_transports`, `http_deferred`, `internal_min`, `internal_largest`, `psram_peak`, `vision_stack_free` | Active Live socket plus HTTP exchanges, excluding idle HTTP clients. Deferrals indicate pressure. Heap and stack figures are bytes. |
+| Why is the call still open? | `live_quiet_ms`, `live_idle_blockers` | The first field counts quiet milliseconds. The second is a bit mask for speech (1), work (2), settling input (4, at most 3 more seconds) and photo delivery (8). The `idle_farewell` event records elapsed quiet time at sign-off. |
 | Did audio or video stall? | `camera_first_frame_ms`, `camera_preview_fps`, `camera_display_frames`, `playback_gaps`, `playback_gap_max_us`, `audio_queue_errors` | Compare frame deltas and gap counters. The maximum gap is in microseconds. |
 | Was an old result rejected? | `vision_cancelled`, `vision_stale` | A cancellation can finish before a reply exists. These counters need not match. |
 

@@ -29,6 +29,7 @@ using TaskHandle_t = void *;
 using namespace pikoo::camera_companion;
 using RoundPhase = Phase;
 using RoundPrompt = Prompt;
+std::atomic<uint32_t> live_quiet_ms{0}, live_idle_blockers{0};
 using pikoo::diagnostic::Wake;
 using pikoo::diagnostic::Source;
 using State = pikoo::Session::State;

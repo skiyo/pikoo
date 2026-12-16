@@ -217,6 +217,9 @@ public:
   bool sleep_due(uint64_t now, bool playing) const;
   bool farewell_due(uint64_t now, bool playing) const;
   uint64_t last_addressed_at() const { return addressed_at_; }
+  bool recent_output_text(uint64_t at) const {
+    return spoken_text_at_ && at >= spoken_text_at_ && at - spoken_text_at_ < 1500;
+  }
   bool recent_input(uint64_t now) const {
     return input_at_ && now >= input_at_ && now - input_at_ < 1800;
   }
@@ -238,6 +241,7 @@ private:
   std::string body_turn_, local_body_id_, local_body_provider_,
       local_body_result_;
   uint64_t body_turn_at_ = 0, body_routed_serial_ = 0, last_text_at_ = 0;
+  uint64_t spoken_text_at_ = 0;
   std::set<std::string> seen_delegations_;
   std::vector<std::string> delegation_order_;
   uint64_t addressed_serial_ = 0, dispatched_serial_ = 0;

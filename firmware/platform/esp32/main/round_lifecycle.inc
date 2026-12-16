@@ -67,6 +67,7 @@ void round_standby([[maybe_unused]] bool keep_library = false) {
   set_round_network(false);
   quiet_until = now() + 500;
   round_policy.standby();
+  live_quiet_ms = live_idle_blockers = 0;
   sync_capture();
 }
 

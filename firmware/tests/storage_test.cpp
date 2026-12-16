@@ -64,6 +64,8 @@ bool queue_file(MediaJob job) {
   queued = std::move(job);
   return true;
 }
+bool voice_open = false;
+bool photo_write_idle() { return !voice_open; }
 #include "platform/esp32/main/photo_archive.inc"
 #undef PIKOO_HAS_SD
 void test(const S &path) {
@@ -108,11 +110,20 @@ void test(const S &path) {
     // No wall clock at the shutter. The network gets time one day later.
     current_record.entry.captured_at = 0;
     current_record.captured_ms = 1000;
+    voice_open = true;
     store_original(shot, generation);
     archive_observation(shot, e, 1000 + 86400000);
     assert(writes == 1 && !transaction);
     finish_file(true);
     assert(photo_memory == Mark::Busy && photo_disk == Mark::Good);
+    for (int tick = 0; tick < 6000; ++tick) archive_tick();
+    assert(!transaction && !family.photo_pending() && pending_records.size() == 1);
+    const auto pending_uid = pending_records.front().entry.photo_uid;
+    archive_observation(shot, e, 1000 + 86400000);
+    assert(pending_records.size() == 1 && writes == 1 && !transaction);
+    assert(pending_records.front().entry.photo_uid == pending_uid);
+    voice_open = false;
+    archive_tick();
     settle();
     auto stored = family.photo(seal, 42);
     uid = stored.photo_uid;
@@ -163,9 +174,13 @@ void test(const S &path) {
     start(generation);
     archive_observation(shot, e);
     assert(queued);
+    voice_open = true;
+    finish_file(true, 43);
+    assert(!transaction && !pending_records.empty());
     family.block_learning();
     family.begin_session();
-    finish_file(true, 43);
+    voice_open = false;
+    archive_tick();
     assert(!transaction && family.photo(other, 43).id.empty());
     start(generation);
     family.maintenance("auto off");

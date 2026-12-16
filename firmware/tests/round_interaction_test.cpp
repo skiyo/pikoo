@@ -438,6 +438,14 @@ int main() {
 
   static_assert(Inactivity::QuietMs == 20000);
   Inactivity quiet;
+  // A Live stream can remain queued long after speech ends.
+  quiet.start(1000);
+  for (int ms = 1000; ms < 21000; ms += 10)
+    assert(!quiet.due(ms, 0, Inactivity::audible(true, .004f, false), false, false));
+  assert(quiet.due(21000, 0, false, false, false) && quiet.age(21000) == 20000);
+  assert(Inactivity::audible(true, .004f, true));
+  assert(Inactivity::audible(true, .02f, false));
+  assert(!Inactivity::audible(false, .03f, true));
   quiet.start(100);
   assert(!quiet.due(20099, 0, false, false, false));
   assert(quiet.due(20100, 0, false, false, false));

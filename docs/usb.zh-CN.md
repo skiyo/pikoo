@@ -63,6 +63,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 | 请求有没有推进 | `vision_worker`、`vision_stage`、`camera_confirmed_requests`、`camera_http_status` | 任务标志表示创建成功。确认计数在上传前增加。状态码 0 表示尚未记录 HTTP 状态。 |
 | 多久开始播报 | `vision_result_ms`、`vision_audio_ms` | 均从确认开始。前者计到视觉任务完成，后者计到观察到首次有效语音写入。0 可能表示尚在等待。接收回执不能证明已经出声。 |
 | 为什么慢 | `active_transports`、`http_deferred`、`internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` | 统计已建立的 Live 连接和正在交换数据的 HTTP 连接，排除空闲 HTTP 客户端。延后次数反映资源压力。堆和栈以字节计。 |
+| 为什么还没道别 | `live_quiet_ms`、`live_idle_blockers` | 前者是空闲毫秒数。后者按位表示说话（1）、任务（2）、输入收尾（4）或识图（8）。输入收尾只额外宽限 3 秒。`idle_farewell` 记录发起道别时的空闲时长。 |
 | 音画是否卡顿 | `camera_first_frame_ms`、`camera_preview_fps`、`camera_display_frames`、`playback_gaps`、`playback_gap_max_us`、`audio_queue_errors` | 比较实际传屏帧数和间断计数的变化。最大间断时长以微秒计。 |
 | 旧结果有没有被拦截 | `vision_cancelled`、`vision_stale` | 取消时可能还没有回包，两项计数不必相等。 |
 
