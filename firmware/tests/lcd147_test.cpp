@@ -99,6 +99,22 @@ int main() {
     assert(press.release() && !press.release());
   }
   assert(!map_touch(90, 172, 0) && !map_touch(90, 0, 320));
+  // Physical targets TL, TR, BL, BR and centre on the 30499 panel.
+  // These samples must stay independent of the coordinate transform.
+  const Calibration measured{{{36, 12}, {33, 298}, {159, 8}, {156, 312}, {83, 167}}};
+  assert(measured.candidate(90) == 0);
+  assert(measured.candidate(270) == 3);
+  const auto shutter = *map_touch(90, 64, 274);
+  assert(touch_action(panel(90), Screen::Preview, shutter) == Action::Snap);
+  const auto image = *map_touch(90, 107, 45);
+  assert(touch_action(panel(90), Screen::Preview, image) == Action::None);
+  assert(touch_action(panel(90), Screen::Review, shutter) == Action::Save);
+  for (auto a : {0, 90, 180, 270}) {
+    const Point pt = *map_touch(a, 37, 12);
+    const Point expected = a == 0 ? Point{37, 307} : a == 90 ? Point{12, 37}
+                           : a == 180 ? Point{134, 12} : Point{307, 134};
+    assert(pt.x == expected.x && pt.y == expected.y);
+  }
   for (int a : {0, 90, 180, 270}) {
     Calibration probe{};
     auto size = panel(a);

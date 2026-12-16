@@ -102,12 +102,13 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
                                           uint16_t raw_y) {
   if (raw_x >= 172 || raw_y >= 320)
     return std::nullopt;
-  const int x = 171 - raw_x, y = raw_y;
+  // SKU 30499: in the default landscape orientation AXS5106L X runs
+  // down the panel and Y runs to the right. Rotate from that physical frame.
   switch (angle) {
-  case 90:  return Point{319 - y, x};
-  case 180: return Point{171 - x, 319 - y};
-  case 270: return Point{y, 171 - x};
-  default:  return Point{x, y};
+  case 90:  return Point{raw_y, raw_x};
+  case 180: return Point{171 - raw_x, raw_y};
+  case 270: return Point{319 - raw_y, 171 - raw_x};
+  default:  return Point{raw_x, 319 - raw_y};
   }
 }
 
@@ -227,7 +228,10 @@ struct Calibration {
           p->y = size.height - 1 - p->y;
         auto t = calibration_point(size, i);
         int dx = p->x - t.x, dy = p->y - t.y;
-        if (dx * dx + dy * dy > 16 * 16)
+        // A finger can cover a corner target. This tolerance only diagnoses
+        // orientation and never increases a control's actual touch area.
+        constexpr int radius = 22;
+        if (dx * dx + dy * dy > radius * radius)
           ok = false;
       }
       if (ok)
