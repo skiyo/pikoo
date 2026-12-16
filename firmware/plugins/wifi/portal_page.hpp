@@ -27,6 +27,7 @@ small{color:#476270}#status{background:#112c43;border-radius:14px;color:#fff;pad
 <label>Wi-Fi 名称<input id="ssid" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
 <label>密码<input id="pwd" type="password" autocomplete="new-password" placeholder="开放网络可留空"></label>
 <small>获取到路由器分配的地址后才会保存。请使用无需网页登录的网络。</small>
+<p id="replacement" hidden role="status"></p>
 <button id="join">验证并保存</button></section>
 <section><h2 id="count">已保存</h2><div id="saved"></div></section>
 <script>
@@ -34,11 +35,16 @@ small{color:#476270}#status{background:#112c43;border-radius:14px;color:#fff;pad
 const el=id=>document.getElementById(id),msg=s=>el('status').textContent=s;
 const states={idle:'选择附近的 Wi-Fi，也可以手动输入',scanning:'正在查找网络…',testing:'正在验证，手机可能短暂断开…',
 saved:'已保存，Pikoo 即将关闭热点',failed:'连接失败，请核对名称、密码和信号',
-storage:'无法写入，请用 USB 检查配置',removed:'已移除网络',full:'已存满 10 个网络，请先移除一个',
+storage:'无法写入，请用 USB 检查配置',removed:'已移除网络',
 invalid:'请检查输入',scan_failed:'扫描失败，可手动输入或重新扫描'};
-let token='',busy=false,pending=false,done=false,last='',secured=null;
+let token='',busy=false,pending=false,done=false,last='',secured=null,saved=[];
+function showReplacement(){
+ const tip=el('replacement'),name=el('ssid').value;
+ tip.hidden=done||!name||saved.length<10||saved.includes(name);
+ tip.textContent=tip.hidden?'':'验证并保存成功后，将自动移除最久未连接的网络「'+saved[saved.length-1]+'」。';
+}
 function choose(ap){
- el('ssid').value=ap.ssid;el('pwd').value='';secured=ap.secured;el('pwd').focus();
+ el('ssid').value=ap.ssid;el('pwd').value='';secured=ap.secured;showReplacement();el('pwd').focus();
 }
 function row(parent,name,action,label,remove=false){
  const r=document.createElement('div');r.className='row';
@@ -48,7 +54,8 @@ function row(parent,name,action,label,remove=false){
 }
 function update(s){
  token=s.token;busy=s.status==='testing'||s.status==='scanning';done=s.status==='saved';
- msg(states[s.status]||'请重试');el('count').textContent='已保存 · '+s.saved.length+'/10';
+ saved=s.saved;showReplacement();
+ msg(states[s.status]||'请重试');el('count').textContent='最近连接 · '+saved.length+'/10';
  el('saved').replaceChildren();el('nearby').replaceChildren();
  for(const a of s.nearby)row('nearby',a.ssid,()=>choose(a),(a.secured?'🔒 ':'开放 ')+a.rssi+' dBm');
  for(const name of s.saved)row('saved',name,()=>{if(confirm('从 Pikoo 移除 '+name+'？'))send('forget\n'+name)},'移除',true);
@@ -74,7 +81,7 @@ async function send(body){
  }catch{msg('未能提交，请检查连接后重试')}
  finally{pending=false}
 }
-el('ssid').oninput=()=>secured=null;
+el('ssid').oninput=()=>{secured=null;showReplacement()};
 el('join').onclick=()=>{
  const n=el('ssid').value,p=el('pwd').value,len=s=>new TextEncoder().encode(s).length;
  if(!n||len(n)>32||len(p)>63||((p||secured)&&len(p)<8))return alert('网络名需 1–32 字节，密码需 8–63 字节');

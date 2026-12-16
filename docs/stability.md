@@ -135,7 +135,7 @@ Compare the same assembly, battery voltage, card and settings on `bdd51e5` and t
 
 ### Audio Board Wi-Fi acceptance
 
-In standby use `status` to check `wifi_saved` and `wifi_radio`. Follow [phone setup](configuration.md#wifi-setup) on two phone platforms. Check a wrong password, manual exit, three idle minutes, a second network and a power cycle. Failed tests must keep the old network. Verify `wifi_setup` and `wifi_radio` turn off after exit. Take the preferred network out of range and hold K1 to measure total connection time on the alternative. With all known networks absent there must be no automatic hotspot. Calls can cost money. Keep real names, credentials and QR codes out of logs.
+In standby use `status` to check `wifi_saved` and `wifi_radio`. Follow [phone setup](configuration.md#wifi-setup) on two phone platforms. Check a wrong password, manual exit, three idle minutes, a second network and a power cycle. Fill the list with 10 test networks and reconnect to the last entry. Cancel adding an eleventh and check that the order stays intact. Add it successfully and reboot. Only the original ninth entry should be gone. Updating a password or failing verification must keep all other networks. Verify `wifi_setup` and `wifi_radio` turn off after exit. Take the preferred network out of range and hold K1 to measure total connection time on the alternative. With all known networks absent there must be no automatic hotspot. Calls can cost money. Keep real names, credentials and QR codes out of logs.
 
 ### Shutter and photo memory acceptance
 

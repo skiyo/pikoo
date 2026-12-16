@@ -347,6 +347,15 @@ static void wifi_storage() {
   assert(!save_wifi_profiles({}) && load_agent_config(c) && c.networks.size()==2);
   assert(c.networks.front().password=="fixture3");
   assert(provision_agent(R"({"version":1})") && load_agent_config(c) && c.networks.size()==2);
+  WifiProfiles full;
+  for (size_t i = 0; i < MaxNetworks; ++i)
+    full.push_back({std::to_string(i), ""});
+  assert(save_wifi_profiles(full));
+  // An untested single USB credential must not evict a working network.
+  assert(!provision_agent(R"({"version":1,"wifi":{"ssid":"extra","password":""}})"));
+  assert(load_agent_config(c) && c.networks.size() == MaxNetworks);
+  for (size_t i = 0; i < MaxNetworks; ++i)
+    assert(c.networks[i].ssid == full[i].ssid);
   assert(save_wifi_profiles({}) && load_agent_config(c) && c.networks.empty());
   assert(!provision_agent(R"({"version":1,"_wifi_slot":0})"));
   assert(!provision_agent(R"({"version":1,"wifi":{"networks":[{"ssid":"a","password":""},{"ssid":"a","password":""}]}})"));

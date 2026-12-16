@@ -223,18 +223,105 @@ void phone_flow() {
   event(IP_EVENT_STA_GOT_IP);
   standby();
   assert(count() == 3 && flash[0].ssid == "出行 +%");
-  WifiProfiles full;
+  assert(fake::clock_starts == clocks && fake::starts == fake::stops);
+}
+
+void check_order(std::initializer_list<const char *> names) {
+  assert(names.size() == MaxNetworks && count() == names.size());
+  assert(flash.size() == names.size() && book.saved.size() == names.size());
+  size_t i = 0;
+  for (auto name : names) {
+    assert(book.saved[i].ssid == name && flash[i].ssid == name);
+    assert(book.saved[i].password == flash[i].password);
+    ++i;
+  }
+}
+
+void recency() {
+  flash.clear();
   for (size_t i = 0; i < MaxNetworks; ++i)
-    full.push_back({std::to_string(i), ""});
-  initialize(full, persist);
+    flash.push_back({std::to_string(i), ""});
+  initialize(flash, persist);
+  const auto before = commits;
+  // Automatic fallback rescues the oldest entry. Merely seeing 8 does not.
+  assert(set_enabled(true) == ESP_OK && fake::joins.back() == "0");
+  event(WIFI_EVENT_STA_DISCONNECTED);
+  tick();
+  tick(170);
+  fake::visible = {{"8", WIFI_AUTH_OPEN, -70}, {"9", WIFI_AUTH_OPEN, -40}};
+  event(WIFI_EVENT_SCAN_DONE);
+  tick();
+  assert(fake::joins.back() == "9" && commits == before);
+  fake::linked = {"9", WIFI_AUTH_OPEN, -40};
+  event(IP_EVENT_STA_GOT_IP);
+  tick();
+  assert(connected() && set_enabled(false) == ESP_OK);
+  initialize(flash, persist);
+  auto intact = [&] {
+    check_order({"9", "0", "1", "2", "3", "4", "5", "6", "7", "8"});
+    assert(commits == before + 1);
+  };
+  intact();
   setup_start();
   action("join\nnew\n");
-  assert(std::string(setup.status) == "full" && count() == 10);
-  action("join\n5\n");
-  assert(setup.testing_until && fake::joins.back() == "5");
+  assert(setup.testing_until && fake::joins.back() == "new");
+  intact();
   end_setup();
+  event(IP_EVENT_STA_GOT_IP);
   standby();
-  assert(fake::clock_starts == clocks && fake::starts == fake::stops);
+  intact();
+
+  setup_start();
+  action("join\nnew\nwrong000");
+  event(WIFI_EVENT_STA_DISCONNECTED);
+  tick();
+  intact();
+  action("join\nnew\n");
+  fake::linked = {"new", WIFI_AUTH_OPEN, -30};
+  event(IP_EVENT_STA_GOT_IP);
+  tick(Setup::TestMs);
+  intact();
+  action("join\nnew\n");
+  writable = false;
+  event(IP_EVENT_STA_GOT_IP);
+  tick();
+  assert(std::string(setup.status) == "storage");
+  intact();
+  writable = true;
+  action("join\nnew\n");
+  event(IP_EVENT_STA_GOT_IP);
+  tick();
+  assert(setup.complete && commits == before + 2);
+  tick(2801);
+  initialize(flash, persist);
+  check_order({"new", "9", "0", "1", "2", "3", "4", "5", "6", "7"});
+
+  // Rejoining the head saves no Flash write. Changing the tail's password
+  // promotes that SSID without removing any other entry.
+  setup_start();
+  action("join\nnew\n");
+  event(IP_EVENT_STA_GOT_IP);
+  tick();
+  assert(setup.complete && commits == before + 2);
+  tick(2801);
+  setup_start();
+  action("join\n7\nfixture7");
+  fake::linked = {"7", WIFI_AUTH_WPA2_PSK, -52};
+  event(IP_EVENT_STA_GOT_IP);
+  tick();
+  check_order({"7", "new", "9", "0", "1", "2", "3", "4", "5", "6"});
+  assert(flash.front().password == "fixture7" && commits == before + 3);
+  tick(2801);
+  setup_start();
+  action("join\nnext\n");
+  fake::linked = {"next", WIFI_AUTH_OPEN, -45};
+  event(IP_EVENT_STA_GOT_IP);
+  tick();
+  tick(2801);
+  initialize(flash, persist);
+  check_order({"next", "7", "new", "9", "0", "1", "2", "3", "4", "5"});
+  assert(flash[1].password == "fixture7" && commits == before + 4);
+  standby();
 }
 void qr_check() {
   using namespace board::lcd147;
@@ -268,6 +355,8 @@ int main() {
   qr_check();
   roam();
   phone_flow();
-  std::cout << "PASS: Wi-Fi roaming, fail-closed phone provisioning, two QR "
+  recency();
+  std::cout << "PASS: Wi-Fi roaming, verified LRU replacement, fail-closed "
+               "phone provisioning, two QR "
                "codes, timeout and standby\n";
 }

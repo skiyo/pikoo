@@ -88,7 +88,7 @@ All three use ESP32-S3, 16 MiB Flash, 8 MiB octal PSRAM, USB, Agent Core and SQL
 
 Four [core capabilities](firmware/core/README.md) cover device state, memory, time and search. The [13 plugins](firmware/plugins/README.md) cover hardware and interaction. A Skill guides the model. The device selects from [20 tools](docs/family-tools.md) across the catalog and checks each action again before running it.
 
-**Going out?** Hold K1 + K2 together for three seconds in Audio Board standby and [add Wi-Fi by phone](docs/configuration.md#wifi-setup). Keep up to 10 networks. The radio stays off in standby.
+**Going out?** Hold K1 + K2 together for three seconds in Audio Board standby and [add Wi-Fi by phone](docs/configuration.md#wifi-setup). Pikoo remembers the 10 most recently used networks. The radio stays off in standby.
 
 ### Hi Pikoo wake model
 

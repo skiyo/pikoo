@@ -105,7 +105,7 @@ void setup_tick(uint64_t now) {
   if (cmd->kind == Command::Forget)
     setup.status = book.remove(cmd->profile.ssid) ? "removed" : "storage";
   else if (cmd->kind == Command::Join &&
-           setup.begin(book, std::move(cmd->profile), now) &&
+           setup.begin(std::move(cmd->profile), now) &&
            !join(setup.pending))
     setup.finish(book, {}, now);
   publish();

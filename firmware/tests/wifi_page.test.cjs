@@ -39,6 +39,16 @@ test('phone setup lists names as text and posts only explicit changes', async ()
   const choose = get('nearby').children[0].children[0];
   assert.equal(choose.textContent,state.nearby[0].ssid);
   choose.onclick();
+  assert.equal(get('replacement').hidden,true);
+  state.saved.push('A','B','C','D','E','F','G','H','Old <name>');
+  await timer();
+  assert.equal(get('replacement').hidden,false);
+  assert.match(get('replacement').textContent,/Old <name>/);
+  get('ssid').value='Library';
+  get('ssid').oninput();
+  assert.equal(get('replacement').hidden,true);
+  get('nearby').children[0].children[0].onclick();
+  assert.equal(get('replacement').hidden,false);
   get('join').onclick();
   assert.equal(alert,1);
   assert.deepEqual(posts,[]);

@@ -55,7 +55,9 @@ Hold K2 for one second or tap Exit (退出) to leave early. Three minutes of ina
 
 ### Saved networks
 
-Store up to 10 networks. Remove one before adding an eleventh. Updating a name in place takes no extra slot. The Audio Board leaves the radio off in standby. On demand it tries the last successful network first, then scans and ranks other known networks by signal strength. It never joins an unknown network or starts a setup hotspot automatically. Voice still has one 20-second connection budget and may time out before reaching every entry.
+Pikoo saves up to 10 networks. Each successful connection, including automatic fallback, moves that network to the front. The order survives a reboot. When the list is full, phone setup shows which network will be replaced. Only after verifying and saving a new network does Pikoo remove the least recently used entry. Changing the password for an existing name keeps all other entries. Cancellation, timeout, verification failure or a failed write leaves the previous list and order intact.
+
+The Audio Board leaves the radio off in standby. On demand it tries the last successful network first, then scans and ranks other known networks by signal strength. It never joins an unknown network or starts a setup hotspot automatically. Voice still has one 20-second connection budget and may time out before reaching every entry.
 
 At first boot the firmware migrates `wifi.ssid` and `wifi.password` to a separate list in `agent_secret`. Phone edits leave service keys, proxy settings and family records untouched. Every Wi-Fi build supports USB provisioning. This fragment uses fictional values.
 
@@ -63,7 +65,7 @@ At first boot the firmware migrates `wifi.ssid` and `wifi.password` to a separat
 {"wifi":{"networks":[{"ssid":"Home-24","password":"example-home"},{"ssid":"Trip-24","password":"example-trip"}]}}
 ```
 
-**Check what will be replaced before writing.** USB still replaces the other service settings, so use a complete private file. Omitting `wifi` keeps the on-device list. The single-entry format adds or updates that name and places it first. The `wifi.networks` array replaces the entire list. An empty array clears all networks. Use only one format. USB validates syntax only. Check passwords before writing. Phone edits do not update the private file on the computer.
+**Check what will be replaced before writing.** USB still replaces the other service settings, so use a complete private file. Omitting `wifi` keeps the on-device list. The single-entry format adds or updates that name and places it first. USB does not test connectivity, so a full list rejects a new name in this format. Use phone setup or explicitly supply the full list instead. The `wifi.networks` array replaces the entire list. An empty array clears all networks. Use only one format. USB validates syntax only. Check passwords before writing. Phone edits do not update the private file on the computer.
 
 ## Import a private AGENT.md
 

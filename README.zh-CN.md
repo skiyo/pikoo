@@ -88,7 +88,7 @@ flowchart TD
 
 [四项核心能力](firmware/core/README.zh-CN.md)负责设备状态、记忆、时钟和搜索。[13 个插件](firmware/plugins/README.zh-CN.md)接入硬件和交互。Skill 告诉模型如何使用能力。设备从全目录的 [20 个工具](docs/family-tools.zh-CN.md)中筛选可用项，执行前再次检查权限和状态。
 
-**外出换网**　圆板待机时同时长按 K1 + K2 三秒，用手机[扫码添加 Wi-Fi](docs/configuration.zh-CN.md#wifi-setup)。最多保存 10 个网络，待机时不扫描。
+**外出换网**　圆板待机时同时长按 K1 + K2 三秒，用手机[扫码添加 Wi-Fi](docs/configuration.zh-CN.md#wifi-setup)。保留最近连接的 10 个网络，待机时不扫描。
 
 ### Hi Pikoo 唤醒模型
 

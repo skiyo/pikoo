@@ -50,17 +50,18 @@ struct Profiles {
       }
     return false;
   }
-  bool room(const std::string &name) const {
-    return saved.size() < MaxNetworks ||
-           std::any_of(
-               saved.begin(), saved.end(),
-               [&](auto &p) { return p.ssid == name; });
-  }
+  // Both callers have verified the SSID and IP lease. The persisted order
+  // records recency across boots without relying on time sync or timestamps.
   bool remember(const WifiProfile &p) {
     if (!saved.empty() && saved.front().ssid == p.ssid &&
         saved.front().password == p.password)
       return true;
     auto next = saved;
+    // Evict only in the staged copy. A password change must not evict a peer.
+    if (next.size() == MaxNetworks &&
+        std::none_of(next.begin(), next.end(),
+                     [&](const auto &known) { return known.ssid == p.ssid; }))
+      next.pop_back();
     return prefer_network(next, p) && commit(std::move(next));
   }
 };
@@ -77,16 +78,12 @@ struct Setup {
     until = now + IdleMs;
   }
   bool expired(uint64_t now) const { return now >= until; }
-  bool begin(const Profiles &book, WifiProfile candidate, uint64_t now) {
+  bool begin(WifiProfile candidate, uint64_t now) {
     if (testing_until || complete || expired(now))
       return false;
     until = now + IdleMs;
     if (!candidate.valid()) {
       status = "invalid";
-      return false;
-    }
-    if (!book.room(candidate.ssid)) {
-      status = "full";
       return false;
     }
     testing_until = now + TestMs;
