@@ -200,7 +200,7 @@ void update_sd(void *) {
           job.file.height = job.image->jpeg_height;
           job.ok = files->save(
               job.file,
-              std::string(reinterpret_cast<const char *>(job.image->jpeg.get()),
+              std::string_view(reinterpret_cast<const char *>(job.image->jpeg.get()),
                           job.image->bytes));
         }
 #endif

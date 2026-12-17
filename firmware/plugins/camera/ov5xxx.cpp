@@ -149,7 +149,7 @@ private:
 
 std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
                               std::shared_ptr<uint16_t> spare = {},
-                              const char **failure = nullptr) {
+                              const char **failure = nullptr, bool small = false) {
   if (failure) *failure = raw ? "jpeg_invalid" : "frame_timeout";
   if (!raw || raw->format != PIXFORMAT_JPEG || raw->len < 4 ||
       raw->len > MaxJpegBytes || raw->width == 0 || raw->height == 0 ||
@@ -158,7 +158,11 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
       raw->buf[raw->len - 1] != 0xd9)
     return nullptr;
   auto image = std::make_shared<Image>();
-  const int divisor = retain ? 2 : 1;
+  const int divisor = small ? (raw->width >= 864 && raw->height >= 648 ? 8 :
+                               raw->width >= 432 && raw->height >= 324 ? 4 : 2)
+                            : retain ? 2 : 1;
+  const auto scale = divisor==8 ? JPG_SCALE_8X : divisor==4 ? JPG_SCALE_4X :
+                     divisor==2 ? JPG_SCALE_2X : JPG_SCALE_NONE;
   image->width = raw->width / divisor;
   image->height = raw->height / divisor;
   const auto count = size_t(image->width) * image->height;
@@ -175,7 +179,7 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
     std::lock_guard<std::mutex> lock(jpeg_decoder);
     if (!jpg2rgb565_bounded(raw->buf, raw->len,
                             reinterpret_cast<uint8_t *>(image->pixels.get()),
-                            count * sizeof(uint16_t), retain ? JPG_SCALE_2X : JPG_SCALE_NONE)) {
+                            count * sizeof(uint16_t), scale)) {
       if (failure) *failure = "jpeg_decode";
       return nullptr;
     }
@@ -329,7 +333,13 @@ std::shared_ptr<const Image> album_image(std::string &bytes, unsigned w,
 
 std::shared_ptr<const Image> thumbnail(std::string &bytes, unsigned w,
                                        unsigned h) {
-  auto source = album_image(bytes, w, h);
+  camera_fb_t raw{};
+  raw.format = PIXFORMAT_JPEG;
+  raw.len = bytes.size();
+  raw.buf = reinterpret_cast<uint8_t *>(bytes.data());
+  raw.width = w;
+  raw.height = h;
+  auto source=decode(&raw,false,{},nullptr,true);
   if (!source || !source->width || !source->height)
     return {};
   auto tile = std::make_shared<Image>();

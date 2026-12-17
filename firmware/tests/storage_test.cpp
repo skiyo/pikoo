@@ -424,7 +424,8 @@ void file_test(const S &root) {
   FileService::Key key{};
   key.fill(7);
   bool attached = true;
-  auto present = [&]() { return attached; };
+  unsigned probes=0;
+  auto present = [&]() { ++probes; return attached; };
   FileService files(root, key, present);
   assert(files.begin());
   for (unsigned i = 1; i <= 1000; i++) {
@@ -440,6 +441,11 @@ void file_test(const S &root) {
   unsigned count = 0;
   assert(files.list(false, 0, out, count) && count == 1000 && out.size() == 5 &&
          out[0].id == 1000);
+  probes=0;
+  for (unsigned offset=0;offset<1000;offset+=5)
+    assert(files.list(false,offset,out,count) && count==1000 && out[0].id==1000-offset);
+  assert(probes <= 200*12);
+  assert(files.list(false,0,out,count));
   S read;
   key.fill(8);
   FileService other(root, key, present);
@@ -479,6 +485,16 @@ void file_test(const S &root) {
          out[0].id == document.id);
   assert(files.read(out[0], read) && read == "# 白云\n\n合上眼睛也能看见光。");
   assert(files.erase(out[0]));
+  // Pull the card between payload unlink and tombstone cleanup.
+  const auto path=root+"/PHOTOS/00001001.JPG";
+  key.fill(7);
+  FileService eject(root,key,[&]{return access(path.c_str(),F_OK)==0;});
+  assert(!eject.erase(photo));
+  assert(files.begin() && files.list(true,0,out,count) && !count);
+  assert(access((root+"/META/00001001.DEL").c_str(),F_OK)!=0);
+  S jpeg(256*1024,'y');
+  jpeg.replace(0,2,"\xff\xd8"); jpeg.replace(jpeg.size()-2,2,"\xff\xd9");
+  assert(files.save(photo,jpeg) && files.read(photo,read) && jpeg==read);
   puts("1,000 files, tamper, key isolation, interrupted write, photo and "
        "deletion passed");
 }

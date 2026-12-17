@@ -33,6 +33,10 @@ S file(unsigned n, FileKind k) {
                                   : "MD");
   return name;
 }
+S tombstone(unsigned id) {
+  auto name=file(id,FileKind::None);
+  return name.substr(0,name.size()-3)+"DEL";
+}
 bool vacant(const S &path) {
   struct stat st{};
   return stat(path.c_str(), &st) != 0 && errno == ENOENT;
@@ -43,13 +47,13 @@ bool directory(const S &name) {
   struct stat st{};
   return errno == EEXIST && !stat(name.c_str(), &st) && S_ISDIR(st.st_mode);
 }
-unsigned parse_id(const char *name) {
-  if (strlen(name) != 12 || strcmp(name + 8, ".SIG") ||
+unsigned parse_id(const char *name, const char *suffix=".SIG") {
+  if (strlen(name) != 12 || strcmp(name + 8, suffix) ||
       strspn(name, "0123456789") != 8)
     return 0;
   return unsigned(strtoul(name, nullptr, 10));
 }
-bool text_ok(const S &s) {
+bool text_ok(std::string_view s) {
   if (s.empty())
     return false;
   size_t i = 0;
@@ -112,13 +116,19 @@ FileService::~FileService() {
   OPENSSL_cleanse(key_.data(), key_.size());
 #endif
 }
-S FileService::sign(const S &input) {
+S FileService::sign(std::string_view input) {
   unsigned char mac[32];
   auto bytes = reinterpret_cast<const unsigned char *>(input.data());
 #ifdef ESP_PLATFORM
-  if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key_.data(),
-                      key_.size(), bytes, input.size(), mac))
-    return {};
+  mbedtls_md_context_t context;
+  mbedtls_md_init(&context);
+  bool ok = !mbedtls_md_setup(&context,mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),1) &&
+            !mbedtls_md_hmac_starts(&context,key_.data(),key_.size());
+  for (size_t pos=0;ok && pos<input.size();pos+=4096)
+    ok = !mbedtls_md_hmac_update(&context,bytes+pos,std::min<size_t>(4096,input.size()-pos));
+  ok = ok && !mbedtls_md_hmac_finish(&context,mac);
+  mbedtls_md_free(&context);
+  if (!ok) return {};
 #else
   unsigned n = 0;
   if (!HMAC(EVP_sha256(), key_.data(), key_.size(), bytes, input.size(), mac,
@@ -132,6 +142,9 @@ S FileService::sign(const S &input) {
   return result;
 }
 bool FileService::begin() {
+  indexed_=false;
+  index_.clear();
+  std::vector<unsigned> removed;
   if (!present_() ||
       std::all_of(key_.begin(), key_.end(), [](auto c) { return !c; }) ||
       !directory(root_))
@@ -149,9 +162,12 @@ bool FileService::begin() {
       closedir(dir);
       return fail("index");
     }
-    next_ = std::max(next_, parse_id(entry->d_name) + 1);
+    auto tomb=parse_id(entry->d_name,".DEL");
+    if (tomb) removed.push_back(tomb);
+    next_ = std::max(next_, std::max(tomb,parse_id(entry->d_name)) + 1);
   }
   closedir(dir);
+  for (auto id:removed) if (!recover(id)) return fail("removed");
   error_ = "ok";
   return present_();
 }
@@ -173,7 +189,7 @@ bool FileService::get(const S &path, size_t maximum, S &out) {
   out.swap(bytes);
   return true;
 }
-bool FileService::write(const S &path, const S &bytes) {
+bool FileService::write(const S &path, std::string_view bytes) {
   const auto temp = path + ".TMP";
   if (!present_() || !vacant(path))
     return false;
@@ -191,15 +207,24 @@ bool FileService::write(const S &path, const S &bytes) {
   bool ok = pos == bytes.size() && fsync(fd) == 0;
   if (close(fd) || !ok || !present_())
     return false;
-  S check;
-  return get(temp, bytes.size(), check) && check == bytes && vacant(path) &&
-         present_() && rename(temp.c_str(), path.c_str()) == 0 && present_();
+  FILE *input=fopen(temp.c_str(),"rb");
+  if (!input) return false;
+  S check(std::min<size_t>(bytes.size(),4096),'\0');
+  for (pos=0;ok && pos<bytes.size();pos+=check.size()) {
+    const auto n=std::min(check.size(),bytes.size()-pos);
+    ok=present_() && fread(check.data(),1,n,input)==n &&
+       !memcmp(bytes.data()+pos,check.data(),n);
+  }
+  ok=ok && fgetc(input)==EOF && !ferror(input);
+  return !fclose(input) && ok && present_() && vacant(path) &&
+         rename(temp.c_str(),path.c_str())==0 && present_();
 }
-bool FileService::save(FileEntry &e, const S &body) {
+bool FileService::save(FileEntry &e, std::string_view body) {
   if (!valid(e.kind) || !text_ok(e.title) || e.title.size() > 96 ||
       e.title.find_first_of("\r\n") != S::npos)
     return fail("invalid");
-  S bytes;
+  S document;
+  std::string_view bytes;
   if (e.kind == FileKind::Photo) {
     if (body.size() < 4 || body.size() > max_photo ||
         body.compare(0, 2, "\xff\xd8") ||
@@ -210,7 +235,9 @@ bool FileService::save(FileEntry &e, const S &body) {
   } else {
     if (body.size() > WorkProduct::Limit || !text_ok(body))
       return fail("invalid_work");
-    bytes = "# " + e.title + "\n\n" + body;
+    document = "# " + e.title + "\n\n";
+    document.append(body.data(),body.size());
+    bytes = document;
   }
   unsigned attempts = 0;
   for (;;) {
@@ -236,13 +263,17 @@ bool FileService::save(FileEntry &e, const S &body) {
   if (e.seal.empty() || !write(root_ + file(e.id, e.kind), bytes) ||
       !write(root_ + file(e.id, FileKind::None), e.seal + "\n" + meta))
     return fail("write_failed");
+  if (indexed_) {
+    if (index_.size()<32768) index_.insert(index_.begin(),{e.id,e.kind});
+    else indexed_=false;
+  }
   error_ = "ok";
   return true;
 }
-bool FileService::load(unsigned id, FileEntry &e, S &hash) {
+bool FileService::load(unsigned id, FileEntry &e, S &hash, bool removed) {
   S data;
   if (!id || id > 99999999 ||
-      !get(root_ + file(id, FileKind::None), 512, data) || data.size() < 135 ||
+      !get(root_ + (removed ? tombstone(id) : file(id, FileKind::None)), 512, data) || data.size() < 135 ||
       data[64] != '\n')
     return false;
   auto meta = data.substr(65);
@@ -280,18 +311,39 @@ bool FileService::erase(const FileEntry &entry) {
   S data;
   if (!read(entry, data) || !present_())
     return false;
-  if (unlink((root_ + file(entry.id, entry.kind)).c_str()) || !present_() ||
-      unlink((root_ + file(entry.id, FileKind::None)).c_str()))
+  const auto mark=root_+tombstone(entry.id);
+  const auto path=root_+file(entry.id,entry.kind);
+  const auto sig=root_+file(entry.id,FileKind::None);
+  // Commit the namespace change first. An interruption can hide a valid
+  // file, never expose a signed listing whose payload has been removed.
+  if (!vacant(mark) || !present_() || rename(sig.c_str(),mark.c_str()))
     return fail("delete_failed");
+  index_.erase(std::remove_if(index_.begin(),index_.end(),
+               [&](auto &item){return item.id==entry.id;}),index_.end());
+  if (!present_() || unlink(path.c_str()) || !present_() ||
+      unlink(mark.c_str()) || !present_()) return fail("delete_failed");
   return true;
 }
-bool FileService::list(bool photos, unsigned offset,
-                       std::vector<FileEntry> &out, unsigned &count,
-                       FileKind category) {
-  out.clear();
-  count = 0;
-  if (!present_() || offset > 99999999)
-    return false;
+bool FileService::recover(unsigned id) {
+  // Untrusted files cannot authorize deletion. Restore a signed sidecar
+  // only if the exact payload is still there. Absence completes deletion.
+  FileEntry e;
+  S hash,body;
+  if (!load(id,e,hash,true)) return present_();
+  const auto mark=root_+tombstone(id);
+  const auto path=root_+file(id,e.kind);
+  const auto sig=root_+file(id,FileKind::None);
+  if (!present_()) return false;
+  if (vacant(path)) {
+    if (present_()) unlink(mark.c_str());
+  } else if (vacant(sig) && get(path,max_photo,body) && same(hash,sign(body)) &&
+             present_()) {
+    rename(mark.c_str(),sig.c_str());
+  }
+  return present_();
+}
+bool FileService::rebuild() {
+  index_.clear();
   DIR *dir = opendir((root_ + "/META").c_str());
   if (!dir)
     return fail("index");
@@ -319,13 +371,36 @@ bool FileService::list(bool photos, unsigned offset,
     FileEntry e;
     if (!present_())
       return fail("removed");
-    if (!load(id, e, hash) || (e.kind == FileKind::Photo) != photos ||
-        (category != FileKind::None && e.kind != category))
-      continue;
-    if (count++ >= offset && out.size() < 5)
-      out.push_back(std::move(e));
+    if (!load(id,e,hash)) continue;
+    struct stat st{};
+    if (stat((root_+file(id,e.kind)).c_str(),&st) || !S_ISREG(st.st_mode) ||
+        st.st_size<=0) continue;
+    index_.push_back({id,e.kind});
   }
-  error_ = "ok";
+  indexed_=present_();
+  return indexed_;
+}
+bool FileService::list(bool photos,unsigned offset,std::vector<FileEntry> &out,
+                       unsigned &count,FileKind category) {
+  out.clear();
+  count=0;
+  if (!present_() || offset>99999999) return fail("removed");
+  if (!indexed_ && !rebuild()) return false;
+  for (const auto &node:index_) {
+    if ((node.kind==FileKind::Photo)!=photos ||
+        (category!=FileKind::None && category!=node.kind)) continue;
+    if (count++<offset || out.size()>=5) continue;
+    S hash;
+    FileEntry e;
+    if (!load(node.id,e,hash) || node.kind!=e.kind ||
+        vacant(root_+file(node.id,node.kind))) {
+      indexed_=false;
+      out.clear();
+      return fail("stale_index");
+    }
+    out.push_back(std::move(e));
+  }
+  error_="ok";
   return present_();
 }
 } // namespace pikoo
