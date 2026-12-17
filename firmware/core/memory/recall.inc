@@ -58,31 +58,53 @@ std::string clues(std::string value) {
   }
   return value;
 }
-int topic_score(const Episode &e, const std::string &u) {
-  auto f = object();
-  set_text(f.get(), "value",
-           e.summary + " " + e.progress + " " + e.description);
-  set_text(f.get(), "subject", e.title);
-  set_text(f.get(), "key", e.goal);
-  auto tags = cJSON_AddArrayToObject(f.get(), "tags");
-  for (auto v : {&e.tags, &e.characters})
-    for (auto &s : *v)
-      cJSON_AddItemToArray(tags, cJSON_CreateString(s.c_str()));
-  const auto needle = clues(u);
-  if (needle.empty())
-    return 0;
-  int score = relevance(f.get(), needle);
-  if (mentioned(u, e.title))
-    score += 100;
-  if (!e.goal.empty() &&
-      (mentioned(u, e.goal) || lower_ascii(e.goal).find(needle) != u.npos))
-    score += 40;
-  return score;
+void build_text(const Episode &e, SearchText &index) {
+  index.goal=e.goal;
+  index.title=e.title;
+  index.haystack=lower_ascii(e.title+" "+e.goal+" "+e.summary+" "+e.progress+" "+e.description);
+  for (auto v : {&e.tags,&e.characters})
+    for (auto &s : *v) {
+      auto tag=lower_ascii(s);
+      index.keywords+=tag;
+      index.keywords.push_back(0);
+      index.haystack+=" "+tag;
+    }
+}
+int topic_score(const Episode &e,const std::string &u) {
+  SearchText text;
+  build_text(e,text);
+  return search_score(text,u);
 }
 bool eligible_topic(const Episode &e) {
   return !e.summary.empty() || !e.progress.empty() || e.sessions >= 2;
 }
 } // namespace
+
+bool search_text(const std::string &row, SearchText &out) {
+  auto record=parse(row);
+  if (!valid_episode(record.get())) return false;
+  auto e=read_episode(record.get());
+  build_text(e,out);
+  out.sequence=field(record.get(),"seq")->valueint;
+  out.photo=!e.photo_uid.empty();
+  out.completed=e.status=="completed";
+  out.unfinished=e.status=="unfinished";
+  out.stamp=out.photo ? e.captured_at : e.updated;
+  return true;
+}
+int search_score(const SearchText &e,const std::string &u) {
+  const auto needle=clues(u);
+  if (needle.empty()) return 0;
+  int score=score_text(e.haystack,needle);
+  for (size_t i=0;i<e.keywords.size();) {
+    const char *tag=e.keywords.c_str()+i;
+    if (needle.find(tag)!=needle.npos) score+=24;
+    i+=strlen(tag)+1;
+  }
+  if (mentioned(u,e.title)) score+=100;
+  if (!e.goal.empty() && (mentioned(u,e.goal) || lower_ascii(e.goal).find(needle)!=u.npos)) score+=40;
+  return score;
+}
 
 bool FamilyStore::invite(const std::string &user) {
   TurnPolicy t(user);
@@ -145,6 +167,16 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
                      : std::string{};
   auto hits = episodes((offer || general) ? "" : t.user, open_only || offer,
                        offer, photos ? "photos" : "", yesterday);
+  if (read_failed_) return "Memory temporarily unavailable. Do not infer that no record exists.";
+  if (photos && !open_only && !offer) {
+    for (auto &e : previews_) {
+      if (yesterday && (e.captured_at < yesterday || e.captured_at > yesterday+86399)) continue;
+      hits.erase(std::remove_if(hits.begin(),hits.end(),[&](auto &r){
+        return !e.photo_uid.empty() && e.photo_uid == r.photo_uid;
+      }),hits.end());
+      hits.insert(hits.begin(),e);
+    }
+  }
   if (!current.empty() && std::none_of(hits.begin(), hits.end(), [&](auto &e) {
         return e.id == current;
       }))
@@ -153,7 +185,7 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
         hits.insert(hits.begin(), e);
   std::vector<std::pair<int, size_t>> ranked;
   for (size_t i = 0; i < hits.size(); ++i) {
-    int score = (offer || general) ? 0 : topic_score(hits[i], t.user);
+    int score = (offer || general) ? 0 : hits[i].query_score >= 0 ? hits[i].query_score : topic_score(hits[i], t.user);
     if (general && current == hits[i].id)
       score = 1;
     ranked.emplace_back(score, i);

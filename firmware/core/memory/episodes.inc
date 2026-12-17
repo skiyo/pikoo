@@ -336,11 +336,16 @@ std::vector<Episode> FamilyStore::episodes(const std::string &term,
     q.day = day;
     q.unfinished = unfinished;
     q.offer = offer;
-    if (storage_(q))
+    if (!storage_(q)) read_failed_ = true;
+    else
       for (auto &row : q.rows) {
         auto item = parse(row);
-        if (valid_episode(item.get()))
-          out.push_back(read_episode(item.get()));
+        if (valid_episode(item.get())) {
+          auto e = read_episode(item.get());
+          if (out.size()<q.scores.size()) e.query_score=q.scores[out.size()];
+          out.push_back(std::move(e));
+        }
+        else read_failed_ = true;
       }
     return out;
   }

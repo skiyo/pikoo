@@ -115,11 +115,13 @@ void MemoryManager::interrupt() {
   question_.clear();
 }
 void MemoryManager::stop() {
+  ++turn_number_;
   interrupt();
   abandon();
   enabled_ = false;
 }
 void MemoryManager::addressed(const std::string &user) {
+  ++turn_number_;
   if (!enabled_)
     return;
   turn_revision_ = store_.revision();
@@ -235,6 +237,44 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   if (!safe_topic(spoken) || spoken.size() < 12 ||
       turn_revision_ != store_.revision())
     return;
+  if (store_.asynchronous()) {
+    struct Draft {
+      Episode episode;
+      std::string id, evidence;
+      std::set<std::string> seen;
+    };
+    auto output = std::make_shared<Draft>();
+    store_.submit([spoken,partial,output,question=question_,part=part_id_,
+        last=last_id_,names=private_names_,seen=seen_,requests=requests_](FamilyStore &v){
+      MemoryManager m(v);
+      m.turn_revision_=v.revision();
+      m.question_=question;
+      m.private_names_=names;
+      m.part_id_=part;
+      m.last_id_=last;
+      m.requests_=requests;
+      m.seen_=seen;
+      m.checkpoint(spoken,partial);
+      output->episode=std::move(m.draft_);
+      output->evidence=std::move(m.evidence_);
+      output->id=std::move(m.part_id_);
+      output->seen=std::move(m.seen_);
+      return std::string{};
+    }, [this,output,turn=turn_number_](auto &error){
+      if (!error.empty() || output->id.empty() || !enabled_ ||
+          turn!=turn_number_ || !store_.can_learn()) return;
+      part_id_=last_id_=output->id;
+      seen_=std::move(output->seen);
+      turn_revision_=store_.revision();
+      abandon();
+      if (!output->evidence.empty()) {
+        draft_=std::move(output->episode);
+        evidence_=std::move(output->evidence);
+        generation_=store_.revision();
+      }
+    },true);
+    return;
+  }
   TurnPolicy q(question_), answer(spoken);
   for (const auto &private_name : private_names_)
     if (mentioned(q.user, private_name) || mentioned(answer.user, private_name))
@@ -381,7 +421,7 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   // tightening the synopsis. Do not record a final answer twice.
   if (e.status == "completed")
     e.summary = clip_utf8(e.summary, 120);
-  if (!store_.put_episode(e))
+  if (store_.unavailable() || !store_.put_episode(e))
     return;
   turn_revision_ = store_.revision();
   part_id_ = last_id_ = e.id;
@@ -470,6 +510,16 @@ void MemoryManager::complete(uint64_t token, const std::string &answer) {
           dest.emplace_back(v->valuestring);
       }
     }
+  }
+  if (ok && store_.asynchronous()) {
+    store_.submit([update](FamilyStore &v) mutable {
+      return v.put_episode(update) ? std::string{} : std::string("stale");
+    },[this,turn=turn_number_](auto &err){
+      if (!err.empty()) ++store_.summary_errors;
+      else if (turn==turn_number_) turn_revision_=store_.revision();
+    },true,{},update.id);
+    abandon();
+    return;
   }
   if (!ok || !store_.put_episode(update))
     ++store_.summary_errors;

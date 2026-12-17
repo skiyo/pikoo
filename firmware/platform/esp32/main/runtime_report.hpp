@@ -76,6 +76,7 @@ bool runtime_report(const char *cmd) {
 #endif
   } else {
     put("read_max_us",read_us.peak); put("write_max_us",write_us.peak);
+    put("session_backlog",pending); put("drafts_waiting",drafts);
     put("jobs",storage_us.calls); put("failed",failed);
     put("pending",pending); put("drafts",drafts);
   }

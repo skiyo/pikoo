@@ -191,6 +191,56 @@ void test(const S &path) {
     archive_observation(shot, e);
     finish_file(true, 43);
     assert(!transaction && family.photo(other, 43).id.empty());
+    // A pending observation must survive an unrelated explicit deletion.
+    voice_open = true;
+    for (unsigned i=0;i<20;++i) {
+      start(generation);
+      current_record.disk=Mark::Good;
+      current_record.entry.file_id=100+i;
+      current_record.entry.file_seal=S(63,'f')+char('a'+i%6);
+      current_record.entry.file_seal[0]='0'+i/6;
+      archive_observation(shot,e);
+    }
+    assert(pending_records.size()==20 && !transaction);
+    auto saved=parse(family.call("blue","memory_save",
+        R"({"type":"preference","key":"color","value":"blue","tags":[]})"));
+    auto items=parse(family.maintenance("list"));
+    auto records=field(items.get(),"entries");
+    assert(records && records->child);
+    auto fact=text(records->child,"id");
+    auto before=family.photo_policy();
+    auto del=family.call("forget-blue","memory_forget","{\"id\":\""+fact+"\"}");
+    assert(del.find("error")==S::npos && before==family.photo_policy());
+    voice_open=false;
+    archive_tick();
+    assert(transaction && family.photo_pending());
+    std::function<void(MemoryStore)> work;
+    family.executor([&](auto fn){work=std::move(fn); return true;});
+    bool added=false;
+    family.submit([](auto &v){
+      return v.call("todo-water","family_list",
+                    R"({"operation":"add","group":"todo","entry":"带水杯"})");
+    },[&](auto &result){added=result.find("error")==S::npos;});
+    assert(!work && !added);
+    settle();
+    assert(work && !added);
+    work([&](StoreOp &op){return db.run(op);});
+    family.pump();
+    assert(added && family.snapshot().find("带水杯")!=S::npos);
+    family.executor({});
+    archive_tick();
+    for (unsigned i=1;i<20;++i) settle();
+    assert(pending_records.empty());
+    auto committed_e=family.episodes().front();
+    voice_open=true;
+    start(generation);
+    current_record.entry=committed_e;
+    current_record.disk=Mark::Good;
+    archive_observation(shot,e);
+    assert(family.erase_episode(committed_e.id));
+    voice_open=false;
+    archive_tick();
+    assert(!transaction && pending_records.empty());
     family.maintenance("auto off");
     start(generation);
     archive_observation(shot, e);
@@ -711,6 +761,66 @@ static void flash_page_test() {
 }
 
 
+static void deferred_test(const S &path) {
+  SqlMemory db;
+  assert(db.open(path.c_str(),true));
+  FamilyStore store(nullptr);
+  assert(store.attach([&](StoreOp &op){return db.run(op);}));
+  std::function<void(MemoryStore)> worker;
+  store.executor([&](auto run){ assert(!worker); worker=std::move(run); return true; });
+  auto step=[&](bool fail=false) {
+    assert(worker);
+    auto run=std::move(worker);
+    worker={};
+    run([&](StoreOp &q){return !fail && db.run(q);});
+    store.pump();
+  };
+  MemoryManager m(store);
+  m.begin(16000,true);
+  m.addressed("我们一起学习太阳系");
+  auto fragment=parse(R"({"delta":"《太阳系》。我们学到了火星，下一节看看木星。","start_ms":0,"end_ms":1000})");
+  m.transcript(fragment.get(),101);
+  m.queued(9,16000,true,105);
+  m.played(9,0,1500);
+  assert(worker && !db.pending());
+  step();
+  assert(db.pending() && store.episodes().size()==1);
+  auto row=store.episodes()[0];
+  for (auto ms : {300,1000,3000}) {
+    bool replied=false;
+    store.submit([ms](auto &v){return v.call("item"+std::to_string(ms),"family_list",
+        "{\"operation\":\"add\",\"group\":\"todo\",\"entry\":\""+std::to_string(ms)+"\"}");},
+        [&](auto &s){replied=s.find("error")==S::npos;});
+    for (int tick=0;tick<ms;tick+=10) {
+      store.pump();
+      assert(worker && !replied);
+    }
+    step();
+    assert(replied);
+  }
+  assert(store.episodes().size()==1);
+  row.progress="已完成火星观察";
+  store.submit([row](auto &v) mutable {return v.put_episode(row)?S("ok"):S("error");},
+      [](auto &s){assert(s=="ok");},true);
+  step();
+  assert(store.episodes().size()==1 && store.episodes()[0].revision==2);
+  StoreOp write(StoreOp::Drain);
+  assert(db.run(write) && !db.pending() && store.episodes()[0].revision==2);
+  bool failed=false;
+  store.submit([](auto &v){return v.recall("接着讲");},[&](auto &result){
+    failed=result.find("storage_failed")!=S::npos;
+  });
+  step(true);
+  assert(failed);
+  store.submit([row=store.episodes()[0]](auto &v) mutable {
+    row.progress="过期进度";
+    return v.put_episode(row)?S{}:S("error");
+  },[](auto &s){assert(s.empty());},true);
+  step();
+  assert(db.pending() && store.erase_episode(row.id) && !db.pending());
+  assert(store.episodes().empty());
+  puts("Deferred memory: simulated 300/1000/3000 ms, read failures, merged revisions, forget and idle flush passed");
+}
 static void damaged_record(const S &path) {
   {
     SqlMemory db;
@@ -740,6 +850,7 @@ int main(int argc, char **argv) {
   flash_page_test();
   auto dir = S(argv[1]);
   damaged_record(dir + "/invalid.db");
+  deferred_test(dir+"/deferred.db");
   fixture::test(dir + "/pictures.db");
   task_test(dir);
   budget_test(dir + "/budget.db");

@@ -5,6 +5,8 @@
 #include "pikoo_config.hpp"
 #include "pikoo_store.hpp"
 
+#include <atomic>
+#include <deque>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -31,13 +33,32 @@ struct Episode {
   std::string photo_uid{}, file_seal{}, description{};
   unsigned file_id = 0;
   long long captured_at = 0;
+  int query_score = -1; // advisory, never serialized
   std::string observation() const;
+};
+enum class StorageResult { Pending, Committed, NotFound, Busy, Failed, Uncertain, Cancelled, Staged };
+struct StorageTicket {
+  uint64_t operation_id, session_id, revision;
+  std::string record_id;
 };
 class FamilyStore {
 public:
   using Commit = std::function<bool(const std::string &)>;
   static constexpr size_t Capacity = 48 * 1024;
   explicit FamilyStore(Commit commit);
+  using Work = std::function<std::string(FamilyStore &)>;
+  using Done = std::function<void(const std::string &)>;
+  using Executor = std::function<bool(std::function<void(MemoryStore)>)>;
+  void executor(Executor run) { executor_ = std::move(run); }
+  bool asynchronous() const { return bool(executor_); }
+  bool busy() const { return running_ || !pending_.empty(); }
+  size_t backlog() const { return pending_.size() + bool(running_); }
+  bool unavailable() const { return read_failed_; }
+  void submit(Work, Done, bool automatic = false,
+              std::function<bool()> valid = {}, std::string key = {});
+  void pump();
+  bool accepts_photo(const Episode &, uint64_t policy) const;
+  void pending_photos(std::vector<Episode> photos) { previews_ = std::move(photos); }
   bool attach(MemoryStore);
   bool load(const std::string &snapshot);
   std::string snapshot() const;
@@ -74,11 +95,12 @@ public:
                      bool confirmed);
   std::string maintenance(const std::string &command);
   void block_learning() {
-    ++photo_policy_;
+    revoked_all_ = ++photo_policy_;
     ++revision_;
     suppress_ = true;
   }
   void begin_session() {
+    ++session_id_;
     ++revision_;
     suppress_ = false;
     offered_ = false;
@@ -101,6 +123,16 @@ public:
 
 private:
   std::string memory(const std::string &, const std::string &, const cJSON *);
+  struct Request;
+  Executor executor_;
+  std::deque<std::shared_ptr<Request>> pending_;
+  std::shared_ptr<Request> running_;
+  uint64_t operation_id_ = 0, session_id_ = 0, revoked_all_ = 0;
+  std::deque<std::pair<uint64_t, std::string>> revoked_;
+  std::vector<Episode> previews_;
+  mutable bool read_failed_ = false;
+  bool cleared_ = false;
+  void revoke(const std::string &);
   MemoryStore storage_;
   bool project(StoreOp query, bool episode = false);
   bool save(Json next, const std::string &clear = {});
@@ -149,7 +181,7 @@ private:
   uint64_t queued_ = 0, first_ = 0, voiced_end_ = 0, last_at_ = 0;
   uint64_t start_ms_ = 0, last_ms_ = 0, generation_ = 0, ticket_ = 0,
            next_ticket_ = 0;
-  uint64_t turn_revision_ = 0;
+  uint64_t turn_revision_ = 0, turn_number_ = 0;
   size_t bytes_ = 0;
   std::string question_, evidence_, last_id_, part_id_;
   std::vector<std::string> private_names_;

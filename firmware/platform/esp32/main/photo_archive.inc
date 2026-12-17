@@ -67,7 +67,18 @@ void saved_original(const MediaJob &job) {
 }
 #endif
 
+void update_previews() {
+  std::vector<pikoo::Episode> entries;
+  for (auto &r : pending_records)
+    if (family.accepts_photo(r.entry,r.policy)) entries.push_back(r.entry);
+  family.pending_photos(std::move(entries));
+}
 void archive_tick() {
+  static uint64_t policy = 0;
+  if (policy != family.photo_policy()) {
+    policy = family.photo_policy();
+    update_previews();
+  }
   while (!pending_records.empty()) {
     auto &r = pending_records.front();
     if (r.disk == Mark::Busy)
@@ -77,10 +88,11 @@ void archive_tick() {
       if (!pikoo::poll_photo_memory(ok))
         return;
       family.finish_photo(ok);
+      family.pump();
     } else {
-      if (!photo_write_idle()) return;
+      if (family.busy() || !photo_write_idle()) return;
       pikoo::StoreOp op(pikoo::StoreOp::Apply);
-      if (family_ready && r.policy == family.photo_policy() &&
+      if (family_ready && family.accepts_photo(r.entry,r.policy) &&
           family.stage_photo(r.entry, op)) {
         if (pikoo::queue_photo_memory(std::move(op)))
           return;
@@ -92,6 +104,7 @@ void archive_tick() {
       signal_display();
     }
     pending_records.pop_front();
+    update_previews();
   }
 }
 void archive_observation(const PhotoDisplay &shot,
@@ -106,7 +119,7 @@ void archive_observation(const PhotoDisplay &shot,
 #else
   photo_disk = Mark::Failed;
 #endif
-  if (!r.learn || !family.can_learn() || r.policy != family.photo_policy())
+  if (!r.learn || !family.can_learn() || !family.accepts_photo(r.entry,r.policy))
     return;
   // Re-analysing a signed file during the same call supersedes its
   // uncommitted observation. Never replace the transaction in flight.
@@ -121,7 +134,16 @@ void archive_observation(const PhotoDisplay &shot,
       }
     }
   }
-  if (!family_ready || pending_records.size() >= 4) {
+  auto bytes = [](const pikoo::Episode &e) {
+    size_t n = sizeof(e) + e.id.size() + e.title.size() + e.goal.size() +
+      e.summary.size()+e.description.size()+e.progress.size()+e.status.size()+128;
+    for (auto list : {&e.tags,&e.characters})
+      for (auto &s : *list) n += sizeof(s)+s.size();
+    return n;
+  };
+  size_t total = bytes(details);
+  for (auto &item : pending_records) total += bytes(item.entry);
+  if (!family_ready || pending_records.size() >= 32 || total > 128*1024) {
     photo_memory = Mark::Failed;
     return;
   }
@@ -144,5 +166,6 @@ void archive_observation(const PhotoDisplay &shot,
   entry.status = "completed";
   photo_memory = Mark::Busy;
   pending_records.push_back(r);
+  update_previews();
   archive_tick();
 }

@@ -24,15 +24,17 @@ struct StoreOp {
     Apply,
     Export,
     Restore,
+    Drain,
     Compact
   };
   explicit StoreOp(Mode m) : mode(m) {}
   Mode mode;
   std::string key, type, term, base, previous, clear;
+  std::vector<int> scores;
   std::vector<std::string> rows, erase;
   int offset = 0, total = 0, limit = 5;
   int bytes = 0, facts = 0, episodes = 0;
-  bool unfinished = false, offer = false;
+  bool unfinished = false, offer = false, staged = false;
   long long day = 0;
   static constexpr int Budget = 1536 * 1024;
   static constexpr size_t TransferLimit = 2 * 1024 * 1024;
@@ -40,8 +42,22 @@ struct StoreOp {
 using MemoryStore = std::function<bool(StoreOp &)>;
 int rank_record(const std::string &payload, const std::string &term, int mode);
 bool validate_store_row(const std::string &row, int sequence);
+struct SearchText {
+  std::string title, goal, haystack, keywords;
+  long long stamp = 0;
+  int sequence = 0;
+  bool photo = false, unfinished = false, completed = false;
+};
+bool search_text(const std::string &, SearchText &);
+int search_score(const SearchText &, const std::string &);
 class SqlMemory {
   sqlite3 *db_ = nullptr;
+  std::string logical_;
+  bool stage(const StoreOp &);
+  bool drain();
+  std::vector<SearchText> index_;
+  bool indexed_ = false, overflow_ = false;
+  bool candidates(StoreOp &);
   bool write(const StoreOp &);
   bool load_backup(const std::string &, bool initial);
   bool read(StoreOp &);
@@ -54,6 +70,11 @@ public:
   ~SqlMemory();
   // New DB creation is allowed only during an explicitly staged migration.
   bool open(const char *path, bool initialize, const std::string &legacy = {});
+  void release_index() {
+    std::vector<SearchText>().swap(index_);
+    indexed_ = overflow_ = false;
+  }
+  bool pending() const { return !logical_.empty(); }
   bool run(StoreOp &);
 };
 } // namespace pikoo

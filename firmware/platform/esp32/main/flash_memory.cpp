@@ -51,11 +51,13 @@ namespace pikoo {
 namespace {
 QueueHandle_t jobs = nullptr;
 std::atomic<bool> healthy{false}, dirty{false};
+std::atomic<TaskHandle_t> idle_owner{nullptr};
 struct Job {
   std::atomic<int> owners{2};
   SemaphoreHandle_t done = xSemaphoreCreateBinary();
   TaskHandle_t notify = nullptr;
   bool ok = false, boot = false;
+  std::function<void(MemoryStore)> execute;
   StoreOp op;
   explicit Job(StoreOp &&o) : op(std::move(o)) {}
   ~Job() {
@@ -134,31 +136,36 @@ void worker(void *) {
     PowerManager::Lease lease(power, PowerManager::Database);
     if (!job) {
       if (healthy) {
-        StoreOp q(StoreOp::Compact);
-        db.run(q);
+        StoreOp q(db.pending() ? StoreOp::Drain : StoreOp::Compact);
+        if (!db.run(q)) ++runtime::failed;
+        else if (db.pending()) {
+          dirty = true;
+          if (auto owner = idle_owner.load()) xTaskNotifyGive(owner);
+        }
+        runtime::drafts = db.pending();
       }
       continue;
     }
     if (job->boot)
       job->ok = mount(db);
-    else if (healthy) {
-      // Only photo jobs are asynchronous. Yield to the viewfinder (2)
-      // and audio during FULL-sync writes, without lowering the priority
-      // of reads or synchronous commands waiting for a receipt.
+    else {
+      auto execute = [&](StoreOp &op) {
+        const auto began = esp_timer_get_time();
+        bool ok = healthy && db.run(op);
+        const auto elapsed = esp_timer_get_time() - began;
+        runtime::storage_us.record(elapsed);
+        (op.mode == StoreOp::Apply ? runtime::write_us : runtime::read_us).record(elapsed);
+        if (!ok) ++runtime::failed;
+        if (ok && op.mode == StoreOp::Apply) dirty = true;
+        runtime::drafts = db.pending();
+        if (ok && op.mode == StoreOp::Restore) healthy = false;
+        return ok;
+      };
       const auto priority = uxTaskPriorityGet(nullptr);
       if (job->notify) vTaskPrioritySet(nullptr, 1);
-      const auto began = esp_timer_get_time();
-      job->ok = db.run(job->op);
-      const auto elapsed = esp_timer_get_time() - began;
-      runtime::storage_us.record(elapsed);
-      (job->op.mode == StoreOp::Apply ? runtime::write_us : runtime::read_us).record(elapsed);
-      if (!job->ok) ++runtime::failed;
+      if (job->execute) job->execute(healthy ? MemoryStore(execute) : MemoryStore{});
+      else job->ok = execute(job->op);
       if (job->notify) vTaskPrioritySet(nullptr, priority);
-      if (job->ok && job->op.mode == StoreOp::Apply)
-        dirty = true;
-      // Require a fresh session and empty RAM after USB replacement.
-      if (job->ok && job->op.mode == StoreOp::Restore)
-        healthy = false;
     }
     xSemaphoreGive(job->done);
     if (job->notify)
@@ -233,11 +240,25 @@ bool start_memory(FamilyStore &store) {
     return false;
   StoreOp boot(StoreOp::Base);
   healthy = dispatch(boot, true);
-  return healthy && store.attach(run_memory);
+  if (!healthy || !store.attach(run_memory)) return false;
+  store.executor([](std::function<void(MemoryStore)> work) {
+    auto *job = new (std::nothrow) Job(StoreOp(StoreOp::Base));
+    if (!job) return false;
+    job->notify = xTaskGetCurrentTaskHandle();
+    job->execute = std::move(work);
+    if (!job->done || xQueueSendToFront(jobs,&job,0) != pdTRUE) {
+      delete job;
+      return false;
+    }
+    job->release();
+    return true;
+  });
+  return true;
 }
 void compact_when_idle() {
   if (!healthy || !dirty.exchange(false))
     return;
+  idle_owner = xTaskGetCurrentTaskHandle();
   Job *empty = nullptr;
   if (xQueueSend(jobs, &empty, 0) != pdTRUE)
     dirty = true;

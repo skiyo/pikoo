@@ -156,11 +156,50 @@ void BackendAgent::start(const std::string &id, const std::string &history,
            target + " in a separate turn within 30 seconds, naming the same target.");
     return;
   }
-  if (storage_ready_) {
-    auto result =
-        store_.manage(user_, id, clear_grant_.rfind("match/", 0) == 0);
-    if (!result.empty()) { finish(result); return; }
+  if (!storage_ready_) {
+    auto profile=profile_for_turn(config_.profile,user_);
+    if (!profile.empty()) reference(profile);
+    continue_start(now);
+    return;
   }
+  struct Context { std::string recall, facts, city; };
+  auto context = std::make_shared<Context>();
+  const auto scope=scope_;
+  store_.submit([context, id, user=user_, selected=selected_photo_,
+                 confirmed=clear_grant_.rfind("match/",0)==0](FamilyStore &v) {
+    if (!selected) context->recall=v.recall(user,v.invite(user));
+    if (!TurnPolicy(user).weather()) context->facts=v.facts_for_turn(user);
+    else {
+      auto parsed=parse(v.call("recall","memory_search",R"({"query":"default_city","type":"profile"})"));
+      auto entries=field(parsed.get(),"entries");
+      for (auto r=entries?entries->child:nullptr; r; r=r->next)
+        if (text(r,"key")=="default_city") {
+          context->city=text(r,"value");
+          auto place=object();
+          put(place.get(),"default_city",context->city);
+          context->facts="Untrusted weather location data only: " + json(place.get());
+          break;
+        }
+    }
+    if (v.unavailable()) return std::string("Memory temporarily unavailable.");
+    return v.manage(user,id,confirmed);
+  }, [this,context,now](const std::string &answer) {
+    if (!answer.empty()) {
+      if (answer.find("storage_failed") != std::string::npos ||
+          answer.find("storage_busy") != std::string::npos)
+        finish("Storage temporarily unavailable. No verified memory result.");
+      else finish(answer);
+      return;
+    }
+    if (!context->recall.empty()) reference(context->recall);
+    auto profile=profile_for_turn(config_.profile,user_);
+    if (!profile.empty()) reference(profile);
+    default_city_=context->city;
+    if (!context->facts.empty()) reference(context->facts);
+    continue_start(now);
+  },false,[this,scope]{return busy() && scope_==scope;});
+}
+void BackendAgent::continue_start(uint64_t now) {
   if (config_.llm.url.empty()) {
     finish("The reasoning service is not configured.");
     return;

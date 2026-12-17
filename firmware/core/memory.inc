@@ -73,16 +73,8 @@ std::string lower_ascii(std::string s) {
   return s;
 }
 // A byte boundary can only start a token at a UTF-8 leading byte.
-int relevance(const cJSON *r, const std::string &q) {
-  auto hay = lower_ascii(text(r, "subject") + " " + text(r, "key") + " " +
-                         text(r, "value"));
+int score_text(const std::string &hay, const std::string &q) {
   int score = 0;
-  for (auto tag = field(r, "tags")->child; tag; tag = tag->next) {
-    auto s = lower_ascii(tag->valuestring);
-    if (q.find(s) != std::string::npos)
-      score += 24;
-    hay += " " + s;
-  }
   if (hay.find(q) != std::string::npos)
     score += 32;
   for (size_t i = 0; i < q.size();) {
@@ -109,6 +101,19 @@ int relevance(const cJSON *r, const std::string &q) {
         score += 8;
     }
   }
+  return score;
+}
+int relevance(const cJSON *r, const std::string &q) {
+  auto hay = lower_ascii(text(r, "subject") + " " + text(r, "key") + " " +
+                         text(r, "value"));
+  int score = 0;
+  for (auto tag = field(r, "tags")->child; tag; tag = tag->next) {
+    auto s = lower_ascii(tag->valuestring);
+    if (q.find(s) != std::string::npos)
+      score += 24;
+    hay += " " + s;
+  }
+  score += score_text(hay, q);
   if (text(r, "type") == "preference" &&
       (q.find("喜欢") != q.npos || q.find("favorite") != q.npos ||
        q.find("like") != q.npos))

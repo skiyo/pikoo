@@ -409,18 +409,84 @@ bool SqlMemory::load_backup(const S &raw, bool initial) {
          scalar(db_, "PRAGMA quick_check") == "ok" && tx.commit();
 }
 
+// The private, memory-only TEMP table never participates in backups. It
+// provides read-your-writes without touching the Flash journal during speech.
+// Explicit changes and a pending row's removal commit together. A crash may
+// leave a gap in the sequence but cannot revive a deleted draft.
+bool SqlMemory::stage(const Op &q) {
+  if (q.rows.size() != 1 || !q.clear.empty() || !q.erase.empty()) return false;
+  auto next = parse(q.base), prev = parse(q.previous);
+  auto seq = field(next.get(),"sequence"), old = field(prev.get(),"sequence");
+  if (!cJSON_IsNumber(seq) || !cJSON_IsNumber(old) ||
+      seq->valuedouble != old->valuedouble + 1 ||
+      !validate_store_row(q.rows.front(),seq->valueint)) return false;
+  auto record = parse(q.rows.front());
+  const auto id = text(record.get(),"id");
+  if (id.rfind("ep_",0) || !text(record.get(),"photo_uid").empty()) return false;
+  S prior = logical_;
+  if (prior.empty() && !base(db_,prior)) return false;
+  auto header = parse(prior);
+  if (!cJSON_Compare(prev.get(), header.get(), true)) return false;
+  cJSON_SetNumberValue(cJSON_GetObjectItem(prev.get(),"sequence"),seq->valueint);
+  if (!cJSON_Compare(prev.get(), next.get(), true)) return false;
+  if (logical_.empty() && !exec(db_,
+      "CREATE TEMP TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,seq INTEGER,"
+      "goal TEXT,state TEXT,payload TEXT);"
+      "CREATE TEMP VIEW IF NOT EXISTS current_episodes AS "
+      "SELECT id,seq,goal,state,payload FROM drafts UNION ALL "
+      "SELECT id,seq,goal,state,payload FROM episodes WHERE id NOT IN(SELECT id FROM drafts);"))
+    return false;
+  {
+    Stmt count(db_,"SELECT count(*),coalesce(sum(length(CAST(payload AS BLOB))),0) FROM drafts WHERE id<>?",{id});
+    if (count.step()!=SQLITE_ROW || sqlite3_column_int(count.p,0)>=32 ||
+        sqlite3_column_int(count.p,1)+q.rows.front().size()>128*1024) return false;
+  }
+  if (!change(db_,"INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)",
+              {id,std::to_string(seq->valueint),text(record.get(),"goal"),
+               text(record.get(),"status"),q.rows.front()})) return false;
+  logical_=q.base;
+  return true;
+}
+bool SqlMemory::drain() {
+  if (logical_.empty()) return true;
+  Op next(Op::Apply);
+  next.rows.push_back(scalar(db_,"SELECT payload FROM drafts ORDER BY seq LIMIT 1"));
+  next.previous=next.base=logical_;
+  return !next.rows.front().empty() && write(next);
+}
+
 bool SqlMemory::write(const Op &q) {
   auto root = parse(q.base);
   auto seq = field(root.get(), "sequence");
   S prior;
   if (!cJSON_IsNumber(seq) || !base(db_, prior) || !header_ok(q.base))
     return false;
-  auto before = parse(prior), expected = parse(q.previous);
+  auto before = parse(pending() ? logical_ : prior), expected = parse(q.previous);
   if (!expected || !cJSON_Compare(before.get(), expected.get(), true))
     return false;
   Transaction tx(db_);
   if (!tx.active)
     return false;
+  if (pending()) {
+    if (q.clear == "all" || cJSON_IsFalse(field(root.get(),"memory_auto"))) {
+      if (!exec(db_,"DELETE FROM drafts")) return false;
+    } else if (!q.clear.empty() &&
+               !change(db_, "DELETE FROM drafts WHERE lower(goal)=?1 OR lower(json_extract(payload,'$.title'))=?1",
+                       {q.clear.substr(6)})) return false;
+    for (auto &id : q.erase)
+      if (!change(db_,"DELETE FROM drafts WHERE id=?",{id})) return false;
+    for (auto &row : q.rows) {
+      auto r=parse(row);
+      // An explicit pin must include the draft it refers to.
+      if (text(r.get(),"type")=="experience") {
+        Stmt draft(db_,"SELECT payload FROM drafts WHERE id=?",{text(r.get(),"key")});
+        auto rc=draft.step();
+        if (rc!=SQLITE_DONE && (rc!=SQLITE_ROW || !put(db_,draft.col(),seq->valueint,true) ||
+            !change(db_,"DELETE FROM drafts WHERE id=?",{text(r.get(),"key")}))) return false;
+      }
+      if (!change(db_,"DELETE FROM drafts WHERE id=?",{text(r.get(),"id")})) return false;
+    }
+  }
   if (q.clear == "all") {
     if (!exec(db_, "DELETE FROM episodes;DELETE FROM memories;DELETE FROM "
                    "record_tags;DELETE FROM topics;"))
@@ -475,24 +541,78 @@ bool SqlMemory::write(const Op &q) {
     if (!put(db_, row, seq->valueint, true))
       return false;
   }
-  return set_base(db_, q.base, q.previous) &&
-         ((q.rows.empty() && q.erase.empty() && q.clear.empty()) ||
-          clean_tags(db_)) &&
-         tx.commit();
+  int remaining = pending() ? number(db_,"SELECT count(*) FROM drafts") : 0;
+  if (remaining < 0 || !set_base(db_,q.base,prior) ||
+      ((!q.rows.empty() || !q.erase.empty() || !q.clear.empty()) && !clean_tags(db_)) ||
+      !tx.commit()) return false;
+  logical_ = remaining ? q.base : S{};
+  return true;
+}
+
+// Rebuild on demand, never retain truncated text (that could lose a hit).
+// Large households fall back to the SQL ranker with identical semantics.
+bool SqlMemory::candidates(Op &q) {
+  constexpr size_t budget=256*1024;
+  if (overflow_ || pending() || q.term.empty() ||
+      (!q.key.empty() && q.key!="photos")) return false;
+  if (!indexed_) {
+    auto decline=[&] { release_index(); overflow_=true; return false; };
+    const int count=number(db_,"SELECT count(*) FROM episodes");
+    if (count<0 || size_t(count)>budget/sizeof(SearchText)) return decline();
+    index_.reserve(count);
+    size_t used=index_.capacity()*sizeof(SearchText);
+    Stmt all(db_,"SELECT payload FROM episodes ORDER BY seq DESC");
+    int rc;
+    while ((rc=all.step())==SQLITE_ROW) {
+      SearchText entry;
+      if (!search_text(all.col(),entry)) return decline();
+      used+=entry.title.capacity()+entry.goal.capacity()+entry.keywords.capacity()+
+            entry.haystack.capacity()+32;
+      if (used>budget) return decline();
+      index_.push_back(std::move(entry));
+    }
+    if (rc!=SQLITE_DONE) return decline();
+    indexed_=true;
+  }
+  std::vector<std::pair<int,int>> scores;
+  for (auto &e:index_) {
+    if ((q.unfinished && e.completed) || (q.offer && !e.unfinished) ||
+        (q.key=="photos"&&!e.photo) ||
+        (q.day && (e.stamp<q.day || e.stamp>=q.day+86400))) continue;
+    scores.emplace_back(search_score(e,q.term),e.sequence);
+  }
+  std::sort(scores.rbegin(),scores.rend());
+  Stmt match(db_,"SELECT payload FROM episodes WHERE seq=?");
+  for (size_t i=std::max(0,q.offset);i<scores.size() &&
+       int(q.rows.size())<std::clamp(q.limit,1,64);++i) {
+    if (!match.p || sqlite3_reset(match.p)!=SQLITE_OK ||
+        sqlite3_bind_int(match.p,1,scores[i].second)!=SQLITE_OK || match.step()!=SQLITE_ROW) {
+      q.rows.clear();
+      q.scores.clear();
+      release_index();
+      return false;
+    }
+    q.rows.push_back(match.col());
+    q.scores.push_back(scores[i].first);
+  }
+  return true;
 }
 
 bool SqlMemory::read(Op &q) {
   q.rows.clear();
+  q.scores.clear();
+  if (q.mode==Op::Episodes && candidates(q)) return true;
   auto order = " ORDER BY seq DESC LIMIT " +
                std::to_string(std::clamp(q.limit, 1, 64)) + " OFFSET " +
                std::to_string(std::max(q.offset, 0));
+  const S table = pending() ? "current_episodes" : "episodes";
   switch (q.mode) {
   case Op::Entry: {
     if (q.key.empty())
       return true;
-    Stmt s(db_, R"SQL(SELECT payload FROM memories WHERE id=?1 OR
+    Stmt s(db_, S(R"SQL(SELECT payload FROM memories WHERE id=?1 OR
       (kind='experience' AND json_extract(payload,'$.key')=?1)
-      UNION ALL SELECT payload FROM episodes WHERE id=?1 OR id IN
+      UNION ALL SELECT payload FROM )SQL") + table + R"SQL( WHERE id=?1 OR id IN
         (SELECT json_extract(payload,'$.key') FROM memories WHERE kind='experience' AND id=?1))SQL",
            {q.key});
     return read_rows(s, q);
@@ -525,7 +645,7 @@ bool SqlMemory::read(Op &q) {
     return read_rows(s, q);
   }
   case Op::Episodes: {
-    S sql = "SELECT payload FROM episodes WHERE 1";
+    S sql = "SELECT payload FROM " + table + " WHERE 1";
     if (q.unfinished)
       sql += " AND state!='completed'";
     if (q.offer)
@@ -629,18 +749,24 @@ bool SqlMemory::maintain() {
 bool SqlMemory::run(Op &q) {
   if (!db_)
     return false;
+  if (q.mode==Op::Restore || q.mode==Op::Drain || q.mode==Op::Compact ||
+      (q.mode==Op::Apply && (!q.rows.empty() || !q.erase.empty() || !q.clear.empty())))
+    release_index();
   switch (q.mode) {
   case Op::Base:
+    if (pending()) { q.base=logical_; return true; }
     return base(db_, q.base);
+  case Op::Drain:
+    return drain();
   case Op::Apply:
-    return write(q);
+    return q.staged ? stage(q) : write(q);
   case Op::Compact:
-    return maintain();
+    return !pending() && maintain();
   case Op::Restore:
-    return load_backup(q.base, false);
+    return !pending() && load_backup(q.base, false);
   case Op::Export:
     q.base.clear();
-    return validate_snapshot(db_, &q.base);
+    return !pending() && validate_snapshot(db_, &q.base);
   case Op::QuickCheck:
   case Op::Statistics:
   case Op::Check: {

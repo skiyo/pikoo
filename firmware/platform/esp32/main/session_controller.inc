@@ -6,7 +6,7 @@
 static unsigned foreground_reasons(uint64_t at) {
   unsigned mask = 0;
   if (round_policy.phase() != RoundPhase::Standby || active || awake) mask |= PowerManager::Live;
-  if (round_network || backend_http) mask |= PowerManager::Network;
+  if (round_network || backend_http || close_on_sender) mask |= PowerManager::Network;
   if (prompt_pending() || local_tone_active || diagnostic_tone || tone_request)
     mask |= PowerManager::Audio;
   if (at < camera_button_feedback_until || at < camera_hint_until)
@@ -58,6 +58,7 @@ static void wait_session() {
   if (!pending_records.empty() && !family.photo_pending() && photo_write_idle())
     archive_tick();
 #endif
+  if (!work && !family.busy() && !family.photo_pending()) pikoo::compact_when_idle();
   if (work) {
     // Active streams still have short playback and transport deadlines.
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
@@ -177,6 +178,8 @@ void session_task(void *) {
     if (close_done.exchange(false) && !round_network && !close_on_sender) apply_wifi();
 #endif
     family.expire(check_at);
+    family.pump();
+    pikoo::runtime::pending = family.backlog();
 #if PIKOO_HAS_SD
     if (!backend.busy() || backend.token() != writing_token)
       writing_token = 0;
@@ -185,7 +188,7 @@ void session_task(void *) {
 #if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
     archive_tick();
 #endif
-    if (family_ready && !active && !awake)
+    if (family_ready && !active && !awake && !family.busy() && !family.photo_pending())
       pikoo::compact_when_idle();
     if (active && voice_connected && !net_down) {
       if (const auto reason = health.voice_stall(check_at)) {
@@ -489,7 +492,8 @@ void session_task(void *) {
           if(muted && !awake) printf("PIKOO_DEVICE %s\n",(r.name=="usb_caps"?plugin_runtime.capabilities.snapshot():device_status()).c_str());
         } else if (r.name=="memory_admin") {
           if (family_ready && muted && !awake)
-            printf("PIKOO_AGENT_MEMORY %s\n",family.maintenance(r.args).c_str());
+            family.submit([args=r.args](auto &v){return v.maintenance(args);},
+              [](auto &value){printf("PIKOO_AGENT_MEMORY %s\n",value.c_str());});
           else printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
         } else if (r.name == "usb_memory") {
           if (family_ready && muted && !awake) {
@@ -497,10 +501,9 @@ void session_task(void *) {
                       std::to_string(++usb_memory_counter);
             auto req=pikoo::parse(r.args);
             auto tool=pikoo::text(req.get(),"tool");
-            auto result = tool.rfind("memory_", 0) == 0
-                              ? family.call(id, tool, r.args)
-                              : R"({"error":"unknown_tool"})";
-            printf("PIKOO_AGENT_MEMORY %s\n", result.c_str());
+            family.submit([id,tool,args=r.args](auto &v){
+              return tool.rfind("memory_",0)==0 ? v.call(id,tool,args) : R"({"error":"unknown_tool"})";
+            }, [](auto &value){printf("PIKOO_AGENT_MEMORY %s\n",value.c_str());});
           } else
             printf("PIKOO_AGENT_MEMORY {\"error\":\"unavailable\"}\n");
         } else if (r.name == "body_probe" || r.name == "usb_ask") {

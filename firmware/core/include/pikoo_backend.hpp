@@ -98,6 +98,9 @@ private:
   void result(const std::string &value, uint64_t now);
   void record_body_receipt(const std::string &name, const std::string &value);
   void finish(const std::string &message);
+  void reference(const std::string &);
+  void continue_start(uint64_t now);
+  bool selected_photo_ = false;
   void prepare_turn();
   bool storage_ready_ = true;
   bool document_requested_ = false;

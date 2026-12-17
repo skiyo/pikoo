@@ -6,8 +6,12 @@ bool BackendAgent::register_memory_tools() {
     ok = ok && tools_.add(
         tool_definition(name, desc, props, required),
         [this, name](const std::string &id, const std::string &args, uint64_t at) {
-          result(name == "family_list" ? store_.call(id, name, args)
-                        : store_.memory_for_turn(user_, id, name, args), at);
+          const auto token = token_;
+          store_.submit([name,id,args,user=user_](FamilyStore &v){
+            return name=="family_list" ? v.call(id,name,args)
+                            : v.memory_for_turn(user,id,name,args);
+          }, [this,at](auto &value){result(value,at);},false,
+          [this,token]{return busy() && token==token_;}, id);
         },
         [this] { return storage_ready_; });
   };

@@ -290,10 +290,25 @@ void open_slot(unsigned slot) {
   request_item(MediaJob::Open);
 }
 void picture_page() {
-  library.selected_memory =
-      family.photo(library.selected.seal, library.selected.id);
-  library.policy = family.photo_policy();
-  show_page(Page::Picture, "", "mid", library.full);
+  library.selected_memory = {};
+  auto file = library.selected;
+  auto e = std::make_shared<pikoo::Episode>();
+  if (family.asynchronous()) show_page(Page::Loading, "", "x");
+  family.submit([file,e](auto &v) {
+    *e = v.photo(file.seal,file.id);
+    return std::string{};
+  }, [e](auto &err) {
+    if (!err.empty()) {
+      show_page(Page::Notice,"记忆暂不可用","x");
+      return;
+    }
+    library.selected_memory = std::move(*e);
+    library.policy = family.photo_policy();
+    show_page(Page::Picture, "", "mid", library.full);
+  },false,[serial=library.serial,card=library.card,file]{
+    return library.serial==serial && library.card==card &&
+           library.selected.seal==file.seal && library.selected.id==file.id;
+  });
 }
 // Match the exact record shown for confirmation, including its revision.
 // A K2 exit can dismiss the UI while a committed file still needs unlinking.
@@ -302,22 +317,22 @@ void erase_report(const pikoo::FileEntry &file, char action,
                   bool visible) {
   const bool remove_file = action != 'f';
   const bool forget = action != 'd';
-  auto remembered = family.photo(file.seal, file.id);
-  bool memory_ok =
-      remembered.id == id && (id.empty() || remembered.revision == revision);
-  if (memory_ok && !id.empty() && (forget || file_ok)) {
-    if (forget)
-      memory_ok = family.erase_episode(id);
-    else {
-      remembered.file_id = 0;
-      remembered.file_seal.clear();
-      memory_ok = family.put_episode(remembered);
-    }
-  } else if (forget) {
-    memory_ok = false;
-  }
-  if (!visible)
-    return;
+  if (visible && family.asynchronous()) show_page(Page::Loading,"","x");
+  family.submit([file,id,revision,forget,file_ok](auto &v){
+    auto remembered=v.photo(file.seal,file.id);
+    bool ok=remembered.id==id && (id.empty() || remembered.revision==revision);
+    if (ok && !id.empty() && (forget || file_ok)) {
+      if (forget) ok=v.erase_episode(id);
+      else {
+        remembered.file_id=0;
+        remembered.file_seal.clear();
+        ok=v.put_episode(remembered);
+      }
+    } else if (forget) ok=false;
+    return ok ? std::string{} : std::string("not_deleted");
+  }, [visible,remove_file,file_ok,forget,serial=library.serial](auto &err){
+  if (!visible || serial!=library.serial) return;
+  bool memory_ok=err.empty();
   library.full.reset();
   library.tiles = {};
   std::string message =
@@ -327,6 +342,7 @@ void erase_report(const pikoo::FileEntry &file, char action,
                         : "\n记忆保留";
   show_page(Page::Notice, message, "m");
   library.deletion = 0;
+  });
 }
 void select_signed_picture() {
   if (!library.full || !library.full->jpeg || !photo_screen_ready() ||
@@ -334,7 +350,7 @@ void select_signed_picture() {
     return;
   auto image = library.full;
   const auto file = library.selected;
-  auto memory = family.photo(file.seal, file.id);
+  auto memory = library.selected_memory;
   close_library();
   ++photo_session;
   photo_voice = {};
@@ -366,9 +382,9 @@ void picture_context(uint64_t at) {
       round_policy.phase() != RoundPhase::Chat || !agent.can_announce(at) ||
       !library_gate(library.serial) || library.injected == connection_epoch)
     return;
-  // Revalidate the signature on every new conversation. Missing observations
+  // File seal verified by the reader, memory revision by picture_page. Missing observations
   // replace any preceding image context, without ever opening an HTTP job.
-  auto e = family.photo(library.selected.seal, library.selected.id);
+  auto e = library.selected_memory;
   pikoo::VisionResult seen;
   seen.camera_session = 0x80000000u | library.serial;
   seen.photo_id = library.selected.id;
@@ -606,8 +622,15 @@ void library_tick(uint64_t at) {
         library.deletion = c;
         show_page(Page::Verify, "", "x", library.full);
       } else if (library.page == Page::Verify && c == 'k' &&
-                 board::module_ack() && pending_records.empty() &&
-                 library.deletion) {
+                 board::module_ack() && library.deletion) {
+        if (std::any_of(pending_records.begin(), pending_records.end(),
+                        [](const auto &r) {
+                          return r.entry.file_seal == library.selected.seal &&
+                                 r.entry.file_id == library.selected.id;
+                        })) {
+          show_page(Page::Notice, "照片正在保存，请稍后再试", "x");
+          return;
+        }
         if (library.deletion == 'f')
           erase_report(library.selected, 'f', library.selected_memory.id,
                        library.selected_memory.revision, false, true);

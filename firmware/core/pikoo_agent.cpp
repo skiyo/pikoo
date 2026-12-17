@@ -143,6 +143,7 @@ namespace { void reset_rows(cJSON *); }
 #include "memory/authorization.inc"
 #include "memory/recall.inc"
 #include "memory/storage.inc"
+#include "memory/async.inc"
 #include "memory/manager.inc"
 // clang-format on
 
@@ -185,7 +186,7 @@ bool FamilyStore::load(const std::string &value) {
   clear_context();
   focus_.clear();
   data_ = std::move(o);
-  ++photo_policy_;
+  revoked_all_ = ++photo_policy_;
   return true;
 }
 
@@ -219,11 +220,15 @@ bool FamilyStore::save(Json next, const std::string &clear) {
       ++save_errors;
       return false;
     }
-    // A cleared record or a revoked preference must also retire photographs
-    // waiting for their SD receipt. Conversation changes alone do not.
-    if (!op.clear.empty() || !op.erase.empty() ||
-        cJSON_IsFalse(field(next.get(), "memory_auto")))
-      ++photo_policy_;
+    if (op.clear == "all" || cJSON_IsFalse(field(next.get(), "memory_auto")))
+      revoked_all_ = ++photo_policy_;
+    else if (!op.clear.empty()) revoke(op.clear);
+    for (auto &id : op.erase)
+      if (id.rfind("ep_", 0) == 0) revoke(id);
+    for (auto &row : op.rows) {
+      auto item = parse(row);
+      if (!text(item.get(), "photo_uid").empty()) revoke(text(item.get(), "id"));
+    }
     data_ = std::move(next);
     return true;
   }
@@ -325,6 +330,7 @@ bool FamilyStore::remember_turn(const std::string &role,
 }
 
 bool FamilyStore::clear_context() {
+  cleared_ = true;
   working_.clear();
   expire_at_ = 0;
   return true;
@@ -634,6 +640,17 @@ bool LiveAgent::local_recall(const std::string &id) {
       !p.save_text().empty() || p.has({"讲完了","忘记","忘掉","删","清空","forget","delete","clear"}))
     return false;
   auto note=profile_for_turn(config_.profile,last_utterance_);
+  if (memory_enabled && note.empty() && store_.asynchronous()) {
+    store_.submit([u=last_utterance_,route=memory_route(p)](FamilyStore &v){
+      auto value = route ? v.recall(u,v.invite(u)) : std::string{};
+      return value.empty() ? v.facts_for_turn(u) : value;
+    }, [this,id](auto &value){
+      result(id,value.empty() ? "No verified details available." : value);
+    },false,[this,serial=serial_,turn=addressed_serial_]{
+      return ready_ && serial==serial_ && turn==addressed_serial_;
+    });
+    return true;
+  }
   if (memory_enabled) {
     if (note.empty() && memory_route(p)) note=store_.recall(last_utterance_,store_.invite(last_utterance_));
     if (note.empty()) note=store_.facts_for_turn(last_utterance_);
