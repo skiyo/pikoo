@@ -65,7 +65,17 @@ The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and nativ
 
 Audio processing runs independently of backend HTTP. Each delegation runs one backend HTTP request at a time. Normalized search results are limited to 16 KiB, HTTP responses to 64 KiB. [Execution deadlines](agent-execution.md) distinguish normal tasks, forecasts, hardware actions and confirmed image transfers.
 
-Only the session task mutates family state. Workers return results with tokens. Cancellation invalidates pending tokens and changes the playback generation so old audio cannot reappear. Committed steps survive interruption. [Asynchronous tools](plugin-sdk.md) · [Voice lifecycle](conversation-lifecycle.md)
+Session owns the active conversation. The SQLite worker applies authorized changes to a private view and returns a receipt to Session. Cancellation invalidates pending tokens and changes the playback generation so old audio cannot reappear. Committed steps survive interruption. [Asynchronous tools](plugin-sdk.md) · [Voice lifecycle](conversation-lifecycle.md)
+
+### What yields when memory is tight
+
+On Audio Board the input task gates local capture and silences playback on K1 hangup. The Live sender disposes of the socket and stops the radio when no client needs it. [Bounded PCM pages](../firmware/core/include/pikoo_playback.hpp) support a 900 ms startup buffer and 10 ms output slices. Audio progress travels as a counter. The decoder checks the complete message limit and processes Base64 in blocks of up to 4 KiB.
+
+The [resource governor](../firmware/core/include/pikoo_resources.hpp) reserves at most two slots across Live setup and active vision, backend and summary requests. An established Live session releases its setup slot. The first reservation needs 24 KiB free internal RAM, a 6 KiB block, 8 KiB DMA-capable memory, a 4 KiB DMA block and 384 KiB PSRAM. With another reservation the thresholds rise to 48, 12, 16, 4 and 768 KiB respectively. The DMA pool overlaps internal RAM. These are initial thresholds for board testing.
+
+During playback, new HTTP work requires at least 250 ms of audio. The microphone queue must be below a quarter full and the most recent Session step within the 20 ms budget. [Network admission](../firmware/platform/esp32/main/network_budget.hpp) releases idle connections under pressure. Summaries yield first. A confirmed photo can wait until its deadline and return to review for fresh confirmation. The vision worker can reuse its own healthy connection within the same scope.
+
+Display health tracks parking, resource waits and transfers separately. Only the display owner can reuse DMA buffers after completion. After a fault it attempts one controlled recovery. If the panel stays isolated, K2 requests a new probe. Confirmation requires a fresh complete render. Active button read retries back off up to 40 ms and a sampling fault requires all keys released.
 
 ## Transport and memory
 

@@ -73,13 +73,29 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 独立拍照时，确认可能早于新的 Live 会话编号。请在同一次启动内，按 `vision_confirm`、`vision_queued`、`vision_offered`、`vision_accepted` 的请求编号串联事件。`vision_queue_ms` 是等待 HTTP 资源的毫秒数。`vision_uploading` 表示开始写请求，上传时 `status` 的 `vision_upload_percent` 只计算本机已写出的正文比例。`vision_uploaded` 表示本机已写完请求，服务端仍可能拒绝。其他视觉 `_ms` 事件记录从确认开始的耗时。[排查结果缺失](troubleshooting.zh-CN.md#照片和语音分别排查) · [采样验收](stability.zh-CN.md#同板相机与语音验收)
 
+## 只读性能计数器
+
+三块板均可本地执行以下命令，不主动联网，不写入存储。每次返回一行 `PIKOO_RUNTIME` JSON。缺少字段或 `available=0` 表示探针不可用。没有样本时先核对固件和监视器。
+
+| USB | 适用范围 | 观察项目 |
+|---|---|---|
+| `perf status` | 全部 | 会话处理、按键派发、本地停止的 P99 微秒数，资源占用位图与延迟次数。 |
+| `heap status` | 全部 | 内部 RAM、DMA 和外部可用字节，最大连续块、分配失败与历史低水位。 |
+| `tasks status` | 全部 | 两次采样间的任务运行计数差、栈最小余量。判断卡死前先看是否主动休眠。 |
+| `audio stats` | 有音频链路 | 缓冲毫秒数、上传帧、解码、供给间隙、本地播放间隙、队列及 I²S 错误。软件间隙不能单独证明 DMA 欠载。 |
+| `network stats` | 已启用的客户端 | 最近一次观察到的 DNS、TCP、代理 TLS、CONNECT、服务 TLS、发送、首字节和解析耗时，单位微秒。复用连接时会跳过部分阶段。漫游后核对 `wifi_order_pending` 和 `wifi_save_failures`。 |
+| `storage stats` | 全部 | 请求和照片积压、草稿标记、读写最大耗时（微秒）与错误。导出前等提交完成。 |
+| `camera stats` | 圆板摄像头 | 首帧毫秒数、帧率乘 10、解码与显示传输微秒数、丢帧、识图及播报毫秒数。 |
+
+采样包含 USB 开销。P99 各取最近最多 128 个样本。按键计时截止到派发或本地停止处理。实际亮屏反馈和扬声器静音需要另行测量。
+
 ## 记忆和文件
 
 **更改记录前先备份。** USB 删除会直接作用于传入的 ID。本地维护有直接操作权限，语音确认规则无法保护开放的串口。持卡人可以读取卡片。
 
 | 命令 | 板型和前提 | 影响、回执和判断 |
 |---|---|---|
-| `memory status` · `memory check` | 全部，静音维护 | 查看计数或做 SQLite 快速检查。遇到 `storage_failed` 保留原镜像。 |
+| `memory status` · `memory check` · `memory check --deep` | 全部，静音维护 | 状态命令查看计数。两种检查命令都按备份规则检查 SQLite 与应用记录。遇到 `storage_failed` 保留原镜像。 |
 | `memory list 0` · `memory tasks 0` · `memory episodes 0` | 全部，静音维护 | 分别读取显式记录、精简进度索引或完整经历。偏移 0、5、10… 每次最多五条。 |
 | `memory search TERM` | 全部，静音维护 | 检索显式记忆与经历，检查 `entries`、`episodes` 和 ID。 |
 | `memory auto on` · `memory auto off` | 全部，静音维护 | 持久修改自动整理开关，检查 `auto`。已有记录保留。启用后符合条件的对话可能额外调用 LLM。 |

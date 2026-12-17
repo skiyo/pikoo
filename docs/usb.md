@@ -73,13 +73,29 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. `vision_queue_ms` measures the wait for HTTP admission. `vision_uploading` marks the start of the write. During upload, `status` reports the fraction of the request body written locally in `vision_upload_percent`. `vision_uploaded` marks the end of the local request write. The server may still reject it. The other `_ms` events report time since confirmation. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
 
+## Read-only performance counters
+
+All boards accept these local commands without connecting to a service or writing to storage. Expect a single `PIKOO_RUNTIME` JSON line. An absent field or `available=0` means the probe is unavailable. Confirm the build and monitor before interpreting empty samples.
+
+| USB | Scope | What to inspect |
+|---|---|---|
+| `perf status` | All | Session duration, key dispatch and local stop P99 in microseconds, reservation mask and deferrals. |
+| `heap status` | All | Internal, DMA and external free bytes, largest blocks, allocation failures and historical low water. |
+| `tasks status` | All | Sample twice for task runtime deltas. Check stack low water and parked states before diagnosing a stall. |
+| `audio stats` | Audio paths | Buffer ms, upload frames, decoding, input gaps, local playback gaps, queue and I²S errors. A software gap alone cannot establish a hardware DMA underrun. |
+| `network stats` | Available clients | Last observed DNS, TCP, proxy TLS, CONNECT, service TLS, send, first byte and parse times in µs. A reused connection can skip phases. Check `wifi_order_pending` and `wifi_save_failures` after roaming. |
+| `storage stats` | All | Request and photo backlog, draft flag, read/write maxima in µs and errors. Wait for pending work before export. |
+| `camera stats` | Audio Board camera | First frame ms, FPS × 10, decode and panel transfer µs, drops, recognition and playback ms. |
+
+Sampling includes USB overhead. P99 uses up to 128 recent samples per window. Key timing ends at dispatch or local gating. Verify visible feedback and actual speaker silence separately.
+
 ## Memory and files
 
 **Back up before changing records.** USB deletion targets the supplied ID immediately. USB maintenance has direct local privileges. Voice confirmation rules do not protect an unlocked serial port. A card is readable by whoever holds it.
 
 | Command | Profile and condition | Effect and expected evidence |
 |---|---|---|
-| `memory status` · `memory check` | All, maintenance | Read counters or run SQLite quick check. Preserve the image on `storage_failed`. |
+| `memory status` · `memory check` · `memory check --deep` | All, maintenance | Status reads counts. Both check commands verify SQLite and application records against backup rules. Preserve the image on `storage_failed`. |
 | `memory list 0` · `memory tasks 0` · `memory episodes 0` | All, maintenance | Read facts, short activity index or full notes. Offsets 0, 5, 10… Return up to five. |
 | `memory search TERM` | All, maintenance | Search facts and activity notes. Check `entries` and `episodes`, including IDs. |
 | `memory auto on` · `memory auto off` | All, maintenance | Persist automatic learning preference. Check `auto`. Prior records remain. Future eligible turns may use the LLM when on. |

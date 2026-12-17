@@ -39,6 +39,9 @@ class ManualChecks(unittest.TestCase):
         self.reject("docs/storage.md", "device.py migrate-layout", "device.py old-layout", "unknown operation")
         self.reject("docs/storage.md", "--build ", "--old-build ", "unknown flags")
 
+    def test_runtime_coverage(self):
+        self.reject("docs/usb.md", "`heap status`", "", "missing command heap status")
+
     def test_stale_usb_command(self):
         self.reject("docs/usb.md", "`memory check`", "`memory verify`", "unknown USB command")
 
