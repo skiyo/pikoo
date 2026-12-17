@@ -79,15 +79,17 @@ All boards accept these local commands without connecting to a service or writin
 
 | USB | Scope | What to inspect |
 |---|---|---|
-| `perf status` | All | Session duration, key dispatch and local stop P99 in microseconds, reservation mask and deferrals. |
+| `perf status` | All | Session duration, key dispatch and local stop P99 in microseconds, reservation mask and deferrals. On the Audio Board, `key_bus_reads`, `key_bus_errors` and `key_bus_max_us` report reads, failures and the longest read since boot. `touch_deferred` counts polls skipped during microphone transitions. `touch_bus_errors` counts failed touch reads. |
 | `heap status` | All | Internal, DMA and external free bytes, largest blocks, allocation failures and historical low water. |
 | `tasks status` | All | Sample twice for task runtime deltas. Check stack low water and parked states before diagnosing a stall. |
 | `audio stats` | Audio paths | Buffer ms, upload frames, decoding, input gaps, local playback gaps, queue and I²S errors. `narration_refills` counts new playbacks that rebuffer after a drained greeting or photo narration. `narration_refill_us` reports the last such interval separately from gaps within playback. A software gap alone cannot establish a hardware DMA underrun. |
 | `network stats` | Available clients | Last observed DNS, TCP, proxy TLS, CONNECT, service TLS, send, first byte and parse times in µs. A reused connection can skip phases. Check `wifi_order_pending` and `wifi_save_failures` after roaming. |
 | `storage stats` | All | Request and photo backlog, draft flag, read/write maxima in µs and errors. Wait for pending work before export. |
-| `camera stats` | Audio Board camera | First frame ms, FPS × 10, decode and panel transfer µs, drops, recognition and playback ms. |
+| `camera stats` | Audio Board camera | First frame ms, FPS × 10, drops, recognition and playback ms. Timings in µs include frame wait (`frame_wait_us`), conversion or decode (`decode_us`), rendering (`render_us`), total draw including rendering (`transfer_us`) and age of the displayed frame from camera DMA timestamp to draw completion (`sensor_to_lcd_us`). Compare `preview_frames` and `display_frames` over the same interval. |
 
 Sampling includes USB overhead. P99 uses up to 128 recent samples per window. Key timing ends at dispatch or local gating. Verify visible feedback and actual speaker silence separately.
+
+On the Audio Board, compare `perf status` before and after opening the viewfinder during a call. `i2c_wait_timeouts` counts requests that exhausted their budget waiting to use the shared bus. `i2c_driver_timeouts` counts timeouts returned by the driver after admission. Both cover all shared devices. Check `key_bus_errors` and `touch_bus_errors` separately. An interrupted gesture needs a fresh press.
 
 ## Memory and files
 

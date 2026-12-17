@@ -282,7 +282,9 @@ void graphics_task(void *) {
           scene.status = "CAMERA STARTING";
       }
       if (image) {
-        scene.frame = {image->pixels.get(), image->width, image->height, image->width};
+        scene.frame = {image->pixels.get(), image->width, image->height, image->width,
+                       image->wire_order};
+        if (image->wire_order) scene.preview_owner = image->pixels;
         scene.frame_id = image->at;
       }
       const bool displayed = draw_panel(scene);
@@ -317,6 +319,9 @@ void graphics_task(void *) {
               start = started;
             }
             preview_latency_ms = uint32_t(now() - scene.frame_id);
+            const uint64_t done = esp_timer_get_time();
+            preview_age_us = image && image->sensor_start_us && image->sensor_start_us <= done
+                             ? uint32_t(done - image->sensor_start_us) : 0;
           }
           preview_frame_at = camera_preview ? scene.frame_id : 0;
         }

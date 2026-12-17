@@ -56,7 +56,9 @@ Tap the album to stop capture. Open a thumbnail, swipe between photos and hold K
 | Speech submission to acknowledged, voiced speaker output | 15 seconds |
 | First confirmed voice to playback drain | A separate 30 seconds. Later audio cannot extend it. |
 
-Preview targets up to 15 fps at 320 × 240. Capture tries 1024 × 768 and can fall back to 640 × 480 before review. The reviewed JPEG is the file sent, up to 256 KiB. A relevant question recognized during preview or review can stay with this shot until you send it. Without one, the model is asked for a short description.
+Preview targets up to 15 fps. On the 12 MHz Audio Board the OV5640 streams 240 × 176 RGB565 for the 224 × 168 landscape viewfinder. The panel transfers the latest frame directly from PSRAM between layout changes. If startup fails or the stream needs a restart, the bounded retry uses 320 × 240 JPEG until the viewfinder closes.
+
+Taking a photo reconfigures the sensor. Capture tries 1024 × 768 and can fall back to 640 × 480 before review. The reviewed JPEG is the file sent, up to 256 KiB. A relevant question recognized during preview or review can stay with this shot until you send it. Without one, the model is asked for a short description.
 
 ## If something goes wrong
 

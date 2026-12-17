@@ -21,6 +21,34 @@ using pikoo::camera_companion::Microphone;
 using pikoo::camera_companion::Phase;
 using pikoo::camera_companion::microphone;
 
+void test_preview_conversion() {
+  using namespace pikoo::camera;
+  std::vector<uint8_t> sensor(240 * 176 * 2);
+  for (unsigned y = 0; y < 176; ++y)
+    for (unsigned x = 0; x < 240; ++x) {
+      const auto i = (240 * y + x) * 2;
+      sensor[i] = y;
+      sensor[i + 1] = x;
+    }
+  std::vector<uint16_t> frame(PreviewPixels + 2, 0xdead);
+  auto *dst = frame.data() + 1;
+  assert(!unpack_preview(nullptr, sensor.size(), dst, PreviewPixels));
+  assert(!unpack_preview(sensor.data(), sensor.size()-1, dst, PreviewPixels));
+  assert(!unpack_preview(sensor.data(), sensor.size()+1, dst, PreviewPixels));
+  assert(!unpack_preview(sensor.data(), sensor.size(), dst, PreviewPixels-1));
+  assert(frame[1] == 0xdead);
+  assert(unpack_preview(sensor.data(), sensor.size(), dst, PreviewPixels));
+  assert(frame.front() == 0xdead && frame.back() == 0xdead);
+  for (unsigned y = 0; y < 168; ++y)
+    for (unsigned x = 0; x < 224; ++x) {
+      const unsigned sy = (176 * y + 88) / 168;
+      const unsigned sx = (240 * x + 120) / 224;
+      assert(dst[y * 224 + x] == ((sx << 8) | sy));
+    }
+  assert(dst[0] == 0 && dst[223] == 239 * 256);
+  assert(dst[PreviewPixels-1] == ((239 << 8) | 175));
+}
+
 void test_sensor_orientation() {
   struct Sensor {
     int (*set_hmirror)(Sensor *, int);
@@ -438,6 +466,7 @@ void test_display_progress() {
 int main() {
   test_display_progress();
   test_sensor_orientation();
+  test_preview_conversion();
   simulate_shutter();
   simulate_photo();
   static_assert(microphone(Phase::Standby, false, true, true) == Microphone::LocalWake);

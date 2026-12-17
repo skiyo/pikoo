@@ -20,6 +20,17 @@ bool runtime_report(const char *cmd) {
     put("key_p99_us",key_dispatch_us.p99());
     put("key_stop_p99_us",key_stop_us.p99());
     put("key_samples",key_dispatch_us.calls);
+    put("key_bus_reads",button_read_us.calls);
+    put("key_bus_errors",button_read_failures);
+    put("key_bus_max_us",button_read_us.peak);
+#if PIKOO_HAS_CAMERA && PIKOO_DRIVER_TCA9555
+    put("i2c_wait_timeouts",bus_wait_timeouts);
+    put("i2c_driver_timeouts",bus_driver_timeouts);
+#endif
+#if PIKOO_HAS_TOUCH
+    put("touch_bus_errors",touch_read_failures);
+    put("touch_deferred",touch_deferred);
+#endif
     put("stop_samples",key_stop_us.calls);
     put("sample_ms",uint32_t(now()));
 #if PIKOO_DRIVER_JD9853
@@ -98,6 +109,11 @@ bool runtime_report(const char *cmd) {
     put("first_frame_ms",preview_first_ms);
     put("fps_x10",preview_ready(now()) ? preview_fps_x10.load() : 0);
     put("decode_us",pikoo::camera::preview_decode_us());
+    put("frame_wait_us",pikoo::camera::preview_wait_us());
+    put("preview_frames",pikoo::camera::preview_frames());
+    put("display_frames",preview_displayed);
+    put("sensor_to_lcd_us",preview_age_us);
+    put("render_us",board::display_render_us());
     put("drops",pikoo::camera::preview_drops());
     put("vision_result_ms",vision_latency); put("vision_audio_ms",vision_first_voice);
     put("transfer_us",board::display_transfer_us());

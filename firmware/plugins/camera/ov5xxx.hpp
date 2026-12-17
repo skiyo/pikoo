@@ -8,6 +8,24 @@
 
 namespace pikoo::camera {
 constexpr size_t MaxJpegBytes = 256 * 1024;
+constexpr size_t PreviewWidth = 224, PreviewHeight = 168;
+constexpr size_t PreviewPixels = PreviewWidth * PreviewHeight;
+// OV5640 HQVGA uses the full 4:3 field of view, sampled at 240 by 176.
+// Restore square pixels at the LCD's native viewfinder size, without crop.
+inline bool unpack_preview(const uint8_t *src, size_t bytes, uint16_t *pixels,
+                           size_t count) {
+  if (!src || !pixels || count != PreviewPixels || bytes != 2 * 240 * 176)
+    return false;
+  for (size_t y = 0; y < PreviewHeight; ++y) {
+    const auto row = src + ((2 * y + 1) * 176 / (2 * PreviewHeight)) * 480;
+    for (size_t x = 0; x < PreviewWidth; ++x) {
+      const auto i = (2 * x + 1) * 240 / (2 * PreviewWidth) * 2;
+      // Keep the sensor's MSB-first order. The panel consumes it directly.
+      *pixels++ = (uint16_t(row[i + 1]) << 8) | row[i];
+    }
+  }
+  return true;
+}
 // The OV5640 driver changes its cached status before writing the registers.
 // Read back both timing bits so a failed SCCB write cannot pass as success.
 template <class Sensor>
@@ -27,6 +45,8 @@ struct Image {
   uint16_t width = 0, height = 0; // Decoded display size.
   uint16_t jpeg_width = 0, jpeg_height = 0;
   uint64_t at = 0;
+  uint64_t sensor_start_us = 0; // First DMA buffer timestamp, before conversion.
+  bool wire_order = false;
 };
 
 // Owned by the camera worker. Only failures count toward the per-preview
@@ -85,6 +105,7 @@ uint32_t preview_resets();
 const char *last_preview_drop();
 uint32_t preview_frames();
 uint32_t preview_decode_us();
+uint32_t preview_wait_us();
 uint32_t captured_frames();
 const char *error();
 } // namespace pikoo::camera

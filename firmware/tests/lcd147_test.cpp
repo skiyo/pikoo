@@ -90,6 +90,14 @@ int main() {
   assert(!tick(true, 'd') && !tick(true, 0, 1, 80) && !tick(false, 0));
   ShutterLatch press;
   for (int i = 0; i < 500; ++i) {
+    // A deferred sample during a codec change is neither UP nor a new
+    // gesture, even if the finger stays on the same confirmation button.
+    assert(!tick(true, 's'));
+    press.press(true);
+    g.cancel();
+    press.reject();
+    assert(!tick(true, 's') && !tick(false, 0) && !press.release());
+    assert(!tick(true, 's') && tick(false, 0) == 's');
     press.press(false); // first K3 wakes the screen
     assert(!press.release());
     press.press(true);
@@ -176,6 +184,25 @@ int main() {
     assert(!qvga_preview(preview, {pixels.data(),320,240,319}, 1));
     assert(!qvga_preview(preview, {pixels.data(),160,120,320}, 1));
     View changed = preview;
+    changed.title[0] = 'L';
+    assert(changed == preview); // The voice state label is hidden while framing.
+    changed.microphone = true;
+    assert(!(changed == preview));
+    assert(preview_header_only(preview, changed) == landscape(size));
+    changed.ui.pressed = 'o';
+    assert(!preview_header_only(preview, changed));
+    Scene scene{};
+    scene.screen = Screen::Preview;
+    scene.frame = {pixels.data(), 224, 168, 224, true};
+    assert(!direct_frame(scene, image)); // DMA must have a live owner.
+    scene.preview_owner = std::shared_ptr<const uint16_t>(pixels.data(), [](const uint16_t *) {});
+    assert(direct_frame(scene, image) == landscape(size));
+    scene.frame.stride++;
+    assert(!direct_frame(scene, image));
+    scene.frame.stride--;
+    scene.frame.wire_order = false;
+    assert(!direct_frame(scene, image));
+    changed = preview;
     changed.sample = true;
     assert(!qvga_preview(changed, frame, 1));
     changed.sample = false;
@@ -183,27 +210,32 @@ int main() {
     assert(!qvga_preview(changed, frame, 1));
     std::vector<uint16_t> padded(327 * 240);
     for (size_t i = 0; i < padded.size(); ++i) padded[i] = uint16_t(13 * i);
-    const Frame source{padded.data(), 320, 240, 327};
-    for (int y = image.y; y < image.y + image.height; y += TransferRows) {
-      const int rows = std::min(TransferRows, image.y + image.height - y);
-      std::vector<uint16_t> strip(rows * image.width);
-      preview_rows(strip.data(), source, size, y, rows);
-      for (int j = 0; j < rows; ++j)
-        for (int x = 0; x < image.width; ++x)
-          assert(strip[j * image.width + x] ==
-                 __builtin_bswap16(artwork({x + image.x, y + j}, size,
-                                           preview, source, image, false)));
-    }
-    // A shared reversal in both renderers would pass the equality test above.
-    // Check left/right and top/bottom against the source in each screen mode.
-    for (int corner = 0; corner < 4; ++corner) {
-      const int x = (corner & 1) ? image.width - 1 : 0;
-      const int y = (corner & 2) ? image.height - 1 : 0;
-      const auto expected = padded[(y * source.height / image.height) * source.stride +
-                                   x * source.width / image.width];
-      const Point p{x + image.x, y + image.y};
-      assert(artwork(p, size, preview, source, image, false) == expected);
-      assert(artwork(p, size, changed, source, image, false) == expected);
+    for (const Frame source : {Frame{padded.data(), 320, 240, 327},
+                               Frame{padded.data(), 224, 168, 231},
+                               Frame{padded.data(), 224, 168, 231, true}}) {
+      assert(qvga_preview(preview, source, 1));
+      for (int y = image.y; y < image.y + image.height; y += TransferRows) {
+        const int rows = std::min(TransferRows, image.y + image.height - y);
+        std::vector<uint16_t> strip(rows * image.width);
+        preview_rows(strip.data(), source, size, y, rows);
+        for (int j = 0; j < rows; ++j)
+          for (int x = 0; x < image.width; ++x)
+            assert(strip[j * image.width + x] ==
+                   __builtin_bswap16(artwork({x + image.x, y + j}, size,
+                                             preview, source, image, false)));
+      }
+      // A shared reversal in both renderers would pass the equality test above.
+      // Check left/right and top/bottom against the source in each screen mode.
+      for (int corner = 0; corner < 4; ++corner) {
+        const int x = (corner & 1) ? image.width - 1 : 0;
+        const int y = (corner & 2) ? image.height - 1 : 0;
+        const auto expected = padded[(y * source.height / image.height) * source.stride +
+                                     x * source.width / image.width];
+        const Point p{x + image.x, y + image.y};
+        const auto color = source.wire_order ? __builtin_bswap16(expected) : expected;
+        assert(artwork(p, size, preview, source, image, false) == color);
+        assert(artwork(p, size, changed, source, image, false) == color);
+      }
     }
     const Rect answer{0, 50, size.width, size.height - 50};
     const PhotoText text(std::string(400, 'A'), size.width, size.height, answer.y);

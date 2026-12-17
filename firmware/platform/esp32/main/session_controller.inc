@@ -34,7 +34,10 @@ static void wait_session() {
   static uint32_t failures = 0;
   if (audio_ready && !(work & (PowerManager::Audio | PowerManager::Live)) &&
       !board::microphone_active() && board::audio_powered() && at >= retry) {
-    if (!board::audio_sleep()) {
+    // The USB and key paths can start capture after the availability check.
+    // Serialize power transitions with sync_capture and recheck under the lock.
+    std::lock_guard<std::mutex> policy(capture_policy_mutex);
+    if (!board::microphone_active() && !board::audio_sleep()) {
       ++power.failures;
       history.note(at, "audio_sleep_error");
       retry = at + 3000;

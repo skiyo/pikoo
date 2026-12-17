@@ -46,6 +46,10 @@ inline Window session_us, key_dispatch_us, key_stop_us;
 #endif
 inline Duration storage_us, read_us, write_us, decode_us, frame_us;
 inline Duration narration_refill_us;
+inline Duration button_read_us;
+inline std::atomic<uint32_t> button_read_failures{0};
+inline std::atomic<uint32_t> touch_read_failures{0}, touch_deferred{0};
+inline std::atomic<uint32_t> bus_wait_timeouts{0}, bus_driver_timeouts{0};
 // A drained narration and the next chat can share one Live stream ID.
 // Only the first new block after a confirmed drain is a fresh prefill.
 enum class AudioGap { None, Refill, Local, Supply };

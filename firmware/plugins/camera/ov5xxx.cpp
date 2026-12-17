@@ -30,6 +30,7 @@ std::mutex frames;
 std::shared_ptr<const Image> preview_image;
 TaskHandle_t viewer = nullptr; // Same lifetime as the graphics task. Guarded by frames.
 std::atomic<uint32_t> decode_us{0}, drops{0}, resets{0};
+std::atomic<uint32_t> wait_us{0};
 std::atomic<bool> retrying{false};
 std::atomic<const char *> last_drop{"none"};
 // The JPEG converter has a single static working buffer. Album jobs
@@ -53,7 +54,7 @@ void close() {
 
 constexpr int buffers_for(Mode selected) { return selected == Mode::Preview ? 2 : 1; }
 
-bool open(Mode requested, framesize_t size) {
+bool open(Mode requested, framesize_t size, bool fallback = false) {
   if (mode != Mode::Off)
     close();
   i2c_master_bus_handle_t bus = nullptr;
@@ -90,8 +91,9 @@ bool open(Mode requested, framesize_t size) {
   config.xclk_freq_hz = Camera.xclk_hz;
   config.ledc_timer = LEDC_TIMER_1;
   config.ledc_channel = LEDC_CHANNEL_1;
-  config.pixel_format = PIXFORMAT_JPEG;
-  config.frame_size = size;
+  config.pixel_format = requested == Mode::Preview && !fallback && Camera.xclk_hz == 12000000
+                        ? PIXFORMAT_RGB565 : PIXFORMAT_JPEG;
+  config.frame_size = config.pixel_format == PIXFORMAT_RGB565 ? FRAMESIZE_HQVGA : size;
   config.jpeg_quality = 12;
   config.jpeg_buffer_size = requested == Mode::Photo ? MaxJpegBytes : 64 * 1024;
   config.fb_location = CAMERA_FB_IN_PSRAM;
@@ -108,9 +110,19 @@ bool open(Mode requested, framesize_t size) {
     return false;
   }
   mode = requested;
-  // Preview and still capture each reopen the sensor. Correct the JPEG at
+  // At 12 MHz XCLK the 4:3 HQVGA readout uses ~7.2 MHz PCLK, with
+  // more blanking than QVGA. Keep the driver's still timing untouched.
+  if (config.pixel_format == PIXFORMAT_RGB565 &&
+      (!sensor->set_pll || sensor->set_pll(sensor, 0, 96, 2, 0, 2, 1, 1, 8) != 0)) {
+    last_error = "preview_timing";
+    sensor_ok = false;
+    close();
+    return false;
+  }
+  // Preview and still capture each reopen the sensor. Correct orientation at
   // the source so review, local files and confirmed vision see the same image.
-  if (!set_ov5640_hmirror(*sensor, Camera.hmirror)) {
+  const bool oriented = set_ov5640_hmirror(*sensor, Camera.hmirror);
+  if (!oriented) {
     last_error = "sensor_orientation";
     sensor_ok = false;
     close();
@@ -148,8 +160,32 @@ private:
 };
 
 std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
-                              std::shared_ptr<uint16_t> spare = {},
+                              std::shared_ptr<const Image> spare = {},
                               const char **failure = nullptr, bool small = false) {
+  if (!retain && !small && raw && raw->format == PIXFORMAT_RGB565) {
+    if (failure) *failure = "rgb_invalid";
+    if (raw->width != 240 || raw->height != 176 || !raw->buf) return nullptr;
+    auto image = std::make_shared<Image>();
+    image->width = PreviewWidth;
+    image->height = PreviewHeight;
+    image->wire_order = true;
+    if (spare.use_count() == 1 && spare->pixels.use_count() == 1 &&
+        spare->wire_order && spare->width == PreviewWidth && spare->height == PreviewHeight)
+      image->pixels = spare->pixels;
+    else {
+      auto *buffer = static_cast<uint16_t *>(heap_caps_aligned_alloc(
+          64, PreviewPixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+      if (buffer) image->pixels = std::shared_ptr<uint16_t>(buffer, heap_caps_free);
+    }
+    if (!image->pixels) {
+      if (failure) *failure = "pixel_memory";
+      return nullptr;
+    }
+    if (!unpack_preview(raw->buf, raw->len, image->pixels.get(), PreviewPixels))
+      return nullptr;
+    image->at = now();
+    return image;
+  }
   if (failure) *failure = raw ? "jpeg_invalid" : "frame_timeout";
   if (!raw || raw->format != PIXFORMAT_JPEG || raw->len < 4 ||
       raw->len > MaxJpegBytes || raw->width == 0 || raw->height == 0 ||
@@ -166,11 +202,9 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
   image->width = raw->width / divisor;
   image->height = raw->height / divisor;
   const auto count = size_t(image->width) * image->height;
-  // Only retired QVGA viewfinder buffers are eligible for reuse.
-  if (!retain && raw->width == 320 && raw->height == 240 && spare.use_count() == 1)
-    image->pixels = std::move(spare);
-  else
-    image->pixels = allocate<uint16_t>(count);
+  image->pixels = spare.use_count() == 1 && spare->pixels.use_count() == 1 &&
+                  !spare->wire_order && spare->width == image->width && spare->height == image->height
+                      ? spare->pixels : allocate<uint16_t>(count);
   if (!image->pixels) {
     if (failure) *failure = "pixel_memory";
     return nullptr;
@@ -218,7 +252,8 @@ void run(void *) {
   close(); // Assert PWDN before the first use after a cold boot.
   uint32_t previous_shot = 0;
   PreviewSchedule preview_timing;
-  std::shared_ptr<uint16_t> spare;
+  bool fallback = false;
+  std::shared_ptr<const Image> spare;
   while (true) {
     heartbeat = uint32_t(now());
     parked = false;
@@ -238,23 +273,31 @@ void run(void *) {
       }
     } else if (preview_requested && !id && preview_timing.due(now())) {
       const auto at = now();
-      if (mode != Mode::Preview && !open(Mode::Preview, FRAMESIZE_QVGA)) {
+      if (mode != Mode::Preview && !open(Mode::Preview, FRAMESIZE_QVGA, fallback)) {
+        fallback = true;
+        spare.reset();
         preview_timing.failed(now());
       } else {
         std::shared_ptr<Image> image;
         const char *reason = "none";
         bool timed_out;
         {
+          const auto wait = esp_timer_get_time();
           const Frame frame;
           timed_out = !frame.value;
           const auto started = esp_timer_get_time();
+          wait_us = uint32_t(started - wait);
           image = decode(frame.value, false, std::move(spare), &reason);
+          if (image)
+            image->sensor_start_us = uint64_t(frame.value->timestamp.tv_sec) * 1000000
+                                   + frame.value->timestamp.tv_usec;
           decode_us = uint32_t(esp_timer_get_time() - started);
         }
         if (!image) {
           ++drops;
           last_drop = reason;
           if (preview_timing.restart_after_drop(now(), timed_out)) {
+            fallback = true; // Reuse the existing bounded retry, with JPEG timing.
             sensor_ok = false;
             last_error = reason;
             ++resets;
@@ -267,9 +310,8 @@ void run(void *) {
             last_error = "none";
             ++previews;
             // Do not overwrite a frame still being drawn. Never queue old frames.
-            if (preview_image && preview_image.use_count() == 1 &&
-                preview_image->width == 320 && preview_image->height == 240)
-              spare = preview_image->pixels;
+            // It may still be in flight now. Check both owners at reuse time.
+            spare = std::move(preview_image);
             preview_image = std::move(image);
             if (viewer) xTaskNotifyGive(viewer);
           }
@@ -279,6 +321,7 @@ void run(void *) {
       close();
     }
     if (!preview_requested) {
+      fallback = false;
       spare.reset();
       preview_timing.idle();
     }
@@ -314,10 +357,10 @@ bool start() {
   // The sensor worker never writes Flash. Keep its idle stack out of
   // internal RAM so the proxy and service TLS layers can allocate DMA.
   return xTaskCreatePinnedToCoreWithCaps(
-             run, "camera", 8192, nullptr, 2, &worker, 1,
+             run, "camera", 8192, nullptr, 2, &worker, 0,
              MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) == pdPASS;
 #else
-  return xTaskCreatePinnedToCore(run, "camera", 8192, nullptr, 2, &worker, 1) == pdPASS;
+  return xTaskCreatePinnedToCore(run, "camera", 8192, nullptr, 2, &worker, 0) == pdPASS;
 #endif
 }
 std::shared_ptr<const Image> album_image(std::string &bytes, unsigned w,
@@ -396,6 +439,7 @@ uint32_t preview_resets() { return resets; }
 const char *last_preview_drop() { return last_drop; }
 uint32_t preview_frames() { return previews; }
 uint32_t preview_decode_us() { return decode_us; }
+uint32_t preview_wait_us() { return wait_us; }
 uint32_t captured_frames() { return photos; }
 const char *error() { return last_error; }
 } // namespace pikoo::camera

@@ -29,7 +29,8 @@ struct View {
     return ui == other.ui && buttons == other.buttons &&
            rotation == other.rotation &&
            screen == other.screen && agent == other.agent &&
-           title == other.title && wifi == other.wifi &&
+           (title == other.title || (screen == Screen::Preview && !sample)) &&
+           wifi == other.wifi &&
            usb_host == other.usb_host && sample == other.sample &&
            microphone == other.microphone && fade == other.fade;
   }
@@ -38,16 +39,35 @@ struct View {
            colors == other.colors && bars == other.bars;
   }
 };
-// Only consecutive, identical QVGA preview layouts can reuse the controls.
+// Talking/listening labels have no pixels on the viewfinder. Changes to
+// microphone, Wi-Fi and USB indicators still require a header update.
+inline bool preview_header_only(const View &before, const View &after) {
+  if (after.screen != Screen::Preview || after.sample || before == after ||
+      !landscape(panel(after.rotation))) return false;
+  View current = before;
+  current.microphone = after.microphone;
+  current.usb_host = after.usb_host;
+  current.wifi = after.wifi;
+  return current == after;
+}
+inline bool direct_frame(const Scene &scene, Rect area) {
+  const auto &f = scene.frame;
+  return scene.screen == Screen::Preview && scene.preview_owner &&
+         scene.preview_owner.get() == f.pixels && f.wire_order &&
+         area.width == 224 && area.height == 168 && f.width == 224 &&
+         f.height == 168 && f.stride == f.width;
+}
+// Only consecutive, matching preview layouts can reuse the controls.
 // Any transition, including a sample, review or recovery, needs a full draw.
 inline bool qvga_preview(const View &view, Frame frame, uint64_t id) {
   return view.screen == Screen::Preview && !view.sample && frame && id &&
-         frame.width == 320 && frame.height == 240;
+         ((frame.width == 320 && frame.height == 240) ||
+          (frame.width == 224 && frame.height == 168));
 }
 
-template<int Width> constexpr auto preview_columns() {
+template<int Width, int Source = 320> constexpr auto preview_columns() {
   std::array<uint16_t, Width> indices{};
-  for (int x = 0; x < Width; ++x) indices[x] = x * 320 / Width;
+  for (int x = 0; x < Width; ++x) indices[x] = x * Source / Width;
   return indices;
 }
 
@@ -57,12 +77,18 @@ inline void preview_rows(uint16_t *out, Frame frame, Panel size, int y, int coun
   static constexpr auto wide = preview_columns<viewport(panel(90)).width>();
   static constexpr auto tall = preview_columns<viewport(panel(0)).width>();
   const auto area = viewport(size);
-  const auto *columns = size.width > size.height ? wide.data() : tall.data();
+  static constexpr auto native_wide = preview_columns<viewport(panel(90)).width,224>();
+  static constexpr auto native_tall = preview_columns<viewport(panel(0)).width,224>();
+  const auto *columns = frame.width == 224
+      ? (size.width > size.height ? native_wide.data() : native_tall.data())
+      : (size.width > size.height ? wide.data() : tall.data());
   for (int j = 0; j < count; ++j) {
     const int sy = (y + j - area.y) * frame.height / area.height;
     const auto *row = frame.pixels + size_t(sy) * frame.stride;
-    for (int x = 0; x < area.width; ++x)
-      *out++ = __builtin_bswap16(row[columns[x]]);
+    for (int x = 0; x < area.width; ++x) {
+      auto pixel = row[columns[x]];
+      *out++ = frame.wire_order ? pixel : __builtin_bswap16(pixel);
+    }
   }
 }
 
@@ -453,8 +479,9 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
 inline uint16_t picture(Point p, Rect a, Frame f) {
   if (!f || !a.contains(p))
     return Background;
-  return f.pixels[size_t((p.y - a.y) * f.height / a.height) * f.stride +
-                  (p.x - a.x) * f.width / a.width];
+  const auto pixel = f.pixels[size_t((p.y - a.y) * f.height / a.height) * f.stride +
+                             (p.x - a.x) * f.width / a.width];
+  return f.wire_order ? __builtin_bswap16(pixel) : pixel;
 }
 inline uint16_t artwork(Point p, Panel size, const View &v, Frame f, Rect image,
                         bool sample, const Frame *tiles = nullptr,

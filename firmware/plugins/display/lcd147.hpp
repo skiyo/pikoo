@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -40,10 +41,12 @@ struct Overlay {
   }
 };
 
-// The producer owns this native-endian RGB565 buffer until draw() returns.
+// Normally native-endian RGB565 borrowed until draw() returns. An aligned
+// panel-order preview can also provide a shared owner for asynchronous DMA.
 struct Frame {
   const uint16_t *pixels = nullptr;
   uint16_t width = 0, height = 0, stride = 0;
+  bool wire_order = false;
   constexpr explicit operator bool() const {
     return pixels && width && height && stride >= width;
   }
@@ -67,6 +70,7 @@ struct Scene {
   Frame tiles[4]{};
   const SetupCode *setup_code = nullptr;
   void (*strip_done)() = nullptr; // Graphics task, after DMA releases the buffer.
+  std::shared_ptr<const uint16_t> preview_owner{};
 };
 
 struct Panel {

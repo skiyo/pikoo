@@ -79,15 +79,17 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 | USB | 适用范围 | 观察项目 |
 |---|---|---|
-| `perf status` | 全部 | 会话处理、按键派发、本地停止的 P99 微秒数，资源占用位图与延迟次数。 |
+| `perf status` | 全部 | 会话处理、按键派发、本地停止的 P99 微秒数，资源占用位图与延迟次数。圆板的 `key_bus_reads`、`key_bus_errors` 和 `key_bus_max_us` 分别为开机以来的按键读取次数、失败次数和最长读取耗时（微秒）。`touch_deferred` 记录切换麦克风时暂缓的触控采样次数，`touch_bus_errors` 记录实际触控读取失败次数。 |
 | `heap status` | 全部 | 内部 RAM、DMA 和外部可用字节，最大连续块、分配失败与历史低水位。 |
 | `tasks status` | 全部 | 两次采样间的任务运行计数差、栈最小余量。判断卡死前先看是否主动休眠。 |
 | `audio stats` | 有音频链路 | 缓冲毫秒数、上传帧、解码、供给间隙、本地播放间隙、队列及 I²S 错误。问候或照片讲解排空后重新缓冲的次数记在 `narration_refills`，最近一次间隔记在 `narration_refill_us`，与播放中断分开统计。软件间隙不能单独证明 DMA 欠载。 |
 | `network stats` | 已启用的客户端 | 最近一次观察到的 DNS、TCP、代理 TLS、CONNECT、服务 TLS、发送、首字节和解析耗时，单位微秒。复用连接时会跳过部分阶段。漫游后核对 `wifi_order_pending` 和 `wifi_save_failures`。 |
 | `storage stats` | 全部 | 请求和照片积压、草稿标记、读写最大耗时（微秒）与错误。导出前等提交完成。 |
-| `camera stats` | 圆板摄像头 | 首帧毫秒数、帧率乘 10、解码与显示传输微秒数、丢帧、识图及播报毫秒数。 |
+| `camera stats` | 圆板摄像头 | 首帧毫秒数、帧率乘 10、丢帧、识图及播报毫秒数。以微秒记录等帧 `frame_wait_us`、转换或解码 `decode_us`、渲染 `render_us`、含渲染的绘制总耗时 `transfer_us`，以及摄像头 DMA 时间戳到绘制完成的间隔 `sensor_to_lcd_us`。在同一时间段内对比采集帧数 `preview_frames` 和显示帧数 `display_frames` 的增量。 |
 
 采样包含 USB 开销。P99 各取最近最多 128 个样本。按键计时截止到派发或本地停止处理。实际亮屏反馈和扬声器静音需要另行测量。
+
+圆板通话期间，在打开取景前后各读一次 `perf status`。`i2c_wait_timeouts` 统计等待共享总线时已耗尽预算的请求，`i2c_driver_timeouts` 统计取得总线后驱动返回的超时。两项都包含共享这条总线的所有外设。按键和触控故障分别查看 `key_bus_errors` 和 `touch_bus_errors`。手势中断后需要松开重按。
 
 ## 记忆和文件
 

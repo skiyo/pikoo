@@ -312,9 +312,13 @@ void input_task(void *) {
       bool voice = false, camera = false, shutter = false;
       const bool enabled = button_ready && button_enabled;
       const bool sample = enabled && at >= retry_keys;
+      const auto reading = sample ? esp_timer_get_time() : 0;
       const auto error = sample ? board::user_buttons_read(voice, camera, shutter) : ESP_OK;
+      if (sample)
+        pikoo::runtime::button_read_us.record(esp_timer_get_time() - reading);
       const bool ok = sample && error == ESP_OK;
       if (sample && !ok) {
+        ++pikoo::runtime::button_read_failures;
         if (!key_failures) history.note(at, "key_bus_error", error);
         key_failures = std::min(6u, key_failures + 1);
         retry_keys = at + key_backoff(key_failures, watching || active || awake || power.reasons()!=0);
@@ -506,9 +510,17 @@ void input_task(void *) {
       if (!raw_key && interval == 50)
         interval = 20;
       uint16_t x = 0, y = 0;
-      const bool polled = touch_retry.due(sample_at);
+      // The AXS5106L needs a STOP between register selection and data.
+      // Avoid overlapping this pair with the ES7210 power/gain sequence.
+      // Keys have already been sampled. Never wait here or treat a skipped
+      // sample as UP. Release the guard before dispatching any action.
+      std::unique_lock<std::mutex> codec(capture_policy_mutex, std::defer_lock);
+      const bool due = touch_retry.due(sample_at);
+      const bool polled = due && codec.try_lock();
+      if (due && !polled) ++pikoo::runtime::touch_deferred;
       const auto sample = polled ? board::touch_read(x, y)
                                  : board::TouchSample::Error;
+      if (polled) codec.unlock();
       if (sample != board::TouchSample::Error)
         touch_retry.clear();
       const int angle = rotation();
@@ -521,6 +533,7 @@ void input_task(void *) {
           raw_key || (down && wake_display(sample_at))) {
         gesture.cancel();
         if (sample == board::TouchSample::Error && polled) {
+          ++pikoo::runtime::touch_read_failures;
           if (!touch_retry.misses)
             history.note(sample_at, "touch_read_error");
           if (touch_retry.failed(sample_at) && !board::module_ack()) {
