@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "runtime_metrics.hpp"
+#include "esp_timer.h"
 #include "agent_storage.hpp"
 #include "power_manager.hpp"
 #include "esp_partition.h"
@@ -145,7 +147,12 @@ void worker(void *) {
       // of reads or synchronous commands waiting for a receipt.
       const auto priority = uxTaskPriorityGet(nullptr);
       if (job->notify) vTaskPrioritySet(nullptr, 1);
+      const auto began = esp_timer_get_time();
       job->ok = db.run(job->op);
+      const auto elapsed = esp_timer_get_time() - began;
+      runtime::storage_us.record(elapsed);
+      (job->op.mode == StoreOp::Apply ? runtime::write_us : runtime::read_us).record(elapsed);
+      if (!job->ok) ++runtime::failed;
       if (job->notify) vTaskPrioritySet(nullptr, priority);
       if (job->ok && job->op.mode == StoreOp::Apply)
         dirty = true;

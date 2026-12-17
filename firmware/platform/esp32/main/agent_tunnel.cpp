@@ -66,6 +66,7 @@ struct Layer {
 };
 
 struct Tunnel {
+  runtime::Network *metrics = &runtime::live_net;
   std::string host;
   std::string basic;
   uint16_t port;
@@ -132,7 +133,10 @@ struct Tunnel {
     addrinfo hints{}, *list = nullptr;
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
+    const auto lookup = esp_timer_get_time();
     int rc = getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &list);
+    const auto resolved = esp_timer_get_time();
+    metrics->dns.record(resolved - lookup);
     if (rc)
       return fail("resolve", rc, "dns_error");
     int last_error = 0;
@@ -167,6 +171,7 @@ struct Tunnel {
         break;
       close_socket();
     }
+    metrics->tcp.record(esp_timer_get_time() - resolved);
     freeaddrinfo(list);
     return connected || fail("tcp_connect", remaining(deadline) ? last_error : ETIMEDOUT, "tcp_error");
   }
@@ -251,6 +256,7 @@ struct Tunnel {
       if (!handshake(proxy, deadline))
         return false;
       proxy_ready = esp_timer_get_time();
+      metrics->proxy_tls.record(proxy_ready - tcp_ready);
       auto request = connect_request(destination, destination_port, basic);
       size_t sent = 0;
       int n = 0;
@@ -284,6 +290,7 @@ struct Tunnel {
       if (status != 200)
         return fail("proxy_response", status, "proxy_error");
       tunnel_ready = esp_timer_get_time();
+      metrics->tunnel.record(tunnel_ready - proxy_ready);
     }
     if (!upstream.init(destination))
       return fail("service_init", 0, "tls_init");
@@ -300,7 +307,9 @@ struct Tunnel {
           nullptr);
     else
       mbedtls_ssl_set_bio(&upstream.ssl, this, raw_send, raw_read, nullptr);
-    if (!handshake(upstream, deadline))
+    const bool established = handshake(upstream, deadline);
+    metrics->service_tls.record(esp_timer_get_time() - tunnel_ready);
+    if (!established)
       return false;
     ESP_LOGI("pikoo",
              "service_tls proxied=%d tcp_ms=%lld proxy_tls_ms=%lld "
@@ -329,6 +338,10 @@ Tunnel &context(esp_transport_handle_t t) {
   return *static_cast<Tunnel *>(esp_transport_get_context_data(t));
 }
 } // namespace
+
+void measure_transport(esp_transport_handle_t t, runtime::Network &metrics) {
+  context(t).metrics = &metrics;
+}
 
 esp_transport_handle_t service_transport(const NetworkConfig &network) {
   if ((!network.proxy_url.empty() &&

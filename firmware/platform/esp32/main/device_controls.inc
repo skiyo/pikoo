@@ -741,6 +741,8 @@ void controls_task(void *) {
                        pikoo::text(request.get(), "id"));
           else
             ESP_LOGW("body", "invalid_usb_request");
+        } else if (runtime_report(command)) {
+          // A read-only snapshot, even when the microphone is on.
         } else if (!strcmp(command, "session trace")) {
           history.dump([](const pikoo::diagnostic::Entry &e) {
             char line[180];

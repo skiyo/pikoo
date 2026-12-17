@@ -2,6 +2,8 @@
 #include <optional>
 #include "session_trace.hpp"
 #include "task_health.hpp"
+#include "pikoo_resources.hpp"
+#include "runtime_metrics.hpp"
 #include "power_manager.hpp"
 #if PIKOO_HAS_VOLUME
 #include "volume_extension.hpp"
@@ -108,6 +110,7 @@ TaskHealth health;
 portMUX_TYPE dma_failure_mux = portMUX_INITIALIZER_UNLOCKED;
 uint32_t dma_alloc_failures = 0;
 void IRAM_ATTR track_allocation_failure(size_t, uint32_t caps, const char *) {
+  ++pikoo::runtime::alloc_errors;
   if (!(caps & MALLOC_CAP_DMA)) return;
   portENTER_CRITICAL_SAFE(&dma_failure_mux);
   ++dma_alloc_failures;
@@ -729,6 +732,7 @@ void publish_state() { visual_state = session.state; }
 #include "visual_workers.inc"
 #include "diagnostics.inc"
 #include "hardware_plugins.inc"
+#include "runtime_report.hpp"
 #include "device_controls.inc"
 #include "live_sender.inc"
 #include "session_controller.inc"

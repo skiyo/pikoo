@@ -2,53 +2,62 @@
 // Each HTTP worker exclusively owns one client. No transport or pool lock is
 // held while waiting on the network. Audio and Live have higher priority.
 std::atomic<bool> backend_http{false};
-#if PIKOO_HAS_CAMERA
-std::mutex admission_mutex;
+using Governor = pikoo::ResourceGovernor;
+Governor governor;
 std::atomic<bool> drop_idle_http{false};
-using pikoo::camera_companion::Resources;
-Resources available_resources() {
+pikoo::ResourceSnapshot available_resources() {
   constexpr auto caps = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
+  constexpr auto dma = MALLOC_CAP_DMA | caps;
+  using namespace pikoo::runtime;
   return {uint32_t(heap_caps_get_free_size(caps)),
           uint32_t(heap_caps_get_largest_free_block(caps)),
+          uint32_t(heap_caps_get_free_size(dma)),
+          uint32_t(heap_caps_get_largest_free_block(dma)),
           uint32_t(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
-          upload_queue ? uint32_t(uxQueueMessagesWaiting(upload_queue)) : 0u,
-          upload_slots};
+          audio_ms.load(), upload_queue ? uint32_t(uxQueueMessagesWaiting(upload_queue)) : 0u,
+          upload_slots, session_us.last.load() / 1000u, bool(audio_active.load())};
 }
-
-bool acquire_http(bool vision, uint64_t deadline,
+bool acquire_http(Governor::Client kind, uint64_t deadline,
                   const std::atomic<uint64_t> &token, uint64_t expected,
                   pikoo::HttpClient &client) {
   bool deferred = false;
   while (now() < deadline && token == expected) {
-    {
-      std::lock_guard<std::mutex> lock(admission_mutex);
-      // During a cold start, the Live handshake may not have allocated its
-      // TLS buffers yet. Reserve headroom until that handshake settles.
-      const bool parallel = vision
-          ? backend_http || round_policy.phase() == RoundPhase::Connecting
-          : vision_busy || vision_token != 0;
-      if ((!vision && !parallel) || available_resources().admit(parallel)) {
-        (vision ? vision_busy : backend_http) = true;
-        return true;
-      }
+    bool preparing = false, pending = false;
+#if PIKOO_HAS_CAMERA
+    preparing = round_policy.phase() == RoundPhase::Connecting;
+    pending = vision_token != 0;
+#endif
+    const auto s = available_resources();
+    // Give cold Live first use of its stack before the second TLS client.
+    if ((!preparing || active) && governor.acquire(kind, s, preparing, pending)) {
+#if PIKOO_HAS_CAMERA
+      if (kind == Governor::Vision) vision_busy = true;
+      else
+#endif
+        backend_http = true;
+      return true;
     }
     if (!deferred) {
-      ++vision_deferred;
+      ++pikoo::runtime::deferred;
       deferred = true;
-      if (vision) {
-        const auto room = available_resources();
-        history.note(now(), "vision_ram", room.internal);
-        history.note(now(), "vision_block", room.largest);
+      client.close();
+#if PIKOO_HAS_CAMERA
+      ++vision_deferred;
+      if (kind == Governor::Vision) {
+        history.note(now(), "vision_ram", s.internal_free);
+        history.note(now(), "vision_block", s.internal_largest);
         drop_idle_http = true;
         if (backend_handle) xTaskNotifyGive(backend_handle);
       }
-      else client.close();
+#endif
     }
+    if (kind == Governor::Summary) break;
     vTaskDelay(pdMS_TO_TICKS(20));
   }
   return false;
 }
 
+#if PIKOO_HAS_CAMERA
 void vision_task(void *) {
   pikoo::HttpClient client;
   for (;;) {
@@ -63,7 +72,7 @@ void vision_task(void *) {
     PowerManager::Lease lease(power, PowerManager::Vision);
     auto &result = job.result;
     const auto id = result.request_id;
-    if (acquire_http(true, job.deadline, vision_token, id, client)) {
+    if (acquire_http(Governor::Vision, job.deadline, vision_token, id, client)) {
       const auto admitted = now();
       history.note(admitted, "vision_queue_ms", int(admitted - job.queued_at));
       {
@@ -96,9 +105,11 @@ void vision_task(void *) {
       }
       mbedtls_platform_zeroize(request.authorization.data(), request.authorization.size());
       mbedtls_platform_zeroize(request.body.data(), request.body.size());
+      governor.release(Governor::Vision);
       vision_busy = false;
     }
     result.elapsed_ms = uint32_t(now() - job.confirmed_at);
+    client.idle(vision_scope);
     std::lock_guard<std::mutex> lock(vision_mutex);
     if (vision_token == id)
       vision_completed = std::move(result);

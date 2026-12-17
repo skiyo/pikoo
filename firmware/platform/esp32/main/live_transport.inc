@@ -98,6 +98,7 @@ bool send_wire(const std::string &s, uint32_t connection,
 void clear_audio(bool notify) {
   std::lock_guard<std::mutex> lock(play_mutex);
   board::silence();
+  pikoo::runtime::audio_active = pikoo::runtime::audio_ms = 0;
   tone_request = false;
   tone_complete = false;
   if (!playback.cancel().empty() && notify) playback_activity.mark();
@@ -140,6 +141,7 @@ void end_socket() {
   }
   voice_connected = false;
   gate_off();
+  governor.release(Governor::Live);
   active = false;
   awake = false;
   continuous_audio = false;
@@ -216,6 +218,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   // The client serializes events, and end_socket joins it before reuse.
   static bool first_message = false;
   if (id == WEBSOCKET_EVENT_CONNECTED) {
+    governor.release(Governor::Live);
     pikoo::set_setup_deadline(tls_transport, 0);
     ws_established = true;
     first_message = true;
@@ -313,6 +316,14 @@ void begin(bool replace_socket = true) {
     return;
   }
   close_code = 0;
+  if (!governor.acquire(Governor::Live, available_resources())) {
+    drop_idle_http = true;
+    if (backend_handle) xTaskNotifyGive(backend_handle);
+    history.finish(now(), "live_resources");
+    net_down = true;
+    active = true;
+    return;
+  }
   history.phase(now(), "live_setup");
   session.wake(now());
   active = true;

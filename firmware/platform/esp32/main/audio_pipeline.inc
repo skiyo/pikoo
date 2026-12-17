@@ -14,8 +14,10 @@ void play_local_audio(const std::string &b64) {
   // Session-owned ingress scratch, reused across messages. Avoid a vector
   // allocation on every delta. The playback queue owns all retained samples.
   static std::vector<int16_t> pcm(limit * 3 / 8);
+  const auto decode_started = esp_timer_get_time();
   const size_t bytes = pikoo::decode_audio(b64, limit, pcm.data(),
                                          pcm.size() * 2, mbedtls_base64_decode);
+  pikoo::runtime::decode_us.record(esp_timer_get_time() - decode_started);
   if (!bytes) {
     fail_queue(4);
     return;
@@ -227,6 +229,8 @@ void play_round_prompt(uint32_t request) {
 #else
       constexpr bool hold = false;
 #endif
+      pikoo::runtime::audio_ms = playback.milliseconds(prefetched);
+      pikoo::runtime::audio_active = prefetched != 0;
       have = !hold && playback.take(chunk, playback.initial_samples(), now(),
                            pikoo::Playback::MaxInitialWaitMs, continuous_audio);
       if (have)
@@ -255,6 +259,8 @@ void play_round_prompt(uint32_t request) {
         auto entered = esp_timer_get_time();
         if (last_block && entered - last_block > 45000) {
           auto gap = uint32_t(entered - last_block);
+          if (pos || prefetched > chunk.pcm.size()) ++pikoo::runtime::local_gaps;
+          else ++pikoo::runtime::supply_gaps;
           ++playback_gaps;
           playback_gap_max_us = std::max(playback_gap_max_us.load(), gap);
           if (logged_gaps++ < 5)

@@ -1,3 +1,4 @@
+#include "pikoo_resources.hpp"
 #include "pikoo_core.hpp"
 #include "pikoo_button.hpp"
 #include "pikoo_audio_slots.hpp"
@@ -8,6 +9,26 @@
 #include <cassert>
 #include <iostream>
 int main() {
+  {
+    using G = pikoo::ResourceGovernor;
+    G g;
+    pikoo::ResourceSnapshot s{52000,16384,30000,16384,2000000,500,0,80,2,true};
+    assert(g.acquire(G::Live,s));
+    assert(!g.acquire(G::Summary,s));
+    assert(g.acquire(G::Vision,s));
+    assert(!g.acquire(G::Backend,s));
+    g.release(G::Live); g.release(G::Vision);
+    s.dma_largest=2048;
+    assert(!g.acquire(G::Backend,s));
+    s.dma_largest=16384;
+    s.audio_buffer_ms=20;
+    assert(!g.acquire(G::Summary,s));
+    s.audio_active=false;
+    assert(g.acquire(G::Summary,s));
+    g.release(G::Summary);
+    assert(!g.active());
+  }
+
   using namespace pikoo;
   ContinuousStream stream;
   stream.ready("s1",3);assert(stream.accept("s1",3,0));assert(!stream.accept("s1",3,0));

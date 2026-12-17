@@ -53,6 +53,10 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
   auto transport = reused ? connection.transport : service_transport(network);
   if (!transport)
     return result;
+  auto &metrics = image.data ? runtime::image_net : runtime::backend_net;
+#ifdef ESP_PLATFORM
+  measure_transport(transport, metrics);
+#endif
   bool reusable = false;
   const char *stage = "connect";
   int transport_code = 0, header_status = 0;
@@ -104,8 +108,13 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
       }
       return true;
     };
+    const auto write_start = esp_timer_get_time();
     if (progress) progress(r.token, 0);
     if (send(wire) && send(r.body) && (!image.data || image.write(send))) {
+      const auto sent = esp_timer_get_time();
+      metrics.send.record(sent - write_start);
+      bool first = true;
+      uint32_t parse_us = 0;
       if (progress) progress(r.token, 100);
       stage = "read";
       HttpResponse response;
@@ -123,12 +132,19 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
           valid = false;
           break;
         }
+        const auto reading = esp_timer_get_time();
+        if (first && count) {
+          first = false;
+          metrics.first_byte.record(reading - sent);
+        }
         if (count && !response.feed(buffer, count)) {
           stage = "http_framing";
           valid = false;
           break;
         }
+        parse_us += uint32_t(esp_timer_get_time() - reading);
       }
+      metrics.parse.record(parse_us);
       header_status = response.status();
       if (valid && response.done() && current == r.token) {
         result.status = response.status();

@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: Apache-2.0
+// Included in the USB owner. Do not iterate tasks or banks of memory on the
+// session thread. Snapshots contain no identifying strings or payload data.
+bool runtime_report(const char *cmd) {
+  using namespace pikoo::runtime;
+  const bool perf = !strcmp(cmd,"perf status"), tasks = !strcmp(cmd,"tasks status");
+  if (!perf && !tasks && strcmp(cmd,"heap status") && strcmp(cmd,"storage stats") &&
+      strcmp(cmd,"audio stats") && strcmp(cmd,"network stats") && strcmp(cmd,"camera stats"))
+    return false;
+  auto o = pikoo::object();
+  auto put = [&](const char *key, uint32_t n) { cJSON_AddNumberToObject(o.get(), key, n); };
+  const auto s = available_resources();
+  if (perf || tasks) {
+    put("session_steps",session_steps);
+    put("session_us",session_us.last);
+    put("session_max_us",session_us.peak);
+    put("receive_max_us",receive_max_us);
+    put("key_max_us",key_us);
+    put("reserved_mask",governor.active());
+    put("deferred",deferred);
+    put("admission_denials",governor.denied);
+    auto task = [&](const char *key, TaskHandle_t h) {
+      if (!h) return;
+      auto node = cJSON_AddObjectToObject(o.get(),key);
+      cJSON_AddNumberToObject(node,"stack_free",uxTaskGetStackHighWaterMark(h));
+#if CONFIG_FREERTOS_USE_TRACE_FACILITY
+      TaskStatus_t state{};
+      vTaskGetInfo(h,&state,pdFALSE,eInvalid);
+      cJSON_AddNumberToObject(node,"state",state.eCurrentState);
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS
+      cJSON_AddNumberToObject(node,"runtime_ticks",state.ulRunTimeCounter);
+#endif
+#endif
+    };
+    task("session",session_handle); task("play",playback_handle);
+    task("capture",capture_handle); task("process",process_handle);
+    task("send",sender_handle); task("display",graphics_handle);
+    task("backend",backend_handle);
+#if PIKOO_HAS_CAMERA
+    task("vision",vision_handle);
+#endif
+  } else if (!strcmp(cmd,"heap status")) {
+    put("internal_8bit",s.internal_free); put("internal_largest",s.internal_largest);
+    put("dma_free",s.dma_free); put("dma_largest",s.dma_largest);
+    put("internal_min",heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
+    put("psram_free",s.psram_free); put("dma_failures",dma_failure_count());
+    put("allocation_failures",alloc_errors);
+  } else if (!strcmp(cmd,"audio stats")) {
+    put("buffer_ms",s.audio_buffer_ms); put("upload_frames",s.microphone_queue_depth);
+    put("decode_max_us",decode_us.peak); put("queue_errors",audio_queue_errors);
+    put("supply_gaps",supply_gaps); put("local_gaps",local_gaps);
+    put("gap_max_us",playback_gap_max_us); put("resample_max_us",resample_max_us);
+    put("i2s_errors",board::playback_errors());
+  } else if (!strcmp(cmd,"network stats")) {
+    auto net = [&](const char *name, Network &m) {
+      auto node = cJSON_AddObjectToObject(o.get(), name);
+      auto add = [&](const char *key, Duration &d) {
+        if (d.calls) cJSON_AddNumberToObject(node,key,d.last);
+      };
+      add("dns_us",m.dns); add("tcp_us",m.tcp); add("proxy_tls_us",m.proxy_tls);
+      add("connect_us",m.tunnel); add("service_tls_us",m.service_tls);
+      add("send_us",m.send); add("first_byte_us",m.first_byte); add("parse_us",m.parse);
+    };
+    net("live",live_net); net("vision",image_net); net("backend",backend_net);
+    put("denied",governor.denied);
+  } else if (!strcmp(cmd,"camera stats")) {
+#if PIKOO_HAS_CAMERA
+    put("first_frame_ms",preview_first_ms);
+    put("fps_x10",preview_ready(now()) ? preview_fps_x10.load() : 0);
+    put("decode_us",pikoo::camera::preview_decode_us());
+    put("drops",pikoo::camera::preview_drops());
+    put("vision_result_ms",vision_latency); put("vision_audio_ms",vision_first_voice);
+    put("transfer_us",board::display_transfer_us());
+#else
+    put("available",0);
+#endif
+  } else {
+    put("read_max_us",read_us.peak); put("write_max_us",write_us.peak);
+    put("jobs",storage_us.calls); put("failed",failed);
+    put("pending",pending); put("drafts",drafts);
+  }
+  printf("PIKOO_RUNTIME %s\n",pikoo::json(o.get()).c_str());
+  return true;
+}

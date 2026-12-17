@@ -1,11 +1,13 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include "connection_fault.hpp"
+#include "runtime_metrics.hpp"
 #include "esp_transport.h"
 #include "pikoo_config.hpp"
 namespace pikoo {
 // Verified TLS to the requested endpoint, optionally inside HTTPS CONNECT.
 esp_transport_handle_t service_transport(const NetworkConfig &network);
+void measure_transport(esp_transport_handle_t, runtime::Network &);
 // Absolute monotonic time in ms, or zero for the ordinary per-I/O limits.
 void set_setup_deadline(esp_transport_handle_t transport, uint64_t deadline_ms);
 ConnectionFault tunnel_fault(esp_transport_handle_t transport);

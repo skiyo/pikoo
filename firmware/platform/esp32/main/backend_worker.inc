@@ -41,7 +41,7 @@ void memory_tick(uint64_t at) {
     return;
   }
   if (!family_ready || !active || !voice_connected || muted || !uploading ||
-      !network_ready() || !backend_handle || agent_config.llm.url.empty() ||
+      !available_resources().background_ok() || !network_ready() || !backend_handle || agent_config.llm.url.empty() ||
       backend.busy() || agent.working() || agent.recent_input(at))
     return;
   std::string evidence;
@@ -114,10 +114,12 @@ void backend_task(void *) {
     if (have) {
       PowerManager::Lease lease(power, PowerManager::Backend);
       if (summary) {
-        backend_http = true;
-        auto result = client.request(request, agent_config.network,
-                                     summary_token, summary_scope);
-        backend_http = false;
+        pikoo::HttpResult result{request.token, 0, {}};
+        if (acquire_http(Governor::Summary, request.deadline, summary_token, request.token, client)) {
+          result = client.request(request, agent_config.network, summary_token, summary_scope);
+          governor.release(Governor::Summary);
+          backend_http = false;
+        }
         mbedtls_platform_zeroize(request.authorization.data(),
                                  request.authorization.size());
         mbedtls_platform_zeroize(request.body.data(), request.body.size());
@@ -126,20 +128,17 @@ void backend_task(void *) {
           summary_completed = std::move(result);
         continue;
       }
-#if PIKOO_HAS_CAMERA
-      if (!acquire_http(false, request.deadline, backend_token, request.token, client)) {
+      if (!acquire_http(Governor::Backend, request.deadline, backend_token, request.token, client)) {
         mbedtls_platform_zeroize(request.authorization.data(), request.authorization.size());
         std::lock_guard<std::mutex> lock(backend_mutex);
         if (backend_token == request.token && backend_results.size() < 2)
           backend_results.push_back({request.token, 0, {}});
         continue;
       }
-#else
-      backend_http = true;
-#endif
       const auto started = now();
       auto result = client.request(request, agent_config.network,
                                    backend_token, backend_scope);
+      governor.release(Governor::Backend);
       backend_http = false;
       ESP_LOGI("pikoo",
                "backend http_status=%d duration_ms=%llu internal_min=%u "

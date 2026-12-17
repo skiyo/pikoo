@@ -161,6 +161,7 @@ void session_task(void *) {
   round_standby();
 #endif
   while (true) {
+    const auto loop_start_us = esp_timer_get_time();
     ++session_steps;
     const auto check_at = now();
     health.session.beat(check_at);
@@ -602,6 +603,7 @@ void session_task(void *) {
       }
 #endif
     }
+    pikoo::runtime::session_us.record(esp_timer_get_time() - loop_start_us);
     publish_state();
 #if PIKOO_DRIVER_JD9853
     static unsigned prior_indicators = ~0u;
