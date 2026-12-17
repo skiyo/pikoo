@@ -46,6 +46,7 @@
 #if PIKOO_HAS_AUDIO
 #include "esp_afe_sr_models.h"
 #endif
+#include "esp_attr.h"
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
@@ -102,6 +103,16 @@
 #define PIKOO_LIBRARY                                                          \
   (PIKOO_HAS_SD && PIKOO_DRIVER_JD9853 && PIKOO_HAS_TOUCH &&                   \
    PIKOO_CAMERA_COMPANION)
+// Statistics are written only from task context. Keep counters and the
+// admission path internal, and put the cold sample history in external BSS
+// on targets that support it. No ISR, flash critical section or DMA uses it.
+namespace pikoo::runtime {
+static EXT_RAM_BSS_ATTR Window::Samples session_bins{};
+static EXT_RAM_BSS_ATTR Window::Samples key_bins{};
+static EXT_RAM_BSS_ATTR Window::Samples stop_bins{};
+Window session_us(session_bins), key_dispatch_us(key_bins), key_stop_us(stop_bins);
+} // namespace pikoo::runtime
+
 namespace {
 // Diagnostics must never hold up a voice session when the USB reader is absent.
 TaskHealth health;

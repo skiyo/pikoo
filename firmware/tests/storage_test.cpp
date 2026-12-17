@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "pikoo_playback.hpp"
+#include "plugins/button/include/pikoo_button.hpp"
+#include <chrono>
+#include <future>
+#include <thread>
 #include "pikoo_agent.hpp"
 #include "plugins/display/lcd147.hpp"
 #include "plugins/camera/ov5xxx.hpp"
@@ -819,12 +824,44 @@ static void deferred_test(const S &path) {
     store.submit([ms](auto &v){return v.call("item"+std::to_string(ms),"family_list",
         "{\"operation\":\"add\",\"group\":\"todo\",\"entry\":\""+std::to_string(ms)+"\"}");},
         [&](auto &s){replied=s.find("error")==S::npos;});
-    for (int tick=0;tick<ms;tick+=10) {
+    // Hold an actual worker at the storage boundary. Advance the input
+    // clock independently so CI does not rely on host scheduling jitter.
+    assert(worker);
+    std::promise<void> writing, release;
+    auto resume = release.get_future();
+    auto task = std::move(worker);
+    worker = {};
+    std::thread writer([&] {
+      task([&](StoreOp &op) {
+        if (op.mode == StoreOp::Apply) {
+          writing.set_value();
+          assert(resume.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        }
+        return db.run(op);
+      });
+    });
+    assert(writing.get_future().wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+    ThreeKeys keys;
+    Playback play;
+    int16_t block[160]{};
+    assert(play.append("current", block, 160));
+    for (unsigned tick=0; tick<=1000; tick+=5)
+      assert(keys.update(tick>=100, false, false, tick).event == ThreeKeys::Event::None);
+    int stops=0;
+    for (int tick=0; tick<ms; tick+=5) {
       store.pump();
-      assert(worker && !replied);
+      assert(store.busy() && !replied);
+      if (keys.update(true, false, false, tick+1005).event == ThreeKeys::Event::Voice) {
+        play.cancel();
+        ++stops;
+      }
     }
-    step();
-    assert(replied);
+    assert(stops==1 && !play.busy() && !play.queued());
+    release.set_value();
+    writer.join();
+    assert(!replied);
+    store.pump();
+    assert(replied && !store.busy());
   }
   assert(store.episodes().size()==1);
   int attempts=0;
@@ -862,7 +899,7 @@ static void deferred_test(const S &path) {
   step();
   assert(db.pending() && store.erase_episode(row.id) && !db.pending());
   assert(store.episodes().empty());
-  puts("Deferred memory: simulated 300/1000/3000 ms, read failures, merged revisions, forget and idle flush passed");
+  puts("Concurrent SQLite worker: simulated 300/1000/3000 ms, K1 cancellation, read failures, merged revisions, forget and idle flush passed");
 }
 static void damaged_record(const S &path) {
   {

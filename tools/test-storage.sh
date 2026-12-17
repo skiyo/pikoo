@@ -6,7 +6,7 @@ out="$(mktemp -d "${TMPDIR:-/tmp}/pikoo-storage-test.XXXXXXXX")"
 trap 'rm -rf "$out"' EXIT
 j="${CJSON_SRC_DIR:-$IDF_PATH/components/json/cJSON}"
 cc -O2 -I"$j" -c "$j/cJSON.c" -o "$out/json.o"
-flags=(-std=c++17 -O2 -Wall -Wextra -Werror -Ifirmware -Ifirmware/core/include -Isdk/plugin/include -I"$j")
+flags=(-std=c++17 -pthread -O2 -Wall -Wextra -Werror -Ifirmware -Ifirmware/core/include -Isdk/plugin/include -I"$j")
 if [[ -n "${OPENSSL_PREFIX:-}" ]]; then
  flags+=(-I"$OPENSSL_PREFIX/include" -L"$OPENSSL_PREFIX/lib" -Wl,-rpath,"$OPENSSL_PREFIX/lib")
 fi

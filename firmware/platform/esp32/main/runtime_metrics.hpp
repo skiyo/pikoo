@@ -18,7 +18,13 @@ struct Duration {
 // Single producer per window. Percentiles are sampled on USB only.
 // A concurrent reader may see one newer observation at wraparound.
 struct Window : Duration {
-  std::array<std::atomic<uint32_t>,128> values{};
+  using Samples = std::array<std::atomic<uint32_t>, 128>;
+#ifdef ESP_PLATFORM
+  explicit Window(Samples &bins) : values(bins) {}
+  Samples &values;
+#else
+  Samples values{};
+#endif
   void record(uint32_t value) {
     values[calls.load()%values.size()].store(value);
     Duration::record(value);
@@ -33,7 +39,11 @@ struct Window : Duration {
     return tmp[rank];
   }
 };
+#ifdef ESP_PLATFORM
+extern Window session_us, key_dispatch_us, key_stop_us;
+#else
 inline Window session_us, key_dispatch_us, key_stop_us;
+#endif
 inline Duration storage_us, read_us, write_us, decode_us, frame_us;
 inline std::atomic<void *> sqlite_task{nullptr};
 inline std::atomic<uint32_t> photo_backlog{0}, decode_errors{0}, retries{0};
