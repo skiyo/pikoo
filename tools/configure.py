@@ -10,6 +10,13 @@ from urllib.parse import urlsplit
 
 LIMIT = 16384
 
+# Basic settings are compiled separately from the text sent on every turn.
+SETTINGS = {
+    '名称': 'name', '读音': 'pronunciation', '英文读音': 'pronunciation_en',
+    '语言': 'language', '时区': 'timezone', '国家': 'country', '城市': 'city',
+}
+SINGLE_LINE = {'pronunciation': 64, 'pronunciation_en': 64, 'country': 64, 'city': 96}
+
 def endpoint(value, scheme):
     if not isinstance(value, str) or len(value)>2048 or any(ord(c)<=32 or ord(c)>=127 for c in value) or '\\' in value:
         raise ValueError('Invalid service URL')
@@ -24,15 +31,15 @@ def endpoint(value, scheme):
         raise ValueError('Invalid service URL') from None
     return u
 
-def with_agent_file(config, path):
+def agent_fields(path):
     """Compile only explicitly supplied private Markdown, never a repo AGENTS.md."""
-    if not path:
-        return validate(config)
-    sections = {'人格': 'role', 'personality': 'role', '交流习惯': 'role',
+    sections = {'基本设置': 'settings', 'settings': 'settings',
+                '人格': 'role', 'personality': 'role', '交流习惯': 'role',
                 'communication': 'role', '陪伴规则': 'role', 'rules': 'role',
                 '家庭成员': 'profile', '家庭资料': 'profile', 'family': 'profile',
                 'profile': 'profile', '个人资料': 'profile'}
     fields = {'role': [], 'profile': []}
+    settings = {}
     group = None
     if path.stat().st_size > LIMIT:
         raise ValueError('Agent file is too large')
@@ -46,15 +53,47 @@ def with_agent_file(config, path):
                 raise ValueError('Unknown AGENT.md section')
         elif not group or line.startswith('#'):
             raise ValueError('Expected a supported level-two AGENT.md section')
+        elif group == 'settings':
+            key, sep, value = line.partition('=')
+            key = key.strip().lower()
+            key = SETTINGS.get(key, key)
+            if not sep or key not in SETTINGS.values() or key in settings:
+                raise ValueError('Expected a unique supported AGENT.md setting and =')
+            settings[key] = value.strip()
         else:
             fields[group].append(line)
-    if not any(fields.values()):
+    if not any(fields.values()) and not any(settings.values()):
         raise ValueError('Empty AGENT.md')
-    agent = dict(config.get('agent', dict(name='Pikoo', language='en')))
+    values = {k: v for k, v in settings.items() if v}
     if fields['role']:
-        agent['instructions'] = '\n'.join(fields['role'])
-    agent['profile'] = '\n'.join(fields['profile'])
-    return validate(dict(config, agent=agent))
+        values['instructions'] = '\n'.join(fields['role'])
+    if fields['profile']:
+        values['profile'] = '\n'.join(fields['profile'])
+    return values
+
+
+def agent_patch(path):
+    """A versionless envelope cannot replace credentials on older firmware."""
+    fields = agent_fields(path)
+    # Supply defaults only for local validation. Never fill missing wire fields.
+    validate({'version': 1, 'agent': {'name': 'Pikoo', 'language': 'en', **fields}})
+    return {'agent_patch': fields}
+
+
+def with_agent_file(config, path, *, for_usb=False):
+    if not path:
+        return validate(config)
+    if not isinstance(config, dict) or not isinstance(config.get('agent', {}), dict):
+        raise ValueError('Invalid configuration section')
+    agent = dict(config.get('agent', dict(name='Pikoo', language='en')))
+    agent.update(agent_fields(path))
+    result = validate(dict(config, agent=agent))
+    if for_usb:
+        # Wire-only hint. Missing private fields may exist solely on the board.
+        result['_keep_agent_defaults'] = True
+        if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > LIMIT:
+            raise ValueError('Configuration is too large')
+    return result
 
 
 def validate(c):
@@ -77,7 +116,7 @@ def validate(c):
                 or set(settings) != {'enabled'}
                 or type(settings['enabled']) is not bool):
             raise ValueError('Invalid plugin settings')
-    if '_wifi_slot' in c:
+    if '_wifi_slot' in c or '_keep_agent_defaults' in c or 'agent_patch' in c:
         raise ValueError('Reserved configuration key')
     if 'wifi' in c:
         wifi = c['wifi']
@@ -94,6 +133,11 @@ def validate(c):
                 raise ValueError('Invalid or duplicate Wi-Fi settings')
             names.add(profile['ssid'])
     agent=c.get('agent',dict(name='Pikoo',language='en',instructions=''))
+    for key, limit in SINGLE_LINE.items():
+        value = agent.get(key, '')
+        if (not bounded(value, limit, False) or
+                any(ord(ch) < 32 or ord(ch) == 127 for ch in value)):
+            raise ValueError('Invalid agent ' + key)
     if not bounded(agent.get('profile',''),2048,False):
         raise ValueError('Invalid household profile')
     zone = agent.get('timezone','Asia/Shanghai')

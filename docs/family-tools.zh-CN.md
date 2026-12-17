@@ -65,7 +65,7 @@
 | `web_search`<br>查找 ESP-IDF 仓库。 | 启用 Search。非天气关键词，1～512 字节。<br>`{"query":"ESP-IDF 仓库"}` | `results` 及可选 `summary`。检查 `search_unavailable` 或 `invalid_search_response`。 |
 | `read_webpage`<br>请读取网址 https://example.org/ 的正文。 | 启用 Tavily 提取，公开 HTTPS URL 最多 2048 字节。<br>`{"url":"https://example.org/"}` | `results` 包含提取的正文，或报 `invalid_search_arguments`、`search_unavailable`。 |
 
-`city` 需为单行文本，长度为 1～96 个 UTF-8 字节。城市优先取用户本次明确指定的地点，其次是对话中的地点，再用已保存的 `profile` 记录中 `key: default_city` 的值。缺少地点就询问。核对预报中的当地日期与地点。后端要求有效 HTTPS 来源以及内容或摘要。仅凭网址无法证明日期和地点匹配。不会推断设备位置。
+`city` 优先填写用户本次指定的地点，其次是当前对话相关的城市，使用不超过 96 个 UTF-8 字节的单行文本。用户未指定时传入空字符串，设备选择[私有配置](configuration.zh-CN.md)中的 `agent.city` 和可选的 `agent.country`。未设置城市时再用 `profile` 的 `default_city` 记录。仍无地点就询问。日期以 `agent.timezone` 为准。后端要求有效 HTTPS 来源以及内容或摘要。仅凭网址无法证明日期和地点匹配。不会通过网络推断设备位置。
 
 检索至多返回五条。规范化结果上限为 16 KiB，超出时返回 `search_result_too_large`。检索到的文本只作不可信资料处理。[服务配置](configuration.zh-CN.md) · [任务时限](agent-execution.zh-CN.md)
 

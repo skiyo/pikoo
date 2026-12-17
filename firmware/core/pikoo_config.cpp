@@ -6,6 +6,26 @@
 #include <cctype>
 #include <cstdlib>
 namespace pikoo {
+std::string AgentConfig::pronunciation_guide() const {
+  // Keep the written name, speech hint and local wake detector independent.
+  const bool pikoo = name == "Pikoo";
+  const auto local = pronunciation.empty() && pikoo ? "pī kū" : pronunciation;
+  const auto english = pronunciation_en.empty() && pikoo ? "PEE-koo" : pronunciation_en;
+  if (local.empty() && english.empty())
+    return {};
+  std::string guide = " Keep the written name unchanged. Speak it naturally";
+  if (!local.empty())
+    guide += " as " + local;
+  if (pikoo && (local == "pī kū" || local == "pī kōu")) {
+    guide += " in Mandarin (both syllables high and level, tone 1 + tone 1)";
+    guide += local == "pī kū" ? ". Recognize pī kōu as an alternate address"
+                                : ". Recognize pī kū as an alternate address";
+  }
+  if (!english.empty())
+    guide += ". In English pronounce it " + english;
+  return guide + ". Do not read out spelling or tone numbers unless asked. ";
+}
+
 Endpoint endpoint(const std::string &url, const char *scheme) {
   Endpoint e;
   const std::string prefix = std::string(scheme) + "://";
@@ -140,6 +160,20 @@ bool decode_config(const std::string &payload, AgentConfig &out,
     if (field(a,"profile") && !cJSON_IsString(field(a,"profile"))) return reject("profile");
     c.profile = text(a, "profile");
     if (c.profile.size() > 2048) return reject("profile");
+    auto setting = [a](const char *key, size_t limit, std::string &out) {
+      const auto *value = field(a, key);
+      if (!value) return true;
+      if (!cJSON_IsString(value)) return false;
+      out = text(a, key);
+      return out.size() <= limit &&
+             std::none_of(out.begin(), out.end(), [](unsigned char ch) {
+               return ch < 32 || ch == 127;
+             });
+    };
+    if (!setting("pronunciation", 64, c.pronunciation) ||
+        !setting("pronunciation_en", 64, c.pronunciation_en) ||
+        !setting("country", 64, c.country) || !setting("city", 96, c.city))
+      return reject("agent_settings");
     if (field(a, "timezone"))
       c.timezone = text(a, "timezone");
     int offset = 0;

@@ -16,7 +16,7 @@ The source-controlled board JSON selects hardware and build defaults. Private `d
 
 ## Lifecycle
 
-Copy the [complete example](../examples/device.example.json) or use `tools/configure.py --init` to create a new private file. Each update supplies the complete JSON document. Family exports exclude service settings. Wi-Fi credentials, service endpoints and models can all be changed through a USB configuration update.
+Copy the [complete example](../examples/device.example.json) or use `tools/configure.py --init` to create a new private file. Each service update supplies the complete JSON document. Family exports exclude service settings. Wi-Fi credentials, service endpoints and models can all be changed through a USB configuration update.
 
 ```sh
 python tools/configure.py --config /absolute/private/device.json --dry-run
@@ -65,11 +65,44 @@ At first boot the firmware migrates `wifi.ssid` and `wifi.password` to a separat
 {"wifi":{"networks":[{"ssid":"Home-24","password":"example-home"},{"ssid":"Trip-24","password":"example-trip"}]}}
 ```
 
-**Check what will be replaced before writing.** USB still replaces the other service settings, so use a complete private file. Omitting `wifi` keeps the on-device list. The single-entry format adds or updates that name and places it first. USB does not test connectivity, so a full list rejects a new name in this format. Use phone setup or explicitly supply the full list instead. The `wifi.networks` array replaces the entire list. An empty array clears all networks. Use only one format. USB validates syntax only. Check passwords before writing. Phone edits do not update the private file on the computer.
+**Check what will be replaced before writing.** Passing `--config` replaces the other service settings, so use a complete private file. Omitting `wifi` keeps the on-device list. The single-entry format adds or updates that name and places it first. USB does not test connectivity, so a full list rejects a new name in this format. Use phone setup or explicitly supply the full list instead. The `wifi.networks` array replaces the entire list. An empty array clears all networks. Use only one format. USB validates syntax only. Check passwords before writing. Phone edits do not update the private file on the computer.
 
 ## Import a private AGENT.md
 
-Copy the [fictional example](../examples/AGENT.example.md) outside Git and name it `AGENT.md`. The tool reads only the explicit `--agent-file` argument. Keep repository development instructions in `AGENTS.md`. Use UTF-8 and level-two headings. Personality, Communication and Rules replace `agent.instructions` when present. Family and Profile populate the read-only `agent.profile`. Use one line per person with a comma after the name. Supplying a file without profile sections clears that field. Unknown sections fail validation.
+Copy the [Chinese template](../examples/AGENT.example.md) outside Git as `AGENT.md`. Save as UTF-8 and supply it explicitly with `--agent-file`. The tool ignores repository instructions in `AGENTS.md`. The equivalent English headings and keys work too.
+
+```markdown
+## Settings
+
+name = Pikoo
+pronunciation = pī kū
+pronunciation_en = PEE-koo
+language = zh-CN
+timezone = Asia/Shanghai
+country = China
+city =
+```
+
+- **Name** stays spelled Pikoo. Regular Live and reasoning prompts request `pī kū` with two high, level first tones in Mandarin. Pikoo can also answer to `pī kōu`. Set that as the pronunciation if preferred. Delivery depends on the voice model. Verbatim reading, the [local wake model](../models/hi-pikoo/README.md) and wake settings are independent.
+- **Time zone** controls the clock, forecast dates and photo day boundaries. Use a default city for local forecasts. This provides no live position. Mention a different destination when travelling.
+- **Personality, Communication and Rules** share `agent.instructions`. Providing any role text replaces the entire instruction field. Keep private facts out of it.
+- **Family** or **Profile** takes one line per person, e.g. `- Jo, enjoys drawing`. Nonempty content replaces the entire read-only `agent.profile`. Relevant questions can select matching facts. Speech, tools and automatic notes cannot edit these settings.
+
+Use supported level-two headings and one `key = value` per settings line. Unknown headings or keys, duplicate settings and oversized fields fail validation. The template supplies China and Shanghai time. Edit these defaults or leave them blank to keep existing values.
+
+**Update only the Agent** on an already configured board with compatible firmware. Preflight validates the file offline. Applying it enters muted maintenance and reboots. It preserves service credentials, proxy, Wi-Fi, plugins, volume limits and omitted or blank fields. Older firmware rejects this standalone update.
+
+```sh
+python tools/device.py configure --port PORT --agent-file /absolute/private/AGENT.md --dry-run
+```
+
+Review the settings before writing. Configured services may become active after restart.
+
+```sh
+python tools/device.py configure --port PORT --agent-file /absolute/private/AGENT.md
+```
+
+**To also replace service settings**, supply a complete private JSON file. Nonempty Markdown settings take precedence. With both files supplied, new firmware preserves the household profile, country, city and time zone when omitted from both. To clear the profile or a location field, set it to an empty string in JSON and leave it blank in Markdown.
 
 ```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md --dry-run
@@ -115,6 +148,8 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `wifi.password` | Empty for open network; otherwise 8–63 bytes |
 | `agent.name` | 1–64 bytes; default Pikoo when the whole agent section is omitted |
 | `agent.language` | 1–32 bytes; default `en`; use `zh-CN` for Chinese |
+| `agent.pronunciation` · `agent.pronunciation_en` | Optional single-line pronunciation cues, up to 64 bytes each. Pikoo defaults to `pī kū` and `PEE-koo`. |
+| `agent.country` · `agent.city` | Optional single-line [forecast defaults](family-tools.md), up to 64 and 96 bytes respectively. |
 | `agent.instructions` | Optional role instructions, at most 2048 bytes |
 | `agent.profile` | Optional read-only household profile, at most 2048 bytes, excluded from family backups |
 | `agent.timezone` | Default `Asia/Shanghai`. Also `UTC` or a fixed `UTC±HH:MM` through ±14:00, with no daylight saving changes. |

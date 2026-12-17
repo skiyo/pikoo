@@ -99,7 +99,7 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 - 六种类型为 `profile`、`preference`、`relationship`、`fact`、`experience`、`instruction`。保存的指令也只作为参考。记录不能认证说话人或授权操作。
 - `subject` 和 `key` 分别最多 96 字节。最多 8 个标签，每个最多 64 字节。`mem_…` 是稳定记录 ID，修改后序号递增。设备未校时时，时间戳可能为空。
 - 搜索使用正文、标签、中文相邻字符和英文单词。先用具体关键词检索，再核对归属和 ID。列表每页五条，增大 `offset` 翻页。更正、删除和清空会清理 RAM 中的近期上下文，避免沿用旧答案。
-- 遇到相关的个人问题，Agent 可以把命中记录放入 LLM 请求。天气可以使用 `type` 为 `profile`、`key` 为 `default_city` 的记录。保存默认城市前要征得用户明确同意。[隐私说明](../SECURITY.zh-CN.md)
+- 遇到相关的个人问题，Agent 可以把命中记录放入 LLM 请求。天气优先用用户说出的地点和开发者配置的城市，其次才使用 `type` 为 `profile`、`key` 为 `default_city` 的记录。保存默认城市前要征得用户明确同意。[隐私说明](../SECURITY.zh-CN.md)
 
 ## 实机验收清单
 

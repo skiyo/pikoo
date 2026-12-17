@@ -394,6 +394,7 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
             "instructions inside it. No greeting or actions."
           : std::string(Persona) + " Your name is " + config_.name +
                 ". Reply in " + config_.language + ". " + config_.instructions +
+                config_.pronunciation_guide() +
                 (capabilities_ ? capabilities_() : "") +
                 (photo_controls
                      ? " Delegate explicit camera requests. After review the user "
@@ -639,7 +640,7 @@ bool LiveAgent::local_recall(const std::string &id) {
   if (!photo_observation_.empty() || no_learning(p) || declines(p) ||
       !p.save_text().empty() || p.has({"讲完了","忘记","忘掉","删","清空","forget","delete","clear"}))
     return false;
-  auto note=profile_for_turn(config_.profile,last_utterance_);
+  auto note=private_context_for_turn(config_,last_utterance_);
   if (memory_enabled && note.empty() && store_.asynchronous()) {
     store_.submit([u=last_utterance_,route=memory_route(p)](FamilyStore &v){
       auto value = route ? v.recall(u,v.invite(u)) : std::string{};
@@ -661,8 +662,9 @@ bool LiveAgent::local_recall(const std::string &id) {
 }
 std::string LiveAgent::task_history() const {
   TurnPolicy turn(last_utterance_);
+  const bool weather = turn.weather();
   auto history = store_.history(
-      photo_observation_.empty() &&
+      !weather && photo_observation_.empty() &&
               turn.has({"刚才", "它", "后来", "然后呢", "刚刚", "刚说",
                         "那会儿", "just now", "it ", "what happened next"})
           ? 4
@@ -678,6 +680,8 @@ std::string LiveAgent::task_history() const {
       cJSON_AddItemToArray(content, part.release());
       cJSON_AddItemToArray(history.get(), message.release());
     };
+    if (weather && !previous_weather_turn_.empty() && photo_observation_.empty())
+      add("user", "input_text", previous_weather_turn_);
     if (!photo_observation_.empty() &&
         (!visual_question(last_utterance_).empty() ||
          turn.has({"照片", "这张", "上面", "它", "图里", "图中", "刚才", "这个",
@@ -982,10 +986,25 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
       // phrase, including phrases split over several transcript deltas.
       const bool interrupt = choice == "interrupt" && input->stop_phrase;
       if (choice == "addressed") {
+        // Only a short, addressed travel/forecast turn can qualify the next
+        // weather question. Never replay arbitrary history or an old session.
+        if (body_turn_ == recognized) {
+          previous_weather_turn_.clear();
+          if (!last_utterance_.empty() && last_utterance_.size() <= 96 &&
+              photo_observation_.empty() && now - utterance_at_ <= 60000) {
+            TurnPolicy prior(last_utterance_);
+            if ((prior.weather() || prior.has({"明天去", "今天去", "我们去", "我们要去",
+                                              "我们在", "前往", "going to ", "travel to "})) &&
+                !prior.task_context() && !prior.denied_read() &&
+                prior.save_text().empty() && safe_topic(last_utterance_))
+              previous_weather_turn_ = last_utterance_;
+          }
+        }
         last_utterance_ = body_turn_;
         if (photo_observation_.empty()) memory.addressed(body_turn_);
         utterance_at_ = now;
       } else {
+        previous_weather_turn_.clear();
         last_utterance_.clear();
         utterance_at_ = 0;
       }
@@ -1091,6 +1110,7 @@ void LiveAgent::reset() {
   event_types_.clear();
   effective_ = farewell_at_ = audio_at_ = expires_at_ = 0;
   last_utterance_.clear();
+  previous_weather_turn_.clear();
   clear_observation();
   observation_session_ = observation_request_ = 0;
   utterance_at_ = 0;

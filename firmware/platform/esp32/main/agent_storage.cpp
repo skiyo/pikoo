@@ -214,12 +214,55 @@ bool save_wifi_profiles(const WifiProfiles &book) {
   return active_book >= 0 && h.open(SecretPartition, Write) &&
          write_book(h, active_book, book);
 }
+// Only the muted USB maintenance path can send a versionless profile patch.
+// Merge on the board without exporting secrets or rewriting the Wi-Fi list.
+static bool patch_agent(const cJSON *patch) {
+  if (!cJSON_IsObject(patch) || !patch->child) return false;
+  std::lock_guard<std::mutex> guard(secret_lock);
+  Handle h;
+  if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
+  auto raw = h.blob("config", AgentConfig::Limit);
+  AgentConfig config;
+  std::string error;
+  auto root = decode_config(raw, config, error) ? parse(raw) : Json(nullptr, cJSON_Delete);
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  if (!root || selector(root.get()) < -1) return false;
+  auto *agent = cJSON_GetObjectItemCaseSensitive(root.get(), "agent");
+  if (!agent) {
+    agent = cJSON_AddObjectToObject(root.get(), "agent");
+    if (!agent || !cJSON_AddStringToObject(agent, "name", config.name.c_str()) ||
+        !cJSON_AddStringToObject(agent, "language", config.language.c_str()))
+      return false;
+  }
+  for (auto p = patch->child; p; p = p->next) {
+    if (!p->string || !cJSON_IsString(p) || !*p->valuestring ||
+        field(patch, p->string) != p)
+      return false;
+    const std::string key(p->string);
+    if (key != "name" && key != "language" && key != "timezone" &&
+        key != "pronunciation" && key != "pronunciation_en" &&
+        key != "city" && key != "country" && key != "instructions" &&
+        key != "profile")
+      return false;
+    cJSON_DeleteItemFromObjectCaseSensitive(agent, p->string);
+    if (!cJSON_AddStringToObject(agent, p->string, p->valuestring)) return false;
+  }
+  raw = json(root.get());
+  bool ok = decode_config(raw, config, error) && h.save("config", raw);
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  return ok;
+}
+
 bool provision_agent(const std::string &payload) {
+  if (payload.size() > AgentConfig::Limit || payload.find("\\u0000") != payload.npos)
+    return false;
+  auto o = parse(payload);
+  if (!o || field(o.get(), "_wifi_slot")) return false;
+  if (auto patch = field(o.get(), "agent_patch"))
+    return cJSON_GetArraySize(o.get()) == 1 && patch_agent(patch);
   AgentConfig config;
   std::string error;
   if (!decode_config(payload, config, error)) return false;
-  auto o = parse(payload);
-  if (!o || field(o.get(), "_wifi_slot")) return false;
   std::lock_guard<std::mutex> guard(secret_lock);
   Handle h;
   if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
@@ -227,6 +270,20 @@ bool provision_agent(const std::string &payload) {
   if (old.empty() && !missing(h, "config")) return false;
   auto prev = parse(old);
   if (!old.empty() && !prev) return false;
+  // A Markdown overlay can omit facts held only on the device. Plain JSON
+  // provisioning still replaces settings. Explicit empty strings clear them.
+  if (auto keep = field(o.get(), "_keep_agent_defaults")) {
+    auto *target = cJSON_GetObjectItemCaseSensitive(o.get(), "agent");
+    if (!cJSON_IsTrue(keep) || !cJSON_IsObject(target)) return false;
+    cJSON_DeleteItemFromObjectCaseSensitive(o.get(), "_keep_agent_defaults");
+    const auto *prior = field(prev.get(), "agent");
+    for (auto key : {"profile", "city", "country", "timezone"}) {
+      const auto *v = field(prior, key);
+      if (!field(target, key) && v &&
+          (!cJSON_IsString(v) || !cJSON_AddStringToObject(target, key, v->valuestring)))
+        return false;
+    }
+  }
   int slot = selector(prev.get());
   // An explicit array replaces the list. A legacy single entry only updates
   // that network. A USB edit of just the services preserves the phone's list.

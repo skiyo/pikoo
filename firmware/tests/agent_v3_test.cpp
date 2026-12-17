@@ -364,6 +364,42 @@ static void wifi_storage() {
   assert(load_agent_config(c) && c.networks.empty() && !save_wifi_profiles({}));
   assert(provision_agent(R"({"version":1,"wifi":{"networks":[]}})"));
   assert(forget_agent_credentials() && blobs.empty() && !load_agent_config(c));
+  // The board may be the only place holding a private household profile.
+  assert(provision_agent(R"({"version":1,"agent":{"name":"P","language":"en","city":"Town","country":"Land","timezone":"UTC-05:00","profile":"PRIVATE"},"wifi":{"ssid":"old","password":"fixture1"}})"));
+  auto overlay = R"({"version":1,"_keep_agent_defaults":true,"agent":{"name":"Pikoo","language":"zh-CN","pronunciation":"pī kū","pronunciation_en":"PEE-koo"}})";
+  failed_key="config";
+  assert(!provision_agent(overlay));
+  failed_key.clear();
+  assert(load_agent_config(c) && c.name=="P" && c.profile=="PRIVATE");
+  assert(provision_agent(overlay) && load_agent_config(c));
+  assert(c.profile=="PRIVATE" && c.city=="Town" && c.country=="Land" &&
+         c.timezone=="UTC-05:00" && c.networks.front().ssid=="old");
+  assert(c.pronunciation=="pī kū" && c.pronunciation_en=="PEE-koo");
+  assert(blobs["config"].find("_keep_agent_defaults")==std::string::npos);
+  assert(!provision_agent(R"({"version":1,"_keep_agent_defaults":"true"})"));
+  assert(provision_agent(R"({"version":1,"_keep_agent_defaults":true,"agent":{"name":"Pikoo","language":"zh-CN","city":"","country":"New","profile":""}})"));
+  assert(load_agent_config(c) && c.city.empty() && c.profile.empty() && c.country=="New");
+  assert(provision_agent(R"({"version":1})") && load_agent_config(c) && c.country.empty());
+  assert(forget_agent_credentials() && blobs.empty());
+  const auto edit = R"({"agent_patch":{"pronunciation":"pī kū","language":"zh-CN"}})";
+  assert(!decode_config(edit, c, saved) && !provision_agent(edit));
+  assert(provision_agent(R"({"version":1,"agent":{"name":"Pikoo","language":"en","max_volume_db":-8,"city":"City","profile":"HIDDEN"},"wifi":{"ssid":"old","password":"fixture1"},"live":{"url":"wss://fixture.invalid/live","model":"m","api_key":"fixture_key"},"network":{"proxy_url":"https://proxy.invalid"}})"));
+  auto prior = blobs;
+  for (auto bad : {R"({"agent_patch":{"api_key":"x"}})", R"({"agent_patch":{}})",
+                   R"({"agent_patch":{"city":"one","city":"two"}})",
+                   R"({"agent_patch":{"profile":""}})", R"({"agent_patch":{"timezone":"UTC+18:00"}})",
+                   R"({"agent_patch":{"city":"Place"},"version":1})"})
+    assert(!provision_agent(bad) && blobs == prior);
+  failed_key="config";
+  assert(!provision_agent(edit) && blobs==prior);
+  failed_key.clear();
+  assert(provision_agent(edit) && load_agent_config(c));
+  prior["config"]=blobs["config"];
+  assert(blobs==prior && c.pronunciation=="pī kū" && c.language=="zh-CN");
+  assert(c.profile=="HIDDEN" && c.city=="City" && c.max_volume_db==-8 &&
+         c.live.api_key=="fixture_key" && c.network.proxy_url=="https://proxy.invalid" &&
+         c.networks.size()==1 && c.networks.front().password=="fixture1");
+  assert(forget_agent_credentials() && blobs.empty());
 }
 
 int main() {

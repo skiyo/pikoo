@@ -245,13 +245,13 @@ def main():
     p.add_argument('--board', choices=BOARDS, default=DEFAULT_BOARD)
     p.add_argument('--build', type=Path)
     p.add_argument('--config', type=Path)
-    p.add_argument('--agent-file', type=Path, help='Private AGENT.md role and household settings')
+    p.add_argument('--agent-file', type=Path, help='Private AGENT.md. With configure, omit --config for an Agent-only update.')
     p.add_argument('--backup', type=Path)
     p.add_argument('--command', default='status', help='One USB console command')
     p.add_argument('--dry-run', action='store_true')
     a = p.parse_args()
-    if a.agent_file and (not a.config or a.action not in ('configure','install','upgrade')):
-        p.error('--agent-file requires --config and configure, install or upgrade')
+    if a.agent_file and a.action != 'configure' and (not a.config or a.action not in ('install','upgrade')):
+        p.error('--agent-file requires configure or install/upgrade with --config')
     private_args = ['--agent-file',str(a.agent_file)] if a.agent_file else []
     a.command = diagnose_command(p, a.command)
     if a.build is None:
@@ -297,14 +297,18 @@ def main():
         esptool(a.port, '--before', 'no_reset', 'verify_flash', '0x0', backup)
         print('All 16 MiB restored and verified against the factory backup.')
         return
-    if a.action == 'configure' or a.config or (a.action == 'install' and a.board == DEFAULT_BOARD):
+    if a.action == 'configure' and a.agent_file and not a.config:
+        from configure import agent_patch
+        agent_patch(a.agent_file)
+    elif a.action == 'configure' or a.config or (a.action == 'install' and a.board == DEFAULT_BOARD):
         from configure import with_agent_file
         if not a.config:p.error('Private --config is required')
-        with_agent_file(json.loads(a.config.read_text()),a.agent_file)
+        with_agent_file(json.loads(a.config.read_text()),a.agent_file,for_usb=True)
     if a.action=='configure':
         if a.dry_run:print('Private configuration validated; no device accessed.');return
         release_monitor(a.port)
-        subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision','--config',str(a.config),*private_args],check=True)
+        config_args = ['--config',str(a.config)] if a.config else []
+        subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'provision',*config_args,*private_args],check=True)
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'reboot'],check=True)
         return
     files,table=build_files(a.build, a.board)

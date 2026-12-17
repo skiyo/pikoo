@@ -18,8 +18,9 @@ bool BackendAgent::register_search_tools(ToolRegistry::Available ready) {
   return tools_.add(
       tool_definition(
           "weather_forecast",
-          "Use explicit city, current conversation city or saved default_city, "
-          "otherwise ask. days from today (0 today, 1 tomorrow). Require matching "
+          "Use the requested city, then the latest relevant city named by the user. "
+          "Otherwise pass an empty city string to use the device default. "
+          "days from today (0 today, 1 tomorrow). Require matching "
           "place, date and sources.",
           R"({"city":{"type":"string"},"days":{"type":"integer","minimum":0,"maximum":14}})",
           R"(["city","days"])"),
@@ -29,7 +30,11 @@ bool BackendAgent::register_search_tools(ToolRegistry::Available ready) {
         if (!cJSON_IsNumber(days) || days->valuedouble != days->valueint ||
             days->valueint < 0 || days->valueint > 14)
           return result(tool_error("invalid_date"), now);
+        if (!cJSON_IsString(field(a.get(), "city")))
+          return result(tool_error("city_required"), now);
         auto city = text(a.get(), "city");
+        const bool fallback = city.empty();
+        if (fallback) city = default_city_;
         if (city.empty() || city.size() > 96 ||
             city.find_first_of("\r\n") != city.npos)
           return result(tool_error("city_required"), now);
@@ -42,10 +47,12 @@ bool BackendAgent::register_search_tools(ToolRegistry::Available ready) {
         if (stamp.empty())
           return result(tool_error("clock_unsynced"), now);
         weather_city_ = city;
+        if (fallback && !config_.country.empty() && city == config_.city)
+          weather_city_ += ", " + config_.country;
         weather_date_ = stamp.substr(0, 10);
         auto q = object();
         put(q.get(), "query",
-            "Weather forecast, temperature and rain for " + city + " on " +
+            "Weather forecast, temperature and rain for " + weather_city_ + " on " +
                 weather_date_ +
                 ". Cite reliable current meteorological sources.");
         return search("web_search", json(q.get()), now);

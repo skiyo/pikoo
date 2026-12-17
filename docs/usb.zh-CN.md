@@ -145,7 +145,8 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | `install --board BOARD --build DIR --backup VERIFIED_DIR` | 首装写启动器、分区表和应用，核对已验证的设备。`--config` 要求见[首装](getting-started.zh-CN.md)。 |
 | `upgrade --board BOARD --build DIR` | 仅限同布局。重启核对版本和存储。 |
 | `migrate-layout --board BOARD --build DIR --backup NEW_DIR --dry-run` | 仅检查本地构建。写入前须满足[迁移条件](storage.zh-CN.md)。 |
-| `configure --config JSON --agent-file MARKDOWN` | 替换完整私有配置并重启。Markdown 参数可选。检查服务就绪状态，避免输出凭证。 |
+| `configure --agent-file MARKDOWN` | 已配置的设备只修改非空 Agent 字段，然后重启。先用 `--dry-run` 离线校验。需要支持[独立导入](configuration.zh-CN.md)的固件。 |
+| `configure --config JSON --agent-file MARKDOWN` | 替换服务配置并重启。Markdown 参数可选。检查服务就绪状态，避免输出凭证。 |
 | `restore --backup VERIFIED_DIR` | 覆盖同一设备的全部 16 MiB。可能丢失之后的数据并恢复旧记录。核对镜像验证结果。 |
 | `diagnose --command LINE` | 影响取决于传入命令。先查 `status`。 |
 

@@ -24,6 +24,7 @@ const cJSON *field(const cJSON *value, const char *key);
 
 std::string profile_for_turn(const std::string &profile,
                              const std::string &user);
+std::string private_context_for_turn(const AgentConfig &, const std::string &user);
 struct Episode {
   std::string id, goal, title, summary, progress, status = "unknown";
   std::vector<std::string> characters, tags;
@@ -286,6 +287,7 @@ private:
   };
   std::vector<Input> inputs_;
   std::string last_utterance_, photo_observation_, observation_event_;
+  std::string previous_weather_turn_;
   uint32_t observation_session_ = 0, observation_request_ = 0;
   bool observation_accepted_ = false, observation_failed_ = false;
   bool observation_spoken_ = false;

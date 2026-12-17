@@ -52,6 +52,9 @@ struct AgentConfig {
   static constexpr size_t Limit = 16384;
   WifiProfiles networks;
   std::string name = "Pikoo", language = "en", instructions;
+  std::string pronunciation, pronunciation_en;
+  std::string country, city; // Read-only defaults, never part of the persona.
+  std::string pronunciation_guide() const;
   std::string profile; // Private, read-only household data, never a system instruction.
   ServiceConfig live, llm, search;
   std::string voice = "marin", extract_url;

@@ -55,8 +55,12 @@ def export_bytes(data, legacy=False):
 
 
 def provision(config, agent_file=None):
-    from configure import with_agent_file, prompt_config
-    value=with_agent_file(json.loads(config.read_text()) if config else prompt_config(), agent_file)
+    from configure import agent_patch, with_agent_file, prompt_config
+    if agent_file and not config:
+        value = agent_patch(agent_file)
+    else:
+        value = with_agent_file(json.loads(config.read_text()) if config else prompt_config(),
+                                agent_file, for_usb=True)
     return json.dumps(value,ensure_ascii=False,separators=(",",":")).encode()
 
 

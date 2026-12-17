@@ -99,7 +99,7 @@ agent memory {"tool":"memory_list","type":"preference","offset":0}
 - The six types are `profile`, `preference`, `relationship`, `fact`, `experience` and `instruction`. Even stored instructions are reference data. No record authenticates a speaker or authorizes an action.
 - `subject` and `key` allow 96 bytes each. Up to eight tags of 64 bytes each are accepted. A stable `mem_…` ID identifies a record. Sequence advances on changes. Timestamps can be null before clock sync.
 - Search uses text, tags, short adjacent Chinese character sequences and English words. Use specific terms, then check the subject and ID. Browse in pages of five by increasing `offset`. Corrections, deletions and clears discard recent RAM context to prevent stale answers.
-- For relevant personal questions the Agent can include matching records in the LLM request. Weather can use a saved `profile` with `key` set to `default_city`. Ask before saving a default. [Privacy](../SECURITY.md)
+- For relevant personal questions the Agent can include matching records in the LLM request. If neither the conversation nor the private settings supply a city, weather can use a saved `profile` with `key` set to `default_city`. Ask before saving a default. [Privacy](../SECURITY.md)
 
 ## Board acceptance checklist
 

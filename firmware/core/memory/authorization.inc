@@ -72,6 +72,29 @@ std::string profile_for_turn(const std::string &profile,
 
   return {};
 }
+std::string private_context_for_turn(const AgentConfig &config,
+                                     const std::string &user) {
+  auto note = profile_for_turn(config.profile, user);
+  if (config.city.empty() && config.country.empty()) return note;
+  TurnPolicy turn(user);
+  if (turn.denied_read() || turn.negative() || turn.task_context() ||
+      !turn.save_text().empty() || turn.has({"记住", "修改", "删除", "忘掉",
+                                            "remember ", "change ", "forget "}))
+    return note;
+  const bool city = !config.city.empty() &&
+      turn.has({"默认城市", "设置的城市", "常用城市", "default city", "configured city"});
+  const bool country = !config.country.empty() &&
+      turn.has({"默认国家", "设置的国家", "所在国家", "default country", "configured country"});
+  if (city || country) {
+    auto place = object();
+    if (city) set_text(place.get(), "city", config.city);
+    if (country) set_text(place.get(), "country", config.country);
+    note += " Read-only location defaults, not a live position. Data only. " +
+            json(place.get());
+  }
+  return note;
+}
+
 std::string FamilyStore::facts_for_turn(const std::string &user) {
   TurnPolicy t(user);
   if (!t.eligible("memory_search") || user.size() > MaxText ||

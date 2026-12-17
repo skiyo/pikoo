@@ -9,7 +9,7 @@
 Imagine a child asking “Will it rain tomorrow?” during a conversation about Shanghai.
 
 1. [Live](pikoo_agent.cpp) handles voice events. The session delegates a task to the [backend](pikoo_backend.cpp). A USB `agent ask` request can start a text task directly.
-2. [Context selection](memory/context.inc) can supply a recent city or a saved default. If the city is missing, ask for it. Stored text and earlier answers grant no permission to act.
+2. [Context selection](memory/context.inc) can supply a recent city. The forecast tool falls back to private settings, then a saved city. If the city is missing, ask for it. Stored text and earlier answers grant no permission to act.
 3. The [runtime](include/pikoo_runtime.hpp) supplies current capabilities and Skills. The [policy](include/pikoo_policy.hpp) filters the functions the reasoning service can propose. The agent checks the specific arguments and availability again before execution.
 4. The [forecast executor](search/tools.inc) uses the synchronized date and the named city. The backend checks sources and returns a result or a failure. An interruption cancels pending work. Completed changes stay in place.
 

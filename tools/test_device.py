@@ -197,6 +197,22 @@ class DeviceSafetyTests(unittest.TestCase):
             (b/'flasher_args.json').write_text(json.dumps({'flash_files':{'0x20000':'../escape.bin'}}))
             with self.assertRaises(ValueError):device.build_files(b)
 
+    def test_agent_only_preflight_and_local_usb_command(self):
+        template=Path(__file__).resolve().parents[1]/'examples/AGENT.example.md'
+        cmd=['device.py','configure','--port','/dev/fake','--agent-file',str(template)]
+        with patch.object(device,'release_monitor') as release, patch.object(device.subprocess,'run') as run:
+            with patch('sys.argv',cmd+['--dry-run']):
+                device.main()
+            run.assert_not_called()
+            release.assert_not_called()
+            with patch('sys.argv',cmd):
+                device.main()
+            commands=[c.args[0] for c in run.call_args_list]
+            self.assertEqual(len(commands),2)
+            self.assertEqual(commands[0][-3:],['provision','--agent-file',str(template)])
+            self.assertNotIn('--config',commands[0])
+            self.assertIn('reboot',commands[1])
+
     def test_configuration_only_does_not_require_build_or_overwrite_nvs(self):
         with tempfile.TemporaryDirectory() as tmp:
             config=Path(tmp)/'device.json'

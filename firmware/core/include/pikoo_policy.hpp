@@ -218,10 +218,16 @@ struct TurnPolicy {
                 "create ", "generate ", "continue "});
   }
   bool weather() const {
-    if (has({"我叫","名字","故事","记住","story","name is","remember "})) return false;
-    return has({"天气", "晴天", "下雨", "有雨", "降雨", "雨天", "降水", "下雪", "气温", "多少度",
-                "穿什么", "出门", "预报", "适合出去", "weather", "rain",
-                "temperature", "forecast", "snow", "wear outside"});
+    if (denied_read() || has({"我叫","名字","故事","记住","story","name is","remember ",
+                              "写首", "写一首", "写个", "编个", "write ", "poem",
+                              "别用默认", "不要用默认", "不用默认"})) return false;
+    if (has({"天气", "晴天", "下雨", "有雨", "降雨", "雨天", "降水", "下雪", "气温", "多少度",
+             "穿什么", "出门", "预报", "适合出去", "适合放风筝", "能出去放风筝",
+             "weather", "temperature", "forecast", "snow", "wear outside"})) return true;
+    // "train" and "brain" must not opt a turn into private weather defaults.
+    for (auto i = user.find("rain"); i != user.npos; i = user.find("rain", i+4))
+      if (!i || user[i-1] < 'a' || user[i-1] > 'z') return true;
+    return false;
   }
   bool personal() const {
     return weather() || has({"喜欢", "偏好", "记得", "记忆", "我叫", "我的",

@@ -16,7 +16,7 @@
 
 ## 配置流程
 
-私有配置可以从[完整示例](../examples/device.example.json)另存，或用 `tools/configure.py --init` 创建一个新文件。配置更新以完整 JSON 作为输入，导出家庭数据时会排除服务配置。Wi-Fi、服务端点和模型可以在 USB 配置更新时一起修改。找出对应字段后校验并写入设备。
+私有配置可以从[完整示例](../examples/device.example.json)另存，或用 `tools/configure.py --init` 创建一个新文件。更新服务配置需要完整 JSON，导出家庭数据时会排除服务配置。Wi-Fi、服务端点和模型可以在 USB 配置更新时一起修改。找出对应字段后校验并写入设备。
 
 ```sh
 python tools/configure.py --config /absolute/private/device.json --dry-run
@@ -65,11 +65,44 @@ Pikoo 最多保存 10 个网络。每次成功连接，包括自动切换到备�
 {"wifi":{"networks":[{"ssid":"Home-24","password":"example-home"},{"ssid":"Trip-24","password":"example-trip"}]}}
 ```
 
-**写入前检查覆盖范围。** USB 仍会替换其他服务配置，请使用完整私有文件。省略 `wifi` 会保留设备上的网络列表。旧式单组写法会新增或更新对应名称并将其放在首位。USB 不验证连接，列表已满时不能用单组写法添加新名称。此时可用手机配网，或明确指定完整列表。`wifi.networks` 数组会替换整个列表，空数组清空所有网络。两种写法不能混用。USB 校验只检查格式，写入前核对密码。手机改动不会同步到电脑上的私有文件。
+**写入前检查覆盖范围。** 传入 `--config` 会替换其他服务配置，请使用完整私有文件。省略 `wifi` 会保留设备上的网络列表。旧式单组写法会新增或更新对应名称并将其放在首位。USB 不验证连接，列表已满时不能用单组写法添加新名称。此时可用手机配网，或明确指定完整列表。`wifi.networks` 数组会替换整个列表，空数组清空所有网络。两种写法不能混用。USB 校验只检查格式，写入前核对密码。手机改动不会同步到电脑上的私有文件。
 
 ## 导入私有 AGENT.md
 
-把[虚构示例](../examples/AGENT.example.md)复制到 Git 之外的私有目录，命名为 `AGENT.md`。它只在显式传入 `--agent-file` 时读取，和仓库开发说明 `AGENTS.md` 分开。用 UTF-8 编写。人格、交流习惯和陪伴规则汇入 `agent.instructions`，有内容时替换 JSON 中的角色指令。家庭成员、个人资料或家庭资料汇入只读的 `agent.profile`，每人一行，姓名和资料之间用逗号分隔。传入文件但没有家庭资料时该字段置空。未知二级标题会报错。
+把[中文模板](../examples/AGENT.example.md)复制到 Git 之外，命名为 `AGENT.md`，用 UTF-8 编辑。它由 `--agent-file` 显式导入。仓库开发说明 `AGENTS.md` 不参与此流程。
+
+```markdown
+## 基本设置
+
+名称 = Pikoo
+读音 = pī kū
+英文读音 = PEE-koo
+语言 = zh-CN
+时区 = Asia/Shanghai
+国家 = 中国
+城市 =
+```
+
+- **名字**写作 Pikoo。普通 Live 对话和推理请求会带上读音提示。中文自称 `pī kū`，两个音节都读第一声，也接受别人叫 `pī kōu`。要换成后一种自称，修改“读音”一行。实际发音取决于语音模型。这个设置不改变作品逐字朗读模式、[本地唤醒模型](../models/hi-pikoo/README.zh-CN.md)或唤醒开关。
+- **时区**用于时钟、天气日期和按天查找照片。填写常用城市可以补充当地天气查询。常用地点不表示实时定位，临时出行直接说目的地即可。
+- **人格、交流习惯、陪伴规则**合并为 `agent.instructions`。填写其中任意一段就会替换整段角色指令。请勿写入私人信息。
+- **家庭成员**每人一行，例如 `- 小林，爱画画`。也支持“家庭资料”或“个人资料”。非空内容替换全部只读 `agent.profile`。设备按问题选取相关资料。语音、工具和自动记忆不能更改这些设定。
+
+只用模板中支持的二级标题，每行一个 `键 = 值`。未知标题、未知设置、重复键和超限内容都会被拒绝。模板已填入中国和北京时间，导入前按实际情况修改，或留空保留旧值。
+
+**只更新 Agent** 时，已配置的设备需要支持此功能的固件。预检只检查文件，不读取设备。正式写入会进入静音维护并重启，保留服务密钥、代理、Wi-Fi、插件、音量上限和未填写的字段。旧固件会拒绝独立更新。
+
+```sh
+python tools/device.py configure --port PORT --agent-file /absolute/private/AGENT.md --dry-run
+```
+
+核对设置后再写入。重启后可能启用已配置的服务。
+
+```sh
+python tools/device.py configure --port PORT --agent-file /absolute/private/AGENT.md
+```
+
+**同时替换服务配置** 时，传入完整私有 JSON。Markdown 的非空设置优先。两份文件都没有提供家庭资料、国家、城市或时区时，新固件保留设备上对应的值。要清除资料或地点，在 JSON 中显式填空字符串，同时把 Markdown 对应项留空。
 
 ```sh
 python tools/device.py configure --port PORT --config /absolute/private/device.json --agent-file /absolute/private/AGENT.md --dry-run
@@ -115,6 +148,8 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 | `wifi.password` | 开放网络可为空，否则 8–63 字节 |
 | `agent.name` | 1–64 字节；整个 agent 段省略时默认 Pikoo |
 | `agent.language` | 1–32 字节；默认 `en`，中文设为 `zh-CN` |
+| `agent.pronunciation` · `agent.pronunciation_en` | 可选读音提示，各为单行，最长 64 字节。Pikoo 默认使用 `pī kū` 和 `PEE-koo`。 |
+| `agent.country` · `agent.city` | 可选默认国家与城市，单行，分别最多 64 和 96 字节。用于[天气查询](family-tools.zh-CN.md)。 |
 | `agent.instructions` | 可选角色指令，最多 2048 字节 |
 | `agent.profile` | 可选只读家庭资料，最多 2048 字节，家庭导出不含此字段 |
 | `agent.timezone` | 默认 `Asia/Shanghai`。也支持 `UTC` 或 ±14:00 内的固定偏移 `UTC±HH:MM`，不自动调整夏令时。 |

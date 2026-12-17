@@ -121,7 +121,8 @@ int main() {
       backend.end_session();
       history.finish(now, "standby");
       history.begin({pikoo::diagnostic::Source::USB, 0, now});
-      live.start(now, false);
+      live.start(now, false, pikoo::LiveAgent::Rate, false,
+                 cJSON_IsTrue(pikoo::field(q.get(), "reader")));
     } else if (op == "receive")
       live.receive(pikoo::json(pikoo::field(q.get(), "message")), now);
     else if (op=="memory_status" || op=="memory_console") {

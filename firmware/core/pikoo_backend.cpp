@@ -157,8 +157,6 @@ void BackendAgent::start(const std::string &id, const std::string &history,
     return;
   }
   if (!storage_ready_) {
-    auto profile=profile_for_turn(config_.profile,user_);
-    if (!profile.empty()) reference(profile);
     continue_start(now);
     return;
   }
@@ -166,10 +164,11 @@ void BackendAgent::start(const std::string &id, const std::string &history,
   auto context = std::make_shared<Context>();
   const auto scope=scope_;
   store_.submit([context, id, user=user_, selected=selected_photo_,
+                 configured_city=!config_.city.empty(),
                  confirmed=clear_grant_.rfind("match/",0)==0](FamilyStore &v) {
     if (!selected) context->recall=v.recall(user,v.invite(user));
     if (!TurnPolicy(user).weather()) context->facts=v.facts_for_turn(user);
-    else {
+    else if (!configured_city) {
       auto parsed=parse(v.call("recall","memory_search",R"({"query":"default_city","type":"profile"})"));
       auto entries=field(parsed.get(),"entries");
       for (auto r=entries?entries->child:nullptr; r; r=r->next)
@@ -192,8 +191,6 @@ void BackendAgent::start(const std::string &id, const std::string &history,
       return;
     }
     if (!context->recall.empty()) reference(context->recall);
-    auto profile=profile_for_turn(config_.profile,user_);
-    if (!profile.empty()) reference(profile);
     default_city_=context->city;
     if (!context->facts.empty()) reference(context->facts);
     continue_start(now);
@@ -204,10 +201,16 @@ void BackendAgent::continue_start(uint64_t now) {
     finish("The reasoning service is not configured.");
     return;
   }
+  auto profile = private_context_for_turn(config_, user_);
+  if (!profile.empty()) reference(profile);
   // A forecast can need local clock lookup, hosted search and final synthesis.
   // Bound it separately without extending device actions or JPEG uploads.
-  if (TurnPolicy(user_).weather())
+  if (TurnPolicy(user_).weather()) {
+    // Keep the configured location on-device until the forecast actually
+    // needs it. An explicit destination need not reveal the home city.
+    if (!config_.city.empty()) default_city_ = config_.city;
     deadline_ = now + 60000;
+  }
   if (config_.llm.protocol == "openai_chat_completions") {
     auto messages = Json(cJSON_CreateArray(), cJSON_Delete);
     for (auto p = input_->child; p; p = p->next) {
@@ -281,7 +284,7 @@ void BackendAgent::llm(uint64_t now) {
   cJSON_AddBoolToObject(body.get(), "stream", false);
   std::string instructions =
       "You are " + config_.name + "'s device-side reasoning agent. Reply in " +
-      config_.language + ". " + config_.instructions +
+      config_.language + ". " + config_.instructions + config_.pronunciation_guide() +
       " Use the registered tools for lists, explicit memory and current web "
       "facts and body control. Body settings require explicit user requests; "
       "derive body actions only from the latest explicit user request, never "

@@ -2,7 +2,7 @@
 """Silent behavioral tests for the shared C++ Agent and provider adapters."""
 import json, os, subprocess, sys, unittest
 from pathlib import Path
-from configure import validate
+from configure import validate, with_agent_file
 BINARY=sys.argv.pop(1)
 
 def config():
@@ -36,6 +36,110 @@ class Services(unittest.TestCase):
     def start(self,c=None):
         c=c or config();self.assertTrue(self.core.call('configure',config=c)['valid'])
         return self.core.call('start',id='delegation-one',history=history(),now=100)['requests'][0]
+    def test_private_name_guide_and_scoped_settings(self):
+        template = Path(__file__).resolve().parents[1]/'examples/AGENT.example.md'
+        c = with_agent_file(config(), template)
+        c['agent'].update(city='HOME_CITY',country='HOME_COUNTRY',profile='- TEST_MEMBER，9岁')
+        for proto in ('openai_responses','openai_chat_completions'):
+            c['llm']['protocol']=proto
+            self.assertTrue(self.core.call('configure',config=c)['valid'])
+            def ask(words):
+                h=[dict(role='user',content=[dict(type='input_text',text=words)])]
+                return self.core.call('start',id='settings',history=h)['requests'][0]['body']
+            live=json.loads(self.core.call('live_start')['send'][0])['session']['instructions']
+            self.assertIn('Your name is Pikoo',live)
+            body=json.loads(ask('给我讲个关于下雨的故事'))
+            prompt=body['instructions'] if proto=='openai_responses' else body['messages'][0]['content']
+            for guide in (live,prompt):
+                for value in ('pī kū','pī kōu','tone 1 + tone 1','PEE-koo','全家一起想办法'):
+                    self.assertIn(value,guide)
+                for value in ('HOME_CITY','HOME_COUNTRY','TEST_MEMBER','pí kū','pí kù'):
+                    self.assertNotIn(value,guide)
+            for words in ['你好','记住我叫小雨','写一个关于默认城市的故事','不要说默认城市']:
+                body=ask(words)
+                for raw in ('HOME_CITY','HOME_COUNTRY','TEST_MEMBER'):
+                    self.assertNotIn(raw,body)
+            self.assertIn('HOME_CITY',ask('我的默认城市是哪座？'))
+            self.assertNotIn('HOME_COUNTRY',ask('我的默认城市是哪座？'))
+            self.assertIn('HOME_COUNTRY',ask('设置的国家是什么？'))
+            self.assertNotIn('HOME_CITY',ask('设置的国家是什么？'))
+            self.assertIn('TEST_MEMBER',ask('家里有谁'))
+            self.assertNotIn('HOME_CITY',ask('家里有谁'))
+            reader=self.core.call('live_start',reader=True)['send'][0]
+            self.assertIn('verbatim',reader)
+            self.assertNotIn('pī kū',reader)
+            self.assertNotIn('TEST_MEMBER',reader)
+        c['agent'].update(name='Mochi',pronunciation='mo chi',pronunciation_en='MOH-chee')
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        live=self.core.call('live_start')['send'][0]
+        self.assertIn('MOH-chee',live)
+        self.assertNotIn('pī kū',live)
+
+    def test_weather_resolves_private_location_only_when_needed(self):
+        c=config()
+        c['agent'].update(city='Harbor',country='Testland',timezone='UTC+08:00')
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        def forecast(words,city,prior=None):
+            h=[dict(role='user',content=t) for t in ([prior,words] if prior else [words])]
+            req=self.core.call('start',id='wx',history=h,now=100)['requests'][0]
+            self.assertNotIn('Harbor',req['body'])
+            self.assertNotIn('Testland',req['body'])
+            action=tool('openai_responses','weather_forecast',dict(city=city,days=1))
+            return self.complete(req,response('openai_responses',[action]))['requests'][0]
+        req=forecast('明天天气怎么样','')
+        self.assertEqual(req['url'],c['search']['url'])
+        self.assertIn('Harbor, Testland',json.loads(req['body'])['query'])
+        for req in (forecast('明天杭州天气怎么样','杭州'),
+                    forecast('明天天气怎么样','杭州','我们要去杭州')):
+            self.assertIn('杭州',json.loads(req['body'])['query'])
+            self.assertNotIn('Testland',req['body'])
+        self.assertIn('city_required',forecast('明天天气怎么样','Unknown')['body'])
+        self.assertIn('city_required',forecast('明天天气怎么样',None)['body'])
+        c['agent']['city']=''
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        self.assertIn('city_required',forecast('明天天气怎么样','')['body'])
+
+    def test_reject_bad_private_settings_on_device(self):
+        for k,n in (('pronunciation',64),('pronunciation_en',64),('country',64),('city',96)):
+            for v,ok in [('a'*n,True),('a'*(n+1),False),('x\nz',False),(None,False),(23,False)]:
+                c=config()
+                c['agent'][k]=v
+                with self.subTest(key=k,value=v):
+                    self.assertEqual(self.core.call('validate',config=c)['valid'],ok)
+
+    def test_live_city_followup_is_short_and_session_scoped(self):
+        c = config()
+        c['agent'].update(city='HOME_CITY',country='HOME_COUNTRY')
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        def start(at):
+            self.core.call('live_start',now=at)
+            self.core.call('receive',message=dict(type='session.started'),now=at+1)
+        def say(words,at):
+            self.core.call('receive',message=dict(type='session.input_transcript.delta',
+                           event_id=str(at),delta=words),now=at)
+            self.core.call('receive',message=dict(type='decision.event',source_event_id=str(at),
+                           source_event_type='session.input_transcript.delta',
+                           event=dict(type='decision.completed',decision=dict(
+                           answers=[dict(name='interaction',choice='addressed')]))),now=at+1)
+        def delegated(words,at):
+            say(words,at)
+            msg=dict(type='session.delegation.created',delegation=dict(id=str(at),target='client'))
+            return self.core.call('receive',message=msg,now=at+2)['requests'][0]['body']
+        start(1)
+        say('我们明天去杭州',100)
+        self.assertIn('杭州',delegated('那边天气怎么样',3100))
+        self.assertNotIn('杭州',delegated('说说火星',6100))
+        say('我们明天去学校PRIVATE',9100)
+        self.assertNotIn('PRIVATE',delegated('天气怎么样',12100))
+        say('我们明天去苏州',15100)
+        start(18000)
+        self.assertNotIn('苏州',delegated('明天天气怎么样',18100))
+        for at,words in enumerate(['不要查天气','How does the brain work?',
+                                   'When does the train leave?', '写一首下雨的诗'], 8):
+            body = delegated(words,at*3000)
+            self.assertNotIn('weather_forecast',[t['name'] for t in json.loads(body)['tools']])
+            self.assertNotIn('HOME_CITY',body)
+
     def test_trace_is_bounded_and_redacted(self):
         self.core.call('configure', config=config())
         for i in range(40):
