@@ -55,6 +55,7 @@ bool send_wire(const std::string &s, uint32_t connection,
   if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
 #if PIKOO_HAS_CAMERA
+  if (voice_exit) return false;
   if (selection &&
       (selection != selection_epoch || muted || stop_request || voice_exit))
     return false;

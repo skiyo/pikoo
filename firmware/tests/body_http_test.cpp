@@ -96,6 +96,7 @@ int esp_transport_read(esp_transport_handle_t t, char *p, int n, int) {
                                      "2\r\nConnection: close\r\n\r\n{}"
                                    : "HTTP/1.1 200 OK\r\nContent-Length: "
                                      "2\r\nConnection: close\r\n\r\n{}";
+  if (mode==10) response="HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n{}";
   assert(int(std::strlen(response)) <= n);
   std::memcpy(p, response, std::strlen(response));
   return std::strlen(response);
@@ -171,6 +172,30 @@ int main() {
   }
   jpeg.size++;
   assert(!client.request(r, {}, token, scope, jpeg).status && attempts == 1);
+  // Only the dedicated image owner opts into a scoped connection. A
+  // failed reused socket must never replay even one byte on another socket.
+  {
+    pikoo::HttpClient vision;
+    vision.allow_image_reuse(true);
+    jpeg.size = raw.size();
+    mode = 10;
+    attempts = 0;
+    wires.clear();
+    clock_us = 1000000;
+    assert(vision.request(r, {}, token, scope, jpeg).status == 200);
+    assert(vision.connected() && attempts == 1);
+    const auto wire = wires[0];
+    assert(vision.request(r, {}, token, scope, jpeg).status == 200);
+    assert(attempts == 1 && wires[0] == wire + wire);
+    ++scope;
+    vision.idle(scope);
+    assert(!vision.connected());
+    r.scope = scope;
+    assert(vision.request(r, {}, token, scope, jpeg).status == 200 && attempts == 2);
+    mode = 6;
+    assert(!vision.request(r, {}, token, scope, jpeg).status);
+    assert(attempts == 2 && !vision.connected());
+  }
   // Hold vision in read while an unrelated inference completes. Cancelling
   // vision must leave the backend token, response and wire untouched.
   mode = 8;

@@ -82,7 +82,7 @@ struct PromptClip {
 
 bool play_round_clip(PromptClip clip, uint32_t request, uint32_t generation) {
   for (auto frame = clip.start; frame < clip.end;) {
-    if (prompt_request != request || !audio_enabled)
+    if (prompt_request != request || !audio_enabled || voice_exit || muted || stop_request)
       return false;
     const auto samples = std::min<size_t>((clip.end - frame) / 2, 160);
     if (!samples)
@@ -228,7 +228,8 @@ void play_round_prompt(uint32_t request) {
 #if PIKOO_CAMERA_COMPANION
       // Hold early Live speech behind the *complete* local cue. Reuse the
       // bounded playback queue and its existing session cancellation epoch.
-      const bool hold = round_policy.phase() == RoundPhase::Connected ||
+      const bool hold = voice_exit || stop_request || muted ||
+                        round_policy.phase() == RoundPhase::Connected ||
                         (round_policy.phase() == RoundPhase::Greeting &&
                          narration != Narration::Greeting);
 #else
@@ -255,6 +256,14 @@ void play_round_prompt(uint32_t request) {
         std::lock_guard<std::mutex> lock(play_mutex);
         if (chunk.epoch != playback.epoch())
           continue;
+#if PIKOO_CAMERA_COMPANION
+        // An urgent key can arrive between take() and reading generation.
+        // Do not let a fresh generation briefly restart the amplifier.
+        if (voice_exit || muted || stop_request) {
+          playback.drained(chunk);
+          continue;
+        }
+#endif
       }
       // Convert only 10 ms at a time. Converting a whole server chunk before
       // feeding I2S creates a silence gap whenever it exceeds the DMA depth.

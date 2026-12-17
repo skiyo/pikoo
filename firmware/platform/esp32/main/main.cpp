@@ -332,7 +332,7 @@ bool sync_capture() {
 #endif
 #if PIKOO_CAMERA_COMPANION
     const auto mode = pikoo::camera_companion::microphone(
-        round_policy.phase(), muted || !audio_enabled,
+        round_policy.phase(), muted || !audio_enabled || voice_exit,
         wake_ready && wake_enabled
 #if PIKOO_HAS_CAMERA
             && !camera_active
@@ -475,6 +475,7 @@ void play_local_audio(const std::string &b64);
 void clear_audio(bool notify);
 void start_listening() {
 #if PIKOO_CAMERA_COMPANION
+  if (voice_exit || stop_request || muted) return;
   narration = Narration::None;
   round_policy.listen(now());
 #endif

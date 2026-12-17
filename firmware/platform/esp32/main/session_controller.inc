@@ -327,10 +327,11 @@ void session_task(void *) {
     }
 
 #if PIKOO_CAMERA_COMPANION
-    if (voice_exit.exchange(false)) {
+    if (voice_exit) {
       wakes.reset();
       cancel_request = false;
       manual_hangup(now());
+      voice_exit = false;
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
 #if PIKOO_LIBRARY

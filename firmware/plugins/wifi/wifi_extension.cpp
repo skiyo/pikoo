@@ -348,7 +348,10 @@ bool promotion_pending() { return dirty_order; }
 uint64_t promotion_deadline() { return retry_order_at; }
 void poll(uint64_t now) {
   if (!running && (!retry_order_at || now<retry_order_at)) return;
-  std::lock_guard<std::mutex> lock(radio);
+  // Radio teardown joins the driver on the sender. Session will observe
+  // its completion notification, so it must not queue behind that join.
+  std::unique_lock<std::mutex> lock(radio, std::try_to_lock);
+  if (!lock) return;
   if (!running) {
     if (!dirty_order || !retries_left || !retry_order_at || now<retry_order_at) return;
     if (book.store && book.store(book.saved)) clear_order_retry();
