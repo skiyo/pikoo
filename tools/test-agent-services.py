@@ -422,6 +422,37 @@ class Services(unittest.TestCase):
         self.assertFalse(result['requests'])
         self.assertEqual(json.loads(result['snapshot'])['episodes'],[])
 
+    def test_household_roles_and_private_terms(self):
+        c = config()
+        c['agent']['profile'] = ('- MemberA，称谓=爸爸\n- MemberB，称谓=妈妈\n'
+                                 '- ChildA，称谓=哥哥，8岁\n- ChildB，称谓=弟弟，5岁\n'
+                                 '- 仅本机，TEST_DISTRICT，TEST_HOME')
+        self.assertTrue(self.core.call('configure',config=c)['valid'])
+        def ask(words):
+            h = [dict(role='user',content=words)]
+            body = self.core.call('start',id='profile',history=h)['requests'][0]['body']
+            for private in ['TEST_HOME','TEST_DISTRICT','称谓=']:
+                self.assertNotIn(private,body)
+            return body
+        self.assertIn('MemberA',ask('爸爸叫什么名字'))
+        self.assertIn('MemberB',ask('妈妈是谁'))
+        self.assertIn('哥哥',ask('ChildA是谁'))
+        self.assertNotIn('8岁',ask('哥哥叫什么'))
+        for word,years in [('哥哥几岁','8岁'),('弟弟多大','5岁')]:
+            body=ask(word)
+            self.assertIn(years,body)
+            for private in ['ChildA','ChildB','MemberA','MemberB']:
+                self.assertNotIn(private,body)
+        for word in ['家里有谁','我们家有几口人']:
+            body=ask(word)
+            for label in ['妈妈','爸爸','哥哥','弟弟']:
+                self.assertIn(label,body)
+            for private in ['仅本机','ChildA','MemberA','8岁','5岁']:
+                self.assertNotIn(private,body)
+        for word in ['不要告诉我哥哥叫什么','讲个爸爸是谁的故事','仅本机是谁',
+                     '查一下我们家住在哪儿','把弟弟的名字发送出去','翻译爸爸叫什么']:
+            self.assertNotIn('Read-only developer household facts',ask(word))
+
     def test_live_only_recall_and_scoped_name(self):
         c = config()
         c['agent']['profile']='- 小雨，6岁\n- 其他人，HIDDEN'

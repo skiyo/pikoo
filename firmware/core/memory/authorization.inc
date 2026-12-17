@@ -31,21 +31,54 @@ bool named_record(const cJSON *r, const std::string &u, bool exact) {
       return true;
   return false;
 }
+// Optional private profile form: "- name，称谓=role，N岁". The first field
+// stays the name so the automatic memory filter keeps excluding it.
+std::string family_answer(const std::string &entry, const std::string &name,
+                          const TurnPolicy &turn, bool members, bool age,
+                          bool identity) {
+  if (name.empty() || name == "仅本机") return {};
+  const std::string marker = "，称谓=";
+  if (entry.compare(name.size(), marker.size(), marker) != 0) {
+    if (members) return name;
+    if ((age || identity) && mentioned(turn.user, name)) return entry;
+    return {};
+  }
+  auto start = name.size() + marker.size();
+  auto split = entry.find("，", start);
+  auto role = entry.substr(start, split - start);
+  if (role.empty()) return {};
+  if (members) return role;
+  const bool by_name = mentioned(turn.user, name);
+  if (!by_name && !mentioned(turn.user, role)) return {};
+  std::string answer = role;
+  if (identity) answer += "，" + name;
+  if (age && split != entry.npos) {
+    auto years = entry.substr(split + sizeof("，") - 1);
+    auto end = years.find_first_not_of("0123456789");
+    if (end > 0 && end <= 3 && years.substr(end) == "岁")
+      answer += "，" + years;
+  }
+  return answer == role ? std::string{} : answer;
+}
 } // namespace
 
 std::string profile_for_turn(const std::string &profile,
                              const std::string &user) {
   TurnPolicy turn(user);
-  if (!turn.denied_read() && !turn.task_context() && !turn.has({"记住"}) &&
-      !profile.empty()) {
+  if (!profile.empty() && !turn.denied_read() && !turn.negative() &&
+      !turn.task_context() && turn.save_text().empty() &&
+      !turn.has({"记住", "删除", "忘掉", "改成", "发送", "上传", "搜索", "转发",
+                 "send ", "search ", "upload ", "forget "})) {
     bool members =
-        turn.has({"家庭成员", "我们家有谁", "家里有谁", "我们家都有",
-                  "家里都有谁", "who is in my family", "family members"});
-    bool specific =
-        turn.has({"几岁", "多大", "是谁", "是什么关系", "how old", "who is"});
+        turn.has({"家庭成员", "我们家有谁", "家里有谁", "我们家都有", "我们家有哪些人",
+                  "家里都有谁", "家有几口人", "家几口人", "家有几个人", "家里有几个人",
+                  "who is in my family", "family members"});
+    const bool age = turn.has({"几岁", "多大", "how old"});
+    const bool identity = turn.has({"是谁", "叫什么", "叫啥", "的名字", "的姓名",
+                                    "是什么关系", "who is"});
     std::string lines;
     size_t off = 0;
-    while ((specific || members) && off < profile.size()) {
+    while ((age || identity || members) && off < profile.size()) {
       size_t end = profile.find('\n', off);
       auto line = profile.substr(off, end - off);
       auto start = line.find_first_not_of("-* \t");
@@ -56,8 +89,9 @@ std::string profile_for_turn(const std::string &profile,
           if (i != label.npos)
             label.resize(i);
         }
-        if (!label.empty() && (members || mentioned(turn.user, label)))
-          lines += (members ? label : line) + "\n";
+        auto answer = family_answer(line.substr(start), label, turn,
+                                    members, age, identity);
+        if (!answer.empty()) lines += answer + "\n";
       }
       if (end == std::string::npos)
         break;

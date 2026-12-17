@@ -84,6 +84,20 @@ void MemoryManager::begin(unsigned rate, bool enabled,
     auto line = trim_note(profile.substr(i, end - i));
     if (!line.empty() && (line[0] == '-' || line[0] == '*'))
       line.erase(0, 1);
+    line = trim_note(line);
+    // A local-only row is excluded from recall. Also suppress automatic
+    // summaries of turns that repeat any of its individual private terms.
+    if (line.rfind("仅本机，", 0) == 0) {
+      size_t start = sizeof("仅本机，") - 1;
+      while (start < line.size()) {
+        auto next = line.find("，", start);
+        auto term = trim_note(line.substr(start, next - start));
+        if (!term.empty()) private_names_.push_back(lower_ascii(term));
+        if (next == line.npos) break;
+        start = next + sizeof("，") - 1;
+      }
+      line.clear();
+    }
     for (auto sep : {"，", ",", "：", ":", "（", "("}) {
       auto split = line.find(sep);
       if (split != line.npos)

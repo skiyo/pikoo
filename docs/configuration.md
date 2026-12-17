@@ -88,6 +88,10 @@ city =
 - **Personality, Communication and Rules** share `agent.instructions`. Providing any role text replaces the entire instruction field. Keep private facts out of it.
 - **Family** or **Profile** takes one line per person, e.g. `- Jo, enjoys drawing`. Nonempty content replaces the entire read-only `agent.profile`. Relevant questions can select matching facts. Speech, tools and automatic notes cannot edit these settings.
 
+For Mandarin role lookups, use `- 小林，称谓=姐姐，8岁`. The age is optional and needs manual updates. A family list returns roles for these entries. An age question selects just the role and age. An explicit name question can send the relevant name to the model.
+
+Use `- 仅本机，private term A，private term B` in the family section with full-width commas. The device keeps these terms in private settings, excludes the row from household answers and skips automatic conversation summaries containing these terms. This does not filter speech, photos or text that users send themselves. A full flash backup still contains the settings.
+
 Use supported level-two headings and one `key = value` per settings line. Unknown headings or keys, duplicate settings and oversized fields fail validation. The template supplies China and Shanghai time. Edit these defaults or leave them blank to keep existing values.
 
 **Update only the Agent** on an already configured board with compatible firmware. Preflight validates the file offline. Applying it enters muted maintenance and reboots. It preserves service credentials, proxy, Wi-Fi, plugins, volume limits and omitted or blank fields. Older firmware rejects this standalone update.
