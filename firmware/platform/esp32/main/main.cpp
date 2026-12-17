@@ -150,6 +150,17 @@ void usb_body_reply(const std::string &result) {
   std::lock_guard<std::mutex> lock(usb_output_mutex);
   usb_serial_jtag_write_bytes(wire.data(), wire.size(), pdMS_TO_TICKS(100));
 }
+// Long status lines exceed the 2 KiB JTAG FIFO. Write bounded blocks through
+// the same lock as the nonblocking log hook, away from the session task.
+void usb_diagnostic_line(std::string line) {
+  line.push_back('\n');
+  std::lock_guard<std::mutex> lock(usb_output_mutex);
+  for (size_t at = 0; at < line.size(); at += 512) {
+    const int n = std::min<size_t>(512, line.size() - at);
+    if (usb_serial_jtag_write_bytes(line.data() + at, n, pdMS_TO_TICKS(30)) != n)
+      break;
+  }
+}
 using State = pikoo::Session::State;
 pikoo::Playback playback;
 pikoo::Session session;
@@ -963,7 +974,10 @@ extern "C" void app_main() {
     sd_completed = sd_request.load();
   }
 #endif
-  session_started = xTaskCreatePinnedToCore(session_task, "session", 18432,
+  // Keep these stacks internal. Leave headroom for the less frequent tool
+  // and maintenance paths as well as for normal voice and camera work.
+  constexpr auto session_stack = PIKOO_CAMERA_COMPANION ? 14336 : 18432;
+  session_started = xTaskCreatePinnedToCore(session_task, "session", session_stack,
                        nullptr, 5, &session_handle, 1) == pdPASS;
   if (!session_started) {
     health.fail(TaskHealth::Session);

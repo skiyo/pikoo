@@ -52,8 +52,10 @@ void start_audio() {
       reinterpret_cast<TaskFunction_t>(arg)(nullptr);
     }, name, stack, reinterpret_cast<void *>(run), priority, handle, core) == pdPASS;
   };
-  if (!launch(capture_task, "capture", 8192, 8, &capture_handle, 0) ||
-      !launch(processing_task, "audio-process", 12288, 6, &process_handle, 1) ||
+  constexpr auto capture_stack = PIKOO_CAMERA_COMPANION ? 6144 : 8192;
+  constexpr auto processing_stack = PIKOO_CAMERA_COMPANION ? 10240 : 12288;
+  if (!launch(capture_task, "capture", capture_stack, 8, &capture_handle, 0) ||
+      !launch(processing_task, "audio-process", processing_stack, 6, &process_handle, 1) ||
       !launch(playback_task, "playback", 8192, 6, &playback_handle, 1) ||
       !launch(sender_task, "sender", 8192, 5, &sender_handle, 1)) {
     for (auto h : {capture_handle, process_handle, playback_handle, sender_handle})

@@ -70,6 +70,8 @@ bool runtime_report(const char *cmd) {
     put("buffer_ms",s.audio_buffer_ms); put("upload_frames",s.microphone_queue_depth);
     put("decode_max_us",decode_us.peak); put("queue_errors",audio_queue_errors);
     put("supply_gaps",supply_gaps); put("local_gaps",local_gaps);
+    put("narration_refills",narration_refill_us.calls);
+    put("narration_refill_us",narration_refill_us.last);
     put("gap_max_us",playback_gap_max_us); put("resample_max_us",resample_max_us);
     put("i2s_errors",board::playback_errors());
   } else if (!strcmp(cmd,"network stats")) {
@@ -108,6 +110,6 @@ bool runtime_report(const char *cmd) {
     put("photo_backlog",photo_backlog);
     put("jobs",storage_us.calls); put("failed",failed);
   }
-  printf("PIKOO_RUNTIME %s\n",pikoo::json(o.get()).c_str());
+  usb_diagnostic_line("PIKOO_RUNTIME " + pikoo::json(o.get()));
   return true;
 }

@@ -148,6 +148,7 @@ void play_round_prompt(uint32_t request) {
   uint32_t current = UINT32_MAX;
   std::string response;
   int64_t last_block = 0;
+  bool previous_narration = false;
   unsigned logged_gaps = 0;
   struct Pending {
     std::string id;
@@ -220,7 +221,7 @@ void play_round_prompt(uint32_t request) {
       }
     }
     board::playback_idle(keep_output_ready);
-    bool have = false, started = false;
+    bool have = false, started = false, narrating = false;
     size_t prefetched = 0;
     {
       std::lock_guard<std::mutex> lock(play_mutex);
@@ -228,6 +229,7 @@ void play_round_prompt(uint32_t request) {
 #if PIKOO_CAMERA_COMPANION
       // Hold early Live speech behind the *complete* local cue. Reuse the
       // bounded playback queue and its existing session cancellation epoch.
+      narrating = narration == Narration::Greeting || narration == Narration::Photo;
       const bool hold = voice_exit || stop_request || muted ||
                         round_policy.phase() == RoundPhase::Connected ||
                         (round_policy.phase() == RoundPhase::Greeting &&
@@ -243,6 +245,8 @@ void play_round_prompt(uint32_t request) {
         started = playback.started(chunk);
     }
     if (have) {
+      const bool after_narration = previous_narration && !narrating;
+      previous_narration = narrating;
       if (current != chunk.epoch || response != chunk.id) {
         converter.reset();
         current = chunk.epoch;
@@ -273,12 +277,19 @@ void play_round_prompt(uint32_t request) {
         auto entered = esp_timer_get_time();
         if (last_block && entered - last_block > 45000) {
           auto gap = uint32_t(entered - last_block);
-          if (pos || prefetched > chunk.pcm.size()) ++pikoo::runtime::local_gaps;
-          else ++pikoo::runtime::supply_gaps;
-          ++playback_gaps;
-          playback_gap_max_us = std::max(playback_gap_max_us.load(), gap);
-          if (logged_gaps++ < 5)
-            ESP_LOGW("pikoo", "audio supply gap us=%lu", (unsigned long)gap);
+          using namespace pikoo::runtime;
+          auto reason = audio_gap(gap, after_narration, started, pos != 0,
+                                  prefetched > chunk.pcm.size());
+          if (reason == AudioGap::Refill) {
+            narration_refill_us.record(gap);
+          } else {
+            if (reason == AudioGap::Local) ++local_gaps;
+            else ++supply_gaps;
+            ++playback_gaps;
+            playback_gap_max_us = std::max(playback_gap_max_us.load(), gap);
+            if (logged_gaps++ < 5)
+              ESP_LOGW("pikoo", "audio gap us=%lu", (unsigned long)gap);
+          }
         }
         auto conversion_started = esp_timer_get_time();
         const size_t count = std::min(block_samples, chunk.pcm.size() - pos);

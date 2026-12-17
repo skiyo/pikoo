@@ -15,6 +15,13 @@ int main() {
     assert(!w.p99());
     for (unsigned i=1;i<=256;++i) w.record(i);
     assert(w.p99()==255 && w.peak==256);
+    using namespace pikoo::runtime;
+    assert(audio_gap(45000,false,false,false,true)==AudioGap::None);
+    assert(audio_gap(908642,true,true,false,true)==AudioGap::Refill);
+    assert(audio_gap(908642,false,true,false,true)==AudioGap::Supply);
+    assert(audio_gap(70000,true,false,false,true)==AudioGap::Local);
+    assert(audio_gap(70000,true,true,true,true)==AudioGap::Local);
+    assert(audio_gap(70000,false,false,false,false)==AudioGap::Supply);
   }
   {
     using G = pikoo::ResourceGovernor;

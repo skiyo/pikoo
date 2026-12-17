@@ -82,7 +82,7 @@ All boards accept these local commands without connecting to a service or writin
 | `perf status` | All | Session duration, key dispatch and local stop P99 in microseconds, reservation mask and deferrals. |
 | `heap status` | All | Internal, DMA and external free bytes, largest blocks, allocation failures and historical low water. |
 | `tasks status` | All | Sample twice for task runtime deltas. Check stack low water and parked states before diagnosing a stall. |
-| `audio stats` | Audio paths | Buffer ms, upload frames, decoding, input gaps, local playback gaps, queue and I²S errors. A software gap alone cannot establish a hardware DMA underrun. |
+| `audio stats` | Audio paths | Buffer ms, upload frames, decoding, input gaps, local playback gaps, queue and I²S errors. `narration_refills` counts new playbacks that rebuffer after a drained greeting or photo narration. `narration_refill_us` reports the last such interval separately from gaps within playback. A software gap alone cannot establish a hardware DMA underrun. |
 | `network stats` | Available clients | Last observed DNS, TCP, proxy TLS, CONNECT, service TLS, send, first byte and parse times in µs. A reused connection can skip phases. Check `wifi_order_pending` and `wifi_save_failures` after roaming. |
 | `storage stats` | All | Request and photo backlog, draft flag, read/write maxima in µs and errors. Wait for pending work before export. |
 | `camera stats` | Audio Board camera | First frame ms, FPS × 10, decode and panel transfer µs, drops, recognition and playback ms. |

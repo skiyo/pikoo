@@ -45,6 +45,16 @@ extern Window session_us, key_dispatch_us, key_stop_us;
 inline Window session_us, key_dispatch_us, key_stop_us;
 #endif
 inline Duration storage_us, read_us, write_us, decode_us, frame_us;
+inline Duration narration_refill_us;
+// A drained narration and the next chat can share one Live stream ID.
+// Only the first new block after a confirmed drain is a fresh prefill.
+enum class AudioGap { None, Refill, Local, Supply };
+inline AudioGap audio_gap(uint64_t us, bool after_narration, bool restarted,
+                          bool inside_chunk, bool buffered) {
+  if (us <= 45000) return AudioGap::None;
+  if (after_narration && restarted && !inside_chunk) return AudioGap::Refill;
+  return inside_chunk || (buffered && !restarted) ? AudioGap::Local : AudioGap::Supply;
+}
 inline std::atomic<void *> sqlite_task{nullptr};
 inline std::atomic<uint32_t> photo_backlog{0}, decode_errors{0}, retries{0};
 

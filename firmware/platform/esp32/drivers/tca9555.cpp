@@ -42,7 +42,11 @@ esp_err_t read_port(int port, uint8_t &value) {
   if (port < 0 || port > 1) return ESP_ERR_INVALID_ARG;
   std::lock_guard<std::mutex> lock(bus_lock);
   const auto status = connect();
-  return status == ESP_OK ? i2c::read_register(device, port, &value, 1) : status;
+  // Sensor startup uses the same bus. Allow one debounce interval for this
+  // single read. An actual error still disarms all buttons until release.
+  const auto reg = static_cast<uint8_t>(port);
+  return status == ESP_OK ? i2c_master_transmit_receive(device, &reg, 1, &value, 1, 25)
+                          : status;
 }
 
 esp_err_t read(int line, bool &high) {

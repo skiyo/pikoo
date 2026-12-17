@@ -82,7 +82,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 | `perf status` | 全部 | 会话处理、按键派发、本地停止的 P99 微秒数，资源占用位图与延迟次数。 |
 | `heap status` | 全部 | 内部 RAM、DMA 和外部可用字节，最大连续块、分配失败与历史低水位。 |
 | `tasks status` | 全部 | 两次采样间的任务运行计数差、栈最小余量。判断卡死前先看是否主动休眠。 |
-| `audio stats` | 有音频链路 | 缓冲毫秒数、上传帧、解码、供给间隙、本地播放间隙、队列及 I²S 错误。软件间隙不能单独证明 DMA 欠载。 |
+| `audio stats` | 有音频链路 | 缓冲毫秒数、上传帧、解码、供给间隙、本地播放间隙、队列及 I²S 错误。问候或照片讲解排空后重新缓冲的次数记在 `narration_refills`，最近一次间隔记在 `narration_refill_us`，与播放中断分开统计。软件间隙不能单独证明 DMA 欠载。 |
 | `network stats` | 已启用的客户端 | 最近一次观察到的 DNS、TCP、代理 TLS、CONNECT、服务 TLS、发送、首字节和解析耗时，单位微秒。复用连接时会跳过部分阶段。漫游后核对 `wifi_order_pending` 和 `wifi_save_failures`。 |
 | `storage stats` | 全部 | 请求和照片积压、草稿标记、读写最大耗时（微秒）与错误。导出前等提交完成。 |
 | `camera stats` | 圆板摄像头 | 首帧毫秒数、帧率乘 10、解码与显示传输微秒数、丢帧、识图及播报毫秒数。 |

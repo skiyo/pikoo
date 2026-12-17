@@ -218,7 +218,7 @@ void report_extensions() {
                         agent_ready && !agent_config.llm.url.empty());
   cJSON_AddBoolToObject(status.get(), "search_configured",
                         agent_ready && agent_config.search_enabled);
-  printf("PIKOO_EXTENSIONS %s\n", pikoo::json(status.get()).c_str());
+  usb_diagnostic_line("PIKOO_EXTENSIONS " + pikoo::json(status.get()));
 }
 void setting_extension(const char *command) {
   for (const auto &e : extensions) {
@@ -312,9 +312,10 @@ void input_task(void *) {
       bool voice = false, camera = false, shutter = false;
       const bool enabled = button_ready && button_enabled;
       const bool sample = enabled && at >= retry_keys;
-      const bool ok = sample && board::user_buttons_read(voice, camera, shutter) == ESP_OK;
+      const auto error = sample ? board::user_buttons_read(voice, camera, shutter) : ESP_OK;
+      const bool ok = sample && error == ESP_OK;
       if (sample && !ok) {
-        if (!key_failures) history.note(at, "key_bus_error");
+        if (!key_failures) history.note(at, "key_bus_error", error);
         key_failures = std::min(6u, key_failures + 1);
         retry_keys = at + key_backoff(key_failures, watching || active || awake || power.reasons()!=0);
       } else if (ok) key_failures = 0;
