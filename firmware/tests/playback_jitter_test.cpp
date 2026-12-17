@@ -41,6 +41,21 @@ Result replay(size_t prefill,uint64_t max_wait) {
   return result;
 }
 }
+static void block_bounds() {
+  pikoo::Playback p(5163);
+  pikoo::Playback::Chunk c;
+  std::vector<int16_t> data(4188);
+  for (unsigned i=0; i<500; ++i) {
+    for (unsigned j=0; j<data.size(); ++j) data[j]=int16_t(j+i);
+    assert(p.append("voice",data.data(),data.size(),17));
+    assert(p.take(c) && c.observation==17 && c.pcm==data);
+    p.drained(c);
+  }
+  for (size_t i=0; i<p.MaxDescriptors; ++i) assert(p.append("voice",data.data(),1));
+  assert(!p.append("voice",data.data(),1) && p.append_error()==pikoo::Playback::AppendError::Metadata);
+  p.reset();
+  assert(!p.queued() && !p.in_flight());
+}
 static void audio_limits() {
   pikoo::PlaybackActivity activity;
   for (int i = 0; i < 5000; ++i) activity.mark();
@@ -63,6 +78,7 @@ static void audio_limits() {
 }
 int main() {
   audio_limits();
+  block_bounds();
   const auto previous=replay(12000,600);
   const auto fixed=replay(pikoo::Playback::InitialSamples,pikoo::Playback::MaxInitialWaitMs);
   assert(previous.first_ms==600&&previous.starved_ms>=200);

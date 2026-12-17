@@ -22,13 +22,11 @@
     health.sender.beat(now());
 #if PIKOO_CAMERA_COMPANION
     if (close_on_sender) {
-      std::lock_guard<std::mutex> lock(tx_io_mutex);
-      // Recheck after locking: a delayed sender cannot act on a replacement
-      // socket. end_socket() cancels the request before joining this lock.
-      if (close_on_sender && !tx_enabled && ws &&
-          esp_websocket_client_is_connected(ws))
-        esp_websocket_client_close_with_code(ws, 1000, "", 0, pdMS_TO_TICKS(300));
+      PowerManager::Lease lease(power,PowerManager::Network);
+      release_socket();
       close_on_sender = false;
+      close_done = true;
+      signal_session();
       continue;
     }
 #endif

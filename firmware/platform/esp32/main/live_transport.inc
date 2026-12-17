@@ -115,11 +115,47 @@ void gate_off() {
   wakes.reset();
   if (upload_queue) xQueueReset(upload_queue);
 }
+// The sender owns client destruction until it publishes the close receipt.
+// Session forbids reuse of the globals (and radio teardown) in the meantime.
+std::atomic<bool> close_on_sender{false}, close_done{false};
+[[maybe_unused]] bool graceful_close = false;
+std::mutex close_guard;
+std::atomic<bool> force_shutdown{false};
+int64_t close_started_us = 0;
+void release_socket() {
+  if (ws) {
 #if PIKOO_CAMERA_COMPANION
-// The IDF close API can block during the send even with a timeout. Let the
-// sender own that call while the session task retains the ability to abort.
-std::atomic<bool> close_on_sender{false};
+    const bool can_close = graceful_close && esp_websocket_client_is_connected(ws);
+    if (can_close)
+      esp_websocket_client_close_with_code(ws, 1000, "", 0, pdMS_TO_TICKS(300));
 #endif
+    pikoo::abort_tunnel(tls_transport);
+    // Shutdown must precede this lock: the sender may be blocked in TLS IO.
+    std::lock_guard<std::mutex> lock(tx_io_mutex);
+    // destroy joins a running client and skips an already completed stop.
+    esp_websocket_client_destroy(ws);
+    ws = nullptr;
+#if PIKOO_CAMERA_COMPANION
+    // A queued TCP FIN/reset can otherwise be discarded by esp_wifi_stop.
+    if (can_close && network_ready())
+      vTaskDelay(pdMS_TO_TICKS(120));
+#endif
+  }
+  pikoo::release_frame_writer();
+  if (websocket_transport) {
+    esp_transport_destroy(websocket_transport);
+    websocket_transport = nullptr;
+  }
+  std::lock_guard<std::mutex> closing(close_guard);
+  if (tls_transport) {
+    esp_transport_destroy(tls_transport);
+    tls_transport = nullptr;
+  }
+  mbedtls_platform_zeroize(headers.data(), headers.size());
+  headers.clear();
+  transport_stop_max_us = std::max(transport_stop_max_us.load(),
+                         uint32_t(esp_timer_get_time() - close_started_us));
+}
 void end_socket() {
   observe_playback(now(),true);
   cancel_summary();
@@ -147,44 +183,18 @@ void end_socket() {
   continuous_audio = false;
   live_stream.clear(live_stream.epoch + 1);
   clear_audio(false);
-  if (ws) {
+  if (!close_on_sender && (ws || tls_transport || websocket_transport)) {
+    close_started_us = stopping_at;
 #if PIKOO_CAMERA_COMPANION
-    // The mic and TX queues are already gated. Let the server see CLOSE
-    // before standby cuts radio power. Do not delay a failed handshake.
-    const bool can_close = sender_handle && network_ready() && !net_down &&
-                           esp_websocket_client_is_connected(ws);
-    if (can_close) {
-      const auto until = now() + 400;
+    graceful_close = network_ready() && !net_down;
+    if (sender_handle) {
+      force_shutdown = false;
       close_on_sender = true;
       xTaskNotifyGive(sender_handle);
-      while (close_on_sender && now() < until && network_ready())
-        vTaskDelay(1);
-      close_on_sender = false;
-    }
+    } else
 #endif
-    pikoo::abort_tunnel(tls_transport);
-    // Shutdown must precede this lock: the sender may be blocked in TLS IO.
-    std::lock_guard<std::mutex> lock(tx_io_mutex);
-    // destroy joins a running client and skips an already completed stop.
-    esp_websocket_client_destroy(ws);
-    ws = nullptr;
-#if PIKOO_CAMERA_COMPANION
-    // A queued TCP FIN/reset can otherwise be discarded by esp_wifi_stop.
-    if (can_close && network_ready())
-      vTaskDelay(pdMS_TO_TICKS(120));
-#endif
+      release_socket();
   }
-  pikoo::release_frame_writer();
-  if (websocket_transport) {
-    esp_transport_destroy(websocket_transport);
-    websocket_transport = nullptr;
-  }
-  if (tls_transport) {
-    esp_transport_destroy(tls_transport);
-    tls_transport = nullptr;
-  }
-  mbedtls_platform_zeroize(headers.data(), headers.size());
-  headers.clear();
   {
     local_audio_at = 0;
     local_interrupt_gate = local_interrupt_ack = false;
@@ -208,9 +218,6 @@ void end_socket() {
     playback.reset();
   }
   playback_activity.consume();
-  transport_stop_max_us =
-      std::max(transport_stop_max_us.load(),
-               uint32_t(esp_timer_get_time() - stopping_at));
 }
 void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
   auto e = static_cast<esp_websocket_event_data_t *>(data);
@@ -289,6 +296,7 @@ void socket_event(void *, esp_event_base_t, int32_t id, void *data) {
       history.note(now(), "first_live_message");
     }
     std::lock_guard<std::mutex> lock(in_mutex);
+    if (!tx_enabled) return;
     if (incoming.size() < 32)
       incoming.push_back(std::move(fragment));
     else
@@ -310,6 +318,7 @@ void begin(bool replace_socket = true) {
   }
   if (replace_socket)
     end_socket();
+  if (close_on_sender) return;
   if (!agent_ready || agent_config.live.url.empty()) {
     session.state = State::AuthError;
     rgb_failure();

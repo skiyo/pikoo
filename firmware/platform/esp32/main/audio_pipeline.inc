@@ -154,12 +154,17 @@ void play_round_prompt(uint32_t request) {
     uint32_t epoch;
     uint64_t due;
   };
+  pikoo::Playback::Chunk chunk;
+  chunk.pcm.reserve(pikoo::Playback::PacketSamples);
+  std::vector<int16_t> output;
+  output.reserve(160);
   std::deque<Pending> pending;
   while (true) {
     health.playback.beat(now());
 #if PIKOO_CAMERA_COMPANION
     if (!awake && !tx_enabled && !prompt_pending() && !tone_request &&
         !diagnostic_tone && pending.empty()) {
+      pikoo::runtime::audio_active = pikoo::runtime::audio_ms = 0;
       board::playback_idle(false);
       park(health.playback);
       continue;
@@ -214,7 +219,6 @@ void play_round_prompt(uint32_t request) {
       }
     }
     board::playback_idle(keep_output_ready);
-    pikoo::Playback::Chunk chunk;
     bool have = false, started = false;
     size_t prefetched = 0;
     {
@@ -272,7 +276,7 @@ void play_round_prompt(uint32_t request) {
         if (chunk.sample_rate == 16000) {
           written = board::play(chunk.pcm.data() + pos, count, generation);
         } else {
-          auto output = converter.process(chunk.pcm.data() + pos, count);
+          converter.process(chunk.pcm.data() + pos, count, output);
           resample_max_us =
               std::max(resample_max_us.load(),
                        uint32_t(esp_timer_get_time() - conversion_started));

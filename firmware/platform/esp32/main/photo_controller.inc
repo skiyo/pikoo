@@ -8,7 +8,7 @@
 // the current voice transport (including farewell) has shut down.
 bool photo_write_idle() {
   return round_policy.phase() == RoundPhase::Standby && !active && !awake &&
-         !voice_connected && !vision_radio && !wakes.pending();
+         !voice_connected && !close_on_sender && !vision_radio && !wakes.pending();
 }
 #include "photo_archive.inc"
 #endif

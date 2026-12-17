@@ -91,7 +91,7 @@ static bool setup_tick(uint64_t at) {
         !wifi_enabled || !agent_ready || !display_ready || !display_enabled ||
         !module_seen || calibrate_until || at < display_pause_until ||
         round_policy.phase() != RoundPhase::Standby || awake || active ||
-        round_network || backend.busy() || wakes.pending() || local_wake_test() ||
+        round_network || close_on_sender || backend.busy() || wakes.pending() || local_wake_test() ||
         stop_request || voice_exit || prompt_pending() || diagnostic_tone ||
         pikoo::wifi::radio_running()
 #if PIKOO_HAS_CAMERA
@@ -165,6 +165,17 @@ void session_task(void *) {
     ++session_steps;
     const auto check_at = now();
     health.session.beat(check_at);
+#if PIKOO_CAMERA_COMPANION && PIKOO_HAS_WIFI
+    if (close_on_sender && !force_shutdown &&
+        loop_start_us - close_started_us >= 400000) {
+      std::unique_lock<std::mutex> guard(close_guard, std::try_to_lock);
+      if (guard && close_on_sender && tls_transport) {
+        force_shutdown = true;
+        pikoo::abort_tunnel(tls_transport);
+      }
+    }
+    if (close_done.exchange(false) && !round_network && !close_on_sender) apply_wifi();
+#endif
     family.expire(check_at);
 #if PIKOO_HAS_SD
     if (!backend.busy() || backend.token() != writing_token)
@@ -322,7 +333,7 @@ void session_task(void *) {
     switch (round_policy.tick(at, {prompt_pending(), prompt_played == prompt_request,
                                    net_down || overflow, voice_connected, active,
                                    round_network && wifi_enabled && agent_ready && audio_ready,
-                                   network_ready() && time(nullptr) >= 1700000000,
+                                   !close_on_sender && network_ready() && time(nullptr) >= 1700000000,
                                    narration_drained(at)})) {
     case RoundAction::Ringback:
       request_prompt(RoundPrompt::Ringback);

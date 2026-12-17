@@ -387,7 +387,12 @@ void input_task(void *) {
           const auto phase = round_policy.phase();
           if (phase != RoundPhase::Standby && phase != RoundPhase::Offline) {
             voice_exit = true;
+            uploading = false;
+            capture_active = false;
+            ++stream_epoch;
             signal_session();
+            board::silence();
+            (void)sync_capture();
           } else
             post_wake({Source::K1, stream_epoch, at, 0, 0, ev.duration});
         } else if (ev.event == Event::Camera && camera_key_ready) {
@@ -942,10 +947,12 @@ void controls_task(void *) {
           gate_off();
           finish_request = true;
           stop_request = true;
+          signal_session();
         } else if (!strcmp(command, "mute")) {
           mute_capture();
           board::silence();
           stop_request = true;
+          signal_session();
         } else if (!strcmp(command, "unmute")) {
           if (session_started && audio_ready && agent_ready) {
             muted = false;

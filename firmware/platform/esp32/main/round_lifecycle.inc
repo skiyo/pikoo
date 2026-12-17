@@ -44,6 +44,9 @@ void set_round_network(bool enabled) {
   if (enabled == round_network) return;
   round_network = enabled;
 #if PIKOO_HAS_WIFI
+#ifdef ESP_PLATFORM
+  if (!enabled && close_on_sender) return;
+#endif
   apply_wifi();
 #endif
 }
