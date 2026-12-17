@@ -269,12 +269,16 @@ const char *health_name(Health h) {
 std::atomic<Health> panel_health{Health::Unprobed};
 std::atomic<bool> module_seen{false};
 #if PIKOO_DRIVER_JD9853
+PanelRecovery panel_recovery;
+void signal_session();
 void display_fault() {
   panel_health = Health::Fault;
   display_ready = false;
   module_seen = false;
   touch_ready = false;
-  board::display_enable(false);
+  board::lcd147::isolate_display();
+  if (panel_recovery.request()) signal_display();
+  signal_session();
 }
 #endif
 #if PIKOO_HAS_CAMERA

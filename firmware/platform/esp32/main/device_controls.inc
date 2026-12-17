@@ -316,7 +316,7 @@ void input_task(void *) {
       if (sample && !ok) {
         if (!key_failures) history.note(at, "key_bus_error");
         key_failures = std::min(6u, key_failures + 1);
-        retry_keys = at + (25u << key_failures);
+        retry_keys = at + key_backoff(key_failures, watching || active || awake || power.reasons()!=0);
       } else if (ok) key_failures = 0;
       if (!ok || watching != watching_keys || reset_watch.exchange(false)) {
         keys.reset();
@@ -398,6 +398,12 @@ void input_task(void *) {
         } else if (ev.event == Event::Camera && camera_key_ready) {
           last_key_action = "K2.hold";
           history.note(at, "K2_hold", ev.duration);
+#if PIKOO_DRIVER_JD9853
+          if (!display_ready && display_enabled && graphics_handle) {
+            panel_recovery.request(true);
+            signal_display();
+          } else
+#endif
 #if PIKOO_LIBRARY
           if (shelf_open) shelf_exit = true;
           else

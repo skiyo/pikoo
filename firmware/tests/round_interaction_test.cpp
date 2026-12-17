@@ -399,6 +399,19 @@ void simulate_shutter() {
 }
 
 void test_display_progress() {
+  PanelRecovery panel;
+  for (unsigned i=0;i<500;++i) {
+    panel.progress(PanelRecovery::Dma);
+    assert(panel.request() && panel.start() && !panel.start());
+    panel.finish(false);
+    assert(!panel.request() && panel.state==PanelRecovery::Fault);
+    assert(panel.request(true) && panel.start());
+    panel.finish(true);
+    assert(panel.state==PanelRecovery::Restored);
+    panel.state=PanelRecovery::Running;
+    panel.frame();
+    assert(key_backoff(i,true)<=40 && key_backoff(i,false)<=200);
+  }
   DisplayWatch watch;
   TaskPulse display;
   for (const auto start : {0ULL, 0xfffffff0ULL}) {

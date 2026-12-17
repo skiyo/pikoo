@@ -121,6 +121,33 @@ void lcd147::prepare_standby() {
   if (!light.blank()) panel_fault = true;
 }
 
+static esp_err_t start_panel() {
+  // After the external reset, initialize the controller as in the board demo.
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x01, nullptr, 0),
+                      "display", "JD9853 software reset");
+  vTaskDelay(pdMS_TO_TICKS(20));
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0),
+                      "display", "JD9853 sleep out");
+  vTaskDelay(pdMS_TO_TICKS(100));
+  const uint8_t orientation = 0;
+  const uint8_t rgb565 = 0x55;
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x36, &orientation, 1),
+                      "display", "JD9853 scan order");
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x3a, &rgb565, 1),
+                      "display", "JD9853 pixel format");
+  for (const auto &command : jd9853_init) {
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, command.command,
+                                                  command.data, command.size),
+                        "display", "JD9853 initialization");
+    if (command.delay_ms)
+      vTaskDelay(pdMS_TO_TICKS(command.delay_ms));
+  }
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0),
+                      "display", "display on");
+  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x21, nullptr, 0),
+                      "display", "invert");
+  return esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
+}
 esp_err_t display_init() {
   if (panel_fault) return ESP_FAIL;
   auto config_backlight = [] {
@@ -167,26 +194,6 @@ esp_err_t display_init() {
   config.on_color_trans_done = color_done;
   ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &config, &io),
                       "display", "SPI panel");
-  // After the external reset, initialize the controller as in the board demo.
-  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x01, nullptr, 0),
-                      "display", "JD9853 software reset");
-  vTaskDelay(pdMS_TO_TICKS(20));
-  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x11, nullptr, 0),
-                      "display", "JD9853 sleep out");
-  vTaskDelay(pdMS_TO_TICKS(100));
-  const uint8_t orientation = 0;
-  const uint8_t rgb565 = 0x55;
-  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x36, &orientation, 1),
-                      "display", "JD9853 scan order");
-  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x3a, &rgb565, 1),
-                      "display", "JD9853 pixel format");
-  for (const auto &command : jd9853_init) {
-    ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, command.command,
-                                                  command.data, command.size),
-                        "display", "JD9853 initialization");
-    if (command.delay_ms)
-      vTaskDelay(pdMS_TO_TICKS(command.delay_ms));
-  }
   nvs_handle_t nvs;
   if (nvs_open("pikoo", NVS_READONLY, &nvs) == ESP_OK) {
     int32_t brightness;
@@ -195,11 +202,7 @@ esp_err_t display_init() {
       level = brightness;
     nvs_close(nvs);
   }
-  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0),
-                      "display", "display on");
-  ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(io, 0x21, nullptr, 0),
-                      "display", "invert");
-  return esp_lcd_panel_io_tx_param(io, 0x29, nullptr, 0);
+  return start_panel();
 }
 
 namespace lcd147 {
@@ -220,6 +223,27 @@ void isolate_display() {
   panel_fault = true;
   std::unique_lock<std::mutex> lock(light_mutex, std::try_to_lock);
   if (lock) light.blank();
+}
+bool recover_panel() {
+  if (!sent || !io || !strip) return false;
+  // If late, leave ownership with SPI. No reset, tx_param or buffer reuse
+  // is allowed until the original color completion was consumed.
+  if (quarantined && xSemaphoreTake(sent,pdMS_TO_TICKS(250))!=pdTRUE)
+    return false;
+  quarantined = false;
+  previous.reset();
+  {
+    std::lock_guard<std::mutex> guard(light_mutex);
+    if (!light.blank()) return false;
+  }
+  if (write(Panels[0].reset,true)!=ESP_OK) return false;
+  vTaskDelay(pdMS_TO_TICKS(20));
+  if (write(Panels[0].reset,false)!=ESP_OK) return false;
+  vTaskDelay(pdMS_TO_TICKS(50));
+  if (start_panel()!=ESP_OK) return false;
+  suspended=false;
+  panel_fault=false;
+  return true;
 }
 uint32_t backlight_errors() { return light.errors; }
 

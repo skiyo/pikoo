@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 
@@ -42,6 +43,42 @@ private:
   bool probing_ = false;
   uint64_t retry_at_ = 0;
 };
+
+// Only the renderer may leave quarantine. A watchdog or K2 requests a
+// probe, but can never release an in-flight DMA strip or create a second task.
+struct PanelRecovery {
+  enum Phase { Running, Sleeping, Waiting, Dma, Requested, Recovering, Restored, Fault };
+  std::atomic<Phase> state{Running};
+  std::atomic<bool> tried{false}, reopen{false};
+  bool request(bool manual=false) {
+    if (manual) reopen=true;
+    auto current=state.load();
+    while (current!=Requested && current!=Recovering && current!=Restored) {
+      if (tried && !manual) { state=Fault; return false; }
+      if (state.compare_exchange_weak(current,Requested)) return true;
+    }
+    return false;
+  }
+  bool start() {
+    Phase expected=Requested;
+    if (!state.compare_exchange_strong(expected,Recovering)) return false;
+    tried=true;
+    return true;
+  }
+  void finish(bool success) { state=success ? Restored : Fault; }
+  void progress(Phase next) {
+    auto prior=state.load();
+    while (prior<=Dma && !state.compare_exchange_weak(prior,next)) {}
+  }
+  bool pending() const {
+    auto current=state.load();
+    return current>=Requested && current<=Restored;
+  }
+  void frame() { tried=false; progress(Running); }
+};
+inline unsigned key_backoff(unsigned failures,bool engaged) {
+  return std::min(engaged ? 40u : 200u, 10u << std::min(failures,5u));
+}
 
 struct TaskHealth {
   TaskPulse capture, processing, playback, sender, display, live_rx, session;

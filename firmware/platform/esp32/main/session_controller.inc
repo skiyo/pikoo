@@ -198,8 +198,35 @@ void session_task(void *) {
       }
     }
 #if PIKOO_HAS_DISPLAY
+#if PIKOO_DRIVER_JD9853
+    if (panel_recovery.state==PanelRecovery::Restored) {
+#if PIKOO_HAS_CAMERA
+      auto current=photo_snapshot();
+      publish_photo(current.image,current.message,current.answer);
+#endif
+      review_after = check_at+600;
+      panel_recovery.state=PanelRecovery::Running;
+      panel_health=Health::Ready;
+      module_seen=true;
+      touch_ready=bool(PIKOO_HAS_TOUCH);
+      display_ready=true;
+      board::display_enable(display_enabled);
+      history.note(check_at,"display_recovered");
+      signal_display();
+#if PIKOO_HAS_CAMERA
+      if (panel_recovery.reopen.exchange(false) && photo_flow.stage()==PhotoStage::Idle)
+        open_viewfinder(check_at);
+#endif
+    } else if (panel_recovery.state==PanelRecovery::Fault &&
+               panel_health==Health::Recovering) {
+      panel_health=Health::Fault;
+      panel_recovery.reopen=false;
+      history.note(check_at,"display_isolated");
+    }
+#endif
     const auto display_check = display_watch.check(
-        health.display, check_at, (power.reasons() & PowerManager::Database) != 0);
+        health.display, check_at, (power.reasons() & PowerManager::Database) != 0 ||
+        pikoo::runtime::session_us.last.load()>20000);
     if (display_ready && display_check == DisplayWatch::Probe) {
       history.note(check_at, "display_late", int(power.reasons()));
       if (graphics_handle) xTaskNotifyGive(graphics_handle);
@@ -209,7 +236,7 @@ void session_task(void *) {
     if (display_ready && display_check == DisplayWatch::Stalled) {
       // Isolate the backlight independently of SPI and its DMA buffers.
 #if PIKOO_DRIVER_JD9853
-      board::lcd147::isolate_display();
+      display_fault();
 #endif
       display_ready = module_seen = touch_ready = false;
       panel_health = Health::Fault;

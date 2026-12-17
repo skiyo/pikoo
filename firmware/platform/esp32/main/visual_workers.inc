@@ -11,6 +11,7 @@ void park_page(unsigned refresh = 0, bool allow_dim = true) {
   uint64_t wait = refresh ? refresh : portMAX_DELAY;
   if (allow_dim && due && !reduced_light)
     wait = std::min(wait, due > at ? due - at : uint64_t(1));
+  panel_recovery.progress(PanelRecovery::Waiting);
   park(health.display,
        wait == portMAX_DELAY ? portMAX_DELAY : pdMS_TO_TICKS(wait));
 }
@@ -20,6 +21,26 @@ void graphics_task(void *) {
   while (true) {
     health.display.beat(now());
     auto started = now();
+#if PIKOO_DRIVER_JD9853
+    if (panel_recovery.start()) {
+      PowerManager::Lease panel(power,PowerManager::Display);
+      panel_health=Health::Recovering;
+      bool ok=true;
+#if PIKOO_HAS_TOUCH
+      ok=board::module_ack();
+#endif
+      ok=ok && board::lcd147::recover_panel();
+      panel_recovery.finish(ok);
+      signal_session();
+      park(health.display);
+      continue;
+    }
+    if (!display_ready && panel_recovery.state==PanelRecovery::Fault) {
+      park(health.display);
+      continue;
+    }
+    panel_recovery.progress(PanelRecovery::Running);
+#endif
     auto state = visual_state.load();
 #if PIKOO_HAS_CAMERA
     pikoo::camera::preview(photo_screen_ready() && board::lcd147::screen_visible() &&
@@ -79,6 +100,9 @@ void graphics_task(void *) {
     if (standby) {
 #if PIKOO_HAS_CAMERA
       camera_preview = false;
+#endif
+#if PIKOO_DRIVER_JD9853
+      panel_recovery.progress(PanelRecovery::Sleeping);
 #endif
       park(health.display);
       continue;
@@ -154,7 +178,11 @@ void graphics_task(void *) {
                                 usb_serial_jtag_is_connected()};
       const auto draw_panel = [](const board::lcd147::Scene &frame) {
         PowerManager::Lease panel(power, PowerManager::Display);
-        return board::lcd147::draw(frame);
+        panel_recovery.progress(PanelRecovery::Dma);
+        const bool ok=board::lcd147::draw(frame);
+        if (ok) panel_recovery.frame();
+        else panel_recovery.progress(PanelRecovery::Waiting);
+        return ok;
       };
       scene.strip_done = [] { health.display.beat(now()); };
       scene.level = input.level;

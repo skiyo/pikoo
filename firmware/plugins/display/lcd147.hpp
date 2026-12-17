@@ -341,6 +341,7 @@ void prepare_standby();
 bool panel_asleep();
 bool backlight_held_low();
 bool backlight_signal_high();
+bool recover_panel();
 void isolate_display();
 uint32_t backlight_errors();
 void suspend(bool sleeping);

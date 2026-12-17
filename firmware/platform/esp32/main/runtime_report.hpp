@@ -16,6 +16,10 @@ bool runtime_report(const char *cmd) {
     put("session_max_us",session_us.peak);
     put("receive_max_us",receive_max_us);
     put("key_max_us",key_us);
+#if PIKOO_DRIVER_JD9853
+    put("panel_phase",panel_recovery.state.load());
+    put("panel_retry",panel_recovery.tried.load());
+#endif
     put("reserved_mask",governor.active());
     put("deferred",deferred);
     put("admission_denials",governor.denied);
@@ -78,7 +82,6 @@ bool runtime_report(const char *cmd) {
     put("read_max_us",read_us.peak); put("write_max_us",write_us.peak);
     put("session_backlog",pending); put("drafts_waiting",drafts);
     put("jobs",storage_us.calls); put("failed",failed);
-    put("pending",pending); put("drafts",drafts);
   }
   printf("PIKOO_RUNTIME %s\n",pikoo::json(o.get()).c_str());
   return true;
