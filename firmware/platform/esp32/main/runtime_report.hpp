@@ -66,6 +66,10 @@ bool runtime_report(const char *cmd) {
       add("send_us",m.send); add("first_byte_us",m.first_byte); add("parse_us",m.parse);
     };
     net("live",live_net); net("vision",image_net); net("backend",backend_net);
+#if PIKOO_HAS_WIFI
+    put("wifi_save_failures",pikoo::wifi::promotion_errors());
+    put("wifi_order_pending",pikoo::wifi::promotion_pending());
+#endif
     put("denied",governor.denied);
   } else if (!strcmp(cmd,"camera stats")) {
 #if PIKOO_HAS_CAMERA

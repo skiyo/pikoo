@@ -16,7 +16,8 @@ void stop_vision(VisionStage outcome) {
   {
     std::lock_guard<std::mutex> lock(vision_mutex);
     if (vision_completed && outcome != VisionStage::Completed) ++vision_stale;
-    vision_token = vision_scope = 0;
+    vision_token = 0;
+    if (outcome!=VisionStage::Completed) vision_scope=0;
     vision_stage = outcome;
     vision_pending.reset();
     vision_completed.reset();
@@ -252,7 +253,7 @@ void dispatch_vision(uint64_t at) {
   const auto id = photo_flow.request();
   {
     std::lock_guard<std::mutex> lock(vision_mutex);
-    vision_scope = (uint64_t{1} << 63) | id;
+    if (!vision_scope) vision_scope = (uint64_t{1} << 63) | id;
     vision_token = id;
     vision_stage = VisionStage::Queued;
     vision_pending = VisionRequest{{photo_session, current.photo, id, photo_question, {}},

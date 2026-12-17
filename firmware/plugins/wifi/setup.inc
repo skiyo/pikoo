@@ -27,6 +27,7 @@ void close_hotspot() {
   setup = {};
   phone = false;
   setup_mode = false;
+  if (dirty_order && retries_left) retry_order_at=ms()+250;
 }
 bool open_hotspot(uint64_t now) {
   if (!hotspot)
@@ -89,6 +90,7 @@ void setup_tick(uint64_t now) {
     const bool lost = failed.exchange(false);
     if (valid || lost || now >= setup.testing_until) {
       setup.finish(book, valid && !lost ? setup.pending.ssid : std::string{}, now);
+      if (setup.complete) clear_order_retry();
       esp_wifi_disconnect();
       set_profile({});
       publish();
@@ -103,7 +105,11 @@ void setup_tick(uint64_t now) {
     return;
   }
   if (cmd->kind == Command::Forget)
-    setup.status = book.remove(cmd->profile.ssid) ? "removed" : "storage";
+  {
+    const bool saved=book.remove(cmd->profile.ssid);
+    if (saved) clear_order_retry();
+    setup.status=saved ? "removed" : "storage";
+  }
   else if (cmd->kind == Command::Join &&
            setup.begin(std::move(cmd->profile), now) &&
            !join(setup.pending))

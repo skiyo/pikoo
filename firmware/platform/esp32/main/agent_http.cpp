@@ -160,7 +160,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
              stage, unsigned(sent_bytes), transport_code,
              tunnel_status(transport), header_status);
   mbedtls_platform_zeroize(wire.data(), wire.size());
-  if (reusable && !image.data && current == r.token) {
+  if (reusable && (!image.data || reuse_image_) && current == r.token && scope == r.scope) {
     connection.transport = transport;
     connection.origin = host;
     connection.proxy_url = network.proxy_url;

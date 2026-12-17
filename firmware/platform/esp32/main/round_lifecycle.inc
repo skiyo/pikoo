@@ -45,6 +45,12 @@ void set_round_network(bool enabled) {
   round_network = enabled;
 #if PIKOO_HAS_WIFI
 #ifdef ESP_PLATFORM
+#if PIKOO_HAS_CAMERA
+  if (!enabled) {
+    vision_scope=0;
+    if (vision_handle) xTaskNotifyGive(vision_handle);
+  }
+#endif
   if (!enabled && close_on_sender) return;
 #endif
   apply_wifi();

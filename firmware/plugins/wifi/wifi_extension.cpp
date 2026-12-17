@@ -27,6 +27,29 @@ Profiles book;
 std::atomic<size_t> saved_count{0};
 std::atomic<bool> running{false}, has_ip{false}, setup_mode{false};
 std::atomic<bool> failed{false}, got_ip{false}, scan_done{false}, phone{false};
+std::atomic<uint32_t> promotion_failures{0};
+std::atomic<uint64_t> retry_order_at{0};
+std::atomic<bool> dirty_order{false};
+unsigned retries_left = 0;
+void clear_order_retry() {
+  retry_order_at = 0;
+  retries_left = 0;
+  dirty_order = false;
+}
+void record_roam(const WifiProfile &profile) {
+  // Only reorder an existing, just verified network. A failed save of
+  // new credentials from the phone must still leave the old list intact.
+  if (book.saved.front().ssid == profile.ssid) return;
+  if (book.remember(profile)) {
+    clear_order_retry();
+    return;
+  }
+  ++promotion_failures;
+  if (!prefer_network(book.saved, profile)) return;
+  dirty_order = true;
+  retries_left = 3;
+  retry_order_at = 0;
+}
 bool configured = false, event_loop_ready = false, sntp_initialized = false;
 esp_netif_t *station = nullptr;
 Disconnected on_disconnect = nullptr;
@@ -185,8 +208,7 @@ void station_tick(uint64_t now) {
         break;
       }
       phase = Phase::Online;
-      if (book.saved.front().ssid != attempts[current].ssid)
-        book.remember(attempts[current]);
+      record_roam(attempts[current]);
       attempts.clear();
     }
     break;
@@ -243,6 +265,7 @@ esp_err_t stop_radio() {
 } // namespace
 void initialize(WifiProfiles profiles, Save store) {
   std::lock_guard<std::mutex> lock(radio);
+  clear_order_retry();
   book = {std::move(profiles), store};
   saved_count = book.saved.size();
 }
@@ -300,8 +323,13 @@ esp_err_t set_enabled(bool enabled) {
     return ESP_ERR_INVALID_STATE;
   if (enabled == running)
     return ESP_OK;
-  if (!enabled)
-    return stop_radio();
+  if (!enabled) {
+    auto result = stop_radio();
+    if (result == ESP_OK && dirty_order && retries_left)
+      retry_order_at = ms()+250;
+    return result;
+  }
+  retry_order_at = 0;
   if (book.saved.empty())
     return ESP_ERR_INVALID_STATE;
   ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), Tag, "station mode");
@@ -315,12 +343,22 @@ esp_err_t set_enabled(bool enabled) {
     ESP_LOGW(Tag, "Could not initialize network time");
   return ESP_OK;
 }
+uint32_t promotion_errors() { return promotion_failures; }
+bool promotion_pending() { return dirty_order; }
+uint64_t promotion_deadline() { return retry_order_at; }
 void poll(uint64_t now) {
-  if (!running)
-    return;
+  if (!running && (!retry_order_at || now<retry_order_at)) return;
   std::lock_guard<std::mutex> lock(radio);
-  if (!running)
+  if (!running) {
+    if (!dirty_order || !retries_left || !retry_order_at || now<retry_order_at) return;
+    if (book.store && book.store(book.saved)) clear_order_retry();
+    else {
+      ++promotion_failures;
+      --retries_left;
+      retry_order_at = retries_left ? now+(retries_left==2 ? 1000 : 3000) : 0;
+    }
     return;
+  }
 #if PIKOO_WIFI_SETUP
   if (setup_mode) {
     setup_tick(now);
@@ -334,6 +372,7 @@ bool start_setup(uint64_t now) {
   std::lock_guard<std::mutex> lock(radio);
   if (!configured || running || setup_mode)
     return false;
+  retry_order_at = 0;
   if (open_hotspot(now))
     return true;
   close_hotspot();

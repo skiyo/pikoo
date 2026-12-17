@@ -4,7 +4,7 @@
 std::atomic<bool> backend_http{false};
 using Governor = pikoo::ResourceGovernor;
 Governor governor;
-std::atomic<bool> drop_idle_http{false};
+std::atomic<bool> drop_idle_http{false}, drop_idle_vision{false};
 pikoo::ResourceSnapshot available_resources() {
   constexpr auto caps = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
   constexpr auto dma = MALLOC_CAP_DMA | caps;
@@ -43,7 +43,10 @@ bool acquire_http(Governor::Client kind, uint64_t deadline,
       client.close();
 #if PIKOO_HAS_CAMERA
       ++vision_deferred;
-      if (kind == Governor::Vision) {
+      if (kind != Governor::Vision) {
+        drop_idle_vision=true;
+        if (vision_handle) xTaskNotifyGive(vision_handle);
+      } else {
         history.note(now(), "vision_ram", s.internal_free);
         history.note(now(), "vision_block", s.internal_largest);
         drop_idle_http = true;
@@ -60,8 +63,11 @@ bool acquire_http(Governor::Client kind, uint64_t deadline,
 #if PIKOO_HAS_CAMERA
 void vision_task(void *) {
   pikoo::HttpClient client;
+  client.allow_image_reuse(true);
   for (;;) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    ulTaskNotifyTake(pdTRUE, client.connected() ? pdMS_TO_TICKS(15000) : portMAX_DELAY);
+    if (drop_idle_vision.exchange(false) || !network_ready()) client.close();
+    else client.idle(vision_scope);
     VisionRequest job;
     {
       std::lock_guard<std::mutex> lock(vision_mutex);
@@ -80,6 +86,7 @@ void vision_task(void *) {
         if (vision_token == id) vision_stage = VisionStage::Encoding;
       }
       auto request = pikoo::vision_request(agent_config, id, job.deadline, result.question);
+      request.scope=vision_scope.load();
       if (request.token && job.image && vision_token == id) {
         auto reply = client.request(request, agent_config.network, vision_token,
             vision_scope, {job.image->jpeg.get(), job.image->bytes},

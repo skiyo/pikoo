@@ -148,6 +148,29 @@ void roam() {
   assert(set_enabled(false) == ESP_OK);
   standby();
 }
+void failed_promotion() {
+  initialize({{"Home","secret01"},{"Away","secret02"}},persist);
+  auto previous=commits;
+  auto failures=promotion_errors();
+  assert(set_enabled(true)==ESP_OK);
+  event(WIFI_EVENT_STA_DISCONNECTED); tick(); tick(170);
+  fake::visible={{"Away",WIFI_AUTH_WPA2_PSK,-55}};
+  event(WIFI_EVENT_SCAN_DONE); tick();
+  fake::linked={"Away",WIFI_AUTH_WPA2_PSK,-55};
+  fake::ip=true;
+  writable=false;
+  event(IP_EVENT_STA_GOT_IP); tick();
+  assert(connected() && promotion_pending() && promotion_errors()==failures+1);
+  tick(5000);
+  assert(!promotion_deadline() && commits==previous);
+  assert(set_enabled(false)==ESP_OK);
+  tick(251);
+  assert(promotion_errors()==failures+2 && !connected());
+  writable=true;
+  tick(1001);
+  assert(commits==previous+1 && !promotion_pending() && !promotion_deadline() &&
+         flash.front().ssid=="Away" && !running);
+}
 void phone_flow() {
   auto clocks = fake::clock_starts;
   auto joins = fake::joins.size();
@@ -355,6 +378,7 @@ int main() {
   qr_check();
   roam();
   phone_flow();
+  failed_promotion();
   recency();
   std::cout << "PASS: Wi-Fi roaming, verified LRU replacement, fail-closed "
                "phone provisioning, two QR "

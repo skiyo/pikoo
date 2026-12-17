@@ -328,6 +328,10 @@ void begin(bool replace_socket = true) {
   if (!governor.acquire(Governor::Live, available_resources())) {
     drop_idle_http = true;
     if (backend_handle) xTaskNotifyGive(backend_handle);
+#if PIKOO_HAS_CAMERA
+    drop_idle_vision=true;
+    if (vision_handle) xTaskNotifyGive(vision_handle);
+#endif
     history.finish(now(), "live_resources");
     net_down = true;
     active = true;

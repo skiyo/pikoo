@@ -69,6 +69,9 @@ static void wait_session() {
     if (deadline) delay = std::min(delay, deadline > at ? deadline - at : uint64_t(1));
   };
   if (at < 30000) until(30000);
+#if PIKOO_HAS_WIFI
+  until(pikoo::wifi::promotion_deadline());
+#endif
   until(family.context_deadline());
 #if PIKOO_LIBRARY
   if (shelf_open && library.until > at)
