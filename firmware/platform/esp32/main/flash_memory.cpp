@@ -128,6 +128,7 @@ bool mount(SqlMemory &db) {
          (nvs_set_u8(h, "schema", 3) == ESP_OK && nvs_commit(h) == ESP_OK);
 }
 void worker(void *) {
+  runtime::sqlite_task=xTaskGetCurrentTaskHandle();
   SqlMemory db;
   for (;;) {
     Job *job = nullptr;
@@ -135,13 +136,21 @@ void worker(void *) {
       continue;
     PowerManager::Lease lease(power, PowerManager::Database);
     if (!job) {
+      // An input, capture or new session can preempt a queued idle turn.
+      if (!runtime::maintenance_allowed) {
+        dirty = true;
+        if (auto owner = idle_owner.load()) xTaskNotifyGive(owner);
+        continue;
+      }
       if (healthy) {
         StoreOp q(db.pending() ? StoreOp::Drain : StoreOp::Compact);
+        const auto start = esp_timer_get_time();
         if (!db.run(q)) ++runtime::failed;
         else if (db.pending()) {
           dirty = true;
           if (auto owner = idle_owner.load()) xTaskNotifyGive(owner);
         }
+        if (q.mode==StoreOp::Drain) runtime::write_us.record(esp_timer_get_time()-start);
         runtime::drafts = db.pending();
       }
       continue;

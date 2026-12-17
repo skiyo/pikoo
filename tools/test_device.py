@@ -27,9 +27,12 @@ class DeviceSafetyTests(unittest.TestCase):
                     'rgb status', 'button check', 'display review', 'body {}', 'touch check']:
             self.assertTrue(monitor_control.supported(cmd))
         for cmd in ['files status', 'files list photos 5', 'memory tasks', 'memory tasks 5',
-                    'memory check', 'memory episodes 5', 'memory status', 'memory list', 'memory list 5', 'memory episodes',
+                    'memory check', 'memory check --deep', 'perf status', 'heap status', 'tasks status',
+                    'network stats', 'audio stats', 'camera stats', 'storage stats', 'memory episodes 5', 'memory status', 'memory list', 'memory list 5', 'memory episodes',
                     'memory search 月亮桥', 'memory forget ep_3', 'memory auto on', 'memory auto off']:
             self.assertTrue(monitor_control.supported(cmd))
+        self.assertTrue(monitor_control.diagnostic('PIKOO_RUNTIME {"session_steps":10}'))
+        self.assertGreaterEqual(monitor_control.wait_seconds('memory check --deep'), 60)
         self.assertGreater(monitor_control.wait_seconds('memory episodes'), 5)
         for cmd in ('agent memory {}', 'memory forget ep_3', 'memory auto on', 'memory auto off'):
             self.assertGreater(monitor_control.wait_seconds(cmd), 15)

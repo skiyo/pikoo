@@ -19,6 +19,7 @@ void play_local_audio(const std::string &b64) {
                                          pcm.size() * 2, mbedtls_base64_decode);
   pikoo::runtime::decode_us.record(esp_timer_get_time() - decode_started);
   if (!bytes) {
+    ++pikoo::runtime::decode_errors;
     fail_queue(4);
     return;
   }

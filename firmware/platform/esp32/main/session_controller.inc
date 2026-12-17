@@ -6,7 +6,7 @@
 static unsigned foreground_reasons(uint64_t at) {
   unsigned mask = 0;
   if (round_policy.phase() != RoundPhase::Standby || active || awake) mask |= PowerManager::Live;
-  if (round_network || backend_http || close_on_sender) mask |= PowerManager::Network;
+  if (round_network || backend_http || close_on_sender || radio_stop) mask |= PowerManager::Network;
   if (prompt_pending() || local_tone_active || diagnostic_tone || tone_request)
     mask |= PowerManager::Audio;
   if (at < camera_button_feedback_until || at < camera_hint_until)
@@ -58,7 +58,9 @@ static void wait_session() {
   if (!pending_records.empty() && !family.photo_pending() && photo_write_idle())
     archive_tick();
 #endif
-  if (!work && !family.busy() && !family.photo_pending()) pikoo::compact_when_idle();
+  pikoo::runtime::maintenance_allowed = !work && !wakes.pending() &&
+      !family.busy() && !family.photo_pending();
+  if (pikoo::runtime::maintenance_allowed) pikoo::compact_when_idle();
   if (work) {
     // Active streams still have short playback and transport deadlines.
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
@@ -166,6 +168,7 @@ void session_task(void *) {
 #endif
   while (true) {
     const auto loop_start_us = esp_timer_get_time();
+    pikoo::runtime::maintenance_allowed = false;
     ++session_steps;
     const auto check_at = now();
     health.session.beat(check_at);
@@ -178,7 +181,6 @@ void session_task(void *) {
         pikoo::abort_tunnel(tls_transport);
       }
     }
-    if (close_done.exchange(false) && !round_network && !close_on_sender) apply_wifi();
 #endif
     family.expire(check_at);
     family.pump();
@@ -190,9 +192,13 @@ void session_task(void *) {
 #endif
 #if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
     archive_tick();
+    pikoo::runtime::photo_backlog = pending_records.size();
 #endif
-    if (family_ready && !active && !awake && !family.busy() && !family.photo_pending())
-      pikoo::compact_when_idle();
+#if !PIKOO_CAMERA_COMPANION
+    pikoo::runtime::maintenance_allowed = family_ready && !active && !awake &&
+        !family.busy() && !family.photo_pending();
+    if (pikoo::runtime::maintenance_allowed) pikoo::compact_when_idle();
+#endif
     if (active && voice_connected && !net_down) {
       if (const auto reason = health.voice_stall(check_at)) {
         history.finish(check_at, reason);

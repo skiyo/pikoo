@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 namespace pikoo::runtime {
+inline std::atomic<bool> maintenance_allowed{false};
 struct Duration {
   std::atomic<uint32_t> last{0}, peak{0}, calls{0};
   void record(uint32_t value) {
@@ -12,12 +15,35 @@ struct Duration {
     while (old < value && !peak.compare_exchange_weak(old, value)) {}
   }
 };
-inline Duration session_us, storage_us, read_us, write_us, decode_us, frame_us;
+// Single producer per window. Percentiles are sampled on USB only.
+// A concurrent reader may see one newer observation at wraparound.
+struct Window : Duration {
+  std::array<std::atomic<uint32_t>,128> values{};
+  void record(uint32_t value) {
+    values[calls.load()%values.size()].store(value);
+    Duration::record(value);
+  }
+  uint32_t p99() const {
+    std::array<uint32_t,128> tmp{};
+    const auto n=std::min<size_t>(tmp.size(),calls.load());
+    if (!n) return 0;
+    for (size_t i=0;i<n;++i) tmp[i]=values[i].load();
+    auto rank=(n*99-1)/100;
+    std::nth_element(tmp.begin(),tmp.begin()+rank,tmp.begin()+n);
+    return tmp[rank];
+  }
+};
+inline Window session_us, key_dispatch_us, key_stop_us;
+inline Duration storage_us, read_us, write_us, decode_us, frame_us;
+inline std::atomic<void *> sqlite_task{nullptr};
+inline std::atomic<uint32_t> photo_backlog{0}, decode_errors{0}, retries{0};
+
 inline std::atomic<uint32_t> pending{0}, failed{0}, deferred{0}, local_gaps{0},
-    supply_gaps{0}, audio_ms{0}, audio_active{0}, key_us{0}, alloc_errors{0},
+    supply_gaps{0}, audio_ms{0}, audio_active{0}, alloc_errors{0},
     vision_ms{0}, vision_audio_ms{0}, drafts{0};
 struct Network {
   Duration dns, tcp, proxy_tls, tunnel, service_tls, send, first_byte, parse;
+  std::atomic<uint32_t> reused{0}, status{0}, errors{0};
 };
 inline Network live_net, image_net, backend_net;
 } // namespace pikoo::runtime

@@ -144,7 +144,8 @@ struct Record {
   Mark disk = Mark::None;
 } current_record;
 Mark photo_disk;
-std::deque<Record> pending_records;
+struct Pending { std::shared_ptr<const pikoo::Episode> entry; };
+std::deque<Pending> pending_records;
 void begin_record(uint32_t) { current_record = {}; }
 auto &family = store;
 #include "round_lifecycle.inc"
@@ -430,6 +431,18 @@ int main() {
   agent_config.live.url = "wss://fixture.invalid";
   agent_config.llm = {"openai_responses", "https://fixture.invalid", "", "fixture"};
   agent.configure(agent_config);
+  for (int i = 0; i < 500; ++i) {
+    open_viewfinder(++clock_ms);
+    camera_preview = true;
+    preview_frame_at = ++clock_ms;
+    take_photo(++clock_ms);
+    tick_photo(++clock_ms, false);
+    assert(photo_flow.stage() == PhotoStage::Review && photo_display.image);
+    std::weak_ptr<const void> image(photo_display.image);
+    reset_photo();
+    assert(photo_flow.stage() == PhotoStage::Idle && image.expired());
+    assert(!uploads && !round_network);
+  }
   // No shutter, upload or fallback page while a stalled camera is recovering.
   open_viewfinder(++clock_ms);
   camera_preview = true;
@@ -781,6 +794,6 @@ int main() {
   assert(!r.admit(true) && r.admit(false));
   r.largest = 3000;
   assert(!r.admit(false));
-  std::cout << "PASS: simulated 30-minute preview/review, both cold-start orders, "
+  std::cout << "PASS: 500 frame releases, simulated 30-minute preview/review, both cold-start orders, "
                "100 live shots, 100 stale replies, hangup, failure, consent, pressure and idle farewell\n";
 }

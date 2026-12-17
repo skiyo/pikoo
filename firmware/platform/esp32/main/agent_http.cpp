@@ -57,6 +57,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
 #ifdef ESP_PLATFORM
   measure_transport(transport, metrics);
 #endif
+  if (reused) ++metrics.reused;
   bool reusable = false;
   const char *stage = "connect";
   int transport_code = 0, header_status = 0;
@@ -154,6 +155,8 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
     }
     --active_;
   }
+  metrics.status = result.status;
+  if (current == r.token && (!result.status || result.status>=400)) ++metrics.errors;
   if (!result.status && current == r.token)
     ESP_LOGW("pikoo", "backend transport stage=%s sent=%u code=%d "
                       "proxy_http=%d header_http=%d",

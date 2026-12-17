@@ -121,10 +121,10 @@ void test(const S &path) {
     assert(photo_memory == Mark::Busy && photo_disk == Mark::Good);
     for (int tick = 0; tick < 6000; ++tick) archive_tick();
     assert(!transaction && !family.photo_pending() && pending_records.size() == 1);
-    const auto pending_uid = pending_records.front().entry.photo_uid;
+    const auto pending_uid = pending_records.front().entry->photo_uid;
     archive_observation(shot, e, 1000 + 86400000);
     assert(pending_records.size() == 1 && writes == 1 && !transaction);
-    assert(pending_records.front().entry.photo_uid == pending_uid);
+    assert(pending_records.front().entry->photo_uid == pending_uid);
     voice_open = false;
     archive_tick();
     settle();
@@ -495,6 +495,18 @@ void file_test(const S &root) {
   S jpeg(256*1024,'y');
   jpeg.replace(0,2,"\xff\xd8"); jpeg.replace(jpeg.size()-2,2,"\xff\xd9");
   assert(files.save(photo,jpeg) && files.read(photo,read) && jpeg==read);
+  for (unsigned i=1; i<1000; ++i) {
+    assert(files.save(photo, "\xff\xd8synthetic\xff\xd9"));
+  }
+  assert(files.begin() && files.list(true,0,out,count) && count==1000);
+  unsigned top=out.front().id;
+  probes=0;
+  for (unsigned offset=0; offset<1000; offset+=4) {
+    assert(files.list(true,offset,out,count) && count==1000);
+    assert(out.front().id==top-offset && out.size()>=4);
+  }
+  assert(probes <= 250*12);
+  puts("1,000 signed photo fixtures, 250 cached thumbnail pages passed");
   puts("1,000 files, tamper, key isolation, interrupted write, photo and "
        "deletion passed");
 }
@@ -815,6 +827,21 @@ static void deferred_test(const S &path) {
     assert(replied);
   }
   assert(store.episodes().size()==1);
+  int attempts=0;
+  bool confirmed=false;
+  store.submit([](auto &v){return v.call("uncertain","family_list",
+      R"({"operation":"add","group":"todo","entry":"umbrella"})");},
+      [&](auto &s){confirmed=s.find("error")==S::npos;});
+  assert(worker);
+  auto uncertain=std::move(worker);
+  worker={};
+  uncertain([&](StoreOp &op){
+    bool ok=db.run(op);
+    if (op.mode==StoreOp::Apply) {assert(ok);++attempts;return false;}
+    return ok;
+  });
+  store.pump();
+  assert(confirmed && attempts==1);
   row.progress="已完成火星观察";
   store.submit([row](auto &v) mutable {return v.put_episode(row)?S("ok"):S("error");},
       [](auto &s){assert(s=="ok");},true);

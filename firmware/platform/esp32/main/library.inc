@@ -625,8 +625,8 @@ void library_tick(uint64_t at) {
                  board::module_ack() && library.deletion) {
         if (std::any_of(pending_records.begin(), pending_records.end(),
                         [](const auto &r) {
-                          return r.entry.file_seal == library.selected.seal &&
-                                 r.entry.file_id == library.selected.id;
+                          return r.entry->file_seal == library.selected.seal &&
+                                 r.entry->file_id == library.selected.id;
                         })) {
           show_page(Page::Notice, "照片正在保存，请稍后再试", "x");
           return;

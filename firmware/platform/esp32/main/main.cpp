@@ -417,6 +417,7 @@ std::atomic<uint32_t> captured_samples{0}, processed_samples{0},
     uploaded_samples{0};
 std::atomic<float> processed_level{0};
 uint32_t boot_id;
+TaskHandle_t input_handle = nullptr, controls_handle = nullptr;
 TaskHandle_t session_handle = nullptr, graphics_handle = nullptr, rgb_handle = nullptr;
 #if PIKOO_DRIVER_JD9853
 void signal_display() {
@@ -710,6 +711,7 @@ std::string execute_body(const std::string &id, const std::string &name,
 // The following implementation units share this board's private state.
 // Include them once here, not as independent translation units. Pure policy,
 // diagnostics and liveness checks are also compiled by the host tests.
+#include "network_budget.hpp"
 #include "vision_worker.inc"
 #include "backend_worker.inc"
 // Keep isolation until the session task invalidates all pre-expiry events.
@@ -976,12 +978,12 @@ extern "C" void app_main() {
   if (!rgb_ready) health.fail(TaskHealth::Rgb);
 #endif
 #if PIKOO_HAS_BUTTON || PIKOO_HAS_TOUCH
-  if (xTaskCreatePinnedToCore(input_task, "inputs", 5120, nullptr, 9, nullptr, 0) != pdPASS) {
+  if (xTaskCreatePinnedToCore(input_task, "inputs", 5120, nullptr, 9, &input_handle, 0) != pdPASS) {
     health.fail(TaskHealth::Controls);
     button_ready = touch_ready = false;
   }
 #endif
-  if (xTaskCreatePinnedToCore(controls_task, "controls", 8192, nullptr, 9, nullptr,
+  if (xTaskCreatePinnedToCore(controls_task, "controls", 8192, nullptr, 9, &controls_handle,
                               0) != pdPASS) {
     // The application task already has 12 KiB. Keep USB diagnostic
     // access alive even when a separate controls stack cannot be allocated.

@@ -58,7 +58,7 @@ public:
               std::function<bool()> valid = {}, std::string key = {});
   void pump();
   bool accepts_photo(const Episode &, uint64_t policy) const;
-  void pending_photos(std::vector<Episode> photos) { previews_ = std::move(photos); }
+  void pending_photos(std::vector<std::shared_ptr<const Episode>> photos) { previews_ = std::move(photos); }
   bool attach(MemoryStore);
   bool load(const std::string &snapshot);
   std::string snapshot() const;
@@ -129,7 +129,7 @@ private:
   std::shared_ptr<Request> running_;
   uint64_t operation_id_ = 0, session_id_ = 0, revoked_all_ = 0;
   std::deque<std::pair<uint64_t, std::string>> revoked_;
-  std::vector<Episode> previews_;
+  std::vector<std::shared_ptr<const Episode>> previews_;
   mutable bool read_failed_ = false;
   bool cleared_ = false;
   void revoke(const std::string &);

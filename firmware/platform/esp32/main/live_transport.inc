@@ -117,7 +117,7 @@ void gate_off() {
 }
 // The sender owns client destruction until it publishes the close receipt.
 // Session forbids reuse of the globals (and radio teardown) in the meantime.
-std::atomic<bool> close_on_sender{false}, close_done{false};
+std::atomic<bool> close_on_sender{false}, radio_stop{false};
 [[maybe_unused]] bool graceful_close = false;
 std::mutex close_guard;
 std::atomic<bool> force_shutdown{false};

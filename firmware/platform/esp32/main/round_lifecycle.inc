@@ -51,7 +51,11 @@ void set_round_network(bool enabled) {
     if (vision_handle) xTaskNotifyGive(vision_handle);
   }
 #endif
-  if (!enabled && close_on_sender) return;
+  if (!enabled && sender_handle) {
+    radio_stop = true;
+    xTaskNotifyGive(sender_handle);
+    return;
+  }
 #endif
   apply_wifi();
 #endif

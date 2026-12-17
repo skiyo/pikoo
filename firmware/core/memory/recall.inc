@@ -169,7 +169,8 @@ std::string FamilyStore::recall(const std::string &user, bool offer,
                        offer, photos ? "photos" : "", yesterday);
   if (read_failed_) return "Memory temporarily unavailable. Do not infer that no record exists.";
   if (photos && !open_only && !offer) {
-    for (auto &e : previews_) {
+    for (const auto &photo : previews_) {
+      const auto &e = *photo;
       if (yesterday && (e.captured_at < yesterday || e.captured_at > yesterday+86399)) continue;
       hits.erase(std::remove_if(hits.begin(),hits.end(),[&](auto &r){
         return !e.photo_uid.empty() && e.photo_uid == r.photo_uid;

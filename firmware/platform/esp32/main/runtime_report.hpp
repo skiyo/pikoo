@@ -15,7 +15,13 @@ bool runtime_report(const char *cmd) {
     put("session_us",session_us.last);
     put("session_max_us",session_us.peak);
     put("receive_max_us",receive_max_us);
-    put("key_max_us",key_us);
+    put("session_p99_us",session_us.p99());
+    put("key_max_us",key_dispatch_us.peak);
+    put("key_p99_us",key_dispatch_us.p99());
+    put("key_stop_p99_us",key_stop_us.p99());
+    put("key_samples",key_dispatch_us.calls);
+    put("stop_samples",key_stop_us.calls);
+    put("sample_ms",uint32_t(now()));
 #if PIKOO_DRIVER_JD9853
     put("panel_phase",panel_recovery.state.load());
     put("panel_retry",panel_recovery.tried.load());
@@ -40,6 +46,16 @@ bool runtime_report(const char *cmd) {
     task("capture",capture_handle); task("process",process_handle);
     task("send",sender_handle); task("display",graphics_handle);
     task("backend",backend_handle);
+    task("inputs",input_handle);
+    task("usb",controls_handle);
+    task("sqlite",static_cast<TaskHandle_t>(sqlite_task.load()));
+#if PIKOO_HAS_SD
+    task("sd",sd_worker);
+#endif
+    task("rgb",rgb_handle);
+    put("session_parked",health.session.parked);
+    put("screen_parked",health.display.parked);
+    put("playback_parked",health.playback.parked);
 #if PIKOO_HAS_CAMERA
     task("vision",vision_handle);
 #endif
@@ -50,6 +66,7 @@ bool runtime_report(const char *cmd) {
     put("psram_free",s.psram_free); put("dma_failures",dma_failure_count());
     put("allocation_failures",alloc_errors);
   } else if (!strcmp(cmd,"audio stats")) {
+    put("decode_errors",decode_errors);
     put("buffer_ms",s.audio_buffer_ms); put("upload_frames",s.microphone_queue_depth);
     put("decode_max_us",decode_us.peak); put("queue_errors",audio_queue_errors);
     put("supply_gaps",supply_gaps); put("local_gaps",local_gaps);
@@ -61,6 +78,9 @@ bool runtime_report(const char *cmd) {
       auto add = [&](const char *key, Duration &d) {
         if (d.calls) cJSON_AddNumberToObject(node,key,d.last);
       };
+      cJSON_AddNumberToObject(node,"reused",m.reused.load());
+      cJSON_AddNumberToObject(node,"http_status",m.status.load());
+      cJSON_AddNumberToObject(node,"errors",m.errors.load());
       add("dns_us",m.dns); add("tcp_us",m.tcp); add("proxy_tls_us",m.proxy_tls);
       add("connect_us",m.tunnel); add("service_tls_us",m.service_tls);
       add("send_us",m.send); add("first_byte_us",m.first_byte); add("parse_us",m.parse);
@@ -85,6 +105,7 @@ bool runtime_report(const char *cmd) {
   } else {
     put("read_max_us",read_us.peak); put("write_max_us",write_us.peak);
     put("session_backlog",pending); put("drafts_waiting",drafts);
+    put("photo_backlog",photo_backlog);
     put("jobs",storage_us.calls); put("failed",failed);
   }
   printf("PIKOO_RUNTIME %s\n",pikoo::json(o.get()).c_str());

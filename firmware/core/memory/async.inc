@@ -9,6 +9,7 @@ struct FamilyStore::Request {
   std::unique_ptr<FamilyStore> view;
   std::string result;
   bool automatic = false;
+  unsigned prior_errors = 0;
   uint64_t prior_policy = 0;
   std::atomic<StorageResult> status{StorageResult::Pending};
 };
@@ -61,7 +62,7 @@ void FamilyStore::pump() {
     if (v.data_) data_ = std::move(v.data_);
     if (v.suppress_ && r->ticket.session_id==session_id_) suppress_ = true;
     revision_ += v.revision_ - r->ticket.revision;
-    save_errors += v.save_errors;
+    save_errors += v.save_errors - r->prior_errors;
     if (v.revoked_all_ > r->prior_policy) revoked_all_ = ++photo_policy_;
     for (auto &item : v.revoked_) revoke(item.second);
     if (r->ticket.session_id == session_id_) {
@@ -86,6 +87,10 @@ void FamilyStore::pump() {
     if (!v.data_) { r->done(error("storage_failed")); continue; }
     v.revision_ = revision_;
     v.photo_policy_ = r->prior_policy = photo_policy_;
+    v.save_errors = r->prior_errors = save_errors;
+    v.summaries = summaries;
+    v.summary_errors = summary_errors;
+    v.summary_busy = summary_busy;
     v.offered_ = offered_;
     v.suppress_ = suppress_;
     v.timezone_ = timezone_;
@@ -103,13 +108,29 @@ void FamilyStore::pump() {
         op.staged = automatic && op.mode == StoreOp::Apply;
         if (view.read_failed_ && op.mode == StoreOp::Apply) return false;
         bool ok = run(op);
+        // A lost acknowledgement is not permission to replay an operation.
+        // Only accept a matching new durable receipt AND expected header.
+        if (!ok && op.mode == StoreOp::Apply && !op.staged) {
+          auto after = parse(op.base), before = parse(op.previous);
+          auto calls = field(after.get(), "calls");
+          auto n = cJSON_GetArraySize(calls);
+          auto last = n ? cJSON_GetArrayItem(calls, n-1) : nullptr;
+          const auto id = text(last, "id");
+          if (!id.empty() && !by_id(field(before.get(), "calls"), id)) {
+            StoreOp probe(StoreOp::Base);
+            if (run(probe)) {
+              auto actual = parse(probe.base);
+              ok = cJSON_Compare(actual.get(), after.get(), true);
+            }
+          }
+        }
         if (!ok && op.mode != StoreOp::Apply) view.read_failed_=true;
         return ok;
       };
       r->result = r->work(view);
       view.storage_ = {};
       if (view.read_failed_) r->result = error("storage_failed");
-      r->status = view.read_failed_ || view.save_errors ? StorageResult::Failed :
+      r->status = view.read_failed_ || view.save_errors != r->prior_errors ? StorageResult::Failed :
           (r->automatic ? StorageResult::Staged : StorageResult::Committed);
     })) {
       running_.reset();

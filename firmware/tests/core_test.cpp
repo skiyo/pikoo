@@ -1,3 +1,4 @@
+#include "../platform/esp32/main/runtime_metrics.hpp"
 #include "pikoo_resources.hpp"
 #include "pikoo_core.hpp"
 #include "pikoo_button.hpp"
@@ -9,6 +10,12 @@
 #include <cassert>
 #include <iostream>
 int main() {
+  {
+    pikoo::runtime::Window w;
+    assert(!w.p99());
+    for (unsigned i=1;i<=256;++i) w.record(i);
+    assert(w.p99()==255 && w.peak==256);
+  }
   {
     using G = pikoo::ResourceGovernor;
     G g;

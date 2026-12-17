@@ -12,7 +12,17 @@ struct PhotoRecord {
   uint64_t policy = 0, captured_ms = 0;
 };
 PhotoRecord current_record;
-std::deque<PhotoRecord> pending_records;
+// The SQLite worker may still be reading the previous snapshot. Only the
+// matching SD receipt replaces an entry, without mutating the shared view.
+struct PendingPhoto {
+  uint32_t token;
+  unsigned card;
+  std::shared_ptr<const pikoo::Episode> entry;
+  Mark disk;
+  uint64_t policy;
+};
+std::deque<PendingPhoto> pending_records;
+void update_previews();
 void begin_record(uint32_t token, uint64_t captured_ms = 0) {
   current_record = {};
   current_record.token = token;
@@ -58,8 +68,19 @@ void saved_original(const MediaJob &job) {
     }
   };
   apply(current_record);
-  for (auto &r : pending_records)
-    apply(r);
+  for (auto &r : pending_records) {
+    if (r.token != job.token || r.disk != Mark::Busy || r.card != job.generation)
+      continue;
+    r.disk = job.ok ? Mark::Good : Mark::Failed;
+    if (job.ok) {
+      auto updated = std::make_shared<pikoo::Episode>(*r.entry);
+      updated->file_id = job.file.id;
+      updated->file_seal = job.file.seal;
+      r.entry = std::move(updated);
+      update_previews();
+    }
+    break;
+  }
   if (job.token == current_record.token) {
     photo_disk = current_record.disk;
     signal_display();
@@ -68,9 +89,10 @@ void saved_original(const MediaJob &job) {
 #endif
 
 void update_previews() {
-  std::vector<pikoo::Episode> entries;
+  std::vector<std::shared_ptr<const pikoo::Episode>> entries;
+  entries.reserve(pending_records.size());
   for (auto &r : pending_records)
-    if (family.accepts_photo(r.entry,r.policy)) entries.push_back(r.entry);
+    if (family.accepts_photo(*r.entry,r.policy)) entries.push_back(r.entry);
   family.pending_photos(std::move(entries));
 }
 void archive_tick() {
@@ -92,8 +114,9 @@ void archive_tick() {
     } else {
       if (family.busy() || !photo_write_idle()) return;
       pikoo::StoreOp op(pikoo::StoreOp::Apply);
-      if (family_ready && family.accepts_photo(r.entry,r.policy) &&
-          family.stage_photo(r.entry, op)) {
+      auto candidate = *r.entry;
+      if (family_ready && family.accepts_photo(candidate, r.policy) &&
+          family.stage_photo(candidate, op)) {
         if (pikoo::queue_photo_memory(std::move(op)))
           return;
         family.finish_photo(false);
@@ -123,30 +146,28 @@ void archive_observation(const PhotoDisplay &shot,
     return;
   // Re-analysing a signed file during the same call supersedes its
   // uncommitted observation. Never replace the transaction in flight.
+  auto superseded = pending_records.end();
   if (r.disk == Mark::Good && r.entry.file_id && !r.entry.file_seal.empty()) {
     for (auto it = pending_records.begin(); it != pending_records.end(); ++it) {
       if (it == pending_records.begin() && family.photo_pending()) continue;
-      if (it->entry.file_id == r.entry.file_id &&
-          it->entry.file_seal == r.entry.file_seal) {
-        if (it->policy == r.policy) r.entry.photo_uid = it->entry.photo_uid;
-        pending_records.erase(it);
+      if (it->entry->file_id == r.entry.file_id &&
+          it->entry->file_seal == r.entry.file_seal) {
+        if (it->policy == r.policy) r.entry.photo_uid = it->entry->photo_uid;
+        superseded = it;
         break;
       }
     }
   }
   auto bytes = [](const pikoo::Episode &e) {
-    size_t n = sizeof(e) + e.id.size() + e.title.size() + e.goal.size() +
-      e.summary.size()+e.description.size()+e.progress.size()+e.status.size()+128;
-    for (auto list : {&e.tags,&e.characters})
-      for (auto &s : *list) n += sizeof(s)+s.size();
+    size_t n = sizeof(e) + sizeof(PendingPhoto) + 160; // UID, seal, control block
+    for (auto s : {&e.id, &e.title, &e.goal, &e.summary, &e.description, &e.progress, &e.status})
+      n += s->capacity() + 1;
+    for (auto list : {&e.tags, &e.characters}) {
+      n += list->capacity() * sizeof(std::string);
+      for (auto &s : *list) n += s.capacity() + 1;
+    }
     return n;
   };
-  size_t total = bytes(details);
-  for (auto &item : pending_records) total += bytes(item.entry);
-  if (!family_ready || pending_records.size() >= 32 || total > 128*1024) {
-    photo_memory = Mark::Failed;
-    return;
-  }
   auto &entry = r.entry;
   // A cold offline shutter may precede the first SNTP synchronization.
   // Backdate only new shots from this boot, never a reopened album image.
@@ -164,8 +185,19 @@ void archive_observation(const PhotoDisplay &shot,
   entry.tags = details.tags;
   entry.characters = details.characters;
   entry.status = "completed";
+  auto snapshot = std::make_shared<const pikoo::Episode>(entry);
+  size_t total = bytes(*snapshot);
+  for (auto it = pending_records.begin(); it != pending_records.end(); ++it)
+    if (it != superseded) total += bytes(*it->entry);
+  if (!family_ready || (pending_records.size() >= 32 && superseded == pending_records.end()) ||
+      total > 128 * 1024) {
+    photo_memory = Mark::Failed;
+    signal_display();
+    return;
+  }
+  if (superseded != pending_records.end()) pending_records.erase(superseded);
   photo_memory = Mark::Busy;
-  pending_records.push_back(r);
+  pending_records.push_back({r.token, r.card, std::move(snapshot), r.disk, r.policy});
   update_previews();
   archive_tick();
 }

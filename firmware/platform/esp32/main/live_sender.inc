@@ -25,10 +25,18 @@
       PowerManager::Lease lease(power,PowerManager::Network);
       release_socket();
       close_on_sender = false;
-      close_done = true;
       signal_session();
       continue;
     }
+#if PIKOO_HAS_WIFI
+    if (radio_stop.exchange(false)) {
+      PowerManager::Lease lease(power, PowerManager::Network);
+      // The policy function rechecks round_network under wifi_policy_mutex.
+      if (!round_network) apply_wifi();
+      signal_session();
+      continue;
+    }
+#endif
 #endif
     // Explicit USB-only fault injection. Never enabled by normal interaction.
     if (tx_hold_requested.exchange(false) && tx_enabled) {

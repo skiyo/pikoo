@@ -380,6 +380,7 @@ void input_task(void *) {
 #endif
         }
         if (ev.event == Event::Voice && conversation_key_ready) {
+          const auto key_started=esp_timer_get_time();
           last_key_action = "K1.hold";
           history.note(at, "K1_hold", ev.duration);
           // An explicit hangup takes precedence over queued wakes and is
@@ -393,6 +394,7 @@ void input_task(void *) {
             signal_session();
             board::silence();
             (void)sync_capture();
+            pikoo::runtime::key_stop_us.record(esp_timer_get_time()-key_started);
           } else
             post_wake({Source::K1, stream_epoch, at, 0, 0, ev.duration});
         } else if (ev.event == Event::Camera && camera_key_ready) {
@@ -422,6 +424,11 @@ void input_task(void *) {
           accept_key = true;
           last_key_action = "K3.short";
           history.note(at, "K3_short", ev.duration);
+        }
+        if (ev.event==Event::Voice || ev.event==Event::Camera) {
+          const auto overdue=ev.duration>1000 ? ev.duration-1000 : 0;
+          pikoo::runtime::key_dispatch_us.record(overdue*1000+
+              uint32_t(esp_timer_get_time()-int64_t(at*1000)));
         }
       }
     }
