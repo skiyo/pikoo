@@ -20,6 +20,7 @@ struct StoreOp {
     Episodes,
     Statistics,
     Check,
+    QuickCheck,
     Apply,
     Export,
     Restore,

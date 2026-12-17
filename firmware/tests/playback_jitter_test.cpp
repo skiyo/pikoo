@@ -1,3 +1,4 @@
+#include "pikoo_audio_frames.hpp"
 #include "pikoo_core.hpp"
 #include <cassert>
 #include <iostream>
@@ -40,7 +41,28 @@ Result replay(size_t prefill,uint64_t max_wait) {
   return result;
 }
 }
+static void audio_limits() {
+  pikoo::PlaybackActivity activity;
+  for (int i = 0; i < 5000; ++i) activity.mark();
+  assert(activity.consume() && !activity.consume());
+  std::vector<int16_t> pcm(65536 * 3 / 8);
+  auto decode = [](unsigned char *, size_t space, size_t *written,
+                   const unsigned char *data, size_t count) {
+    if (count > 4096 || space < count / 4 * 3 || *data == '!') return -1;
+    *written = count / 4 * 3;
+    return 0;
+  };
+  auto bytes = [&](const std::string &s) {
+    return pikoo::decode_audio(s, 65536, pcm.data(), pcm.size()*2, decode);
+  };
+  for (unsigned k = 60; k <= 64; ++k)
+    assert(bytes(std::string(k*1024, 'A')) == k*768);
+  assert(!bytes(std::string(65540, 'A')));
+  assert(!bytes(std::string(4096, 'A') + "!AAA"));
+  assert(!bytes("AAAA") && !bytes("AAAAA"));
+}
 int main() {
+  audio_limits();
   const auto previous=replay(12000,600);
   const auto fixed=replay(pikoo::Playback::InitialSamples,pikoo::Playback::MaxInitialWaitMs);
   assert(previous.first_ms==600&&previous.starved_ms>=200);

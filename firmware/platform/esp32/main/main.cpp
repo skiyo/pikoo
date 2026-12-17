@@ -84,6 +84,7 @@
 #if PIKOO_HAS_WIFI
 #include "wifi_extension.hpp"
 #endif
+#include "pikoo_audio_frames.hpp"
 #include "pikoo_continuous.hpp"
 #include <atomic>
 #include <cstdarg>
@@ -153,8 +154,9 @@ pikoo::FamilyStore family([](const std::string &value) {
 });
 std::atomic<bool> continuous_audio{false};
 std::atomic<bool> voice_connected{false};
-std::mutex play_mutex, in_mutex, out_mutex, tx_mutex, tx_io_mutex;
-std::deque<std::string> incoming, outgoing;
+std::mutex play_mutex, in_mutex, tx_mutex, tx_io_mutex;
+std::deque<std::string> incoming;
+pikoo::PlaybackActivity playback_activity;
 struct ControlMessage {
   uint32_t connection;
   std::string json;
@@ -400,7 +402,7 @@ std::string device_id;
 uint64_t next_retry = 0, connecting_at = 0;
 unsigned retries = 0;
 std::atomic<uint32_t> serial{0};
-bool active = false;
+std::atomic<bool> active{false};
 std::atomic<State> visual_state{State::Idle};
 std::atomic<uint32_t> upload_count{0}, reconnect_count{0};
 std::atomic<uint32_t> received_audio_count{0};

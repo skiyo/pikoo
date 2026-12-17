@@ -9,15 +9,14 @@ void play_local_audio(const std::string &b64) {
       (narration == Narration::Photo && !agent.observation_accepted())) return;
 #endif
 #endif
-  if (!session.ready || !active || muted || b64.size() > 60 * 1024)
-    return;
-  std::vector<int16_t> pcm((b64.size() * 3 / 4 + 4) / 2);
-  size_t bytes = 0;
-  if (mbedtls_base64_decode(reinterpret_cast<unsigned char *>(pcm.data()),
-                            pcm.size() * 2, &bytes,
-                            reinterpret_cast<const unsigned char *>(b64.data()),
-                            b64.size()) != 0 ||
-      bytes % 2) {
+  if (!session.ready || !active || muted) return;
+  constexpr auto limit = pikoo::LiveAgent::MessageLimit;
+  // Session-owned ingress scratch, reused across messages. Avoid a vector
+  // allocation on every delta. The playback queue owns all retained samples.
+  static std::vector<int16_t> pcm(limit * 3 / 8);
+  const size_t bytes = pikoo::decode_audio(b64, limit, pcm.data(),
+                                         pcm.size() * 2, mbedtls_base64_decode);
+  if (!bytes) {
     fail_queue(4);
     return;
   }
@@ -290,7 +289,7 @@ void play_round_prompt(uint32_t request) {
                    "audio first block queued samples=%u rate=%u prefill_ms=%u",
                    unsigned(chunk.pcm.size()), chunk.sample_rate,
                    unsigned(prefetched * 1000 / chunk.sample_rate));
-          receipt("playback.started", chunk.id);
+          playback_activity.mark();
           started = false;
         }
       }
@@ -319,8 +318,7 @@ void play_round_prompt(uint32_t request) {
         playback.drained(p.id, p.samples, p.epoch);
         pending.pop_front();
       }
-      for (const auto &id : playback.completed())
-        receipt("playback.ended", id);
+      if (!playback.completed().empty()) playback_activity.mark();
       if (playback.exhausted())
         fail_queue(7);
     }

@@ -351,8 +351,8 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
 }
 
 std::string FamilyStore::maintenance(const std::string &cmd) {
-  if (storage_ && (cmd == "status" || cmd == "check")) {
-    StoreOp q(cmd == "check" ? StoreOp::Check : StoreOp::Statistics);
+  if (storage_ && (cmd == "status" || cmd == "check" || cmd == "check --deep")) {
+    StoreOp q(cmd == "status" ? StoreOp::Statistics : StoreOp::Check);
     if (!storage_(q))
       return error("storage_failed");
     auto o = object();

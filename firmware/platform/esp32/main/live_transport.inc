@@ -95,24 +95,12 @@ bool send_wire(const std::string &s, uint32_t connection,
   }
   return false;
 }
-void receipt(const char *type, const std::string &id) {
-  std::lock_guard<std::mutex> lock(out_mutex);
-  auto o = cJSON_CreateObject();
-  cJSON_AddStringToObject(o, "type", type);
-  cJSON_AddStringToObject(o, "responseId", id.c_str());
-  if (outgoing.size() < 64)
-    outgoing.push_back(stringify(o));
-  else
-    fail_queue(1);
-}
 void clear_audio(bool notify) {
   std::lock_guard<std::mutex> lock(play_mutex);
   board::silence();
   tone_request = false;
   tone_complete = false;
-  for (auto &id : playback.cancel())
-    if (notify)
-      receipt("playback.cancelled", id);
+  if (!playback.cancel().empty() && notify) playback_activity.mark();
 }
 void gate_off() {
 #if PIKOO_CAMERA_COMPANION
@@ -217,10 +205,7 @@ void end_socket() {
     std::lock_guard<std::mutex> l(play_mutex);
     playback.reset();
   }
-  {
-    std::lock_guard<std::mutex> l(out_mutex);
-    outgoing.clear();
-  }
+  playback_activity.consume();
   transport_stop_max_us =
       std::max(transport_stop_max_us.load(),
                uint32_t(esp_timer_get_time() - stopping_at));

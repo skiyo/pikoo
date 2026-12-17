@@ -711,12 +711,35 @@ static void flash_page_test() {
 }
 
 
+static void damaged_record(const S &path) {
+  {
+    SqlMemory db;
+    assert(db.open(path.c_str(), true));
+    FamilyStore f(nullptr);
+    assert(f.attach([&](StoreOp &q) { return db.run(q); }));
+    assert(f.call("demo", "memory_save", R"({"value":"蓝色"})").find(
+               "\"saved\":true") != S::npos);
+    assert(f.maintenance("check --deep").find("\"ok\":true") != S::npos);
+  }
+  sqlite3 *raw = nullptr;
+  assert(sqlite3_open(path.c_str(), &raw) == SQLITE_OK);
+  assert(sqlite3_exec(raw, "UPDATE memories SET payload='{}'", nullptr,
+                      nullptr, nullptr) == SQLITE_OK);
+  sqlite3_close(raw);
+  SqlMemory db;
+  assert(db.open(path.c_str(), false)); // boot only checks the physical DB
+  StoreOp check(StoreOp::Check), backup(StoreOp::Export);
+  assert(!db.run(check) && !db.run(backup) && backup.base.empty());
+  puts("Semantic corruption rejected by deep check and backup");
+}
+
 int main(int argc, char **argv) {
   if (argc == 4 && S(argv[1]) == "--interrupt")
     interrupted_writer(argv[2], std::atoi(argv[3]));
   assert(argc == 2);
   flash_page_test();
   auto dir = S(argv[1]);
+  damaged_record(dir + "/invalid.db");
   fixture::test(dir + "/pictures.db");
   task_test(dir);
   budget_test(dir + "/budget.db");

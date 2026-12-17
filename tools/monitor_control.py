@@ -32,7 +32,7 @@ def registered_socket(port):
 
 commands={'status','power status','power stats','session trace','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270'}
 commands.update({'eyes freeze','eyes resume'})
-commands.update({'files status','files enable','files off','files list','memory check','memory tasks','memory status','memory list','memory episodes','memory auto on','memory auto off'})
+commands.update({'files status','files enable','files off','files list','memory check','memory check --deep','memory tasks','memory status','memory list','memory episodes','memory auto on','memory auto off'})
 commands.update(f'volume {db}' for db in range(-50,1))
 
 commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
@@ -62,7 +62,7 @@ def wait_seconds(value):
         return 63
     if value == 'touch trace':
         return 33
-    if value == 'memory check':
+    if value in ('memory check', 'memory check --deep'):
         return 65
     if value.startswith(('agent memory ', 'memory forget ', 'memory auto ')):
         return 20  # 15 s for a FULL-sync commit plus the serial receipt.

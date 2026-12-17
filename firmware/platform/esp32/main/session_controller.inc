@@ -437,16 +437,7 @@ void session_task(void *) {
           receive_max_us = std::max(receive_max_us.load(),
                                     uint32_t(esp_timer_get_time() - started));
         });
-    {
-      std::deque<std::string> receipts;
-      {
-        std::lock_guard<std::mutex> lock(out_mutex);
-        receipts.swap(outgoing);
-      }
-      for (auto &s : receipts) {
-        if (pikoo::parse(s)) session.last_activity = now();
-      }
-    }
+    if (playback_activity.consume()) session.last_activity = now();
     session.last_activity = std::max(session.last_activity, speech_at.load());
     if (session.ready && uploading && !net_down
 #if PIKOO_CAMERA_COMPANION

@@ -4,6 +4,7 @@
 #include <cstring>
 #include <ctime>
 #include <sqlite3.h>
+#include <set>
 
 namespace pikoo {
 namespace {
@@ -241,6 +242,68 @@ bool header_ok(const S &raw) {
         return false;
   return true;
 }
+// Maintenance and backup use the same bounded validation as restore.
+// Do not build a database-sized JSON tree, even during a USB export.
+bool validate_snapshot(sqlite3 *db, S *backup) {
+  S header;
+  if (scalar(db, "PRAGMA quick_check") != "ok" || !base(db, header) ||
+      !header_ok(header))
+    return false;
+  auto root = parse(header);
+  const int seq = field(root.get(), "sequence")->valueint;
+  // Verify derived tables in both directions. NULL comparisons must fail closed.
+  if (number(db, R"SQL(SELECT count(*) FROM (
+      SELECT id FROM topics WHERE id NOT IN (SELECT id FROM episodes)
+      UNION ALL SELECT id FROM record_tags
+        WHERE id NOT IN (SELECT id FROM episodes UNION ALL SELECT id FROM memories)
+           OR tag NOT IN (SELECT tag FROM tags)
+      UNION ALL SELECT tag FROM tags WHERE tag NOT IN (SELECT tag FROM record_tags)
+      UNION ALL SELECT id FROM memories WHERE kind='experience' AND
+        NOT EXISTS(SELECT 1 FROM episodes e WHERE e.id=json_extract(memories.payload,'$.key'))
+      UNION ALL SELECT id FROM episodes GROUP BY json_extract(payload,'$.photo_uid')
+        HAVING json_extract(payload,'$.photo_uid') IS NOT NULL AND count(*)>1
+      UNION ALL SELECT id FROM episodes GROUP BY json_extract(payload,'$.file_seal')
+        HAVING json_extract(payload,'$.file_seal') IS NOT NULL AND count(*)>1
+    ))SQL") != 0)
+    return false;
+  S stream;
+  if (backup) stream = "PIKOO3\n" + header + "\n";
+  size_t size = 8 + header.size();
+  Stmt rows(db, R"SQL(SELECT id,seq,kind,'',payload,0 FROM memories UNION ALL
+                       SELECT id,seq,goal,state,payload,
+                         (SELECT sessions FROM topics t WHERE t.id=e.id) FROM episodes e)SQL");
+  int rc;
+  while ((rc = rows.step()) == SQLITE_ROW) {
+    const auto row = rows.col(4);
+    if (!validate_store_row(row, seq) || row.find('\n') != S::npos ||
+        (size += row.size() + 1) > Op::TransferLimit)
+      return false;
+    auto data = parse(row);
+    auto id = text(data.get(), "id");
+    const bool episode = id.rfind("ep_", 0) == 0;
+    const auto n = field(data.get(), "seq"), sessions = field(data.get(), "sessions");
+    if (rows.col() != id || !n || n->valueint != sqlite3_column_int64(rows.p, 1) ||
+        rows.col(2) != text(data.get(), episode ? "goal" : "type") ||
+        rows.col(3) != text(data.get(), "status") ||
+        (episode && (!sessions || sessions->valueint != sqlite3_column_int(rows.p, 5))))
+      return false;
+    std::set<S> expected;
+    for (auto k : {"tags", "characters"}) {
+      auto a = field(data.get(), k);
+      for (auto t = a ? a->child : nullptr; t; t = t->next)
+        expected.insert(t->valuestring);
+    }
+    Stmt tags(db, "SELECT tag FROM record_tags WHERE id=?", {id});
+    int step;
+    while ((step = tags.step()) == SQLITE_ROW)
+      if (!expected.erase(tags.col())) return false;
+    if (step != SQLITE_DONE || !expected.empty()) return false;
+    if (backup) stream += row + "\n";
+  }
+  if (rc != SQLITE_DONE) return false;
+  if (backup) backup->swap(stream);
+  return true;
+}
 } // namespace
 
 SqlMemory::~SqlMemory() {
@@ -268,7 +331,7 @@ bool SqlMemory::open(const char *path, bool initialize, const S &legacy) {
     if (!load_backup(legacy, true))
       return false;
   }
-  Op check(Op::Check);
+  Op check(Op::QuickCheck);
   return number(db_, "PRAGMA user_version") == 3 && run(check) &&
          exec(db_, "CREATE UNIQUE INDEX IF NOT EXISTS photo_uid ON episodes("
                    "json_extract(payload,'$.photo_uid')) WHERE "
@@ -575,23 +638,10 @@ bool SqlMemory::run(Op &q) {
     return maintain();
   case Op::Restore:
     return load_backup(q.base, false);
-  case Op::Export: {
-    S header;
-    if (!base(db_, header) || !header_ok(header))
-      return false;
-    q.base = "PIKOO3\n" + header + "\n";
-    Stmt rows(
-        db_,
-        "SELECT payload FROM memories UNION ALL SELECT payload FROM episodes");
-    int rc;
-    while ((rc = rows.step()) == SQLITE_ROW) {
-      auto row = rows.col();
-      if (row.empty() || q.base.size() + row.size() + 1 > Op::TransferLimit)
-        return false;
-      q.base += row + "\n";
-    }
-    return rc == SQLITE_DONE;
-  }
+  case Op::Export:
+    q.base.clear();
+    return validate_snapshot(db_, &q.base);
+  case Op::QuickCheck:
   case Op::Statistics:
   case Op::Check: {
     q.bytes = used(db_);
@@ -601,6 +651,7 @@ bool SqlMemory::run(Op &q) {
       return false;
     if (q.mode == Op::Statistics)
       return true;
+    if (q.mode == Op::Check) return validate_snapshot(db_, nullptr);
     S header;
     return scalar(db_, "PRAGMA quick_check") == "ok" && base(db_, header) &&
            header_ok(header);
