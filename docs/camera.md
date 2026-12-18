@@ -12,7 +12,7 @@ Tap the white circle or K3 to take a picture. The left side shows the whole imag
 
 **Analysis may incur vision and Live charges.** Inspect the background. Tap the green **✓** or press **K3** again to send one JPEG and the relevant question. Successful recognition also attempts to save the file on an [authorized SD card](files.md) and write an observation to SQLite when automatic memory is on. You can turn either off over [USB](usb.md) first.
 
-Live uses the observation in RAM for immediate follow-ups. To protect audio playback, the device queues up to four photo memories for a Flash commit after the call ends. Wait for confirmation before powering off. A power cut can lose pending observations. Originals already saved to the card remain available.
+Live can use the observation in RAM immediately. The photo queue holds up to 32 observations within 128 KiB, separate from the automatic activity queue. It holds no JPEGs. The device defers the Flash write until after the call. A power cut can lose a pending observation even if the card already has the original. Wait for each receipt before switching off.
 
 | Goal | Action | Result |
 |---|---|---|
@@ -46,6 +46,8 @@ stateDiagram-v2
 Hold K2 to close. Preview, review and result stay open. After 30 idle seconds in review, results or the album, brightness falls to 20% of its setting. The first touch or K3 press only wakes the display. Wait 600 ms before confirming. An early, held or cross-page press, a read fault or multiple contacts cannot confirm.
 
 Tap the album to stop capture. Open a thumbnail, swipe between photos and hold K1 to start or end a call. Live says goodbye after 20 quiet seconds. Confirmed analysis defers the timer through narration. The picture survives hangup.
+
+A short gold bar beside a picture marks a pending observation. A star means SQLite has committed it. Reopening a shot during the call can use the draft only if the card generation, file number, seal and memory policy still match. Recheck after card changes, revocation or failure. Browsing does not upload the original again.
 
 | Fault check | Budget |
 |---|---|

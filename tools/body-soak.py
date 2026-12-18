@@ -93,6 +93,8 @@ def main():
                 if len(pending) > 65536:
                     pending = b''
                     report['invalid_samples'] += 1
+        if b'diag: board=' in pending:
+            report['invalid_samples'] += 1
         report['status'] = 'passed' if passed(report) else 'failed'
     except BaseException as exc:
         report['status'] = 'interrupted' if isinstance(exc, KeyboardInterrupt) else 'failed'

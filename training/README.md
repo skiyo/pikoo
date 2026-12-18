@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md) · [Documentation](../docs/README.md)
 
-Start from the [model card](../models/hi-pikoo/MODEL_CARD.md). Record dataset splits, detector revision, threshold and false triggers per hour separately from missed wakes. A call can also originate from power or a button. Check the [session trace](../docs/stability.md) before assigning an incident to the model. Keep recordings and personal labels private.
+Start from the [model card](../models/hi-pikoo/MODEL_CARD.md). Record dataset splits, detector revision, threshold and false triggers per hour separately from missed wakes. Check the board, firmware revision and wake switch. The current Audio Board enters standby on reset. A K1 hold or confirmed vision can start a call. Some older firmware dialed at power-on. Check the [session trace](../docs/stability.md) before assigning an incident to the model. Keep recordings and personal labels private.
 
 ## Choose the experiment
 

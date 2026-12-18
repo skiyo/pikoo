@@ -26,6 +26,9 @@ class DeviceSafetyTests(unittest.TestCase):
         for cmd in ['session trace', 'agent state', 'agent capabilities', 'agent ask hi', 'agent memory {}',
                     'rgb status', 'button check', 'display review', 'body {}', 'touch check']:
             self.assertTrue(monitor_control.supported(cmd))
+        for cmd in ['files inspect', 'files finish 00000001']:
+            self.assertTrue(monitor_control.supported(cmd))
+            self.assertGreaterEqual(monitor_control.wait_seconds(cmd), 60)
         for cmd in ['files status', 'files list photos 5', 'memory tasks', 'memory tasks 5',
                     'memory check', 'memory check --deep', 'perf status', 'heap status', 'tasks status',
                     'network stats', 'audio stats', 'camera stats', 'storage stats', 'memory episodes 5', 'memory status', 'memory list', 'memory list 5', 'memory episodes',

@@ -447,8 +447,8 @@ bool SqlMemory::stage(const Op &q) {
     return false;
   {
     Stmt count(db_,"SELECT count(*),coalesce(sum(length(CAST(payload AS BLOB))),0) FROM drafts WHERE id<>?",{id});
-    if (count.step()!=SQLITE_ROW || sqlite3_column_int(count.p,0)>=32 ||
-        sqlite3_column_int(count.p,1)+q.rows.front().size()>128*1024) return false;
+    if (count.step()!=SQLITE_ROW || sqlite3_column_int(count.p,0)>=Op::DraftLimit ||
+        sqlite3_column_int(count.p,1)+q.rows.front().size()>Op::DraftKiB*1024) return false;
   }
   if (!change(db_,"INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)",
               {id,std::to_string(seq->valueint),text(record.get(),"goal"),

@@ -193,8 +193,8 @@ void archive_observation(const PhotoDisplay &shot,
   size_t total = bytes(*snapshot);
   for (auto it = pending_records.begin(); it != pending_records.end(); ++it)
     if (it != superseded) total += bytes(*it->entry);
-  if (!family_ready || (pending_records.size() >= 32 && superseded == pending_records.end()) ||
-      total > 128 * 1024) {
+  if (!family_ready || (pending_records.size() >= pikoo::StoreOp::DraftLimit && superseded == pending_records.end()) ||
+      total > pikoo::StoreOp::DraftKiB * 1024) {
     photo_memory = Mark::Failed;
     signal_display();
     return;

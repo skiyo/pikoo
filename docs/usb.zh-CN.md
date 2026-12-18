@@ -104,6 +104,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 | `memory forget ID` | 全部，静音维护 | 删除已核对的记录及其关联固定项。检查 `saved` 后再检索。 |
 | `agent memory JSON` | 全部，静音维护 | 调用[本地记忆工具](usage.zh-CN.md)，是否写入取决于具体动作。检查 `PIKOO_AGENT_MEMORY`。 |
 | `files status` | 编入 SD 的圆板 | 查看挂载、授权、容量和最近操作。仅 `mounted` 无法证明保存成功。 |
+| `files inspect` | 已授权当前卡，静音待机 | 只读枚举。`temporary` 为暂存文件数，`without_signature` 为未找到对应签名文件的原图或文档数。 |
+| `files finish ID` | 同上。先备份卡，这会写入卡 | 仅补完指定编号的本机已签名暂存内容，拒绝覆盖。核对 `ok` 和相册。操作中断时先重新检查卡。 |
 | `files enable` · `files off` | 圆板，静音维护 | 持久授权或撤销，先检查 `ok`，再看 `ready`。保留原有文件。 |
 | `files list 0` · `files list photos 0` | 圆板，静音维护，已授权卡 | 按偏移查看作品或照片索引。遇到 `unavailable` 检查[卡状态](files.zh-CN.md)。 |
 

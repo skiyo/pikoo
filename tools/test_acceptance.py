@@ -111,7 +111,7 @@ for peaks in ([], [0.1], [0.1,0.1,0.2], [0.5]*3, [float('nan')]*3, [True]*3):
         rows = [f'diag: board=test uptime_ms={i} rx_errors=0 tx_errors=0 playback_gaps=0 internal=70000\n'.encode()
                 for i in range(1, 120001, 30000)]
         self.assertEqual(self.legacy(rows), 'passed')
-        for invalid in (rows[:1], [b'diag: board=test\n'] * 4, rows[:1] * 4,
+        for invalid in ([], rows[:1], [b'diag: board=test\n'] * 4, rows[:1] * 4,
+                        rows[:3]+[rows[-1][:18]],
                         [r.replace(b'gaps=0', b'gaps=9') for r in rows]):
             self.assertEqual(self.legacy(invalid), 'failed')
-

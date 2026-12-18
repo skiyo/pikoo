@@ -216,7 +216,7 @@ def usb_reference(path, text, interfaces, errors):
             errors.append(f"{path} operation list differs for {tool}")
     for required in ("power status", "power stats", "status", "session trace", "memory status", "memory check", "files status",
                      "perf status", "heap status", "tasks status", "audio stats", "network stats",
-                     "storage stats", "camera stats", "memory check --deep",
+                     "storage stats", "camera stats", "memory check --deep", "files inspect", "files finish ID",
                      "wake test on", "memory auto off", "export NEW_FILE --legacy"):
         if required not in rows:
             errors.append(f"{path} missing command {required}")
@@ -281,6 +281,44 @@ def architecture(docs, suffix, errors):
             errors.append(f"docs/storage{suffix} SQLite setting differs for {key}")
 
 
+def runtime_limits(docs, suffix, errors):
+    """Check values in both manuals directly against the compiled policies."""
+    def value(file, pattern):
+        match = re.search(pattern, (ROOT / "firmware" / file).read_text(encoding="utf-8"))
+        if not match:
+            errors.append(f"cannot read policy constant in {file}: {pattern}")
+            return -1
+        return int(match[1])
+
+    store = "core/include/pikoo_store.hpp"
+    count = value(store, r"DraftLimit\s*=\s*(\d+);")
+    kib = value(store, r"DraftKiB\s*=\s*(\d+);")
+    quiet = value("plugins/interaction/camera_companion.hpp", r"QuietMs\s*=\s*(\d+);") // 1000
+    dual = value("core/pikoo_agent.cpp", r"now - effective_ >= (\d+);") // 1000
+    zh = suffix == ".zh-CN.md"
+    for page, pattern in (
+        ("camera", r"照片队列最多暂存 (\d+) 条观察，合计不超过 (\d+) KiB" if zh else
+         r"photo queue holds up to (\d+) observations within (\d+) KiB"),
+        ("storage", r"两类队列各自最多 (\d+) 条，内容预算各为 (\d+) KiB" if zh else
+         r"Each queue accepts up to (\d+) entries within a (\d+) KiB"),
+    ):
+        path = "docs/" + page + suffix
+        if re.findall(pattern, docs.get(path, "")) != [(str(count), str(kib))]:
+            errors.append(f"{path} queue budget differs from firmware")
+    checks = [
+        ("dualeye", r"DualEye 空闲 (\d+) 秒" if zh else r"DualEye sessions close after (\d+) seconds", dual),
+        ("dualeye", r"的 (\d+) 秒空闲计时在取景、复核、结果页继续" if zh else
+         r"the (\d+)-second idle timer runs in preview, review and on the result page", quiet),
+        ("camera", r"通话在 (\d+) 秒无交流后道别" if zh else r"Live says goodbye after (\d+) quiet seconds", quiet),
+        ("conversation-lifecycle", r"任务结束后计时 (\d+) 秒" if zh else
+         r"After speech and work finish, count (\d+) quiet seconds", quiet),
+    ]
+    for page, pattern, expected in checks:
+        path = "docs/" + page + suffix
+        if re.findall(pattern, docs.get(path, "")) != [str(expected)]:
+            errors.append(f"{path} idle policy differs from firmware ({expected} s)")
+
+
 def audit(docs):
     errors = []
     pages = {p: markdown(p, text, errors) for p, text in docs.items()}
@@ -294,6 +332,7 @@ def audit(docs):
     rows = []
     for i, suffix in enumerate(SUFFIXES):
         architecture(docs, suffix, errors)
+        runtime_limits(docs, suffix, errors)
         path = "docs/usb" + suffix
         rows.append(usb_reference(path, docs.get(path, ""), interfaces, errors))
         # Check localized warning cues before affected actions. Wording still needs human review.

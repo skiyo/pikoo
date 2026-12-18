@@ -104,6 +104,8 @@ On the Audio Board, compare `perf status` before and after opening the viewfinde
 | `memory forget ID` | All, maintenance | Remove the verified record and any linked pin. Check `saved`, then search again. |
 | `agent memory JSON` | All, maintenance | Direct local [memory tool](usage.md). Writes depend on the tool. Inspect `PIKOO_AGENT_MEMORY`. |
 | `files status` | Audio Board with SD plugin | Read mount, consent, capacity and recent operation. `mounted` alone cannot prove a save. |
+| `files inspect` | Authorized current card, muted standby | Read only. `temporary` counts staging files and `without_signature` counts originals or documents missing a sidecar. |
+| `files finish ID` | Same. Back up the card first. This writes to it. | Finish only the matching, signed local staged file. Never overwrite an existing original. Check `ok` and the album. Inspect the card after any interruption. |
 | `files enable` · `files off` | Audio Board, maintenance | Persist or revoke file consent. Check `ok`, then `ready`. Existing files remain. |
 | `files list 0` · `files list photos 0` | Audio Board, maintenance, authorized card | Read document or photo index by offset. On `unavailable` check [card state](files.md). |
 

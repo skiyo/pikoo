@@ -36,6 +36,9 @@ struct StoreOp {
   int bytes = 0, facts = 0, episodes = 0;
   bool unfinished = false, offer = false, staged = false, uncertain = false;
   long long day = 0;
+  // Each queue has its own budget. Neither holds an original JPEG.
+  static constexpr int DraftLimit = 32;
+  static constexpr size_t DraftKiB = 128;
   static constexpr int Budget = 1536 * 1024;
   static constexpr size_t TransferLimit = 2 * 1024 * 1024;
 };

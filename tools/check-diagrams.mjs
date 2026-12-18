@@ -10,6 +10,13 @@ for (const name of ['window','document','HTMLElement','Element','SVGElement','No
 const {default: mermaid} = await import('mermaid')
 mermaid.initialize({startOnLoad: false, securityLevel: 'strict'})
 
+// Negative control keeps the job from reporting success if the parser
+// is replaced with a no-op or starts swallowing syntax errors.
+let rejected = false
+try { await mermaid.parse('flowchart LR\n  A --> B{broken\n  B --> C') }
+catch { rejected = true }
+if (!rejected) throw new Error('Mermaid accepted the malformed control diagram')
+
 let count = 0
 const files = execFileSync('git', ['ls-files', '-z', '*.md'], {encoding: 'utf8'})
 for (const file of files.split('\0').filter(Boolean)) {

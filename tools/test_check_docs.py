@@ -66,6 +66,13 @@ class ManualChecks(unittest.TestCase):
         self.reject("docs/storage.zh-CN.md", "`agent_memory` |", "`agent_db` |", "partition details")
         self.reject("firmware/plugins/README.md", "`memory_save`", "`fake_tool`", "tool ownership")
 
+    def test_bilingual_runtime_limits(self):
+        self.reject("docs/camera.zh-CN.md", "32 条观察", "999 条观察", "queue budget")
+        self.reject("docs/storage.md", "within a 128 KiB", "within a 999 KiB", "queue budget")
+        self.reject("docs/dualeye.zh-CN.md", "20 秒空闲计时", "987 秒空闲计时", "idle policy")
+        self.reject("docs/dualeye.md", "after 60 seconds", "after 987 seconds", "idle policy")
+        self.reject("docs/conversation-lifecycle.zh-CN.md", "计时 20 秒", "计时 987 秒", "idle policy")
+
     def test_typo_in_board(self):
         self.reject("docs/storage.md", "--board waveshare-audio-v1.1", "--board wave-audio", "unknown board")
 

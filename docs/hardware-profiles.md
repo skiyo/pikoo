@@ -55,7 +55,7 @@ Check `drivers.<instance>.driver` and `model`, then `interaction_preset` and `di
 
 ### Audio Board 1.47-inch display
 
-The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper-right badge shows the configured Agent name and Wi-Fi bars. A standalone USB symbol appears when the board detects a USB data host, as reported by `display_usb_host`. Battery-only operation and power-only USB connections leave that spot blank. The USB icon reports a data host. The board’s separate charge LED indicates charging.
+The `display` switch selects or suspends the display capability. USB status reports `display_panel: jd9853-1.47`, its current dimensions and orientation. The upper right shows Wi-Fi and USB status. A separate red microphone indicates live voice upload. A standalone USB symbol appears when the board detects a USB data host, as reported by `display_usb_host`. Battery-only operation and power-only USB connections leave that spot blank. The USB icon reports a data host. The board’s separate charge LED indicates charging.
 
 On an idle board with the display and touch enabled, open the [raw USB console](firmware.md). Enter one line at a time. The first two display a local sample and a review screen for 15 seconds each. During the review demo, run the last command and tap a control. It reports one contact. Repeat `touch check` for each additional point.
 

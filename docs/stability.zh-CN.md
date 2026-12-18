@@ -113,14 +113,16 @@ python tools/stability.py audit camera-chat camera-chat.jsonl
 | 审计 | 日志需要证明什么 | 现场另看什么 |
 |---|---|---|
 | `preview` | 电脑和设备两边都达到 30 分钟，无线网络关闭，传屏帧数持续增长 | 画面连续变化，没有定格或唤醒 |
-| `review` | 两边都达到 30 分钟，无线网络关闭，`confirmation_ready` 保持为真，拍摄数不变 | 屏幕一直显示同一张复核照片 |
+| `review` | 主机和设备都达到 30 分钟，无线网络关闭。`review_version` 为正且不变，`review_rendered=true` 且拍摄计数不变。从 `confirmation_ready=true` 开始，变暗后要求 `screen_dim=true` 且 `confirmation_ready=false`。 | 保留同一张照片，不触碰，30 秒后应变暗。第一次轻触只恢复亮度，另做测试。 |
 | `camera-chat` | `camera_photos` 至少新增 100，同一通话持续有效，`uploaded_samples` 增长，连接、预连接和错误计数不变 | 双向听感和麦克风指示是否正常 |
+
+复核图完整显示至少 600 毫秒且仍然明亮时开始采集。变暗后不要操作，采样间隔至多 10 秒。`quiet` 日志要有音频、相机、照片阶段与网络连接数。屏幕存在时还要记录休眠、可见性、背光锁低、引脚电平和错误计数。缺字段不能验收。`body-soak.py` 仅供旧设备诊断。
 
 ### 用同一块板对比两个版本
 
 1. 使用同一块板、相同光照、曝光和场景。在没有通话的条件下，分别计时从操作 K2 到看到首帧的耗时。固件提供 `camera_first_frame_ms` 时也一并记录。审计按 `camera_display_frames` 增量和设备经过的时间计算各段帧率，取中位数 `median_fps`。使用等长采样窗口，新版中位数至少达到基线的 90%。若旧版会自动关闭或缺少计数器，另取相同短时段独立计帧，注明方法。新版仍需完成两组各 30 分钟检查。两种本地模式都要求 Live 尝试、识图确认和音频上传样本为零增量。
 2. 在同一次通话中用 K3 拍摄 100 次，每次触屏重拍。保持交谈避免正常超时。核对收音、播放、队列错误、帧率和重连。最后保持取景并停止说话，核对 20 秒道别。
-3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K1，检查只显示文字，不重新拨号。  让一段播报跨过提交后 15 秒，确认没有提前挂断，排空后再开麦。连续追问两次，核对回复和上传计数。挂断后在同一结果页用 K1 重开，检查只补发一次引用文字，确认次数不增加。
+3. 用测试图片确认识图，等待期间询问无关问题。再从待机发起，分别覆盖 Live 先就绪和识图先返回。查看 `active_transports`、`vision_reuse`、`vision_preconnects`、`vision_result_ms`、`vision_audio_ms`。用 `session trace` 区分 `vision_accepted`、首个有效声音和 `vision_drained`。独立模式在排空前 `uploaded_samples` 不得增长。识图中长按 K1，检查语音停止、照片保留，迟到结果不会重新拨号。另开一通，让一段播报跨过提交后 15 秒，确认没有提前挂断，排空后再开麦。连续追问两次，核对回复和上传计数。挂断后在同一结果页用 K1 重开，检查只补发一次引用文字，确认次数不增加。
 4. 连续取消和重拍 100 次，核对 `vision_cancelled`、`vision_stale` 并听辨是否混入旧答案。分别断开 Live、在正常通话中模拟识图失败，确认重试都要新手势。用 256 KiB JPEG 同时执行普通推理，记录 `internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` 和 `http_deferred`，对比旧版语音与识图时延。要求无复位、卡死和未经确认的上传。
 
 通话内拍摄 100 次这组使用重拍即可完成，全程可以不发送照片。在线识图另做一组，事先确认发送次数，选取不含隐私的拍摄对象。**取消无法撤回已发送的数据。** [追踪交付事件](usb.zh-CN.md#相机与语音诊断) · [主机静默检查](development.zh-CN.md#相机和语音的静默回归)

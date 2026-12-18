@@ -216,15 +216,16 @@ def audit(rows, mode):
             if row["wake_inferences"] != last_progress["wake_inferences"]:
                 last_progress = row
             if mode == "quiet":
-                flags = ["audio_powered", "camera_preview"]
+                evidence = dict(audio_powered=bool, camera_preview=bool,
+                                active_transports=int, photo_stage=str)
                 if row["display_present"]:
-                    flags.extend(("screen_sleep", "display_visible", "backlight_held_low",
-                                  "backlight_signal_high"))
-                    if type(row.get("backlight_errors")) is not int:
+                    evidence.update(screen_sleep=bool, display_visible=bool,
+                                    backlight_held_low=bool, backlight_signal_high=bool,
+                                    backlight_errors=int)
+                for field, expected in evidence.items():
+                    if type(row.get(field)) is not expected:
                         problems.add("incomplete_power_evidence")
-                if (any(type(row.get(k)) is not bool for k in flags) or
-                        type(row.get("active_transports")) is not int or "photo_stage" not in row):
-                    problems.add("incomplete_power_evidence")
+                        problems.add("missing_or_invalid_" + field)
             if mode == "quiet" and (row.get("audio_powered") or row.get("camera_preview")
                                     or row.get("photo_stage", "idle") != "idle"
                                     or row.get("active_transports")):

@@ -95,9 +95,11 @@ class Stability(unittest.TestCase):
                         photo_stage="idle", active_transports=0, audio_powered=False)
                 for ms in range(0, 72 * 3600000 + 1, 10000)]
         self.assertTrue(audit(rows, "quiet")["passed"])
-        for key in ("audio_powered", "screen_sleep", "backlight_held_low", "active_transports"):
+        for key in ("audio_powered", "screen_sleep", "backlight_held_low", "active_transports",
+                    "display_visible", "backlight_errors", "backlight_signal_high",
+                    "camera_preview", "photo_stage"):
             before = rows[5].pop(key)
-            self.assertIn("incomplete_power_evidence", audit(rows[:10], "quiet")["errors"])
+            self.assertIn("missing_or_invalid_" + key, audit(rows[:10], "quiet")["errors"])
             rows[5][key] = before
         for key in ("backlight_signal_high", "display_visible", "backlight_held_low",
                     "screen_sleep", "backlight_errors"):
