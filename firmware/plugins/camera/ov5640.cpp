@@ -4,6 +4,7 @@
 #include "power_manager.hpp"
 #include "hardware_profile.hpp"
 #include "esp_camera.h"
+#include "esp_jpeg_dec.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "img_converters.h"
@@ -45,7 +46,15 @@ template<class T> std::shared_ptr<T> allocate(size_t count) {
   return p ? std::shared_ptr<T>(p, heap_caps_free) : nullptr;
 }
 
+// Owned exclusively by the camera worker, never shared with album decodes.
+jpeg_dec_handle_t stream_decoder = nullptr;
+void release_decoder() {
+  if (stream_decoder) jpeg_dec_close(stream_decoder);
+  stream_decoder = nullptr;
+}
+
 void close() {
+  release_decoder();
   if (mode != Mode::Off)
     esp_camera_deinit();
   mode = Mode::Off;
@@ -91,11 +100,13 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
   config.xclk_freq_hz = Camera.xclk_hz;
   config.ledc_timer = LEDC_TIMER_1;
   config.ledc_channel = LEDC_CHANNEL_1;
-  config.pixel_format = requested == Mode::Preview && !fallback && Camera.xclk_hz == 12000000
-                        ? PIXFORMAT_RGB565 : PIXFORMAT_JPEG;
-  config.frame_size = config.pixel_format == PIXFORMAT_RGB565 ? FRAMESIZE_HQVGA : size;
+  const bool fast_preview = requested == Mode::Preview && !fallback && Camera.xclk_hz == 12000000;
+  // Keep the DVP bus in JPEG mode across retakes. A shifted RGB565 stream
+  // could still have the expected byte count and paint whole bands in false colors.
+  config.pixel_format = PIXFORMAT_JPEG;
+  config.frame_size = fast_preview ? FRAMESIZE_HQVGA : size;
   config.jpeg_quality = 12;
-  config.jpeg_buffer_size = requested == Mode::Photo ? MaxJpegBytes : 64 * 1024;
+  config.jpeg_buffer_size = requested == Mode::Photo ? MaxJpegBytes : PreviewJpegBytes;
   config.fb_location = CAMERA_FB_IN_PSRAM;
   config.fb_count = buffers_for(requested);
   config.grab_mode = requested == Mode::Preview ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
@@ -110,9 +121,8 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
     return false;
   }
   mode = requested;
-  // At 12 MHz XCLK the 4:3 HQVGA readout uses ~7.2 MHz PCLK, with
-  // more blanking than QVGA. Keep the driver's still timing untouched.
-  if (config.pixel_format == PIXFORMAT_RGB565 &&
+  // Keep the fast HQVGA sensor timing separate from stills and QVGA recovery.
+  if (fast_preview &&
       (!sensor->set_pll || sensor->set_pll(sensor, 0, 96, 2, 0, 2, 1, 1, 8) != 0)) {
     last_error = "preview_timing";
     sensor_ok = false;
@@ -159,12 +169,42 @@ private:
   }
 };
 
+bool decode_preview(const camera_fb_t &raw, uint16_t *out) {
+  if (!preview_source(raw.buf, raw.len, raw.width, raw.height)) return false;
+  if (!stream_decoder) {
+    jpeg_dec_config_t config{};
+    config.output_type = JPEG_PIXEL_FORMAT_RGB565_BE;
+    config.scale.width = PreviewWidth;
+    config.scale.height = PreviewHeight;
+    config.rotate = JPEG_ROTATE_0D;
+    if (jpeg_dec_open(&config, &stream_decoder) != JPEG_ERR_OK)
+      return false;
+  }
+  jpeg_dec_io_t io{};
+  io.inbuf = raw.buf;
+  io.inbuf_len = int(raw.len);
+  io.outbuf = reinterpret_cast<uint8_t *>(out);
+  jpeg_dec_header_info_t header{};
+  int bytes = 0;
+  if (jpeg_dec_parse_header(stream_decoder, &io, &header) == JPEG_ERR_OK &&
+      jpeg_dec_get_outbuf_len(stream_decoder, &bytes) == JPEG_ERR_OK &&
+      preview_output(header.width, header.height, bytes) &&
+      jpeg_dec_process(stream_decoder, &io) == JPEG_ERR_OK && io.out_size == int(PreviewBytes))
+    return true;
+  release_decoder(); // Never carry decoder state over a malformed frame.
+  return false;
+}
+
 std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
                               std::shared_ptr<const Image> spare = {},
                               const char **failure = nullptr, bool small = false) {
-  if (!retain && !small && raw && raw->format == PIXFORMAT_RGB565) {
-    if (failure) *failure = "rgb_invalid";
-    if (raw->width != 240 || raw->height != 176 || !raw->buf) return nullptr;
+  const bool preview = !retain && !small;
+  if (failure) *failure = raw ? "jpeg_invalid" : "frame_timeout";
+  if (!raw || raw->format != PIXFORMAT_JPEG || !raw->width || !raw->height ||
+      raw->width > 1024 || raw->height > 768 ||
+      (!preview && !valid_jpeg(raw->buf, raw->len, MaxJpegBytes)))
+    return nullptr;
+  if (preview) {
     auto image = std::make_shared<Image>();
     image->width = PreviewWidth;
     image->height = PreviewHeight;
@@ -181,18 +221,13 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
       if (failure) *failure = "pixel_memory";
       return nullptr;
     }
-    if (!unpack_preview(raw->buf, raw->len, image->pixels.get(), PreviewPixels))
+    if (!decode_preview(*raw, image->pixels.get())) {
+      if (failure) *failure = "preview_decode";
       return nullptr;
+    }
     image->at = now();
     return image;
   }
-  if (failure) *failure = raw ? "jpeg_invalid" : "frame_timeout";
-  if (!raw || raw->format != PIXFORMAT_JPEG || raw->len < 4 ||
-      raw->len > MaxJpegBytes || raw->width == 0 || raw->height == 0 ||
-      raw->width > 1024 || raw->height > 768 || raw->buf[0] != 0xff ||
-      raw->buf[1] != 0xd8 || raw->buf[raw->len - 2] != 0xff ||
-      raw->buf[raw->len - 1] != 0xd9)
-    return nullptr;
   auto image = std::make_shared<Image>();
   const int divisor = small ? (raw->width >= 864 && raw->height >= 648 ? 8 :
                                raw->width >= 432 && raw->height >= 324 ? 4 : 2)
@@ -202,9 +237,7 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
   image->width = raw->width / divisor;
   image->height = raw->height / divisor;
   const auto count = size_t(image->width) * image->height;
-  image->pixels = spare.use_count() == 1 && spare->pixels.use_count() == 1 &&
-                  !spare->wire_order && spare->width == image->width && spare->height == image->height
-                      ? spare->pixels : allocate<uint16_t>(count);
+  image->pixels = allocate<uint16_t>(count);
   if (!image->pixels) {
     if (failure) *failure = "pixel_memory";
     return nullptr;
@@ -297,7 +330,7 @@ void run(void *) {
           ++drops;
           last_drop = reason;
           if (preview_timing.restart_after_drop(now(), timed_out)) {
-            fallback = true; // Reuse the existing bounded retry, with JPEG timing.
+            fallback = true; // Retry with the driver's standard QVGA timing.
             sensor_ok = false;
             last_error = reason;
             ++resets;

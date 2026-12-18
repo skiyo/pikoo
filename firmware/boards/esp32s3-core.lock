@@ -38,6 +38,6 @@ direct_dependencies:
 - chunlinboss/esp_sqlite3
 - espressif/esp_websocket_client
 - idf
-manifest_hash: b625a7fb538f176bc87c49ed34d0ec068d152e14867c6201d145fa6abf322d15
+manifest_hash: 0ea967496b222bfe04ae2f7a287fb27431de9fa12861d8cbc1adff3a7ae71157
 target: esp32s3
 version: 2.0.0

@@ -10,22 +10,41 @@ namespace pikoo::camera {
 constexpr size_t MaxJpegBytes = 256 * 1024;
 constexpr size_t PreviewWidth = 224, PreviewHeight = 168;
 constexpr size_t PreviewPixels = PreviewWidth * PreviewHeight;
-// OV5640 HQVGA uses the full 4:3 field of view, sampled at 240 by 176.
-// Restore square pixels at the LCD's native viewfinder size, without crop.
-inline bool unpack_preview(const uint8_t *src, size_t bytes, uint16_t *pixels,
-                           size_t count) {
-  if (!src || !pixels || count != PreviewPixels || bytes != 2 * 240 * 176)
-    return false;
-  for (size_t y = 0; y < PreviewHeight; ++y) {
-    const auto row = src + ((2 * y + 1) * 176 / (2 * PreviewHeight)) * 480;
-    for (size_t x = 0; x < PreviewWidth; ++x) {
-      const auto i = (2 * x + 1) * 240 / (2 * PreviewWidth) * 2;
-      // Keep the sensor's MSB-first order. The panel consumes it directly.
-      *pixels++ = (uint16_t(row[i + 1]) << 8) | row[i];
-    }
-  }
-  return true;
+constexpr size_t PreviewJpegBytes = 64 * 1024;
+constexpr size_t PreviewBytes = PreviewPixels * sizeof(uint16_t);
+
+inline bool valid_jpeg(const uint8_t *data, size_t size, size_t limit) {
+  return data && size >= 4 && size <= limit && data[0] == 0xff && data[1] == 0xd8 &&
+         data[size - 2] == 0xff && data[size - 1] == 0xd9;
 }
+
+// The driver reports the configured size, and the scaler reports its output
+// size. Check the sensor's baseline JPEG SOF separately before decoding, so
+// a queued full-resolution still can never be mistaken for a fresh preview.
+inline bool preview_source(const uint8_t *data, size_t size, size_t width, size_t height) {
+  if (!((width == 240 && height == 176) || (width == 320 && height == 240)) ||
+      !valid_jpeg(data, size, PreviewJpegBytes)) return false;
+  auto word = [&](size_t offset) { return size_t(data[offset]) * 256 + data[offset + 1]; };
+  size_t pos = 2;
+  while (size - pos >= 4 && data[pos] == 0xff) {
+    const auto marker = data[pos + 1];
+    if (marker == 0xff) { ++pos; continue; }
+    if (marker == 0xda || marker == 0xd8 || marker == 0xd9) return false;
+    pos += 2;
+    const auto length = word(pos);
+    if (length < 2 || length > size - pos) return false;
+    if (marker == 0xc0)
+      return length >= 8 && data[pos + 2] == 8 && word(pos + 3) == height &&
+             word(pos + 5) == width;
+    pos += length;
+  }
+  return false;
+}
+
+inline bool preview_output(size_t width, size_t height, size_t bytes) {
+  return width == PreviewWidth && height == PreviewHeight && bytes == PreviewBytes;
+}
+
 // The OV5640 driver changes its cached status before writing the registers.
 // Read back both timing bits so a failed SCCB write cannot pass as success.
 template <class Sensor>

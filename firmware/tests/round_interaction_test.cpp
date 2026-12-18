@@ -21,32 +21,45 @@ using pikoo::camera_companion::Microphone;
 using pikoo::camera_companion::Phase;
 using pikoo::camera_companion::microphone;
 
-void test_preview_conversion() {
+void test_preview_validation() {
   using namespace pikoo::camera;
-  std::vector<uint8_t> sensor(240 * 176 * 2);
-  for (unsigned y = 0; y < 176; ++y)
-    for (unsigned x = 0; x < 240; ++x) {
-      const auto i = (240 * y + x) * 2;
-      sensor[i] = y;
-      sensor[i + 1] = x;
-    }
-  std::vector<uint16_t> frame(PreviewPixels + 2, 0xdead);
-  auto *dst = frame.data() + 1;
-  assert(!unpack_preview(nullptr, sensor.size(), dst, PreviewPixels));
-  assert(!unpack_preview(sensor.data(), sensor.size()-1, dst, PreviewPixels));
-  assert(!unpack_preview(sensor.data(), sensor.size()+1, dst, PreviewPixels));
-  assert(!unpack_preview(sensor.data(), sensor.size(), dst, PreviewPixels-1));
-  assert(frame[1] == 0xdead);
-  assert(unpack_preview(sensor.data(), sensor.size(), dst, PreviewPixels));
-  assert(frame.front() == 0xdead && frame.back() == 0xdead);
-  for (unsigned y = 0; y < 168; ++y)
-    for (unsigned x = 0; x < 224; ++x) {
-      const unsigned sy = (176 * y + 88) / 168;
-      const unsigned sx = (240 * x + 120) / 224;
-      assert(dst[y * 224 + x] == ((sx << 8) | sy));
-    }
-  assert(dst[0] == 0 && dst[223] == 239 * 256);
-  assert(dst[PreviewPixels-1] == ((239 << 8) | 175));
+  std::vector<uint8_t> sensor(PreviewJpegBytes);
+  sensor[0] = 0xff;
+  sensor[1] = 0xd8;
+  sensor[sensor.size()-2] = 0xff;
+  sensor.back() = 0xd9;
+  // Only the envelope passes here. The decoder must also validate the frame.
+  assert(valid_jpeg(sensor.data(), sensor.size(), PreviewJpegBytes));
+  assert(!valid_jpeg(nullptr, sensor.size(), PreviewJpegBytes));
+  assert(!valid_jpeg(sensor.data(), 1, PreviewJpegBytes));
+  assert(!valid_jpeg(sensor.data(), sensor.size()-1, PreviewJpegBytes));
+  assert(!valid_jpeg(sensor.data(), sensor.size()+1, PreviewJpegBytes));
+  sensor.front() = 0;
+  assert(!valid_jpeg(sensor.data(), sensor.size(), PreviewJpegBytes));
+  std::vector<uint8_t> frame{0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 1, 0xff, 0xff,
+                             0xc0, 0, 11, 8, 0, 176, 0, 240, 1, 1, 0x11, 0, 0xff, 0xd9};
+  auto accepts = [&](size_t w, size_t h) {
+    return preview_source(frame.data(), frame.size(), w, h);
+  };
+  assert(accepts(240, 176) && !accepts(320, 240));
+  frame[15] = 240;
+  frame[16] = 1;
+  frame[17] = 64;
+  assert(accepts(320, 240) && !accepts(240, 176));
+  frame[14] = 3; frame[15] = 0; frame[16] = 4; frame[17] = 0;
+  assert(!accepts(240, 176) && !accepts(1024, 768));
+  frame[14] = 0; frame[15] = 176; frame[16] = 0; frame[17] = 240;
+  for (auto bad : {0, 1, 3, 255}) {
+    frame[5] = bad;
+    assert(!accepts(240, 176));
+  }
+  frame[5] = 4;
+  frame[10] = 0xda;
+  assert(!accepts(240, 176));
+  assert(preview_output(224, 168, PreviewBytes));
+  assert(!preview_output(240, 176, PreviewBytes));
+  assert(!preview_output(224, 168, PreviewBytes-2));
+  assert(!preview_output(224, 168, PreviewBytes+2));
 }
 
 void test_sensor_orientation() {
@@ -469,7 +482,7 @@ void test_display_progress() {
 int main() {
   test_display_progress();
   test_sensor_orientation();
-  test_preview_conversion();
+  test_preview_validation();
   simulate_shutter();
   simulate_photo();
   static_assert(microphone(Phase::Standby, false, true, true) == Microphone::LocalWake);

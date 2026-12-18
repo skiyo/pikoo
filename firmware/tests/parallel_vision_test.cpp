@@ -177,7 +177,7 @@ void cold_ready() {
   assert(!uploading && narration == Narration::WaitingPhoto);
 }
 void compose() {
-  open_viewfinder(++clock_ms);
+  if (photo_flow.stage() == PhotoStage::Idle) open_viewfinder(++clock_ms);
   assert(photo_flow.stage() == PhotoStage::Preview);
   for (int i = 0; i < 1800; ++i) {
     clock_ms += 1000;
@@ -542,8 +542,29 @@ int main() {
     assert(sent.size() == n && uploading);
     clock_ms += 800;
     offer_and_play(false);
-    reset_photo();
-    assert(closes == before && uploading);
+    // Tap the result-page camera while Live is still connected. Reopening
+    // must drop the still and invalidate any late gestures from that page.
+    const auto answer = photo_snapshot();
+    const auto sent_before = uploads;
+    const auto session = photo_session;
+    board::lcd147::Gesture g;
+    auto tap = [&](bool down) {
+      return photo_touch(g, answer, 90, down, {274, 136}, ++clock_ms);
+    };
+    assert(tap(false) == PhotoAction::None && tap(true) == PhotoAction::None);
+    const auto again = tap(false);
+    assert(again == PhotoAction::Open);
+    local_photo_action(again, answer.revision);
+    tick_photo(++clock_ms, false);
+    assert(photo_session != session && photo_flow.stage() == PhotoStage::Preview);
+    assert(!photo_display.image && !photo_answer && !preview_ready(clock_ms));
+    assert(sensor_transition(clock_ms) && !vision_pending);
+    local_photo_action(PhotoAction::Send, answer.revision);
+    take_photo(++clock_ms); // no fresh frame yet
+    tick_photo(++clock_ms, false);
+    assert(photo_flow.stage() == PhotoStage::Preview && uploads == sent_before);
+    assert(closes == before && voice_connected && uploading);
+    if (i == 99) reset_photo();
   }
   assert(vision_reuse == 100 && opens == 2);
   for (int i = 0; i < 100; ++i) {
@@ -870,5 +891,5 @@ int main() {
   r.session_delay_ms = 21;
   assert(!admit(r, false));
   std::cout << "PASS: 500 frame releases, simulated 30-minute preview/review, both cold-start orders, "
-               "100 live shots, 100 stale replies, hangup, failure, consent, pressure and idle farewell\n";
+               "100 live shots and tap-to-preview returns, 100 stale replies, hangup, failure, consent, pressure and idle farewell\n";
 }
