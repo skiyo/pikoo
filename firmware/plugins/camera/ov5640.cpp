@@ -34,6 +34,9 @@ std::atomic<uint32_t> decode_us{0}, drops{0}, resets{0};
 std::atomic<uint32_t> wait_us{0};
 std::atomic<bool> retrying{false};
 std::atomic<const char *> last_drop{"none"};
+// Keep the cause after a successful reopen clears last_error.
+std::atomic<uint32_t> open_errors{0}, native_retries{0}, fallback_opens{0}, decoded_width{0};
+std::atomic<const char *> last_open_error{"none"}, fallback_reason{"none"};
 // The JPEG converter has a single static working buffer. Album jobs
 // can overlap a camera transition even after cancellation.
 std::mutex jpeg_decoder;
@@ -181,17 +184,13 @@ private:
   }
 };
 
-bool decode_preview(const camera_fb_t &raw, uint16_t *out) {
+bool decode_preview(const camera_fb_t &raw, Image &image) {
   if (!preview_source(raw.buf, raw.len, raw.width, raw.height)) return false;
   if (!stream_decoder) {
     jpeg_dec_config_t config{};
     config.output_type = JPEG_PIXEL_FORMAT_RGB565_BE;
-    // Only the QVGA recovery path needs a software scaler. A sensor reopen
-    // closes the decoder, so the setting never crosses preview profiles.
-    if (!native_preview(raw.width, raw.height)) {
-      config.scale.width = PreviewWidth;
-      config.scale.height = PreviewHeight;
-    }
+    // Scaling here requests a 21 KiB internal workspace on every QVGA
+    // header. Let the LCD sample only frames it can actually display.
     config.rotate = JPEG_ROTATE_0D;
     if (jpeg_dec_open(&config, &stream_decoder) != JPEG_ERR_OK)
       return false;
@@ -199,13 +198,13 @@ bool decode_preview(const camera_fb_t &raw, uint16_t *out) {
   jpeg_dec_io_t io{};
   io.inbuf = raw.buf;
   io.inbuf_len = int(raw.len);
-  io.outbuf = reinterpret_cast<uint8_t *>(out);
+  io.outbuf = reinterpret_cast<uint8_t *>(image.pixels.get());
   jpeg_dec_header_info_t header{};
   int bytes = 0;
   if (jpeg_dec_parse_header(stream_decoder, &io, &header) == JPEG_ERR_OK &&
       jpeg_dec_get_outbuf_len(stream_decoder, &bytes) == JPEG_ERR_OK &&
-      preview_output(header.width, header.height, bytes) &&
-      jpeg_dec_process(stream_decoder, &io) == JPEG_ERR_OK && io.out_size == int(PreviewBytes))
+      PreviewLayout{image.width, image.height}.accepts(header.width, header.height, bytes) &&
+      jpeg_dec_process(stream_decoder, &io) == JPEG_ERR_OK && io.out_size == bytes)
     return true;
   release_decoder(); // Never carry decoder state over a malformed frame.
   return false;
@@ -221,23 +220,25 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
       (!preview && !valid_jpeg(raw->buf, raw->len, MaxJpegBytes)))
     return nullptr;
   if (preview) {
+    const auto layout = preview_layout(raw->width, raw->height);
+    if (!layout.width) return nullptr;
     auto image = std::make_shared<Image>();
-    image->width = PreviewWidth;
-    image->height = PreviewHeight;
+    image->width = layout.width;
+    image->height = layout.height;
     image->wire_order = true;
     if (spare.use_count() == 1 && spare->pixels.use_count() == 1 &&
-        spare->wire_order && spare->width == PreviewWidth && spare->height == PreviewHeight)
+        spare->wire_order && spare->width == layout.width && spare->height == layout.height)
       image->pixels = spare->pixels;
     else {
       auto *buffer = static_cast<uint16_t *>(heap_caps_aligned_alloc(
-          64, PreviewPixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+          64, layout.bytes(), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
       if (buffer) image->pixels = std::shared_ptr<uint16_t>(buffer, heap_caps_free);
     }
     if (!image->pixels) {
       if (failure) *failure = "pixel_memory";
       return nullptr;
     }
-    if (!decode_preview(*raw, image->pixels.get())) {
+    if (!decode_preview(*raw, *image)) {
       if (failure) *failure = "preview_decode";
       return nullptr;
     }
@@ -301,7 +302,6 @@ void run(void *) {
   close(); // Assert PWDN before the first use after a cold boot.
   uint32_t previous_shot = 0;
   PreviewSchedule preview_timing;
-  bool fallback = false;
   std::shared_ptr<const Image> spare;
   while (true) {
     heartbeat = uint32_t(now());
@@ -322,11 +322,18 @@ void run(void *) {
       }
     } else if (preview_requested && !id && preview_timing.due(now())) {
       const auto at = now();
-      if (mode != Mode::Preview && !open(Mode::Preview, FRAMESIZE_QVGA, fallback)) {
-        fallback = true;
+      const bool opening = mode != Mode::Preview;
+      const bool fallback = preview_timing.recovery();
+      if (opening && preview_timing.retrying() && !fallback && Camera.xclk_hz == 12000000)
+        ++native_retries;
+      if (opening && !open(Mode::Preview, FRAMESIZE_QVGA, fallback)) {
+        ++open_errors;
+        last_open_error = last_error.load();
         spare.reset();
-        preview_timing.failed(now());
+        preview_timing.open_failed(now());
+        if (!fallback && preview_timing.recovery()) fallback_reason = last_open_error.load();
       } else {
+        if (opening && fallback) ++fallback_opens;
         std::shared_ptr<Image> image;
         const char *reason = "none";
         bool timed_out;
@@ -346,7 +353,7 @@ void run(void *) {
           ++drops;
           last_drop = reason;
           if (preview_timing.restart_after_drop(now(), timed_out)) {
-            fallback = true; // Retry with the driver's standard QVGA timing.
+            fallback_reason = reason;
             sensor_ok = false;
             last_error = reason;
             ++resets;
@@ -357,6 +364,7 @@ void run(void *) {
           std::lock_guard<std::mutex> lock(frames);
           if (preview_requested && !shot) {
             last_error = "none";
+            decoded_width = image->width;
             ++previews;
             // Do not overwrite a frame still being drawn. Never queue old frames.
             // It may still be in flight now. Check both owners at reuse time.
@@ -370,7 +378,6 @@ void run(void *) {
       close();
     }
     if (!preview_requested) {
-      fallback = false;
       spare.reset();
       preview_timing.idle();
     }
@@ -485,6 +492,10 @@ bool detected() { return sensor_ok; }
 bool preview_retrying() { return preview_requested && retrying; }
 uint32_t preview_drops() { return drops; }
 uint32_t preview_resets() { return resets; }
+PreviewStats preview_stats() {
+  return {open_errors, native_retries, fallback_opens, decoded_width,
+          last_open_error, fallback_reason};
+}
 const char *last_preview_drop() { return last_drop; }
 uint32_t preview_frames() { return previews; }
 uint32_t preview_decode_us() { return decode_us; }

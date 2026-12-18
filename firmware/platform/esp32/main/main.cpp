@@ -117,21 +117,25 @@ namespace {
 // Diagnostics must never hold up a voice session when the USB reader is absent.
 TaskHealth health;
 // The heap failure callback may run in an ISR. This short critical
-// section only increments a counter, without allocating or logging.
-portMUX_TYPE dma_failure_mux = portMUX_INITIALIZER_UNLOCKED;
-uint32_t dma_alloc_failures = 0;
-void IRAM_ATTR track_allocation_failure(size_t, uint32_t caps, const char *) {
+// section records only numeric evidence, without allocating or logging.
+portMUX_TYPE allocation_mux = portMUX_INITIALIZER_UNLOCKED;
+struct AllocationFailure {
+  uint32_t dma_count, bytes, caps;
+};
+AllocationFailure allocation_failure{};
+void IRAM_ATTR track_allocation_failure(size_t size, uint32_t caps, const char *) {
+  portENTER_CRITICAL_SAFE(&allocation_mux);
   ++pikoo::runtime::alloc_errors;
-  if (!(caps & MALLOC_CAP_DMA)) return;
-  portENTER_CRITICAL_SAFE(&dma_failure_mux);
-  ++dma_alloc_failures;
-  portEXIT_CRITICAL_SAFE(&dma_failure_mux);
+  if (caps & MALLOC_CAP_DMA) ++allocation_failure.dma_count;
+  allocation_failure.bytes = size;
+  allocation_failure.caps = caps;
+  portEXIT_CRITICAL_SAFE(&allocation_mux);
 }
-uint32_t dma_failure_count() {
-  portENTER_CRITICAL(&dma_failure_mux);
-  const auto count = dma_alloc_failures;
-  portEXIT_CRITICAL(&dma_failure_mux);
-  return count;
+AllocationFailure last_allocation_failure() {
+  portENTER_CRITICAL(&allocation_mux);
+  const auto last = allocation_failure;
+  portEXIT_CRITICAL(&allocation_mux);
+  return last;
 }
 std::atomic<bool> session_started{false};
 std::mutex usb_output_mutex;

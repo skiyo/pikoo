@@ -91,6 +91,10 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 
 圆板通话期间，在打开取景前后各读一次 `perf status`。`i2c_wait_timeouts` 统计等待共享总线时已耗尽预算的请求，`i2c_driver_timeouts` 统计取得总线后驱动返回的超时。两项都包含共享这条总线的所有外设。按键和触控故障分别查看 `key_bus_errors` 和 `touch_bus_errors`。手势中断后需要松开重按。
 
+- 触控选寄存器和读取共用一次总线占用，保留中间的 STOP。总线忙时跳过采样并取消当前手势。`touch_bus_busy` 统计因总线忙跳过的次数，包含在 `touch_deferred` 内，后者还计入编解码器占用。`touch_reads` 记录实际读取次数，`touch_max_us` 记录耗时峰值。排查时核对 `touch_last_code`、`touch_last_phase`（1 为选寄存器，2 为读取）和 `touch_deadlines`（选寄存器耗尽整次预算）。
+- `heap status` 中的 `last_failure_bytes` 和 `last_failure_caps` 记录最近一次失败申请的字节数与 ESP-IDF 内存能力掩码。在同一次启动内比较 `allocation_failures` 和 `dma_failures` 的增量。单次申请失败后仍可能通过备用路径完成操作。
+- `camera stats` 中的 `last_width` 表示最近一帧通过检查的宽度（224 或 320）。`open_errors`、`native_retries`、`fallback_opens` 和 `resets` 分别统计打开失败、原生尺寸重试、成功打开回退模式、坏帧或超时导致的重启次数。恢复后仍可查看 `last_open_error` 和 `fallback_reason`。
+
 ## 记忆和文件
 
 **更改记录前先备份。** USB 删除会直接作用于传入的 ID。本地维护有直接操作权限，语音确认规则无法保护开放的串口。持卡人可以读取卡片。

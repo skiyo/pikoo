@@ -1,6 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "touch_driver.hpp"
 #include "hardware_i2c.hpp"
+#include "runtime_metrics.hpp"
 #include "hardware_io.hpp"
 #include "hardware_profile.hpp"
 #include "freertos/FreeRTOS.h"
@@ -33,9 +34,24 @@ TouchSample touch_read(uint16_t &x, uint16_t &y) {
   constexpr uint8_t touch_points = 0x01;
   uint8_t data[14];
   // The AXS5106L example selects the register with a STOP before reading.
-  if (!touch || i2c_master_transmit(touch, &touch_points, 1, 15) != ESP_OK ||
-      i2c_master_receive(touch, data, sizeof(data), 15) != ESP_OK)
+  if (!touch) return TouchSample::Error;
+  bool reading = false;
+  esp_err_t status = ESP_OK;
+#if PIKOO_HAS_CAMERA && PIKOO_DRIVER_TCA9555
+  if (!i2c::try_read_stopped(touch, touch_points, data, sizeof(data), 15, status, reading))
+    return TouchSample::Deferred;
+#else
+  status = i2c_master_transmit(touch, &touch_points, 1, 15);
+  if (status == ESP_OK) {
+    reading = true;
+    status = i2c_master_receive(touch, data, sizeof(data), 15);
+  }
+#endif
+  if (status != ESP_OK) {
+    pikoo::runtime::touch_last_code = uint32_t(status);
+    pikoo::runtime::touch_last_phase = reading ? 2 : 1;
     return TouchSample::Error;
+  }
   if ((data[1] & 0x0f) > 1)
     return TouchSample::Multiple;
   if (!(data[1] & 0x0f)) return TouchSample::Released;

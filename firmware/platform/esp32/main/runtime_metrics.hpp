@@ -52,6 +52,9 @@ inline Duration narration_refill_us;
 inline Duration button_read_us;
 inline std::atomic<uint32_t> button_read_failures{0};
 inline std::atomic<uint32_t> touch_read_failures{0}, touch_deferred{0};
+inline std::atomic<uint32_t> touch_bus_busy{0}, touch_deadlines{0};
+inline std::atomic<uint32_t> touch_last_code{0}, touch_last_phase{0};
+inline Duration touch_us;
 inline std::atomic<uint32_t> bus_wait_timeouts{0}, bus_driver_timeouts{0};
 // A drained narration and the next chat can share one Live stream ID.
 // Only the first new block after a confirmed drain is a fresh prefill.

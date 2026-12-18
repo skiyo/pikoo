@@ -91,6 +91,10 @@ Sampling includes USB overhead. P99 uses up to 128 recent samples per window. Ke
 
 On the Audio Board, compare `perf status` before and after opening the viewfinder during a call. `i2c_wait_timeouts` counts requests that exhausted their budget waiting to use the shared bus. `i2c_driver_timeouts` counts timeouts returned by the driver after admission. Both cover all shared devices. Check `key_bus_errors` and `touch_bus_errors` separately. An interrupted gesture needs a fresh press.
 
+- Touch reads reserve both operations together, with a STOP after register selection. A busy bus skips the poll. `touch_bus_busy` counts these skips within `touch_deferred`, which also includes codec contention. A skipped sample cancels the gesture. `touch_reads` counts attempted transactions and `touch_max_us` shows peak duration. Check `touch_last_code`, `touch_last_phase` (1 for selection, 2 for read) and `touch_deadlines` (selection used the entire budget).
+- In `heap status`, `last_failure_bytes` and `last_failure_caps` identify the last failed allocation size and ESP-IDF capabilities mask. Compare `allocation_failures` and `dma_failures` over the same boot. A failed request may have a successful fallback.
+- In `camera stats`, `last_width` identifies the most recent accepted frame (224 or 320). `open_errors`, `native_retries`, `fallback_opens` and `resets` count setup failures, same-preset retries, successful recovery opens and restarts after bad frames or timeouts. Check `last_open_error` and `fallback_reason` even after the live error clears.
+
 ## Memory and files
 
 **Back up before changing records.** USB deletion targets the supplied ID immediately. USB maintenance has direct local privileges. Voice confirmation rules do not protect an unlocked serial port. A card is readable by whoever holds it.

@@ -30,6 +30,9 @@ bool runtime_report(const char *cmd) {
 #if PIKOO_HAS_TOUCH
     put("touch_bus_errors",touch_read_failures);
     put("touch_deferred",touch_deferred);
+    put("touch_bus_busy",touch_bus_busy); put("touch_deadlines",touch_deadlines);
+    put("touch_reads",touch_us.calls); put("touch_max_us",touch_us.peak);
+    put("touch_last_phase",touch_last_phase); put("touch_last_code",touch_last_code);
 #endif
     put("stop_samples",key_stop_us.calls);
     put("sample_ms",uint32_t(now()));
@@ -74,7 +77,9 @@ bool runtime_report(const char *cmd) {
     put("internal_8bit",s.internal_free); put("internal_largest",s.internal_largest);
     put("dma_free",s.dma_free); put("dma_largest",s.dma_largest);
     put("internal_min",heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT));
-    put("psram_free",s.psram_free); put("dma_failures",dma_failure_count());
+    const auto failure = last_allocation_failure();
+    put("psram_free",s.psram_free); put("dma_failures",failure.dma_count);
+    put("last_failure_bytes",failure.bytes); put("last_failure_caps",failure.caps);
     put("allocation_failures",alloc_errors);
   } else if (!strcmp(cmd,"audio stats")) {
     put("decode_errors",decode_errors);
@@ -115,6 +120,12 @@ bool runtime_report(const char *cmd) {
     put("sensor_to_lcd_us",preview_age_us);
     put("render_us",board::display_render_us());
     put("drops",pikoo::camera::preview_drops());
+    put("resets",pikoo::camera::preview_resets());
+    const auto preview = pikoo::camera::preview_stats();
+    put("last_width",preview.width); put("open_errors",preview.open_errors);
+    put("native_retries",preview.native_retries); put("fallback_opens",preview.fallback_opens);
+    cJSON_AddStringToObject(o.get(),"last_open_error",preview.open_error);
+    cJSON_AddStringToObject(o.get(),"fallback_reason",preview.fallback_reason);
     put("vision_result_ms",vision_latency); put("vision_audio_ms",vision_first_voice);
     put("transfer_us",board::display_transfer_us());
 #else

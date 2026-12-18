@@ -108,6 +108,13 @@ int main() {
   }
   assert(!map_touch(90, 172, 0) && !map_touch(90, 0, 320));
   TouchBackoff link{};
+  assert(!link.skip_idle(0, false));
+  link.released(5);
+  assert(link.skip_idle(20, false) && !link.skip_idle(20, true));
+  assert(!link.skip_idle(21, false));
+  link.clear();
+  assert(!link.failed(12) && !link.due(31) && link.due(32));
+  link.clear();
   for (auto at : {0u, 100u, 300u, 700u, 1500u}) {
     assert(link.due(at) && !link.failed(at));
     assert(!link.due(at + 1) && !link.failed(at + 1));
@@ -226,6 +233,7 @@ int main() {
     std::vector<uint16_t> padded(327 * 240);
     for (size_t i = 0; i < padded.size(); ++i) padded[i] = uint16_t(13 * i);
     for (const Frame source : {Frame{padded.data(), 320, 240, 327},
+                               Frame{padded.data(), 320, 240, 320, true},
                                Frame{padded.data(), 224, 168, 231},
                                Frame{padded.data(), 224, 168, 231, true},
                                Frame{padded.data(), 224, 168, 224, true}}) {

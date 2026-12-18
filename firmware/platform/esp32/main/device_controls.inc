@@ -8,7 +8,7 @@ void report_extensions() {
   constexpr uint32_t dma = MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
   cJSON_AddNumberToObject(status.get(), "dma_free", heap_caps_get_free_size(dma));
   cJSON_AddNumberToObject(status.get(), "dma_largest", heap_caps_get_largest_free_block(dma));
-  cJSON_AddNumberToObject(status.get(), "dma_alloc_failures", dma_failure_count());
+  cJSON_AddNumberToObject(status.get(), "dma_alloc_failures", last_allocation_failure().dma_count);
   cJSON_AddBoolToObject(status.get(), "session_progress",
                         session_started && !health.session.late(now(), 5000));
 #if PIKOO_CAMERA_COMPANION
@@ -496,6 +496,8 @@ void input_task(void *) {
 #if PIKOO_LIBRARY
     visible_ui |= shelf_open;
 #endif
+    const bool read_touch = display_enabled && touch_enabled && touch_ready &&
+                            (monitor || (visible_ui && screen_visible()));
     if (calibrating && sample_at >= calibrate_until) {
       calibrate_until = 0;
       gesture.cancel();
@@ -511,8 +513,10 @@ void input_task(void *) {
       touch_retry.clear();
     }
 #endif
-    else if (display_enabled && touch_enabled && touch_ready &&
-             (monitor || (visible_ui && screen_visible()))) {
+    else if (read_touch && touch_retry.skip_idle(sample_at, monitor || raw_key ||
+                                                   accept_key || gesture.down || gesture.locked)) {
+      // Keep the key scan at full rate without inventing a touch event.
+    } else if (read_touch) {
       if (!raw_key && interval == 50)
         interval = 20;
       uint16_t x = 0, y = 0;
@@ -522,26 +526,33 @@ void input_task(void *) {
       // sample as UP. Release the guard before dispatching any action.
       std::unique_lock<std::mutex> codec(capture_policy_mutex, std::defer_lock);
       const bool due = touch_retry.due(sample_at);
-      const bool polled = due && codec.try_lock();
-      if (due && !polled) ++pikoo::runtime::touch_deferred;
-      const auto sample = polled ? board::touch_read(x, y)
-                                 : board::TouchSample::Error;
-      if (polled) codec.unlock();
-      if (sample != board::TouchSample::Error)
-        touch_retry.clear();
+      const bool polling = due && codec.try_lock();
+      const auto start = polling ? esp_timer_get_time() : 0;
+      const auto sample = polling ? board::touch_read(x, y)
+                                  : board::TouchSample::Deferred;
+      if (polling) codec.unlock();
+      const bool deferred = sample == board::TouchSample::Deferred;
+      if (deferred) {
+        if (due) ++pikoo::runtime::touch_deferred;
+        if (polling) ++pikoo::runtime::touch_bus_busy;
+      } else {
+        pikoo::runtime::touch_us.record(esp_timer_get_time() - start);
+        if (sample != board::TouchSample::Error) touch_retry.clear();
+        if (sample == board::TouchSample::Released) touch_retry.released(sample_at);
+      }
       const int angle = rotation();
       const auto point = map_touch(angle, x, y);
       const bool down = sample == board::TouchSample::Down;
       if (down || gesture.down || sample != board::TouchSample::Released)
         shutter_latch.reject();
-      if (sample == board::TouchSample::Error ||
+      if (deferred || sample == board::TouchSample::Error ||
           sample == board::TouchSample::Multiple || (down && !point) ||
           raw_key || (down && wake_display(sample_at))) {
         gesture.cancel();
-        if (sample == board::TouchSample::Error && polled) {
+        if (sample == board::TouchSample::Error) {
           ++pikoo::runtime::touch_read_failures;
           if (!touch_retry.misses)
-            history.note(sample_at, "touch_read_error");
+            history.note(sample_at, "touch_read_error", pikoo::runtime::touch_last_code.load());
           if (touch_retry.failed(sample_at) && !board::module_ack()) {
             // Revoke review immediately. Losing touch does not quarantine
             // a healthy SPI controller or strand its graphics task.

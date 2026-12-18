@@ -3,6 +3,12 @@
 #include "driver/i2c_master.h"
 
 namespace pikoo::hardware::i2c {
+#if PIKOO_HAS_CAMERA && PIKOO_DRIVER_TCA9555
+// False means another client already owns or is waiting for the shared
+// bus. Do not synthesize a sample, including a finger release.
+bool try_read_stopped(i2c_master_dev_handle_t device, uint8_t reg, uint8_t *data,
+                      size_t count, int timeout_ms, esp_err_t &status, bool &reading);
+#endif
 inline esp_err_t read_register(i2c_master_dev_handle_t device, uint8_t reg,
                                uint8_t *data, size_t count) {
   return i2c_master_transmit_receive(device, &reg, 1, data, count, 15);

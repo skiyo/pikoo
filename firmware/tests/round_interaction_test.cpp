@@ -64,10 +64,16 @@ void test_preview_validation() {
   frame[5] = 4;
   frame[10] = 0xda;
   assert(!accepts(240, 176));
-  assert(preview_output(224, 168, PreviewBytes));
-  assert(!preview_output(240, 176, PreviewBytes));
-  assert(!preview_output(224, 168, PreviewBytes-2));
-  assert(!preview_output(224, 168, PreviewBytes+2));
+  constexpr auto native = preview_layout(240, 176);
+  constexpr auto recovery = preview_layout(320, 240);
+  static_assert(native.accepts(224, 168, PreviewBytes));
+  static_assert(!native.accepts(240, 176, PreviewBytes));
+  static_assert(!native.accepts(224, 168, PreviewBytes-2));
+  static_assert(!native.accepts(224, 168, PreviewBytes+2));
+  static_assert(recovery.accepts(320, 240, 153600));
+  static_assert(!native.accepts(320, 240, recovery.bytes()));
+  static_assert(!recovery.accepts(320, 240, native.bytes()));
+  static_assert(!preview_layout(640, 480).accepts(0, 0, 0));
 }
 
 void test_sensor_preview_size() {
@@ -150,14 +156,22 @@ void simulate_photo() {
     assert(preview.wait_ms(at + 20) == 47);
     assert(preview.wait_ms(at + 80) == 1);
   }
-  preview.failed(30000);
-  assert(!preview.due(30399) && preview.due(30400));
-  preview.failed(30400);
+  preview.open_failed(30000);
+  assert(!preview.recovery() && !preview.due(30399) && preview.due(30400));
+  preview.open_failed(30400);
+  assert(preview.recovery());
   assert(!preview.due(31199) && preview.due(31200));
-  preview.failed(31200);
+  preview.open_failed(31200);
   assert(!preview.due(1000000));
   preview.idle();
-  assert(preview.due(32000));
+  assert(preview.due(32000) && !preview.recovery());
+  preview.open_failed(32000);
+  preview.decoded(32400);
+  assert(!preview.retrying() && !preview.recovery());
+  assert(preview.restart_after_drop(36500, true) && preview.recovery());
+  preview.decoded(36900);
+  assert(preview.recovery() && !preview.retrying());
+  preview.idle();
   for (uint64_t at = 32000; at < 132000; at += 300) {
     assert(preview.due(at));
     assert(!preview.restart_after_drop(at, false));

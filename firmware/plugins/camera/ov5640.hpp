@@ -34,16 +34,28 @@ constexpr bool native_preview(size_t preset_width, size_t preset_height) {
   return preset_width == 240 && preset_height == 176;
 }
 
+// The decoder writes an unscaled frame. The display already knows how to
+// sample a QVGA source directly into its small DMA strips.
+struct PreviewLayout {
+  uint16_t width, height;
+  constexpr size_t bytes() const { return size_t(width) * height * sizeof(uint16_t); }
+  constexpr bool accepts(size_t w, size_t h, size_t length) const {
+    return width && height && width == w && height == h && bytes() == length;
+  }
+};
+constexpr PreviewLayout preview_layout(size_t preset_width, size_t preset_height) {
+  if (native_preview(preset_width, preset_height)) return {PreviewWidth, PreviewHeight};
+  if (preset_width == 320 && preset_height == 240) return {320, 240};
+  return {0, 0};
+}
+
 // esp_camera_fb_get reports the configured preset even after a register
 // change. Require a matching JPEG SOF before passing bytes to the decoder.
 // A queued pre-change HQVGA frame is the wrong size for an unscaled decode.
 inline bool preview_source(const uint8_t *data, size_t size, size_t preset_width,
                            size_t preset_height) {
-  const bool native = native_preview(preset_width, preset_height);
-  if ((!native && (preset_width != 320 || preset_height != 240)) ||
-      !valid_jpeg(data, size, PreviewJpegBytes)) return false;
-  const size_t width = native ? PreviewWidth : preset_width;
-  const size_t height = native ? PreviewHeight : preset_height;
+  const auto layout = preview_layout(preset_width, preset_height);
+  if (!layout.width || !valid_jpeg(data, size, PreviewJpegBytes)) return false;
   auto word = [&](size_t offset) { return size_t(data[offset]) * 256 + data[offset + 1]; };
   size_t pos = 2;
   while (size - pos >= 4 && data[pos] == 0xff) {
@@ -54,15 +66,11 @@ inline bool preview_source(const uint8_t *data, size_t size, size_t preset_width
     const auto length = word(pos);
     if (length < 2 || length > size - pos) return false;
     if (marker == 0xc0)
-      return length >= 8 && data[pos + 2] == 8 && word(pos + 3) == height &&
-             word(pos + 5) == width;
+      return length >= 8 && data[pos + 2] == 8 && word(pos + 3) == layout.height &&
+             word(pos + 5) == layout.width;
     pos += length;
   }
   return false;
-}
-
-inline bool preview_output(size_t width, size_t height, size_t bytes) {
-  return width == PreviewWidth && height == PreviewHeight && bytes == PreviewBytes;
 }
 
 // The OV5640 driver changes its cached status before writing the registers.
@@ -93,6 +101,7 @@ struct Image {
 class PreviewSchedule {
   uint64_t next_ = 0;
   unsigned failures_ = 0, corrupt_ = 0;
+  bool recovery_ = false;
 public:
   static constexpr uint32_t IntervalMs = 67; // At most ~15 starts/s.
   // Sleep until the next start, interruptible by capture or cancel.
@@ -101,10 +110,18 @@ public:
     return at < next_ ? uint32_t(next_ - at) : 1;
   }
   bool due(uint64_t at) const { return failures_ < 3 && at >= next_; }
+  bool recovery() const { return recovery_; }
+  // One failed control transaction says nothing about the sensor's
+  // supported image sizes. Retry the same preset before changing it.
+  void open_failed(uint64_t at) {
+    if (failures_) recovery_ = true;
+    failed(at);
+  }
   // Bad JPEGs can be isolated. Keep the running sensor and last fresh
   // viewfinder frame for two drops. A driver timeout already cost 4 s.
   bool restart_after_drop(uint64_t at, bool timed_out) {
     if (timed_out || ++corrupt_ >= 3) {
+      recovery_ = true;
       failed(at);
       return true;
     }
@@ -120,7 +137,7 @@ public:
     corrupt_ = failures_ = 0;
     next_ = at + IntervalMs;
   }
-  void idle() { corrupt_ = failures_ = 0; next_ = 0; }
+  void idle() { *this = {}; }
 };
 
 struct Capture {
@@ -141,6 +158,12 @@ bool detected();
 bool preview_retrying();
 uint32_t preview_drops();
 uint32_t preview_resets();
+struct PreviewStats {
+  uint32_t open_errors, native_retries, fallback_opens, width;
+  const char *open_error;
+  const char *fallback_reason;
+};
+PreviewStats preview_stats();
 const char *last_preview_drop();
 uint32_t preview_frames();
 uint32_t preview_decode_us();

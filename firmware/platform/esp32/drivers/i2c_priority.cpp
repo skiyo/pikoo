@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "driver/i2c_master.h"
+#include "hardware_i2c.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -75,3 +75,36 @@ esp_err_t __wrap_i2c_master_probe(i2c_master_bus_handle_t b, uint16_t address, i
   return transfer(ms, [&](int left) { return __real_i2c_master_probe(b, address, left); });
 }
 }
+
+namespace pikoo::hardware::i2c {
+bool try_read_stopped(i2c_master_dev_handle_t device, uint8_t reg, uint8_t *data,
+                      size_t count, int timeout_ms, esp_err_t &status, bool &reading) {
+  auto &bus = shared_bus();
+  // Never take a place ahead of a key/codec/SCCB transaction. The caller
+  // runs in the input task and must get back to sampling physical keys.
+  if (xSemaphoreTake(bus.next, 0) != pdTRUE) return false;
+  const bool granted = xSemaphoreTake(bus.owner, 0) == pdTRUE;
+  xSemaphoreGive(bus.next);
+  if (!granted) return false;
+
+  // Keep the assignment across the required STOP. Calling the wrapped
+  // entry points here would try to acquire the same mutex recursively.
+  const auto start = xTaskGetTickCount();
+  reading = false;
+  status = __real_i2c_master_transmit(device, &reg, 1, timeout_ms);
+  if (status == ESP_OK) {
+    const auto spent = pdTICKS_TO_MS(xTaskGetTickCount() - start);
+    if (spent >= unsigned(timeout_ms)) {
+      xSemaphoreGive(bus.owner);
+      status = ESP_ERR_TIMEOUT;
+      ++runtime::touch_deadlines;
+      return true;
+    }
+    reading = true;
+    status = __real_i2c_master_receive(device, data, count, timeout_ms - int(spent));
+  }
+  xSemaphoreGive(bus.owner);
+  if (status == ESP_ERR_TIMEOUT) ++runtime::bus_driver_timeouts;
+  return true;
+}
+} // namespace pikoo::hardware::i2c
