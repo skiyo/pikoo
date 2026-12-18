@@ -13,7 +13,7 @@ DRIVERS = {
     'microphone': {'es7210'}, 'speaker': {'es8311'},
     'expander': {'tca9555'}, 'button': {'gpio', 'tca9555'},
     'display': {'jd9853', 'gc9a01'}, 'touch': {'axs5106l'},
-    'rgb': {'ws2812'}, 'sd': {'sdmmc'}, 'camera': {'ov5xxx'},
+    'rgb': {'ws2812'}, 'sd': {'sdmmc'}, 'camera': {'ov5640'},
 }
 BUS_FIELDS = {
     'i2c': ('sda', 'scl'), 'i2s': ('mclk', 'bclk', 'ws', 'din', 'dout'),
@@ -174,7 +174,7 @@ def validate(profile, *, simulation=False):
             if not isinstance(spec.get('hmirror', False), bool):
                 raise ValueError('Camera hmirror must be a boolean')
             if spec.get('model') != 'ov5640':
-                raise ValueError('Unsupported OV5xxx model')
+                raise ValueError('The ov5640 driver requires the ov5640 camera model')
             if 'control' not in spec:
                 if not simulation:
                     raise ValueError('A simulator fixture cannot select a production camera')

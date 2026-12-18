@@ -40,6 +40,8 @@ class HardwareProfilesTest(unittest.TestCase):
             ('Expander line 10 conflict', lambda p: p['devices']['buttons'][1]['pin'].update(line=10)),
             ('Invalid button role', lambda p: p['devices']['buttons'][1].update(driver='gpio')),
             ('unknown driver', lambda p: p['devices']['rgb'].update(driver='fantasy-chip')),
+            ('unknown driver', lambda p: p['devices']['camera'].update(driver='ov5642')),
+            ('requires the ov5640 camera model', lambda p: p['devices']['camera'].update(model='ov5642')),
             ('GPIO 38 conflict', lambda p: p['devices']['display']['panels'][0].update(cs=38)),
             ('Expander line 0 conflict', lambda p: p['devices']['touch']['reset'].update(line=0)),
             ('conflicting I2C address', lambda p: p['devices']['touch'].update(address=32)),

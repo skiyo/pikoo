@@ -39,7 +39,7 @@ Add a JSON file under [`firmware/boards/`](../firmware/boards/) and build with `
 
 - Audio Board binds `camera` and `conversation` in `devices.buttons`. DualEye uses one `devices.button` with role `primary`. Pick the matching `gpio` or `tca9555` driver.
 - Display configuration covers controller, wiring, panel count, native geometry and default rotation. The current views support a GC9A01 pair and one JD9853 panel. Audio binds ES7210 and ES8311 to their shared buses, and `sdmmc` uses the existing one-bit bus.
-- USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. Audio Board uses the `ov5xxx` driver for OV5640. Build with `--no-camera` to omit it.
+- USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. On the Audio Board, the camera's `driver` and `model` are both `ov5640`. Build with `--no-camera` to omit it.
 
 The board ID matches the JSON filename. Control I²C addresses use seven bits. Audio Board `line: 10` means TCA9555 P12. `display_view` selects a supported display layout, rotation controls presentation, and button IDs select input roles. Use the JSON to check wiring and USB status to check what is running.
 

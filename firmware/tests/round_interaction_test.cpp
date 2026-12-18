@@ -1,7 +1,7 @@
 // Copyright 2026 Pikoo contributors. SPDX-License-Identifier: Apache-2.0
 #include "camera_companion.hpp"
 #include "camera_plugin.hpp"
-#include "ov5xxx.hpp"
+#include "ov5640.hpp"
 #include "photo_flow.hpp"
 #include "task_health.hpp"
 #include "hardware_profile.hpp"
@@ -246,7 +246,7 @@ void simulate_shutter() {
   assert(std::string_view(rgb_driver->driver) == "ws2812");
 
   const auto *sensor = find_driver("camera");
-  assert(sensor && std::string_view(sensor->driver) == "ov5xxx" &&
+  assert(sensor && std::string_view(sensor->driver) == "ov5640" &&
          std::string_view(sensor->model) == "ov5640");
   std::atomic<bool> enabled{true};
   pikoo::Plugin camera{"camera", true, enabled, [] { return PluginState::Unavailable; }};

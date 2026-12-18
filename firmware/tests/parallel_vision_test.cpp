@@ -5,7 +5,7 @@
 #include "parallel_vision.hpp"
 #include "photo_flow.hpp"
 #include "session_trace.hpp"
-#include "ov5xxx.hpp"
+#include "ov5640.hpp"
 #include "lcd147.hpp"
 #include "pikoo_files.hpp"
 #include "pikoo_policy.hpp"

@@ -6,7 +6,7 @@
 #include <thread>
 #include "pikoo_agent.hpp"
 #include "plugins/display/lcd147.hpp"
-#include "plugins/camera/ov5xxx.hpp"
+#include "plugins/camera/ov5640.hpp"
 #include <atomic>
 #include <deque>
 #include <optional>

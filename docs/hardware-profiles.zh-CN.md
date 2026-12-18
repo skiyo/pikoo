@@ -39,7 +39,7 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 - 圆板通过 `devices.buttons` 绑定 `camera` 和 `conversation`。双眼板使用单个 `devices.button`，角色为 `primary`。按接线选 `gpio` 或 `tca9555` 驱动。
 - 屏幕配置注明驱动、引脚、面板数量、原生尺寸和默认方向。当前视图分别支持 GC9A01 双圆屏和 JD9853 单屏。音频配置注明 ES7210／ES8311 及共享总线；`sdmmc` 为现有单线 SD 总线。
-- `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。圆板使用 `ov5xxx` 驱动 OV5640，`--no-camera` 可在构建时移除相机。
+- `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。圆板相机的 `driver` 和 `model` 均为 `ov5640`，可在构建时用 `--no-camera` 移除相机。
 
 板型 ID 与 JSON 文件名相同。控制 I²C 的地址按 7 位填写。圆板 `line: 10` 表示 TCA9555 的 P12。`display_view` 选择受支持的面板布局，屏幕方向改的是呈现，按键 ID 选择输入角色。核对连接资源用 JSON，核对实际运行用 USB 状态。
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "ov5xxx.hpp"
+#include "ov5640.hpp"
 #include "hardware_io.hpp"
 #include "power_manager.hpp"
 #include "hardware_profile.hpp"

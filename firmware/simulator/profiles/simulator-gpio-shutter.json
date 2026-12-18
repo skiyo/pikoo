@@ -9,6 +9,6 @@
   "devices": {
     "button": {"driver": "gpio", "role": "shutter", "pin": {"gpio": 4, "active_low": true}},
     "rgb": {"driver": "ws2812", "gpio": 38, "pixels": 7},
-    "camera": {"driver": "ov5xxx", "model": "ov5640"}
+    "camera": {"driver": "ov5640", "model": "ov5640"}
   }
 }

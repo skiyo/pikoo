@@ -24,7 +24,7 @@
 #include "display.hpp"
 #include "hardware_profile.hpp"
 #if PIKOO_HAS_CAMERA
-#include "ov5xxx.hpp"
+#include "ov5640.hpp"
 #include "photo_flow.hpp"
 #include "parallel_vision.hpp"
 #include "pikoo_vision.hpp"
