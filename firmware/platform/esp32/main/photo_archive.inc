@@ -150,7 +150,7 @@ void archive_observation(const PhotoDisplay &shot,
   if (r.disk == Mark::Good && r.entry.file_id && !r.entry.file_seal.empty()) {
     for (auto it = pending_records.begin(); it != pending_records.end(); ++it) {
       if (it == pending_records.begin() && family.photo_pending()) continue;
-      if (it->entry->file_id == r.entry.file_id &&
+      if (it->card == r.card && it->entry->file_id == r.entry.file_id &&
           it->entry->file_seal == r.entry.file_seal) {
         if (it->policy == r.policy) r.entry.photo_uid = it->entry->photo_uid;
         superseded = it;

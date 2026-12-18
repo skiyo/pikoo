@@ -47,6 +47,7 @@ struct Library {
   std::shared_ptr<const pikoo::camera::Image> full;
   std::vector<pikoo::FileEntry> entries;
   pikoo::Episode selected_memory;
+  std::shared_ptr<const pikoo::Episode> draft;
   uint32_t injected = 0;
   uint64_t policy = 0;
   unsigned slot = 0;
@@ -104,7 +105,9 @@ void show_page(Page page, const std::string &s, const char *buttons
                    : page == Page::Choice ? ShelfScreen::Delete
                                           : ShelfScreen::Confirm;
     shelf.ui.target = library.deletion;
-    if (!library.selected_memory.id.empty())
+    if (library.draft)
+      shelf.ui.remembered = board::lcd147::Mark::Busy;
+    else if (!library.selected_memory.id.empty())
       shelf.ui.remembered = board::lcd147::Mark::Good;
   }
 #endif
@@ -169,6 +172,7 @@ void home() {
   library.adjacent = -1;
   library.deletion = 0;
   library.selected_memory = {};
+  library.draft.reset();
   library.full.reset();
   library.tiles = {};
 #endif
@@ -289,8 +293,29 @@ void open_slot(unsigned slot) {
   library.selected = library.entries[slot];
   request_item(MediaJob::Open);
 }
+// Session-only. The SD worker verified the file before returning its pixels.
+// A new observation can answer a question, but is never a durable deletion ID.
+std::shared_ptr<const pikoo::Episode> selected_draft() {
+  const auto &file = library.selected;
+  if (!file.id || file.seal.empty() || !library.card ||
+      library.card != current_card() || !family.can_learn()) return {};
+  for (auto it = pending_records.rbegin(); it != pending_records.rend(); ++it) {
+    const auto &r = *it;
+    if (r.card == library.card && r.disk == Mark::Good &&
+        r.entry->file_id == file.id && r.entry->file_seal == file.seal &&
+        family.accepts_photo(*r.entry, r.policy))
+      return r.entry;
+  }
+  return {};
+}
 void picture_page() {
   library.selected_memory = {};
+  library.draft = selected_draft();
+  library.policy = family.photo_policy();
+  if (library.draft) {
+    show_page(Page::Picture, "", "mid", library.full);
+    return;
+  }
   auto file = library.selected;
   auto e = std::make_shared<pikoo::Episode>();
   if (family.asynchronous()) show_page(Page::Loading, "", "x");
@@ -306,7 +331,7 @@ void picture_page() {
     library.policy = family.photo_policy();
     show_page(Page::Picture, "", "mid", library.full);
   },false,[serial=library.serial,card=library.card,file]{
-    return library.serial==serial && library.card==card &&
+    return library.serial==serial && library.card==card && current_card()==card &&
            library.selected.seal==file.seal && library.selected.id==file.id;
   });
 }
@@ -369,28 +394,19 @@ void select_signed_picture() {
   sync_capture();
 }
 void picture_context(uint64_t at) {
-  if (library.policy != family.photo_policy()) {
-    ++selection_epoch;
-    observation_allowed = 0;
-    agent.clear_observation(voice_connected && !muted && !voice_exit &&
-                            !stop_request);
-    library.injected = 0;
-    picture_page();
-    return;
-  }
   if (!voice_connected || muted || voice_exit || stop_request ||
       round_policy.phase() != RoundPhase::Chat || !agent.can_announce(at) ||
       !library_gate(library.serial) || library.injected == connection_epoch)
     return;
   // File seal verified by the reader, memory revision by picture_page. Missing observations
   // replace any preceding image context, without ever opening an HTTP job.
-  auto e = library.selected_memory;
+  auto e = library.draft ? *library.draft : library.selected_memory;
   pikoo::VisionResult seen;
   seen.camera_session = 0x80000000u | library.serial;
   seen.photo_id = library.selected.id;
   seen.request_id = seen.camera_session;
   seen.http_status = 200;
-  seen.observation = e.id.empty() ? "No verified details for this photo. Ask "
+  seen.observation = !library.draft && e.id.empty() ? "No verified details for this photo. Ask "
                                     "for review and a checkmark tap or K3 press."
                                   : e.summary;
   seen.details = std::move(e);
@@ -556,8 +572,21 @@ void library_tick(uint64_t at) {
     return;
   }
 #if PIKOO_HAS_CAMERA
-  if (library.page == Page::Picture && !c)
-    picture_context(at);
+  if (library.page == Page::Picture || library.page == Page::Choice ||
+      library.page == Page::Verify) {
+    // Never consume a press on a page whose storage receipt has changed.
+    if (library.policy != family.photo_policy() || library.draft != selected_draft()) {
+      library.deletion = 0;
+      ++selection_epoch;
+      observation_allowed = 0;
+      agent.clear_observation(voice_connected && !muted && !voice_exit &&
+                              !stop_request);
+      library.injected = 0;
+      picture_page();
+      return;
+    }
+    if (library.page == Page::Picture && !c) picture_context(at);
+  }
 #endif
   if (!c)
     return;
@@ -596,6 +625,10 @@ void library_tick(uint64_t at) {
       if (c == 'i')
         select_signed_picture();
       else if (c == 'd') {
+        if (library.draft) {
+          show_page(Page::Notice, "照片正在保存，请稍后再试", "x");
+          return;
+        }
         library.deletion = 0;
         show_page(Page::Choice, "",
                   library.selected_memory.id.empty() ? "d  x" : "dfzx",
@@ -725,6 +758,10 @@ void media_tick() {
         continue;
       auto result = pikoo::object();
       cJSON_AddBoolToObject(result.get(), "ok", job.ok);
+      if (job.maintenance == MediaJob::Inspect && job.ok) {
+        cJSON_AddNumberToObject(result.get(), "temporary", job.temporary);
+        cJSON_AddNumberToObject(result.get(), "without_signature", job.without_signature);
+      }
       cJSON_AddNumberToObject(result.get(), "total", job.count);
       auto a = cJSON_AddArrayToObject(result.get(), "items");
       if (job.ok)

@@ -145,7 +145,12 @@ struct Record {
   Mark disk = Mark::None;
 } current_record;
 Mark photo_disk;
-struct Pending { std::shared_ptr<const pikoo::Episode> entry; };
+struct Pending {
+  std::shared_ptr<const pikoo::Episode> entry;
+  unsigned card;
+  Mark disk;
+  uint64_t policy;
+};
 std::deque<Pending> pending_records;
 void begin_record(uint32_t) { current_record = {}; }
 auto &family = store;
@@ -352,9 +357,21 @@ void album_test() {
   open();
   finish_card(MediaJob::Album);
   assert(!round_network && library.page == Page::Grid);
+  auto draft = std::make_shared<pikoo::Episode>();
+  draft->summary = "黄色花瓣";
+  draft->file_seal = std::string(64, 'a');
+  draft->file_id = 1;
+  pending_records.push_back({draft, card, Mark::Good, family.photo_policy()});
   press('1');
   finish_card(MediaJob::Open);
   assert(library.selected.id == 1 && !voice_connected);
+  assert(library.draft == draft && library.selected_memory.id.empty());
+  pending_records.front().card = card + 1;
+  assert(!selected_draft());
+  pending_records.front().card = card;
+  pending_records.front().disk = Mark::Busy;
+  assert(!selected_draft());
+  pending_records.front().disk = Mark::Good;
   ++clock_ms;
   conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
   ready();
@@ -368,6 +385,8 @@ void album_test() {
   finish_card(MediaJob::Open);
   press(0);
   assert(library.selected.id == 2 && library.injected == epoch && uploading);
+  assert(!library.draft);
+  pending_records.clear();
   ++clock_ms;
   conversation_press(clock_ms, {Source::K1, stream_epoch, clock_ms});
   assert(!voice_connected && !round_network && album_open &&
@@ -381,6 +400,15 @@ void album_test() {
   finish_card(MediaJob::Album);
   press('2');
   finish_card(MediaJob::Open);
+  auto newer = std::make_shared<pikoo::Episode>(*draft);
+  newer->file_id = 2;
+  newer->file_seal = std::string(64, 'b');
+  pending_records.push_back({newer, card, Mark::Good, family.photo_policy()});
+  press('d');
+  assert(library.page == Page::Picture && library.draft == newer);
+  pending_records.clear();
+  press('d');
+  assert(library.page == Page::Picture && !library.draft && !file_task);
   press('d');
   auto stale = library.serial;
   press('d');

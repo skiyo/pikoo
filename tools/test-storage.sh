@@ -13,3 +13,5 @@ fi
 c++ "${flags[@]}" firmware/tests/storage_test.cpp firmware/core/pikoo_{store,files,agent,backend,config,http}.cpp \
   "$out/json.o" -lsqlite3 -lcrypto -o "$out/test"
 "$out/test" "$out"
+c++ "${flags[@]}" firmware/tests/file_index_test.cpp -lcrypto -o "$out/index"
+"$out/index" "$out"

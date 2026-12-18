@@ -233,6 +233,9 @@ inline uint16_t key_pixel(Point p, Rect b, char key, const View &view) {
   if (key == 'i' && view.screen == Screen::Picture &&
       view.ui.remembered == Mark::Good && mark('*', x - 20, y - 8))
     return Gold;
+  if (key == 'i' && view.screen == Screen::Picture &&
+      view.ui.remembered == Mark::Busy && mag(x - 20) <= 4 && mag(y - 8) <= 1)
+    return Gold;
   if (key == 'o') {
     int u = 2 * x + 1, v = 2 * y + 1;
     int radius = u * u + v * v;

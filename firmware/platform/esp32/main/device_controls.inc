@@ -837,10 +837,12 @@ void controls_task(void *) {
           check_media();
           printf("PIKOO_FILES "
                  "{\"mounted\":%d,\"ready\":%d,\"allowed\":%d,\"bytes\":%llu,"
-                 "\"free\":%llu,\"error\":%d,\"operation\":\"%s\"}\n",
+                 "\"free\":%llu,\"error\":%d,\"metadata_names\":%u,"
+                 "\"near_limit\":%d,\"operation\":\"%s\"}\n",
                  int(sd_ready), int(files_ready), int(files_allowed),
                  (unsigned long long)sd_bytes.load(),
                  (unsigned long long)sd_free.load(), int(sd_error),
+                 metadata_names.load(), int(metadata_names >= pikoo::FileService::MaxNames * 9 / 10),
                  last_file_error.load());
         } else if (usb_safe && (!strcmp(command, "files enable") ||
                                 !strcmp(command, "files off"))) {
@@ -848,6 +850,17 @@ void controls_task(void *) {
           printf("PIKOO_FILES {\"ok\":%d,\"notice\":\"Card files are readable "
                  "by anyone holding the card\"}\n",
                  int(ok));
+        } else if (usb_safe && (!strcmp(command, "files inspect") ||
+                                !strncmp(command, "files finish ", 13))) {
+          MediaJob job(MediaJob::Usb);
+          job.generation = current_card();
+          const bool finish = !strncmp(command, "files finish ", 13);
+          job.maintenance = finish ? MediaJob::Finish : MediaJob::Inspect;
+          std::string id = finish ? command + 13 : "";
+          if (finish && id.size() <= 8 && id.find_first_not_of("0123456789") == id.npos)
+            job.offset = strtoul(id.c_str(), nullptr, 10);
+          if ((finish && !job.offset) || !queue_file(std::move(job)))
+            printf("PIKOO_FILES {\"error\":\"unavailable\"}\n");
         } else if (usb_safe && (!strcmp(command, "files list") ||
                                 !strncmp(command, "files list ", 11))) {
           MediaJob job(MediaJob::Usb);

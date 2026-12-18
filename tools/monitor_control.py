@@ -33,7 +33,7 @@ def registered_socket(port):
 commands={'status','power status','power stats','session trace','wake test on','wake test off','wake capture','wake trace','tx hold','wake','stop','end','mute','unmute','tone','volume low','volume normal','volume higher','volume louder','volume full','rotate 90','rotate 270'}
 commands.update({'perf status','heap status','tasks status','audio stats','network stats','storage stats','camera stats'})
 commands.update({'eyes freeze','eyes resume'})
-commands.update({'files status','files enable','files off','files list','memory check','memory check --deep','memory tasks','memory status','memory list','memory episodes','memory auto on','memory auto off'})
+commands.update({'files status','files inspect','files enable','files off','files list','memory check','memory check --deep','memory tasks','memory status','memory list','memory episodes','memory auto on','memory auto off'})
 commands.update(f'volume {db}' for db in range(-50,1))
 
 commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
@@ -48,7 +48,7 @@ def supported(value):
     return (0 < len(value.encode()) <= 511 and not any(c in value for c in '\r\n\0')
             and (value in commands or value.startswith(
                 ('agent ask ', 'agent memory ', 'body ', 'extension ', 'rgb test ',
-                 'files list ', 'memory tasks ', 'memory episodes ', 'memory search ', 'memory forget ', 'memory list '))))
+                 'files finish ', 'files list ', 'memory tasks ', 'memory episodes ', 'memory search ', 'memory forget ', 'memory list '))))
 
 
 def diagnostic(line):
@@ -67,6 +67,8 @@ def wait_seconds(value):
         return 65
     if value.startswith(('agent memory ', 'memory forget ', 'memory auto ')):
         return 20  # 15 s for a FULL-sync commit plus the serial receipt.
+    if value == 'files inspect' or value.startswith('files finish '):
+        return 65
     if value.startswith(('files list', 'memory episodes', 'memory tasks', 'memory search ')):
         return 12  # A full 48 KiB snapshot takes over four seconds at 115200 baud.
     return 16 if value == 'button check' else 3

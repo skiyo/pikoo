@@ -3,6 +3,8 @@
 struct MediaJob {
   enum Kind { Work, Photo, Album, Works, Open, Delete, Read, Usb } kind;
   explicit MediaJob(Kind k) : kind(k) {}
+  enum Maintenance { None, Inspect, Finish } maintenance = None;
+  unsigned temporary = 0, without_signature = 0;
   uint64_t token = 0;
   unsigned generation = 0, offset = 0, count = 0;
   pikoo::FileEntry file;

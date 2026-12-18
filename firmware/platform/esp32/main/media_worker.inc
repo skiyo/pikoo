@@ -15,7 +15,7 @@ void check_media() {
 }
 std::atomic<const char *> last_file_error{"none"};
 std::atomic<bool> files_allowed{false}, files_ready{false};
-std::atomic<unsigned> file_generation{1};
+std::atomic<unsigned> file_generation{1}, metadata_names{0};
 std::atomic<uint64_t> writing_token{0};
 #include "media_job.inc"
 std::mutex media_lock;
@@ -107,6 +107,7 @@ void update_sd(void *) {
   };
   auto disconnect = [&] {
     ++sd_disconnects;
+    metadata_names = 0;
     sd_ready = files_ready = false;
     files.reset();
     ++file_generation;
@@ -147,6 +148,7 @@ void update_sd(void *) {
       sd_ready = files_ready = false;
       files.reset();
       ++file_generation;
+      metadata_names = 0;
       last = request;
       sd_error = board::sd_unmount();
       sd_free = sd_bytes = 0;
@@ -170,11 +172,12 @@ void update_sd(void *) {
           if (media_key(key)) {
             files = std::make_unique<pikoo::FileService>("/sdcard/PIKOO", key, available);
             files_ready = files->begin();
+            metadata_names = files->names();
             last_file_error = files->error();
           }
           mbedtls_platform_zeroize(key.data(), key.size());
         }
-        if (failed) disconnect();
+        if (failed || (files && !files_ready && !strcmp(files->error(), "index_io"))) disconnect();
         else sd_free = board::sd_free_bytes();
       }
     }
@@ -208,6 +211,13 @@ void update_sd(void *) {
       case MediaJob::Works:
       case MediaJob::Album:
       case MediaJob::Usb:
+        if (job.maintenance != MediaJob::None) {
+          if (muted && !awake)
+            job.ok = job.maintenance == MediaJob::Inspect
+                         ? files->inspect(job.temporary, job.without_signature)
+                         : files->finish(job.offset);
+          break;
+        }
         job.ok = files->list(job.kind == MediaJob::Album || job.photos,
                              job.offset, job.entries, job.count, job.category);
 #if PIKOO_HAS_CAMERA
@@ -248,6 +258,7 @@ void update_sd(void *) {
         }
         break;
       }
+      metadata_names = files->names();
       owner = 0;
       if (job.kind != MediaJob::Open && job.kind != MediaJob::Read)
         job.content.clear();

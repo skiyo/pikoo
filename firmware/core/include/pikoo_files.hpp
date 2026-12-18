@@ -24,7 +24,12 @@ public:
   FileService(std::string root, const Key &key, Present current);
   ~FileService();
   static FileKind folder(const std::string &request);
+  static constexpr unsigned MaxNames = 65536;
   bool begin();
+  unsigned names() const { return names_; }
+  // Explicit maintenance only. Never publish a partial or unsigned payload.
+  bool inspect(unsigned &unfinished, unsigned &unsigned_files);
+  bool finish(unsigned id);
   bool save(FileEntry &entry, std::string_view bytes);
   bool read(const FileEntry &entry, std::string &data);
   bool erase(const FileEntry &entry);
@@ -37,14 +42,20 @@ private:
     error_ = message;
     return false;
   }
-  bool load(unsigned id, FileEntry &entry, std::string &hash, bool removed=false);
-  struct Node { unsigned id; FileKind kind; };
+  bool load(unsigned id, FileEntry &entry, std::string &hash, bool removed=false,
+            bool staged=false);
+  // IDs have at most eight decimal digits. Doubling the directory window
+  // keeps the original 256 KiB upper bound, including while sorting.
+  struct Node { unsigned id : 28; FileKind kind : 4; };
+  static_assert(sizeof(Node) == 4);
+  unsigned names_ = 0;
+  bool io_failure_ = false;
   std::vector<Node> index_;
   bool indexed_ = false;
-  bool rebuild();
+  bool rebuild(unsigned &before);
   bool recover(unsigned id);
   bool get(const std::string &path, size_t maximum, std::string &out);
-  bool write(const std::string &path, std::string_view bytes);
+  bool stage(const std::string &path, std::string_view bytes);
   std::string sign(std::string_view message);
   std::string root_;
   Key key_;
