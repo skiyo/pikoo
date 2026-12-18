@@ -46,6 +46,10 @@ Muse Gadget SDK is a reference for visual pacing and simulator organization. No 
 
 External voice, reasoning and search APIs are configured by the operator; their access, fees and terms are separate from the source license.
 
+### Wake feature build scope
+
+The [upstream revision](firmware/plugins/wake/features/NOTICE) and licenses travel with the sources. Voice boards build the TensorFlow microfrontend and fixed-point KissFFT through the [ESP-IDF manifest](firmware/plugins/wake/features/CMakeLists.txt). It excludes upstream tests, standalone entry points and memmap tools. Only `kiss_fft.cc` and `tools/kiss_fftr.cc` are built from KissFFT. The retained upstream `tools/Makefile` expects a different layout with `.c` names. Follow the [development guide](docs/development.md) to build Pikoo.
+
 ## Current wake weights and data
 
 The [Hi Pikoo detector](models/hi-pikoo/README.md) uses [non-commercial terms](models/hi-pikoo/LICENSE.md). The [source inventory](models/hi-pikoo/ATTRIBUTION.md) describes OpenAI API synthesis, Kokoro, Piper, FLEURS, LibriSpeech and MUSAN. Retain the model card, permissions, license and attribution with redistributed weights.

@@ -815,8 +815,8 @@ extern "C" void app_main() {
   boot_id = esp_random();
   history.note(now(), "boot", int(esp_reset_reason()));
 #if PIKOO_CAMERA_COMPANION
-  journal.start(esp_reset_reason() == ESP_RST_POWERON);
-  if (!journal.automatic) history.note(now(), "boot_standby");
+  journal.start();
+  history.note(now(), "boot_standby");
 #endif
   family_ready = pikoo::start_memory(family);
   agent.memory_enabled = family_ready;

@@ -17,8 +17,7 @@ int main() {
   assert(!strcmp(connection_reason(0, 429, {}), "rate_limit"));
   assert(!strcmp(connection_reason(0, 0, {"resolve", -1, "dns_error"}), "dns_error"));
   assert(!strcmp(connection_reason(0, 200, {"service_tls", -1, "tls_error"}), "tls_error"));
-  static_assert(!auto_dial(true, 0) && !auto_dial(true, 2));
-  static_assert(!auto_dial(true, 3) && !auto_dial(false, 0));
+  static_assert(!boot_auto_allowed);
   TaskHealth tasks;
   tasks.playback.beat(UINT32_MAX - 20u);
   assert(!tasks.playback.late(20, 50));

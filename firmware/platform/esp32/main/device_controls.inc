@@ -135,7 +135,7 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "vision_preconnects", vision_connects);
   cJSON_AddNumberToObject(status.get(), "vision_cancelled", vision_cancels);
   cJSON_AddNumberToObject(status.get(), "vision_stale", vision_stale);
-  cJSON_AddNumberToObject(status.get(), "http_deferred", vision_deferred);
+  cJSON_AddNumberToObject(status.get(), "http_deferred", pikoo::runtime::deferred.load());
   cJSON_AddNumberToObject(status.get(), "active_transports",
                           unsigned(ws_established) + pikoo::HttpClient::active());
   cJSON_AddNumberToObject(status.get(), "camera_preview_fps",
@@ -169,7 +169,8 @@ void report_extensions() {
     }
   }
 #if PIKOO_CAMERA_COMPANION
-  cJSON_AddBoolToObject(status.get(), "boot_auto_allowed", journal.automatic);
+  cJSON_AddBoolToObject(status.get(), "boot_auto_allowed", pikoo::diagnostic::boot_auto_allowed);
+  cJSON_AddNumberToObject(status.get(), "previous_unstable_boots", journal.previous_unstable());
   cJSON_AddStringToObject(status.get(), "previous_boot_fault", journal.previous);
   cJSON_AddBoolToObject(status.get(), "camera_button_feedback",
                         now() < camera_button_feedback_until.load());

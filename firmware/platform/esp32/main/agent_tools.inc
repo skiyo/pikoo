@@ -57,9 +57,7 @@ std::string device_status() {
 struct DeviceAction {
   pikoo::ToolTask ticket;
   std::string capability, action;
-  uint64_t stable = 0;
   bool started = false;
-  uint32_t shot = 0;
 } pending_action;
 
 void tick_device_action(uint64_t at) {
@@ -141,10 +139,7 @@ void tick_device_action(uint64_t at) {
   }
   if (stage != PhotoStage::Preview)
     return done("unavailable");
-  if (!preview_ready(at) || !screen_lit()) {
-    op.stable = 0;
-    return;
-  }
+  if (!preview_ready(at) || !screen_lit()) return;
   return done(nullptr, "preview");
 #else
   done("unavailable");

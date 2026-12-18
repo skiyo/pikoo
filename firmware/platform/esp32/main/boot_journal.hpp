@@ -18,8 +18,8 @@ class BootJournal {
   }
 public:
   char previous[80]{};
-  bool automatic = false;
-  void start(bool power) {
+  uint8_t previous_unstable() const { return strikes_; }
+  void start() {
     nvs_handle_t h;
     if (nvs_open("pikoo_boot", NVS_READWRITE, &h) != ESP_OK) return;
     const auto r = nvs_get_u8(h, "unstable", &strikes_);
@@ -27,8 +27,7 @@ public:
     if (nvs_get_str(h, "fault", previous, &length) != ESP_OK) previous[0] = 0;
     nvs_close(h);
     if (r != ESP_OK && r != ESP_ERR_NVS_NOT_FOUND) return;
-    automatic = save(strikes_ < 3 ? strikes_ + 1 : 3) &&
-                pikoo::diagnostic::auto_dial(power, strikes_);
+    save(strikes_ < 3 ? strikes_ + 1 : 3);
   }
   void tick(uint64_t at) {
     if (!stable_ && at >= 30000) {

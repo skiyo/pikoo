@@ -43,7 +43,6 @@ bool acquire_http(Governor::Client kind, uint64_t deadline,
       deferred = true;
       client.close();
 #if PIKOO_HAS_CAMERA
-      ++vision_deferred;
       if (kind != Governor::Vision) {
         drop_idle_vision=true;
         if (vision_handle) xTaskNotifyGive(vision_handle);

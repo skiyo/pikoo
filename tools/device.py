@@ -336,7 +336,7 @@ def main():
         current = Path(tmp)/'table.bin'
         esptool(a.port, '--after', 'no_reset', 'read_flash', '0x8000', '0x1000', current, '--no-progress')
         actual = partitions(current.read_bytes())
-        if a.action in ('upgrade', 'configure'):
+        if a.action == 'upgrade':
             if actual != table:
                 raise ValueError('Device partition layout differs. Check migrate-layout for an existing Pikoo.')
             application = [(offset, f) for offset, f in files if offset == table['factory']['offset']]

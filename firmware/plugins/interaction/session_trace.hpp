@@ -5,9 +5,8 @@
 #include <mutex>
 
 namespace pikoo::diagnostic {
-constexpr bool auto_dial(bool, uint8_t) {
-  return false; // All resets enter standby, including a clean power-on.
-}
+// USB compatibility field. Boot history has no authority to initiate Live.
+inline constexpr bool boot_auto_allowed = false;
 enum class Source { None, Power, Keyword, K1, USB, Photo, Button, Reading };
 constexpr const char *name(Source source) {
   constexpr const char *names[] = {"none",   "power_on", "keyword",
