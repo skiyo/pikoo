@@ -323,6 +323,7 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
     // Resolve both readings. A literal title can itself contain 的. Never
     // silently choose the shorter record or delete after a partial read.
     std::string id_to_erase;
+    unsigned revision_to_erase = 0;
     bool ambiguous = false;
     auto consider = [&](const std::string &name, const std::string &goal) {
       auto candidates = episodes({}, false, false, "named:" + name);
@@ -334,8 +335,10 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
         for (auto &actor : e.characters)
           exact |= name == lower_ascii(actor) || name == lower_ascii(actor) + "子";
         if (!exact) continue;
-        if (!id_to_erase.empty() && id_to_erase != e.id) ambiguous = true;
+        if (!id_to_erase.empty() && (id_to_erase != e.id ||
+            revision_to_erase != e.revision)) ambiguous = true;
         id_to_erase = e.id;
+        revision_to_erase = e.revision;
       }
     };
     consider(target, {});
@@ -349,7 +352,7 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
     if (id_to_erase.empty())
       return split == target.npos ? "" :
              "Ask which verified episode they mean. Nothing was changed.";
-    return erase_episode(id_to_erase)
+    return erase_episode(id_to_erase, revision_to_erase)
                ? "Requested change to this episode saved."
                : "Save failed. Do not claim success.";
   }

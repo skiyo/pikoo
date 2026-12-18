@@ -83,7 +83,7 @@ public:
   uint64_t photo_deadline() const { return overdue_ ? 0 : photo_deadline_; }
   bool photo_overdue() const { return overdue_; }
   bool photo_pending() const { return photo_sequence_ != 0; }
-  bool erase_episode(const std::string &id);
+  bool erase_episode(const std::string &id, unsigned expected_revision = 0);
   std::vector<Episode> episodes(const std::string &term = {},
                                 bool unfinished = false, bool offer = false,
                                 const std::string &key = {},

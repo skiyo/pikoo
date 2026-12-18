@@ -37,6 +37,8 @@
 
 以上工具都依赖可用的板载存储。`family_list` 的 `group` 为 `shopping` 或 `todo`。`operation` 可选 `list`、`add`、`remove`、`replace`、`clear`。`entry` 和 `replacement` 分别为 1～512 个 UTF-8 字节。重复添加同一条目只保留一份。删除和替换按 `entry` 精确匹配，替换还要传 `replacement`。清空时先单独说“清空购物清单”，在同一连接的下一轮、30 秒内说“确认清空购物清单”。记忆和待办同理。设备核对两次请求的操作对象和不同的请求 ID，模型单独传入 `confirmed:true` 无法授权。替换后出现重复项会报 `replacement_exists`。
 
+语音清单操作需要同时核对分组、动作和完整条目。说“购物清单里的牛奶糖改成豆浆”，模型必须分别提交“牛奶糖”和“豆浆”。只匹配“牛奶”会拒绝。导入数据中若有重复条目，或英文名称仅大小写不同，删除和替换返回 `ambiguous_entry`，请先核对清单。遗忘经历也会核对标题、候选 ID 和版本。完整标题与带“的”的说法指向不同记录时先澄清。
+
 `memory_save` 和 `memory_update` 的 `value` 为空或超过 512 个 UTF-8 字节时返回 `invalid_entry`。数据库事务提交失败可返回 `storage_failed`。修改记忆前先查询，用实际核对的目标 ID 替换示例值。保存和更新可提供 `subject`、`key`、`tags`。更新也可以更换 `type`，省略的字段保持原值。[记录类型、容量与回执](context-memory.zh-CN.md)。
 
 ## 设备与会话动作

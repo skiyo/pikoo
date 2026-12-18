@@ -280,7 +280,17 @@ std::string FamilyStore::call(const std::string &id, const std::string &name,
     if (value.empty() || value.size() > MaxText)
       return error("invalid_entry");
     const auto position = match(entries, value);
+    // Speech cannot distinguish case. A restored list can also contain
+    // duplicates even though new inserts deduplicate.
+    auto matches = [&](const std::string &target) {
+      const auto normalized = lower_ascii(target);
+      unsigned count = 0;
+      for (auto item = entries->child; item; item = item->next)
+        if (normalized == lower_ascii(item->valuestring)) ++count;
+      return count;
+    };
     if (operation == "add") {
+      if (position < 0 && matches(value)) return error("ambiguous_entry");
       if (position < 0) {
         if (cJSON_GetArraySize(entries) >= int(MaxEntries))
           return error("list_full");
@@ -289,12 +299,13 @@ std::string FamilyStore::call(const std::string &id, const std::string &name,
     } else if (operation == "remove" || operation == "replace") {
       if (position < 0)
         return error("exact_entry_required");
+      if (matches(value) != 1) return error("ambiguous_entry");
       if (operation == "remove") {
         cJSON_DeleteItemFromArray(entries, position);
       } else {
         if (replacement.empty() || replacement.size() > MaxText)
           return error("invalid_replacement");
-        if (replacement != value && match(entries, replacement) >= 0)
+        if (lower_ascii(replacement) != lower_ascii(value) && matches(replacement))
           return error("replacement_exists");
         cJSON_ReplaceItemInArray(entries, position,
                                  cJSON_CreateString(replacement.c_str()));

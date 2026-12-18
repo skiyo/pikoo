@@ -404,7 +404,7 @@ bool FamilyStore::put_episode(Episode &e) {
   ++revision_;
   return true;
 }
-bool FamilyStore::erase_episode(const std::string &id) {
+bool FamilyStore::erase_episode(const std::string &id, unsigned expected_revision) {
   StoreOp q(StoreOp::Entry);
   q.key = id;
   if (!project(std::move(q), true))
@@ -415,6 +415,9 @@ bool FamilyStore::erase_episode(const std::string &id) {
     return false;
   for (auto r = a->child; r; r = r->next)
     if (text(r, "id") == id) {
+      const auto revision = field(r, "revision");
+      if (expected_revision && (!cJSON_IsNumber(revision) ||
+          unsigned(revision->valueint) != expected_revision)) return false;
       remove_pin(next.get(), id);
       cJSON_Delete(cJSON_DetachItemViaPointer(a, r));
       if (!save(std::move(next)))

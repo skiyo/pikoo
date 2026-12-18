@@ -37,6 +37,8 @@ Use this reference to trace a [spoken request](../README.md#what-pikoo-can-do) t
 
 All data tools require available onboard storage. For `family_list`, `group` is `shopping` or `todo`. `operation` is `list`, `add`, `remove`, `replace` or `clear`. Use 1–512 UTF-8 bytes for each `entry` or `replacement`. Adding an existing entry keeps a single copy. Remove and replace use exact `entry` text. Replace also needs `replacement`. Say “Clear my shopping list” first. In the next turn on the same connection, within 30 seconds, say “I confirm, clear my shopping list”. The device checks the target and two distinct request IDs for lists and memories. The model flag `confirmed:true` alone cannot grant permission. A duplicate replacement fails with `replacement_exists`.
 
+Voice changes must match the list, action and full item. For “replace milk powder with rice on my shopping list”, the model must supply “milk powder” and “rice”. Supplying “milk” fails. If a restored list contains duplicates or names differing only by case, removal and replacement return `ambiguous_entry`. Check the list first. Forgetting an activity also checks its title, ID and revision. A full title and a qualified phrase that identify different records require clarification.
+
 For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 bytes gives `invalid_entry`. A failed SQLite commit can return `storage_failed`. Search before changing a memory. Replace the illustrative ID with the confirmed target. Save and update accept optional `subject`, `key` and `tags`. Update can change `type` and retains omitted fields. [Record types, limits and receipts](context-memory.md).
 
 ## Device and session actions

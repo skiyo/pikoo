@@ -964,8 +964,21 @@ static void forget_exact_title(const S &path) {
   assert(f.put_episode(flower) && f.put_episode(window));
   auto erase = [&] { return f.manage("忘掉窗边的向日葵", "del", false); };
   assert(erase().find("Multiple") != S::npos && f.episodes().size() == 2);
-  assert(f.erase_episode(window.id));
+  const auto old_revision=window.revision;
+  window.progress="changed";
+  assert(f.put_episode(window) && !f.erase_episode(window.id,old_revision));
+  assert(f.episodes().size()==2 && f.erase_episode(window.id,window.revision));
+  Episode same=flower;
+  same.id.clear();
+  same.goal="另一个目标";
+  assert(f.put_episode(same));
+  assert(erase().find("Multiple") != S::npos && f.episodes().size()==2);
+  assert(f.erase_episode(same.id,same.revision));
   assert(erase().find("saved") != S::npos && f.episodes().empty());
+  SqlMemory reopened;
+  assert(reopened.open(path.c_str(),false));
+  StoreOp verify(StoreOp::Check);
+  assert(reopened.run(verify) && verify.episodes==0);
 }
 
 static void damaged_record(const S &path) {

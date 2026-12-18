@@ -529,16 +529,29 @@ class Services(unittest.TestCase):
         self.assertEqual(len(after), 2)
 
     def test_list_changes_bind_complete_arguments(self):
-        self.core.call('configure', config=config())
+        self.check_list_arguments('openai_responses')
+
+    def test_chat_list_changes_bind_complete_arguments(self):
+        self.check_list_arguments('openai_chat_completions')
+
+    def check_list_arguments(self, protocol):
+        cfg=config()
+        cfg['llm']['protocol']=protocol
+        self.assertTrue(self.core.call('configure', config=cfg)['valid'])
         def act(key, words, op, entry, expected, replacement=None, denied=False):
             args = dict(group='shopping', operation=op, entry=entry)
             if replacement:
                 args['replacement'] = replacement
-            req = self.core.call('start', id=key, now=100,
-                                 history=[dict(role='user', content=words)])['requests'][0]
-            out = self.complete(req, response('openai_responses', [
-                tool('openai_responses', 'family_list', args, call=key)]))
-            receipt = json.loads(json.loads(out['requests'][0]['body'])['input'][-1]['output'])
+            started = self.core.call('start', id=key, now=100,
+                                 history=[dict(role='user', content=words)])
+            req=started['requests'][0]
+            out = self.complete(req, response(protocol, [
+                tool(protocol, 'family_list', args, call=key)]))
+            body = json.loads(out['requests'][0]['body'])
+            data = body['input'][-1]['output'] if protocol=='openai_responses' else body['messages'][-1]['content']
+            receipt = json.loads(data)
+            if denied:
+                self.assertEqual(json.loads(started['snapshot']),json.loads(out['snapshot']))
             self.assertEqual('error' in receipt, denied, (words, receipt))
             self.assertEqual(expected, json.loads(out['snapshot'])['shopping'])
         pair = ['牛奶', '牛奶糖']
@@ -552,7 +565,13 @@ class Services(unittest.TestCase):
         act('delete', '购物清单里删除牛奶糖', 'remove', '牛奶糖', ['豆浆'])
         act('en', 'Please add milk powder to my shopping list.', 'add', 'milk powder', ['豆浆','milk powder'])
         act('bad_en', 'Remove milk powder from my shopping list', 'remove', 'milk', ['豆浆','milk powder'], denied=True)
+        act('suffix', 'Remove milk powder from my shopping list', 'remove', 'powder', ['豆浆','milk powder'], denied=True)
         act('en2', 'Replace milk powder with rice on my shopping list', 'replace', 'milk powder', ['豆浆','rice'], 'rice')
+        act('case', 'Add Rice to my shopping list', 'add', 'Rice', ['豆浆','rice'], denied=True)
+        restored = dict(version=2,sequence=1,memory=[],shopping=['豆浆','rice','Rice'],
+                        todo=[],history=[],calls=[],episodes=[])
+        self.assertTrue(self.core.call('snapshot_load', snapshot=json.dumps(restored))['loaded'])
+        act('ambiguous', 'Remove rice from my shopping list', 'remove', 'rice', ['豆浆','rice','Rice'], denied=True)
 
     def test_wrong_action_never_grants_bulk_permission(self):
         self.core.call('configure', config=config())

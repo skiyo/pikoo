@@ -347,7 +347,7 @@ void erase_report(const pikoo::FileEntry &file, char action,
     auto remembered=v.photo(file.seal,file.id);
     bool ok=remembered.id==id && (id.empty() || remembered.revision==revision);
     if (ok && !id.empty() && (forget || file_ok)) {
-      if (forget) ok=v.erase_episode(id);
+      if (forget) ok=v.erase_episode(id,revision);
       else {
         remembered.file_id=0;
         remembered.file_seal.clear();
