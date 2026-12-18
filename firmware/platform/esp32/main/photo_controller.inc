@@ -368,15 +368,18 @@ void tick_photo(uint64_t at, bool disconnected) {
   // A completed, confirmed observation belongs to the current Live
   // conversation. Losing the display must not hang up mid-syllable. Before
   // completion the display remains mandatory, including for every retry.
-#if defined(ESP_PLATFORM) && PIKOO_DRIVER_JD9853
   static uint64_t recover_until = 0;
   if (!panel_recovery.pending()) recover_until=0;
-  else if (!local_wake_test() &&
-           (photo_flow.stage()==PhotoStage::Review || photo_flow.stage()==PhotoStage::Preview)) {
-    if (!recover_until) recover_until = at + 1500;
-    if (at<recover_until) return;
+  else if (!local_wake_test()) {
+    // A real panel fault revokes the send. Keep the JPEG for a fresh
+    // review after recovery, never retry an interrupted upload by itself.
+    if (photo_flow.stage() == PhotoStage::Sending)
+      photo_error(at, "DISPLAY FAILED");
+    if (photo_flow.stage() == PhotoStage::Review || photo_flow.stage() == PhotoStage::Preview) {
+      if (!recover_until) recover_until = at + 1500;
+      if (at < recover_until) return;
+    }
   }
-#endif
   const bool speaking_answer = photo_flow.stage() == PhotoStage::Answer &&
       photo_answer && voice_connected && !photo_voice.blocked && !disconnected &&
       !muted && !voice_exit && !stop_request;

@@ -30,6 +30,9 @@ void graphics_task(void *) {
       ok=board::module_ack();
 #endif
       ok=ok && board::lcd147::recover_panel();
+      // Publish the fresh pulse *before* Restored. Session can preempt here
+      // and must not run the previous frame's expired watchdog on a new panel.
+      health.display.beat(now());
       panel_recovery.finish(ok);
       signal_session();
       park(health.display);
@@ -284,7 +287,6 @@ void graphics_task(void *) {
       if (image) {
         scene.frame = {image->pixels.get(), image->width, image->height, image->width,
                        image->wire_order};
-        if (image->wire_order) scene.preview_owner = image->pixels;
         scene.frame_id = image->at;
       }
       const bool displayed = draw_panel(scene);

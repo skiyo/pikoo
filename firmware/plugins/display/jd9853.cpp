@@ -33,11 +33,9 @@ using namespace pikoo::hardware;
 namespace {
 constexpr int rows = lcd147::TransferRows;
 constexpr int strip_bytes = std::max(Screen.width, Screen.height) * rows * sizeof(uint16_t);
-constexpr int view_bytes = 224 * 168 * sizeof(uint16_t);
-constexpr bool direct_preview = PIKOO_HAS_CAMERA && DisplayBus.port == 2;
-// Graphics task only. A late DMA completion must retain the exact frame,
-// even after cancel or re-open has dropped the camera's latest image.
-std::shared_ptr<const uint16_t> panel_frame;
+// Keep the camera frame in PSRAM, but never run a whole SPI transfer
+// out of it while camera DMA is writing the next frame. Each strip gets
+// its own address window and uses the same bounded internal DMA buffer.
 constexpr auto mode = LEDC_LOW_SPEED_MODE;
 constexpr auto channel = LEDC_CHANNEL_0;
 esp_lcd_panel_io_handle_t io;
@@ -183,12 +181,12 @@ esp_err_t display_init() {
   bus.miso_io_num = GPIO_NUM_NC;
   bus.sclk_io_num = DisplayBus.sck;
   bus.quadwp_io_num = bus.quadhd_io_num = GPIO_NUM_NC;
-  bus.max_transfer_sz = direct_preview ? view_bytes : strip_bytes;
+  bus.max_transfer_sz = strip_bytes;
   ESP_RETURN_ON_ERROR(spi_bus_initialize((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &bus, SPI_DMA_CH_AUTO),
                       "display", "SPI bus");
   sent = xSemaphoreCreateBinary();
   strip = static_cast<uint16_t *>(
-      heap_caps_malloc(strip_bytes, MALLOC_CAP_DMA));
+      heap_caps_malloc(strip_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
   if (!sent || !strip)
     return ESP_ERR_NO_MEM;
   esp_lcd_panel_io_spi_config_t config{};
@@ -196,7 +194,6 @@ esp_err_t display_init() {
   config.dc_gpio_num = Screen.dc;
   config.pclk_hz = Screen.clock_hz;
   config.trans_queue_depth = 1;
-  config.flags.psram_dma_direct = direct_preview;
   config.lcd_cmd_bits = config.lcd_param_bits = 8;
   config.on_color_trans_done = color_done;
   ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &config, &io),
@@ -237,7 +234,6 @@ bool recover_panel() {
   // is allowed until the original color completion was consumed.
   if (quarantined && xSemaphoreTake(sent,pdMS_TO_TICKS(250))!=pdTRUE)
     return false;
-  panel_frame.reset();
   quarantined = false;
   previous.reset();
   {
@@ -298,29 +294,25 @@ void suspend(bool sleeping) {
   }
 }
 
-static bool send_pixels(Panel size, Rect region, const Scene &scene, bool direct) {
-  if (direct) panel_frame = scene.preview_owner;
+static bool send_pixels(Panel size, Rect region, const Scene &scene) {
   if (address(size, region.x, region.y, region.width, region.height) != ESP_OK ||
       esp_lcd_panel_io_tx_color(
-          io, 0x2c, direct ? panel_frame.get() : strip,
+          io, 0x2c, strip,
           region.width * region.height * sizeof(uint16_t)) != ESP_OK) {
-    panel_frame.reset();
     previous.reset();
     return false;
   }
   // Do not reuse the DMA buffer before its transaction completes.
   if (xSemaphoreTake(sent, pdMS_TO_TICKS(120)) != pdTRUE) {
-    // DMA may still own the strip or preview. No more SPI calls or writes
+    // DMA may still own the strip. No more SPI calls or writes
     // until the original transaction actually signals completion.
     quarantined = true;
     previous.reset();
     if (xSemaphoreTake(sent, pdMS_TO_TICKS(250)) == pdTRUE) {
-      panel_frame.reset();
       quarantined = false; // repaint from row zero on the next frame
     }
     return false;
   }
-  if (direct) panel_frame.reset();
   if (scene.strip_done) scene.strip_done();
   return true;
 }
@@ -386,15 +378,14 @@ bool draw(const Scene &scene) {
   else if (previous && scene.frame_id && previous_frame == scene.frame_id &&
            transfer_only(*previous, view))
     region = transfer_panel(size);
+  else if (previous && photo_rail_only(*previous, view, previous_frame, scene.frame_id))
+    region = {228, 0, 92, size.height};
   else if (previous && previous->rotation == angle &&
            previous_frame == scene.frame_id &&
            previous->screen == view.screen && landscape(size) &&
-           (view.screen == Screen::Review || view.screen == Screen::Answer ||
-            view.screen == Screen::Sending || view.screen == Screen::Preview ||
-            view.screen == Screen::Picture) &&
+           (view.screen == Screen::Preview || view.screen == Screen::Picture) &&
            !sample && !previous->sample)
     region = {228, 0, 92, size.height};
-  const bool direct = direct_preview && image_only && direct_frame(scene, region);
   if (header_dirty) {
     constexpr int width = 92;
     constexpr int lines = strip_bytes / (width * sizeof(uint16_t));
@@ -407,19 +398,15 @@ bool draw(const Scene &scene) {
           strip[j * width + x] = __builtin_bswap16(
               header({size.width - width + x, top + j}, size, view));
       rendering += esp_timer_get_time() - slice;
-      if (!send_pixels(size, {size.width - width, top, width, n}, scene, false))
+      if (!send_pixels(size, {size.width - width, top, width, n}, scene))
         return false;
     }
   }
   const int end = region.y + region.height;
-  const int batch = direct ? region.height : rows;
+  const int batch = image_only ? int(strip_bytes / (region.width * sizeof(uint16_t))) : rows;
   for (int y = region.y; y < end; y += batch) {
     const int count = std::min(batch, end - y);
     const auto slice = esp_timer_get_time();
-    if (direct) {
-      if (!send_pixels(size, region, scene, true)) return false;
-      continue;
-    }
     if (image_only) {
       preview_rows(strip, scene.frame, size, y, count);
     } else {
@@ -434,7 +421,7 @@ bool draw(const Scene &scene) {
       answer.draw(strip, size.width, y, count, __builtin_bswap16(White));
 #endif
     rendering += esp_timer_get_time() - slice;
-    if (!send_pixels(size, {region.x, y, region.width, count}, scene, false))
+    if (!send_pixels(size, {region.x, y, region.width, count}, scene))
       return false;
   }
   // A frame producer may overwrite the same buffer with its next image.

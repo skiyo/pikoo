@@ -191,17 +191,32 @@ int main() {
     assert(preview_header_only(preview, changed) == landscape(size));
     changed.ui.pressed = 'o';
     assert(!preview_header_only(preview, changed));
-    Scene scene{};
-    scene.screen = Screen::Preview;
-    scene.frame = {pixels.data(), 224, 168, 224, true};
-    assert(!direct_frame(scene, image)); // DMA must have a live owner.
-    scene.preview_owner = std::shared_ptr<const uint16_t>(pixels.data(), [](const uint16_t *) {});
-    assert(direct_frame(scene, image) == landscape(size));
-    scene.frame.stride++;
-    assert(!direct_frame(scene, image));
-    scene.frame.stride--;
-    scene.frame.wire_order = false;
-    assert(!direct_frame(scene, image));
+    View review = preview;
+    review.screen = Screen::Review;
+    for (const auto next : {Screen::Sending, Screen::Answer, Screen::Review}) {
+      View progress = review;
+      progress.screen = next;
+      progress.wifi = false;
+      progress.microphone = true;
+      progress.ui.transfer = Transfer::Recognizing;
+      progress.ui.talking = true;
+      assert(photo_rail_only(review, progress, 5, 5) == landscape(size));
+      if (landscape(size)) {
+        // A partial update may not leave even one stale pixel outside the rail.
+        for (int y = 0; y < size.height; ++y)
+          for (int x = 0; x < area.width; ++x)
+            assert(artwork({x, y}, size, review, frame, image, false) ==
+                   artwork({x, y}, size, progress, frame, image, false));
+      }
+      assert(!photo_rail_only(review, progress, 4, 5));
+      assert(!photo_rail_only(review, progress, 0, 0));
+      assert(!photo_rail_only(preview, progress, 5, 5));
+      progress.sample = true;
+      assert(!photo_rail_only(review, progress, 5, 5));
+      progress.sample = false;
+      progress.rotation = (angle + 180) % 360;
+      assert(!photo_rail_only(review, progress, 5, 5));
+    }
     changed = preview;
     changed.sample = true;
     assert(!qvga_preview(changed, frame, 1));
@@ -212,10 +227,12 @@ int main() {
     for (size_t i = 0; i < padded.size(); ++i) padded[i] = uint16_t(13 * i);
     for (const Frame source : {Frame{padded.data(), 320, 240, 327},
                                Frame{padded.data(), 224, 168, 231},
-                               Frame{padded.data(), 224, 168, 231, true}}) {
+                               Frame{padded.data(), 224, 168, 231, true},
+                               Frame{padded.data(), 224, 168, 224, true}}) {
       assert(qvga_preview(preview, source, 1));
-      for (int y = image.y; y < image.y + image.height; y += TransferRows) {
-        const int rows = std::min(TransferRows, image.y + image.height - y);
+      const int batch = TransferRows * 320 / image.width;
+      for (int y = image.y; y < image.y + image.height; y += batch) {
+        const int rows = std::min(batch, image.y + image.height - y);
         std::vector<uint16_t> strip(rows * image.width);
         preview_rows(strip.data(), source, size, y, rows);
         for (int j = 0; j < rows; ++j)

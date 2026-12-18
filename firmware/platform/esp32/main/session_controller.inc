@@ -240,9 +240,12 @@ void session_task(void *) {
       history.note(check_at,"display_isolated");
     }
 #endif
+    // A concurrent TLS handshake can delay a strip. Only defer the soft
+    // probe. Both the driver's DMA timeout and the 8 s hard limit still apply.
     const auto display_check = display_watch.check(
-        health.display, check_at, (power.reasons() & PowerManager::Database) != 0 ||
-        pikoo::runtime::session_us.last.load()>20000);
+        health.display, check_at,
+        (power.reasons() & (PowerManager::Database | PowerManager::Vision)) != 0 ||
+        pikoo::runtime::session_us.last.load() > 20000);
     if (display_ready && display_check == DisplayWatch::Probe) {
       history.note(check_at, "display_late", int(power.reasons()));
       if (graphics_handle) xTaskNotifyGive(graphics_handle);

@@ -3,7 +3,6 @@
 
 #include <cstdint>
 #include <initializer_list>
-#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -41,8 +40,8 @@ struct Overlay {
   }
 };
 
-// Normally native-endian RGB565 borrowed until draw() returns. An aligned
-// panel-order preview can also provide a shared owner for asynchronous DMA.
+// Borrowed only during draw(). The panel's DMA consumes a private SRAM strip.
+// Native-endian RGB565 unless the camera already supplied panel byte order.
 struct Frame {
   const uint16_t *pixels = nullptr;
   uint16_t width = 0, height = 0, stride = 0;
@@ -70,7 +69,6 @@ struct Scene {
   Frame tiles[4]{};
   const SetupCode *setup_code = nullptr;
   void (*strip_done)() = nullptr; // Graphics task, after DMA releases the buffer.
-  std::shared_ptr<const uint16_t> preview_owner{};
 };
 
 struct Panel {

@@ -58,7 +58,7 @@ A short gold bar beside a picture marks a pending observation. A star means SQLi
 | Speech submission to acknowledged, voiced speaker output | 15 seconds |
 | First confirmed voice to playback drain | A separate 30 seconds. Later audio cannot extend it. |
 
-Preview targets up to 15 fps. On the 12 MHz Audio Board the OV5640 streams 240 × 176 RGB565 for the 224 × 168 landscape viewfinder. The panel transfers the latest frame directly from PSRAM between layout changes. If startup fails or the stream needs a restart, the bounded retry uses 320 × 240 JPEG until the viewfinder closes.
+Preview targets up to 15 fps. On the 12 MHz Audio Board the OV5640 streams 240 × 176 RGB565 for the 224 × 168 landscape viewfinder. The camera keeps its latest frame in PSRAM. The screen copies up to eight landscape rows at a time into its internal DMA buffer and sets a new panel address window for each strip. When a reviewed image stays on screen during analysis, only the control rail and progress indicator need updating. If startup fails or the stream needs a restart, the bounded retry uses 320 × 240 JPEG until the viewfinder closes.
 
 Taking a photo reconfigures the sensor. Capture tries 1024 × 768 and can fall back to 640 × 480 before review. The reviewed JPEG is the file sent, up to 256 KiB. A relevant question recognized during preview or review can stay with this shot until you send it. Without one, the model is asked for a short description.
 
@@ -67,6 +67,7 @@ Taking a photo reconfigures the sensor. Capture tries 1024 × 768 and can fall b
 - **Backwards text.** Hold a card marked `ABC 123 →` in front of the lens. In landscape, the white shutter should be on the right and the arrow should point right in both preview and local review. Hold K2 to discard. If only the picture is mirrored, check the [board profile](../firmware/boards/waveshare-audio-v1.1.json). The Audio Board sets `camera.hmirror` to `true` to compensate for the fitted OV5640. The driver checks the setting each time it opens the sensor. A failed write or readback reports `sensor_orientation`. Display rotation changes the whole interface. Previously saved JPEGs stay unchanged.
 
 - Analysis works without a card. If you cannot see the photo clearly or the module cannot be verified, skip saving and sending. `not_probed` means the camera has yet to be probed. Open it and look for a real frame.
+- If the screen goes dark just after confirmation, check `session trace` before restarting. A `display_late` probe can clear with `display_resumed`. A `display_stall` triggers panel recovery. A cancelled send can return to review if recovery succeeds. Allow the photo to finish redrawing and wait 600 ms before confirming again.
 - A stopped or failed request requires fresh confirmation. Pikoo never automatically resends the photo. Cancellation cannot recall bytes already sent.
 - Missing narration? Check [USB evidence](usb.md#camera-and-voice-diagnostics) before submitting again. The screen keeps the photo and icons. Use `extension camera off` or `extension camera default` during maintenance.
 

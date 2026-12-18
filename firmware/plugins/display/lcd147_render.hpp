@@ -50,13 +50,19 @@ inline bool preview_header_only(const View &before, const View &after) {
   current.wifi = after.wifi;
   return current == after;
 }
-inline bool direct_frame(const Scene &scene, Rect area) {
-  const auto &f = scene.frame;
-  return scene.screen == Screen::Preview && scene.preview_owner &&
-         scene.preview_owner.get() == f.pixels && f.wire_order &&
-         area.width == 224 && area.height == 168 && f.width == 224 &&
-         f.height == 168 && f.stride == f.width;
+// A single reviewed image remains unchanged through send, retry and
+// answer. The landscape control rail is outside the image. Repaint the
+// whole screen for samples, a new image, rotation or panel reinitialization.
+inline bool photo_rail_only(const View &before, const View &after,
+                            uint64_t previous_id, uint64_t id) {
+  auto still = [](Screen page) {
+    return page == Screen::Review || page == Screen::Sending || page == Screen::Answer;
+  };
+  return id && previous_id == id && !before.sample && !after.sample &&
+         before.rotation == after.rotation && landscape(panel(after.rotation)) &&
+         still(before.screen) && still(after.screen);
 }
+
 // Only consecutive, matching preview layouts can reuse the controls.
 // Any transition, including a sample, review or recovery, needs a full draw.
 inline bool qvga_preview(const View &view, Frame frame, uint64_t id) {
@@ -77,6 +83,13 @@ inline void preview_rows(uint16_t *out, Frame frame, Panel size, int y, int coun
   static constexpr auto wide = preview_columns<viewport(panel(90)).width>();
   static constexpr auto tall = preview_columns<viewport(panel(0)).width>();
   const auto area = viewport(size);
+  if (frame.wire_order && frame.width == area.width && frame.height == area.height &&
+      frame.stride == frame.width) {
+    // Avoid per-pixel work on the native OV5640 landscape path.
+    std::memcpy(out, frame.pixels + size_t(y - area.y) * frame.stride,
+                size_t(count) * frame.width * sizeof(*out));
+    return;
+  }
   static constexpr auto native_wide = preview_columns<viewport(panel(90)).width,224>();
   static constexpr auto native_tall = preview_columns<viewport(panel(0)).width,224>();
   const auto *columns = frame.width == 224

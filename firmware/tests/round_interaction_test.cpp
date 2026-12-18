@@ -452,8 +452,11 @@ void test_display_progress() {
     assert(watch.check(display, start + 5200, false) == DisplayWatch::Recovered);
     assert(watch.check(display, start + 8000, false) == DisplayWatch::Probe);
     assert(watch.check(display, start + 8500, false) == DisplayWatch::Stalled);
-    display.park();
+    // Recovery used to immediately trigger a second stall. Publish a
+    // fresh pulse even if the old strip had exhausted its hard deadline.
+    display.beat(start + 14999);
     assert(watch.check(display, start + 15000, true) == DisplayWatch::Recovered);
+    display.park();
     assert(watch.check(display, start + 60000, false) == DisplayWatch::Current);
     display.beat(start + 60001);
     assert(watch.check(display, start + 63000, true) == DisplayWatch::Probe);

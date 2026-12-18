@@ -24,7 +24,7 @@ struct TaskPulse {
 class DisplayWatch {
 public:
   enum State { Current, Probe, Waiting, Stalled, Recovered };
-  State check(const TaskPulse &pulse, uint64_t ms, bool writing) {
+  State check(const TaskPulse &pulse, uint64_t ms, bool contention) {
     if (!pulse.late(ms, 2500)) {
       const bool recovered = probing_;
       probing_ = false;
@@ -36,7 +36,7 @@ public:
       return Probe;
     }
     if (pulse.late(ms, 8000)) return Stalled;
-    if (writing) retry_at_ = ms + 500;
+    if (contention) retry_at_ = ms + 500;
     return ms >= retry_at_ ? Stalled : Waiting;
   }
 private:

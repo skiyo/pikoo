@@ -6,6 +6,7 @@
 #include "pikoo_resources.hpp"
 #include "photo_flow.hpp"
 #include "session_trace.hpp"
+#include "task_health.hpp"
 #include "ov5640.hpp"
 #include "lcd147.hpp"
 #include "pikoo_files.hpp"
@@ -60,6 +61,7 @@ int brightness() { return 50; }
 float speaker_level() { return 0; }
 }
 
+PanelRecovery panel_recovery;
 #include "photo_state.inc"
 #include "photo_touch.inc"
 uint64_t clock_ms = 100, quiet_until = 0, next_retry = 0;
@@ -694,6 +696,39 @@ int main() {
   assert(network_ready() && !voice_connected);
   finish();
   assert(photo_answer && !round_network && !uploading);
+  reset_photo();
+  round_standby();
+
+  // A genuine panel fault must revoke the pending send, preserve the RAM
+  // photo for review, and invalidate all old touches and late replies.
+  compose();
+  const auto reviewed = photo_snapshot();
+  confirm_checkmark();
+  const auto attempts = uploads;
+  auto stale_reply = vision_pending->result;
+  assert(panel_recovery.request());
+  display_ready = false;
+  tick_photo(++clock_ms, false);
+  assert(photo_flow.stage() == PhotoStage::Review && !vision_token && !vision_pending);
+  assert(photo_display.image == reviewed.image && !photo_display.rendered);
+  assert(panel_recovery.start());
+  panel_recovery.finish(true);
+  publish_photo(photo_display.image);
+  panel_recovery.state = PanelRecovery::Running;
+  display_ready = true;
+  stale_reply.observation = "Old image.";
+  vision_completed = stale_reply;
+  local_photo_action(PhotoAction::Send, reviewed.revision);
+  tick_photo(++clock_ms, false);
+  assert(!photo_answer && uploads == attempts && !round_network);
+  photo_display.shown = clock_ms;
+  photo_display.rendered = photo_display.photo;
+  send_photo(photo_display.revision, clock_ms + 599);
+  assert(photo_flow.stage() == PhotoStage::Review && uploads == attempts);
+  clock_ms += 601;
+  confirm();
+  assert(uploads == attempts + 1);
+  finish(429);
   reset_photo();
   round_standby();
 

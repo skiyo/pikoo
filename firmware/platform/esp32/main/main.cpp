@@ -864,6 +864,10 @@ extern "C" void app_main() {
                  PIKOO_DRIVER_JD9853 ? Health::Unprobed : Health::Ready;
 #endif
   if (display_ready) {
+    // Vision and backend TLS run on core 1 at priority 3. Give the panel
+    // a slice between their handshake steps, below session/sender (5) and
+    // audio (6+). The panel blocks on each bounded DMA strip.
+    constexpr int display_priority = PIKOO_DRIVER_JD9853 ? 4 : 2;
     if (!display_enabled)
       board::display_enable(false);
     nvs_handle_t nvs;
@@ -878,11 +882,11 @@ extern "C" void app_main() {
     // Rendering never performs cache-disabled Flash operations. Only its
     // stack moves to PSRAM. Keep the TCB and the LCD DMA strip internal.
     const auto display_task = xTaskCreatePinnedToCoreWithCaps(
-        graphics_task, "display", 8192, nullptr, 2, &graphics_handle, 1,
+        graphics_task, "display", 8192, nullptr, display_priority, &graphics_handle, 1,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
     const auto display_task = xTaskCreatePinnedToCore(
-        graphics_task, "display", 8192, nullptr, 2, &graphics_handle, 1);
+        graphics_task, "display", 8192, nullptr, display_priority, &graphics_handle, 1);
 #endif
     if (display_task != pdPASS) {
       health.fail(TaskHealth::Display);
