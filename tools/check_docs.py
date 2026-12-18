@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check tracked documentation offline. Never run commands found in Markdown."""
 import ast
+import contextlib
+import io
+import stability
 import csv
 import html
 import json
@@ -171,7 +174,16 @@ def examples(path, blocks, interfaces, errors):
             continue
         for line in body.replace("\\\n", " ").splitlines():
             match = re.match(r"\s*(?:\$ )?python3? tools/([\w-]+\.py)\b(.*)", line)
-            if match and match[1] in interfaces:
+            if match and match[1] == "stability.py":
+                # Parse arguments only. Never call main(), open a log or access USB.
+                try:
+                    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                        parsed = stability.command_parser().parse_args(shlex.split(match[2], comments=True))
+                    operations.append(("stability", parsed.action, getattr(parsed, "mode", ""),
+                                       getattr(parsed, "setup", ""), getattr(parsed, "seconds", 0)))
+                except (ValueError, SystemExit):
+                    errors.append(f"{path} invalid stability command")
+            elif match and match[1] in interfaces:
                 try:
                     args = shlex.split(match[2], comments=True)
                 except ValueError as exc:

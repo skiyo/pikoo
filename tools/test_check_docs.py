@@ -35,6 +35,10 @@ class ManualChecks(unittest.TestCase):
         self.assertEqual(errors, ["doc.md:1 missing script tools/missing.sh",
                                   "doc.md:3 missing script training/gone.py"])
 
+    def test_stability_subcommand(self):
+        self.reject("docs/stability.zh-CN.md", "audit review", "audit no-such-mode",
+                    "invalid stability command")
+
     def test_stale_action_and_option(self):
         self.reject("docs/storage.md", "device.py migrate-layout", "device.py old-layout", "unknown operation")
         self.reject("docs/storage.md", "--build ", "--old-build ", "unknown flags")

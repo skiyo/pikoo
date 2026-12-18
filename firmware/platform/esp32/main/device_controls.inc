@@ -95,12 +95,17 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "camera_preview_drops", pikoo::camera::preview_drops());
   cJSON_AddNumberToObject(status.get(), "camera_preview_resets", pikoo::camera::preview_resets());
   cJSON_AddStringToObject(status.get(), "camera_last_drop", pikoo::camera::last_preview_drop());
+  const auto review_at = now();
+  const bool rendered = photo.stage == PhotoStage::Review && photo.photo &&
+                        photo.image && photo.rendered == photo.photo;
+  cJSON_AddNumberToObject(status.get(), "review_version", rendered ? photo.photo : 0);
+  cJSON_AddBoolToObject(status.get(), "review_rendered", rendered);
   cJSON_AddBoolToObject(
       status.get(), "confirmation_ready",
 #if PIKOO_DRIVER_JD9853
-      fully_lit(now()) &&
+      fully_lit(review_at) &&
 #endif
-          review_ready(photo, now()));
+          review_ready(photo, review_at));
 #if PIKOO_DRIVER_JD9853
   cJSON_AddBoolToObject(status.get(), "screen_dim", reduced_light);
   cJSON_AddNumberToObject(status.get(), "photo_storage",

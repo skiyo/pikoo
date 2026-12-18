@@ -28,7 +28,7 @@ CAMERA_COUNTERS = set("""
 camera_preview camera_preview_frames camera_display_frames camera_first_frame_ms
 camera_preview_drops camera_preview_resets shelf_open
 camera_preview_latency_ms camera_decode_us camera_preview_fps camera_photos
-confirmation_ready camera_http_status photo_silence_frames vision_worker
+review_version review_rendered confirmation_ready camera_http_status photo_silence_frames vision_worker
 vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnects
 vision_cancelled vision_stale http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
@@ -107,6 +107,7 @@ def camera_audit(first, rows, mode):
     previous = first
     samples = 0
     live = mode == "camera-chat"
+    saw_dim = False
     stable = ("boot_id", "session_id", "live_attempts", "ringback_bursts",
               "connected_cues", "audio_rx_errors", "audio_tx_errors",
               "playback_gaps", "audio_queue_errors", "vision_preconnects")
@@ -129,8 +130,22 @@ def camera_audit(first, rows, mode):
         else:
             if row["photo_stage"] != mode or row["wifi_radio"] or row["live_open"] or row["uploading"]:
                 problems.add("lost_local_mode")
-            if mode == "review" and not row.get("confirmation_ready"):
-                problems.add("lost_review")
+            if mode == "review":
+                version = row.get("review_version")
+                dim = row.get("screen_dim")
+                if (type(version) is not int or version <= 0 or
+                        version != first.get("review_version") or
+                        row.get("review_rendered") is not True or
+                        type(dim) is not bool or type(row.get("confirmation_ready")) is not bool):
+                    problems.add("incomplete_review_evidence")
+                elif dim:
+                    saw_dim = True
+                    if row["confirmation_ready"]:
+                        problems.add("dim_confirmation_enabled")
+                elif saw_dim or not row["confirmation_ready"]:
+                    problems.add("lost_review")
+                elif row["uptime_ms"] - first["uptime_ms"] > 40000:
+                    problems.add("review_not_dimmed")
         if samples:
             gap = row["uptime_ms"] - previous["uptime_ms"]
             if not (0 < gap <= 10000 and 0 < row["elapsed_ms"] - previous["elapsed_ms"] <= 10000):
@@ -147,6 +162,8 @@ def camera_audit(first, rows, mode):
         previous = row
     duration = min(previous[k] - first[k] for k in ("elapsed_ms", "uptime_ms"))
     shots = previous["camera_photos"] - first["camera_photos"]
+    if mode == "review" and (not saw_dim or first.get("confirmation_ready") is not True):
+        problems.add("missing_review_transition")
     if live and shots < 100:
         problems.add("under_100_shots")
     if not live and duration < 1800000:
@@ -198,6 +215,16 @@ def audit(rows, mode):
                 problems.add("audio_or_wake_error")
             if row["wake_inferences"] != last_progress["wake_inferences"]:
                 last_progress = row
+            if mode == "quiet":
+                flags = ["audio_powered", "camera_preview"]
+                if row["display_present"]:
+                    flags.extend(("screen_sleep", "display_visible", "backlight_held_low",
+                                  "backlight_signal_high"))
+                    if type(row.get("backlight_errors")) is not int:
+                        problems.add("incomplete_power_evidence")
+                if (any(type(row.get(k)) is not bool for k in flags) or
+                        type(row.get("active_transports")) is not int or "photo_stage" not in row):
+                    problems.add("incomplete_power_evidence")
             if mode == "quiet" and (row.get("audio_powered") or row.get("camera_preview")
                                     or row.get("photo_stage", "idle") != "idle"
                                     or row.get("active_transports")):
@@ -266,8 +293,8 @@ def audit(rows, mode):
                 completed_cycles=len(completed))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def command_parser():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     sub = parser.add_subparsers(dest="action", required=True)
     w = sub.add_parser("watch", help="Send status only. No wake, configuration, or audio commands.")
     w.add_argument("--port", required=True)
@@ -277,6 +304,11 @@ def main():
     a = sub.add_parser("audit")
     a.add_argument("mode", choices=("matrix", "cycles", "quiet", "wake-test", *CAMERA_MODES))
     a.add_argument("files", type=Path, nargs="+")
+    return parser
+
+
+def main():
+    parser = command_parser()
     args = parser.parse_args()
     if args.action == "watch":
         if args.seconds <= 0:

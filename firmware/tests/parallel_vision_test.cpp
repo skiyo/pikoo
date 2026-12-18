@@ -3,6 +3,7 @@
 // This test never opens an audio device, camera, serial port or network socket.
 #include "camera_companion.hpp"
 #include "parallel_vision.hpp"
+#include "pikoo_resources.hpp"
 #include "photo_flow.hpp"
 #include "session_trace.hpp"
 #include "ov5640.hpp"
@@ -774,26 +775,37 @@ int main() {
   album_test();
   // An Audio Board with the card mounted had plenty of external RAM but
   // insufficient internal memory for either request after starting Wi-Fi.
-  const Resources low{18027, 8704, 7500816, 0, 80};
-  assert(!low.admit(true) && !low.admit(false));
-  // Cold start on the round board. Preserve TLS guard thresholds and
-  // recover internal heap by placing the RGB worker stack in PSRAM.
+  auto admit = [](pikoo::ResourceSnapshot snapshot, bool live_pending) {
+    pikoo::ResourceGovernor budget;
+    return budget.acquire(pikoo::ResourceGovernor::Vision, snapshot, live_pending);
+  };
+  pikoo::ResourceSnapshot r{18027, 8704, 32000, 8192, 7500816, 900, 0, 80, 2, true};
+  assert(!admit(r, true) && !admit(r, false));
   for (auto free : {48063u, 48831u}) {
-    Resources cold{free, 31744, 7000000, 0, 80};
-    assert(!cold.admit(true) && cold.admit(false));
-    cold.internal += 3072;
-    assert(cold.admit(true));
+    r.internal_free = free;
+    r.internal_largest = 31744;
+    assert(!admit(r, true) && admit(r, false));
+    r.internal_free += 3072;
+    assert(admit(r, true));
   }
-  Resources boundary{48 * 1024, 12 * 1024, 768 * 1024, 0, 80};
-  assert(boundary.admit(true));
-  --boundary.largest;
-  assert(!boundary.admit(true) && boundary.admit(false));
-  Resources r{64000, 16000, 900000, 0, 80};
-  assert(r.admit(true));
-  r.queued = 25;
-  assert(!r.admit(true) && r.admit(false));
-  r.largest = 3000;
-  assert(!r.admit(false));
+  r = {48*1024, 12*1024, 16*1024, 4096, 768*1024, 900, 0, 80, 2, true};
+  assert(admit(r, true));
+  --r.internal_largest;
+  assert(!admit(r, true) && admit(r, false));
+  ++r.internal_largest;
+  for (auto depth : {0u, 19u, 20u, 25u, 40u}) {
+    r.microphone_queue_depth = depth;
+    assert(admit(r, true) == (depth < 20) && admit(r, false) == (depth < 20));
+  }
+  r.microphone_queue_depth = 0;
+  --r.dma_largest;
+  assert(!admit(r, false));
+  ++r.dma_largest;
+  r.audio_buffer_ms = 249;
+  assert(!admit(r, false));
+  r.audio_buffer_ms = 900;
+  r.session_delay_ms = 21;
+  assert(!admit(r, false));
   std::cout << "PASS: 500 frame releases, simulated 30-minute preview/review, both cold-start orders, "
                "100 live shots, 100 stale replies, hangup, failure, consent, pressure and idle farewell\n";
 }

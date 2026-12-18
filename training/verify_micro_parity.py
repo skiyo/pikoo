@@ -8,12 +8,25 @@ import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
-import numpy as np
-from hi_pikoo_train import features_and_times, read_audio
-from streaming_runtime import interpreter as create_interpreter,quantize
+import math
+
+
+def verify_peaks(peaks, reference):
+    if (not isinstance(peaks, list) or len(peaks) != 3 or
+            not math.isfinite(reference) or not 0 <= reference <= 1 or
+            any(type(x) not in (int, float) or not 0 <= x <= 1 or not math.isfinite(x)
+                for x in peaks)):
+        raise ValueError("Expected three finite probabilities and a valid reference")
+    if max(peaks) - min(peaks) >= .00001:
+        raise ValueError("State reset changes predictions")
+    if max(abs(v-reference) for v in peaks) > .02:
+        raise ValueError("Micro/reference predictions differ")
 
 
 def main():
+    import numpy as np
+    from hi_pikoo_train import features_and_times, read_audio
+    from streaming_runtime import interpreter as create_interpreter, quantize
     p=argparse.ArgumentParser();p.add_argument('--manifest',type=Path,required=True)
     p.add_argument('--model',type=Path,required=True);p.add_argument('--micro-check',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True);a=p.parse_args()
@@ -42,9 +55,10 @@ def main():
             interpreter.invoke()
             raw = int(interpreter.get_tensor(output['index']).flat[0])
             scores.append((raw - zero) * scale)
+        if len(scores) < 3:
+            raise ValueError('Not enough inference frames for a three-score window')
         reference = float(np.max(np.convolve(scores, np.ones(3)/3, 'valid')))
-        assert max(micro['peaks'])-min(micro['peaks'])<.00001,'State reset changes predictions'
-        assert max(abs(v-reference) for v in micro['peaks'])<=.02,'Micro/reference predictions differ'
+        verify_peaks(micro.get('peaks'), reference)
         results.append({'label':row['label'],'context':row.get('context'),'tf_reference_peak':reference,
                         'micro_peaks':micro['peaks'],'host_arena_used_bytes':micro['host_arena_used_bytes']})
     report={'status':'host-micro-parity-passed','model_sha256':hashlib.sha256(a.model.read_bytes()).hexdigest(),

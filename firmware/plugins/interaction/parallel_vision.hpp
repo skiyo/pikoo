@@ -13,18 +13,6 @@ constexpr const char *name(VisionStage stage) {
   return names[unsigned(stage)];
 }
 
-// Every memory measurement is in bytes. Initial conservative guardrails,
-// exposed in diagnostics for calibration on the target board.
-struct Resources {
-  uint32_t internal, largest, psram, queued, slots;
-  bool admit(bool parallel) const {
-    return internal >= (parallel ? 48u : 24u) * 1024 &&
-           largest >= (parallel ? 12u : 6u) * 1024 &&
-           psram >= (parallel ? 768u : 384u) * 1024 &&
-           (!slots || queued * 4 < slots * (parallel ? 1u : 2u));
-  }
-};
-
 // Only the session task owns delivery. A voice hangup revokes permission
 // without invalidating the photographed image or the confirmed HTTP request.
 class PhotoVoice {

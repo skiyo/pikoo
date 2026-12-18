@@ -8,6 +8,17 @@ if [ ! -x "$node_bin" ] || [ "$("$node_bin" -p 'Number(process.versions.node.spl
 fi
 "$python_bin" tools/check-public-repo.py
 "$python_bin" tools/check_docs.py
+# The ordinary local check stays offline. CI and opt-in local runs also
+# validate diagram grammar in a throwaway Node module directory.
+if [[ "${GITHUB_ACTIONS:-false}" == true || "${PIKOO_CHECK_DIAGRAMS:-0}" == 1 ]]; then
+  (
+    diagrams="$(mktemp -d "${TMPDIR:-/tmp}/pikoo-diagrams.XXXXXXXX")"
+    trap 'rm -rf "$diagrams"' EXIT
+    npm install --ignore-scripts --no-fund --no-audit --no-save --prefix "$diagrams" mermaid@11.17.2 jsdom@26.1.0
+    cp tools/check-diagrams.mjs "$diagrams/"
+    "$node_bin" "$diagrams/check-diagrams.mjs"
+  )
+fi
 echo 'Checking native audio/session core and eyes'
 bash tools/test-body.sh
 bash tools/test-storage.sh

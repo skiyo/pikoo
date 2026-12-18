@@ -42,9 +42,17 @@ class Stability(unittest.TestCase):
         self.assertTrue(result["passed"], result)
         self.assertEqual(result["median_fps"], 12)
         self.assertFalse(audit(rows[:-1], "preview")["passed"])
-        review = [dict(r, photo_stage="review", confirmation_ready=True,
-                       camera_display_frames=2) for r in rows]
+        review = [dict(r, photo_stage="review", confirmation_ready=r["uptime_ms"] < 30000,
+                       review_version=7, screen_dim=r["uptime_ms"] >= 30000,
+                       review_rendered=True, camera_display_frames=2) for r in rows]
         self.assertTrue(audit(review, "review")["passed"])
+        for change in (dict(confirmation_ready=True), dict(review_version=8),
+                       dict(review_rendered=False), dict(screen_dim=None)):
+            bad = review.copy()
+            bad[10] = dict(review[10], **change)
+            self.assertFalse(audit(bad, "review")["passed"], change)
+        bright = [dict(r, screen_dim=False, confirmation_ready=True) for r in review]
+        self.assertIn("review_not_dimmed", audit(bright, "review")["errors"])
         review[4]["camera_photos"] = 2
         self.assertFalse(audit(review, "review")["passed"])
         rows[4]["wifi_radio"] = True
@@ -81,12 +89,16 @@ class Stability(unittest.TestCase):
 
     def test_quiet_cannot_pass_with_missing_hours_or_dial(self):
         self.assertFalse(audit([], "quiet")["passed"])
-        rows = [standby(elapsed_ms=ms, uptime_ms=ms, microphone_mode="off", wake_inferences=0)
+        rows = [standby(elapsed_ms=ms, uptime_ms=ms, microphone_mode="off", wake_inferences=0,
+                        screen_sleep=True, backlight_held_low=True, display_visible=False,
+                        backlight_errors=0, backlight_signal_high=False, camera_preview=False,
+                        photo_stage="idle", active_transports=0, audio_powered=False)
                 for ms in range(0, 72 * 3600000 + 1, 10000)]
         self.assertTrue(audit(rows, "quiet")["passed"])
-        rows[5].update(screen_sleep=True, backlight_held_low=True, display_visible=False,
-                       backlight_signal_high=False, backlight_errors=0)
-        self.assertTrue(audit(rows, "quiet")["passed"])
+        for key in ("audio_powered", "screen_sleep", "backlight_held_low", "active_transports"):
+            before = rows[5].pop(key)
+            self.assertIn("incomplete_power_evidence", audit(rows[:10], "quiet")["errors"])
+            rows[5][key] = before
         for key in ("backlight_signal_high", "display_visible", "backlight_held_low",
                     "screen_sleep", "backlight_errors"):
             before = rows[5][key]
