@@ -907,6 +907,27 @@ static void deferred_test(const S &path) {
   assert(store.episodes().empty());
   puts("Concurrent SQLite worker: simulated 300/1000/3000 ms, K1 cancellation, read failures, merged revisions, forget and idle flush passed");
 }
+static void forget_exact_title(const S &path) {
+  SqlMemory db;
+  assert(db.open(path.c_str(), true));
+  FamilyStore f(nullptr);
+  assert(f.attach([&](StoreOp &q){ return db.run(q); }));
+  Episode flower, window;
+  flower.title = "窗边的向日葵";
+  flower.goal = "照片";
+  flower.summary = "黄色花瓣";
+  flower.status = "completed";
+  window.title = "窗边";
+  window.goal = "种植向日葵";
+  window.summary = "换土";
+  window.status = "unfinished";
+  assert(f.put_episode(flower) && f.put_episode(window));
+  auto erase = [&] { return f.manage("忘掉窗边的向日葵", "del", false); };
+  assert(erase().find("Multiple") != S::npos && f.episodes().size() == 2);
+  assert(f.erase_episode(window.id));
+  assert(erase().find("saved") != S::npos && f.episodes().empty());
+}
+
 static void damaged_record(const S &path) {
   {
     SqlMemory db;
@@ -935,6 +956,7 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   flash_page_test();
   auto dir = S(argv[1]);
+  forget_exact_title(dir + "/titles.db");
   damaged_record(dir + "/invalid.db");
   deferred_test(dir+"/deferred.db");
   fixture::test(dir + "/pictures.db");

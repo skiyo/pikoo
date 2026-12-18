@@ -234,6 +234,109 @@ struct TurnPolicy {
                              "我们家", "favorite", "favourite", "remember",
                              "my ", "i like", "prefer"});
   }
+  // Bind the values to entire argument slots, never to arbitrary substrings.
+  // A separate search clause may follow a list command in the same turn.
+  bool list_change(const cJSON *args, bool shopping) const {
+    using V = std::string_view;
+    V phrase(user);
+    auto trim = [](V value) {
+      while (!value.empty() && value.front() == ' ')
+        value.remove_prefix(1);
+      while (!value.empty() && value.back() == ' ')
+        value.remove_suffix(1);
+      return value;
+    };
+    auto take = [&](V part, bool end = false) {
+      if (part.size() > phrase.size() ||
+          phrase.substr(end ? phrase.size() - part.size() : 0, part.size()) !=
+              part)
+        return false;
+      if (end)
+        phrase.remove_suffix(part.size());
+      else
+        phrase.remove_prefix(part.size());
+      phrase = trim(phrase);
+      return true;
+    };
+    phrase = trim(phrase);
+    for (V prefix : {"pikoo，", "pikoo, ", "pikoo ", "请", "麻烦你", "帮我",
+                     "please ", "could you "})
+      take(prefix);
+    for (V marker : {"，然后搜索", ", then search ", " and then search "})
+      phrase = phrase.substr(0, phrase.find(marker));
+    for (V mark : {"。", "！", "!", "."})
+      take(mark, true);
+    auto op = text(args, "operation");
+    auto entry = text(args, "entry"), next = text(args, "replacement");
+    auto normalize = [](std::string &value) {
+      for (auto &ch : value)
+        if (ch >= 'A' && ch <= 'Z')
+          ch += 32;
+    };
+    normalize(entry);
+    normalize(next);
+    if (entry.empty() || (op == "replace" && next.empty()))
+      return false;
+    auto replace_pair = [&](V sep) {
+      const auto at = phrase.find(sep);
+      return at != V::npos && phrase.find(sep, at + sep.size()) == V::npos &&
+             trim(phrase.substr(0, at)) == entry &&
+             trim(phrase.substr(at + sep.size())) == next;
+    };
+    if (has({"shopping", "todo", "to-do", "to do list"})) {
+      if (shopping ? !take("shopping list", true)
+                   : !(take("todo list", true) || take("to-do list", true) ||
+                       take("to do list", true)))
+        return false;
+      if (!take(" my", true))
+        take(" the", true);
+      if (op == "replace") {
+        if (!take(" on", true) && !take(" in", true))
+          return false;
+        return (take("replace ") && replace_pair(" with ")) ||
+               (take("change ") && replace_pair(" to "));
+      }
+      if (op == "add")
+        return (take(" to", true) || take(" on", true)) &&
+               (take("add ") || take("put ") || take("append ")) &&
+               phrase == entry;
+      return op == "remove" && take(" from", true) &&
+             (take("remove ") || take("delete ")) && phrase == entry;
+    }
+    take("把");
+    if (!take("在"))
+      take("从");
+    take("我的");
+    V list = shopping ? "购物清单" : "待办清单";
+    if (op == "add" &&
+        (take(list, true) || (!shopping && take("待办", true)))) {
+      for (V verb : {"加到", "加入", "添加到", "放进", "记到", "列入"})
+        if (take(verb, true))
+          return phrase == entry;
+      return false;
+    }
+    bool leading_delete =
+        op == "remove" && (take("删除") || take("移除") || take("去掉") ||
+                           take("删掉") || take("划掉"));
+    if (!take(list) && (shopping || !take("待办")))
+      return false;
+    take("里");
+    take("的");
+    if (op == "add")
+      return (take("加上") || take("加入") || take("添加") || take("放进") ||
+              take("列入") || take("加")) &&
+             phrase == entry;
+    if (op == "remove") {
+      if (leading_delete)
+        return phrase == entry;
+      for (V verb : {"删除", "移除", "去掉", "删掉", "划掉"})
+        if (take(verb) || take(verb, true))
+          return phrase == entry;
+    }
+    return op == "replace" && (replace_pair("改为") || replace_pair("改成") ||
+                               replace_pair("换成") || replace_pair("替换为") ||
+                               replace_pair("替换成"));
+  }
   bool eligible(const std::string &n, const cJSON *args = nullptr) const {
     auto a = text(args, "action");
     if (n == "device_status" || n == "device_capabilities" ||
@@ -255,7 +358,7 @@ struct TurnPolicy {
     // These tools combine reads and writes. Offer their schema for a
     // read question, then authorize the actual operation independently.
     if (n == "family_list" && (!args || text(args, "operation") == "list")) {
-      bool shop=has({"购物","shopping"}), todo=has({"待办","todo","to-do"});
+      bool shop=has({"购物","shopping"}), todo=has({"待办","todo","to-do","to do list"});
       if (!args) return shop || todo || has({"清单","list"});
       auto group=text(args,"group");
       return !denied_read() && (group.empty() ? shop || todo :
@@ -288,22 +391,10 @@ struct TurnPolicy {
       if (!args) return false;
       if (shopping == todo || text(args, "group") != (shopping ? "shopping" : "todo"))
         return false;
-      const auto op = text(args, "operation");
-      const bool add = has({"加到", "加入", "添加", "加上", "放进", "记到", "列入",
-                            "add ", "put ", "append "});
-      const bool remove = has({"删除", "移除", "去掉", "删掉", "划掉", "remove ", "delete "});
-      const bool replace = has({"改为", "改成", "换成", "替换", "replace ", "change "});
-      if (int(add) + remove + replace != 1 || has({"清空", "全部", "所有", "clear ", " all "}))
+      if (has({"清空", "全部", "所有", "clear ", " all ", "、", "或者", " or ",
+               "还是", "先别", "改成了", "删掉了", "删除了", "加入了"}))
         return false;
-      if (op == "add") return add;
-      auto mentioned = [&](const char *key) {
-        std::string entry = text(args, key);
-        for (auto &c : entry)
-          if (c >= 'A' && c <= 'Z') c += 32;
-        return !entry.empty() && user.find(entry) != user.npos;
-      };
-      return mentioned("entry") && ((op == "remove" && remove) ||
-             (op == "replace" && replace && mentioned("replacement")));
+      return list_change(args, shopping);
     }
     if (household && (shopping || todo || has({"清单", "list ", "清空", "clear ", "全部删除", "delete all"})))
       return false;

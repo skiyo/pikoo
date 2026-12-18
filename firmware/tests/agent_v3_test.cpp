@@ -227,6 +227,11 @@ void language_tests() {
     assert(turn.eligible("family_list", parse(R"({"operation":"list"})").get()));
     assert(!turn.eligible("family_list", parse(R"({"group":"shopping","operation":"add","entry":"rice"})").get()));
   }
+  auto todo = parse(R"({"group":"todo","operation":"add","entry":"带水杯"})");
+  assert(TurnPolicy("请把带水杯加入待办清单").eligible("family_list", todo.get()));
+  for (auto denied : {"把带水杯加入购物清单", "待办清单加入带水杯子", "别把带水杯加入待办清单",
+                      "如果把带水杯加入待办清单", "他说把带水杯加入待办清单"})
+    assert(!TurnPolicy(denied).eligible("family_list", todo.get()));
   const TurnPolicy lens("相机打开了吗");
   assert(lens.eligible("camera_control"));
   assert(lens.eligible("camera_control", parse(R"({"action":"status"})").get()));

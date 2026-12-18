@@ -15,7 +15,7 @@ bool BackendAgent::register_memory_tools() {
         },
         [this] { return storage_ready_; });
   };
-  add("family_list", "Read or modify device shopping and todo lists",
+  add("family_list", "Read or modify shopping and todo lists. Copy the full entry and replacement verbatim in the user language. Clarify ambiguous targets.",
       R"({"group":{"type":"string","enum":["shopping","todo"]},"operation":{"type":"string","enum":["list","add","remove","replace","clear"]},"entry":{"type":"string"},"replacement":{"type":"string"},"confirmed":{"type":"boolean"}})",
       R"(["group","operation"])");
   add("memory_search",

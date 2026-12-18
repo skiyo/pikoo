@@ -310,9 +310,7 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
   if (fact.empty() && !t.negative() &&
       !t.has({"吗", "？", "?", "所有", "全部", "all "})) {
     forget = strip(target, {"请忘掉", "忘掉", "忘记", "forget "});
-    if (forget)
-      strip(target, {"那个", "这个", "the "});
-    else if (strip(target, {"这个", "这件", "这次", "这节", "this ",
+    if (!forget && strip(target, {"这个", "这件", "这次", "这节", "this ",
                             "we finished this "})) {
       done = tail(target, {"已经完成了", "完成了", "已经讲完了", "讲完了",
                            "学完了", "玩完了", "做完了", " is finished"});
@@ -320,42 +318,52 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
   }
   if (!pin && !done && !forget)
     return {};
-  std::string qualifier;
+  if (target.empty()) return {};
   if (forget) {
+    // Resolve both readings. A literal title can itself contain 的. Never
+    // silently choose the shorter record or delete after a partial read.
+    std::string id_to_erase;
+    bool ambiguous = false;
+    auto consider = [&](const std::string &name, const std::string &goal) {
+      auto candidates = episodes({}, false, false, "named:" + name);
+      if (storage_ && candidates.size() >= 32) ambiguous = true;
+      for (auto &e : candidates) {
+        if (!goal.empty() && lower_ascii(e.goal).find(goal) == std::string::npos)
+          continue;
+        bool exact = name == lower_ascii(e.title);
+        for (auto &actor : e.characters)
+          exact |= name == lower_ascii(actor) || name == lower_ascii(actor) + "子";
+        if (!exact) continue;
+        if (!id_to_erase.empty() && id_to_erase != e.id) ambiguous = true;
+        id_to_erase = e.id;
+      }
+    };
+    consider(target, {});
+    if (strip(target, {"那个", "这个", "the "}) && !target.empty())
+      consider(target, {});
     const auto split = target.rfind("的");
-    if (split != target.npos) {
-      qualifier = target.substr(split + 3);
-      target.resize(split);
-    }
+    if (split != target.npos && split && split + 3 < target.size())
+      consider(target.substr(0, split), target.substr(split + 3));
+    if (read_failed_) return "Memory temporarily unavailable. No changes.";
+    if (ambiguous) return "Multiple matches. Ask which exact title. No changes.";
+    if (id_to_erase.empty())
+      return split == target.npos ? "" :
+             "Ask which verified episode they mean. Nothing was changed.";
+    return erase_episode(id_to_erase)
+               ? "Requested change to this episode saved."
+               : "Save failed. Do not claim success.";
   }
   bool current = one_of(target, {"任务", "事", "事情", "task"});
-  if (target.empty())
-    return {};
-  auto items = episodes({}, false, false,
-                        forget ? "named:" + target
-                               : (current ? focus_ : "goal:" + target));
+  auto items = episodes({}, false, false, current ? focus_ : "goal:" + target);
   Episode *match = nullptr;
   for (auto &e : items) {
-    if (forget) {
-      if (!qualifier.empty() &&
-          lower_ascii(e.goal).find(qualifier) == std::string::npos)
-        continue;
-      bool exact = target == lower_ascii(e.title);
-      for (auto &name : e.characters)
-        exact |=
-            target == lower_ascii(name) || target == lower_ascii(name) + "子";
-      if (!exact)
-        continue;
-    } else if (e.id == focus_) {
+    if (e.id == focus_) {
       match = &e;
       break;
     }
-    if (match)
-      return "Multiple matches. Ask which exact title. No changes.";
+    if (match) return "Multiple matches. Ask which exact title. No changes.";
     match = &e;
   }
-  if (!match && forget && qualifier.empty())
-    return {};
   if (!match)
     return "Ask which verified episode they mean. Nothing was changed.";
   if (pin) {
@@ -376,9 +384,8 @@ std::string FamilyStore::manage(const std::string &user, const std::string &id,
     return call("pin-" + match->id + "-" + id.substr(0, 96), "memory_save",
                 json(a.get()));
   }
-  if (done)
-    match->status = "completed";
-  return (done ? put_episode(*match) : erase_episode(match->id))
+  match->status = "completed";
+  return put_episode(*match)
              ? "Requested change to this episode saved."
              : "Save failed. Do not claim success.";
 }

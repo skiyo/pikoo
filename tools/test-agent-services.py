@@ -267,6 +267,8 @@ class Services(unittest.TestCase):
             for row in calls:
                 name, user, args = row[0], row[lang], dict(row[3])
                 if lang == 2:
+                    if name == 'family_list':
+                        args.update(entry='大米')
                     if name == 'memory_save':
                         args.update(subject='小林', value='小林喜欢猫')
                     if name == 'memory_search':
@@ -525,6 +527,32 @@ class Services(unittest.TestCase):
         _, after = call('m','删掉小兔找钥匙的记忆','forget',id=rabbit['id'])
         self.assertEqual(after[0]['id'], dog['id'])
         self.assertEqual(len(after), 2)
+
+    def test_list_changes_bind_complete_arguments(self):
+        self.core.call('configure', config=config())
+        def act(key, words, op, entry, expected, replacement=None, denied=False):
+            args = dict(group='shopping', operation=op, entry=entry)
+            if replacement:
+                args['replacement'] = replacement
+            req = self.core.call('start', id=key, now=100,
+                                 history=[dict(role='user', content=words)])['requests'][0]
+            out = self.complete(req, response('openai_responses', [
+                tool('openai_responses', 'family_list', args, call=key)]))
+            receipt = json.loads(json.loads(out['requests'][0]['body'])['input'][-1]['output'])
+            self.assertEqual('error' in receipt, denied, (words, receipt))
+            self.assertEqual(expected, json.loads(out['snapshot'])['shopping'])
+        pair = ['牛奶', '牛奶糖']
+        act('milk', '在购物清单加上牛奶。', 'add', '牛奶', pair[:1])
+        act('candy', '把牛奶糖加入购物清单', 'add', '牛奶糖', pair)
+        act('short', '购物清单里删除牛奶糖', 'remove', '牛奶', pair, denied=True)
+        act('wrong', '请把草莓加入购物清单', 'add', '西瓜', pair, denied=True)
+        act('wrongnew', '购物清单里的牛奶改成豆浆', 'replace', '牛奶', pair, '购物', True)
+        act('wrongold', '购物清单里的牛奶糖改成豆浆', 'replace', '牛奶', pair, '豆浆', True)
+        act('correct', '购物清单里的牛奶改成豆浆', 'replace', '牛奶', ['豆浆','牛奶糖'], '豆浆')
+        act('delete', '购物清单里删除牛奶糖', 'remove', '牛奶糖', ['豆浆'])
+        act('en', 'Please add milk powder to my shopping list.', 'add', 'milk powder', ['豆浆','milk powder'])
+        act('bad_en', 'Remove milk powder from my shopping list', 'remove', 'milk', ['豆浆','milk powder'], denied=True)
+        act('en2', 'Replace milk powder with rice on my shopping list', 'replace', 'milk powder', ['豆浆','rice'], 'rice')
 
     def test_wrong_action_never_grants_bulk_permission(self):
         self.core.call('configure', config=config())
