@@ -138,6 +138,18 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
     close();
     return false;
   }
+  if (fast_preview) {
+    if (!set_ov5640_preview_size(*sensor)) {
+      last_error = "preview_size";
+      sensor_ok = false;
+      close();
+      return false;
+    }
+    // Let the new size latch across VSYNC. Frame::next discards older
+    // buffers, and the JPEG header is still verified on every frame.
+    constexpr uint32_t SensorSettleMs = 94; // One 15 fps frame plus latch margin.
+    vTaskDelay(pdMS_TO_TICKS(SensorSettleMs));
+  }
   orientation_ready_us = esp_timer_get_time();
   sensor_ok = true;
   return true;
@@ -174,8 +186,12 @@ bool decode_preview(const camera_fb_t &raw, uint16_t *out) {
   if (!stream_decoder) {
     jpeg_dec_config_t config{};
     config.output_type = JPEG_PIXEL_FORMAT_RGB565_BE;
-    config.scale.width = PreviewWidth;
-    config.scale.height = PreviewHeight;
+    // Only the QVGA recovery path needs a software scaler. A sensor reopen
+    // closes the decoder, so the setting never crosses preview profiles.
+    if (!native_preview(raw.width, raw.height)) {
+      config.scale.width = PreviewWidth;
+      config.scale.height = PreviewHeight;
+    }
     config.rotate = JPEG_ROTATE_0D;
     if (jpeg_dec_open(&config, &stream_decoder) != JPEG_ERR_OK)
       return false;

@@ -41,14 +41,22 @@ void test_preview_validation() {
   auto accepts = [&](size_t w, size_t h) {
     return preview_source(frame.data(), frame.size(), w, h);
   };
+  // The configured HQVGA preset is retained by esp32-camera. Its actual
+  // JPEG must have the programmed panel dimensions, even on the first frame.
+  assert(!accepts(240, 176));
+  frame[15] = 168;
+  assert(!accepts(240, 176));
+  frame[17] = 224;
   assert(accepts(240, 176) && !accepts(320, 240));
+  assert(!accepts(240, 168) && !accepts(224, 168));
   frame[15] = 240;
   frame[16] = 1;
   frame[17] = 64;
   assert(accepts(320, 240) && !accepts(240, 176));
   frame[14] = 3; frame[15] = 0; frame[16] = 4; frame[17] = 0;
   assert(!accepts(240, 176) && !accepts(1024, 768));
-  frame[14] = 0; frame[15] = 176; frame[16] = 0; frame[17] = 240;
+  frame[14] = 0; frame[15] = 168; frame[16] = 0; frame[17] = 224;
+  assert(accepts(240, 176));
   for (auto bad : {0, 1, 3, 255}) {
     frame[5] = bad;
     assert(!accepts(240, 176));
@@ -60,6 +68,39 @@ void test_preview_validation() {
   assert(!preview_output(240, 176, PreviewBytes));
   assert(!preview_output(224, 168, PreviewBytes-2));
   assert(!preview_output(224, 168, PreviewBytes+2));
+}
+
+void test_sensor_preview_size() {
+  struct Sensor {
+    int (*set_reg)(Sensor *, int, int, int);
+    int (*get_reg)(Sensor *, int, int);
+    int width = 240, height = 176, write_error = 0, stale = 0;
+  } sensor{
+      [](Sensor *s, int reg, int mask, int value) {
+        assert((reg == 0x3808 || reg == 0x380a) && mask == 0xffff);
+        if (reg == s->write_error) return -1;
+        (reg == 0x3808 ? s->width : s->height) = value;
+        return 0;
+      },
+      [](Sensor *s, int reg, int mask) {
+        assert((reg == 0x3808 || reg == 0x380a) && mask == 0xffff);
+        if (reg == s->stale) return reg == 0x3808 ? 240 : 176;
+        return reg == 0x3808 ? s->width : s->height;
+      }};
+  using pikoo::camera::set_ov5640_preview_size;
+  assert(set_ov5640_preview_size(sensor));
+  assert(sensor.width == 224 && sensor.height == 168);
+  for (auto reg : {0x3808, 0x380a}) {
+    sensor.write_error = reg;
+    assert(!set_ov5640_preview_size(sensor));
+    sensor.write_error = 0;
+    sensor.stale = reg;
+    assert(!set_ov5640_preview_size(sensor));
+    sensor.stale = 0;
+    assert(set_ov5640_preview_size(sensor));
+  }
+  sensor.set_reg = nullptr;
+  assert(!set_ov5640_preview_size(sensor));
 }
 
 void test_sensor_orientation() {
@@ -481,6 +522,7 @@ void test_display_progress() {
 
 int main() {
   test_display_progress();
+  test_sensor_preview_size();
   test_sensor_orientation();
   test_preview_validation();
   simulate_shutter();

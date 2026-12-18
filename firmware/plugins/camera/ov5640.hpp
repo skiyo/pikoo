@@ -18,12 +18,32 @@ inline bool valid_jpeg(const uint8_t *data, size_t size, size_t limit) {
          data[size - 2] == 0xff && data[size - 1] == 0xd9;
 }
 
-// The driver reports the configured size, and the scaler reports its output
-// size. Check the sensor's baseline JPEG SOF separately before decoding, so
-// a queued full-resolution still can never be mistaken for a fresh preview.
-inline bool preview_source(const uint8_t *data, size_t size, size_t width, size_t height) {
-  if (!((width == 240 && height == 176) || (width == 320 && height == 240)) ||
+// Retain HQVGA timing and its sensor crop but let the OV5640 scaler produce
+// exactly the viewfinder rectangle. Read both dimensions back before use.
+template <class Sensor>
+bool set_ov5640_preview_size(Sensor &sensor) {
+  constexpr int Width = 0x3808, Height = 0x380a, Word = 0xffff;
+  return sensor.set_reg && sensor.get_reg &&
+         sensor.set_reg(&sensor, Width, Word, PreviewWidth) == 0 &&
+         sensor.set_reg(&sensor, Height, Word, PreviewHeight) == 0 &&
+         sensor.get_reg(&sensor, Width, Word) == int(PreviewWidth) &&
+         sensor.get_reg(&sensor, Height, Word) == int(PreviewHeight);
+}
+
+constexpr bool native_preview(size_t preset_width, size_t preset_height) {
+  return preset_width == 240 && preset_height == 176;
+}
+
+// esp_camera_fb_get reports the configured preset even after a register
+// change. Require a matching JPEG SOF before passing bytes to the decoder.
+// A queued pre-change HQVGA frame is the wrong size for an unscaled decode.
+inline bool preview_source(const uint8_t *data, size_t size, size_t preset_width,
+                           size_t preset_height) {
+  const bool native = native_preview(preset_width, preset_height);
+  if ((!native && (preset_width != 320 || preset_height != 240)) ||
       !valid_jpeg(data, size, PreviewJpegBytes)) return false;
+  const size_t width = native ? PreviewWidth : preset_width;
+  const size_t height = native ? PreviewHeight : preset_height;
   auto word = [&](size_t offset) { return size_t(data[offset]) * 256 + data[offset + 1]; };
   size_t pos = 2;
   while (size - pos >= 4 && data[pos] == 0xff) {
