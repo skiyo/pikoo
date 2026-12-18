@@ -531,7 +531,7 @@ void MemoryManager::complete(uint64_t token, const std::string &answer) {
     },[this,turn=turn_number_](auto &err){
       if (!err.empty()) ++store_.summary_errors;
       else if (turn==turn_number_) turn_revision_=store_.revision();
-    },true,{},update.id);
+    },true);
     abandon();
     return;
   }

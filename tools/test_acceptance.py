@@ -16,6 +16,50 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Acceptance(unittest.TestCase):
+    def test_late_commit_is_never_replayed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / 'example.json'
+            snapshot.write_text('{"version":2}')
+            for action in ('import', 'recover'):
+                for outcome in (10, 16, 59, 61, 76, 'lost', 'uncertain', 'rejected'):
+                    with self.subTest(action=action, outcome=outcome):
+                        clock, sent = [1], []
+                        class Port:
+                            def __init__(self, **_): self.step = 0
+                            def __enter__(self): return self
+                            def __exit__(self, *_): pass
+                            def reset_input_buffer(self): pass
+                            def write(self, b): sent.append(b)
+                            def read_until(self, size):
+                                self.step += 1
+                                if self.step == 1:
+                                    return b'diag: board=test muted=1 upload=0 state=5 \n'
+                                if self.step == 2:
+                                    return b'agent usb ready\n'
+                                if outcome == 'lost':
+                                    raise OSError('disconnected')
+                                if isinstance(outcome, str):
+                                    return b'agent usb result=' + outcome.encode() + b'\n'
+                                clock[0] += 1
+                                if clock[0]-1 == outcome:
+                                    return b'agent usb result=ok_reboot\n'
+                                return b'boot\n'
+                        args = ['local-agent-usb.py', '--port', 'FAKE', action, str(snapshot)]
+                        with patch.dict(sys.modules, {'usb_serial': types.SimpleNamespace(ConsoleSerial=Port)}), \
+                                patch.object(sys, 'argv', args), patch('time.sleep'), \
+                                patch('time.monotonic', side_effect=lambda: clock[0]), \
+                                contextlib.redirect_stdout(io.StringIO()):
+                            def run():
+                                runpy.run_path(str(ROOT/'tools/local-agent-usb.py'), run_name='__main__')
+                            if isinstance(outcome, int) and outcome <= 61:
+                                run()
+                            else:
+                                expect = 'rejected' if outcome == 'rejected' else 'outcome unknown'
+                                with self.assertRaisesRegex(SystemExit, expect):
+                                    run()
+                        self.assertEqual(sent.count(b'{"version":2}'), 1)
+                        self.assertEqual(sent.count(b'agent '+action.encode()+b'\n'), 1)
+
     def test_reset_checks_even_with_optimization(self):
         test = """
 import runpy, sys

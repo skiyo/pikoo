@@ -14,6 +14,7 @@
 #include "pikoo_files.hpp"
 #include "pikoo_policy.hpp"
 #include "platform/esp32/main/wl_pages.hpp"
+#include "platform/esp32/main/storage_progress.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cerrno>
@@ -35,7 +36,7 @@ bool queue_photo_memory(StoreOp &&op) {
   return true;
 }
 bool poll_photo_memory(bool &ok) {
-  assert(!transaction);
+  if (transaction) return false;
   ok = committed;
   return true;
 }
@@ -70,6 +71,8 @@ bool queue_file(MediaJob job) {
   queued = std::move(job);
   return true;
 }
+uint64_t milliseconds=100;
+uint64_t now() { return milliseconds; }
 bool voice_open = false;
 bool photo_write_idle() { return !voice_open; }
 #include "platform/esp32/main/photo_archive.inc"
@@ -234,7 +237,26 @@ void test(const S &path) {
     assert(added && family.snapshot().find("带水杯")!=S::npos);
     family.executor({});
     archive_tick();
+    assert(transaction && family.photo_deadline()==now()+15000);
+    int rejected=0;
+    auto never=[](FamilyStore &){assert(false);return S{};};
+    auto busy=[&](const S &r){assert(r.find("storage_busy")!=S::npos); ++rejected;};
+    family.executor([](auto){assert(false);return false;});
+    for (unsigned i=0;i<11;++i) family.submit(never,busy);
+    milliseconds+=14999;
+    archive_tick();
+    assert(rejected==1 && family.backlog()==10 && !family.photo_overdue());
+    ++milliseconds;
+    archive_tick();
+    assert(rejected==11 && family.photo_pending() && family.photo_overdue() &&
+           !family.photo_deadline() && !family.busy());
+    family.submit(never,busy);
+    assert(rejected==12 && transaction);
+    milliseconds+=90000;
+    archive_tick();
+    family.executor({});
     for (unsigned i=1;i<20;++i) settle();
+    assert(!family.photo_pending() && !family.photo_overdue());
     assert(pending_records.empty());
     auto committed_e=family.episodes().front();
     voice_open=true;
@@ -891,7 +913,25 @@ static void deferred_test(const S &path) {
   step();
   assert(store.episodes().size()==1 && store.episodes()[0].revision==2);
   StoreOp write(StoreOp::Drain);
+  sqlite3 *other=nullptr;
+  assert(sqlite3_open(path.c_str(),&other)==SQLITE_OK);
+  assert(sqlite3_exec(other,"BEGIN IMMEDIATE",nullptr,nullptr,nullptr)==SQLITE_OK);
+  assert(!db.run(write) && db.pending() && db.drain_failure()==DrainFailure::Busy);
+  StoreOp backup(StoreOp::Export);
+  assert(!db.run(backup));
+  DrainRetry retry;
+  auto due=retry.after(db.drain_failure(),100);
+  assert(due==350);
+  sqlite3_close(other); // release lock, no new foreground request
   assert(db.run(write) && !db.pending() && store.episodes()[0].revision==2);
+  assert(!retry.after(db.drain_failure(),due));
+  assert(db.run(backup) && !backup.base.empty());
+  assert(retry.after(DrainFailure::Busy,0)==250);
+  assert(retry.after(DrainFailure::Busy,250)==1250);
+  assert(retry.after(DrainFailure::Busy,1250)==4250);
+  assert(!retry.after(DrainFailure::Busy,4250));
+  for (auto reason:{DrainFailure::Rejected,DrainFailure::Full,DrainFailure::Uncertain})
+    assert(!DrainRetry{}.after(reason,0));
   bool failed=false;
   store.submit([](auto &v){return v.recall("接着讲");},[&](auto &result){
     failed=result.find("storage_failed")!=S::npos;

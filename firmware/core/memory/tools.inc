@@ -11,7 +11,7 @@ bool BackendAgent::register_memory_tools() {
             return name=="family_list" ? v.call(id,name,args)
                             : v.memory_for_turn(user,id,name,args);
           }, [this,at](auto &value){result(value,at);},false,
-          [this,token]{return busy() && token==token_;}, id);
+          [this,token]{return busy() && token==token_;});
         },
         [this] { return storage_ready_; });
   };

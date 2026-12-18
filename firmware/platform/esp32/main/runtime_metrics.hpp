@@ -44,6 +44,9 @@ extern Window session_us, key_dispatch_us, key_stop_us;
 #else
 inline Window session_us, key_dispatch_us, key_stop_us;
 #endif
+inline std::atomic<uint64_t> drain_at{0}, photo_started{0};
+inline std::atomic<uint32_t> drain_failure{0}, drain_retries{0}, storage_progress{0};
+inline std::atomic<bool> photo_uncertain{false};
 inline Duration storage_us, read_us, write_us, decode_us, frame_us;
 inline Duration narration_refill_us;
 inline Duration button_read_us;

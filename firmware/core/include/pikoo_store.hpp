@@ -34,7 +34,7 @@ struct StoreOp {
   std::vector<std::string> rows, erase;
   int offset = 0, total = 0, limit = 5;
   int bytes = 0, facts = 0, episodes = 0;
-  bool unfinished = false, offer = false, staged = false;
+  bool unfinished = false, offer = false, staged = false, uncertain = false;
   long long day = 0;
   static constexpr int Budget = 1536 * 1024;
   static constexpr size_t TransferLimit = 2 * 1024 * 1024;
@@ -50,7 +50,9 @@ struct SearchText {
 };
 bool search_text(const std::string &, SearchText &);
 int search_score(const SearchText &, const std::string &);
+enum class DrainFailure { None, Busy, Full, Rejected, Uncertain };
 class SqlMemory {
+  DrainFailure failure_ = DrainFailure::None;
   sqlite3 *db_ = nullptr;
   std::string logical_;
   bool stage(const StoreOp &);
@@ -58,7 +60,7 @@ class SqlMemory {
   std::vector<SearchText> index_;
   bool indexed_ = false, overflow_ = false;
   bool candidates(StoreOp &);
-  bool write(const StoreOp &);
+  bool write(const StoreOp &, DrainFailure *failure=nullptr);
   bool load_backup(const std::string &, bool initial);
   bool read(StoreOp &);
   bool maintain();
@@ -74,6 +76,7 @@ public:
     std::vector<SearchText>().swap(index_);
     indexed_ = overflow_ = false;
   }
+  DrainFailure drain_failure() const { return failure_; }
   bool pending() const { return !logical_.empty(); }
   bool run(StoreOp &);
 };

@@ -63,7 +63,8 @@ static void wait_session() {
 #endif
   pikoo::runtime::maintenance_allowed = !work && !wakes.pending() &&
       !family.busy() && !family.photo_pending();
-  if (pikoo::runtime::maintenance_allowed) pikoo::compact_when_idle();
+  const uint64_t drain_due = pikoo::runtime::maintenance_allowed ?
+      pikoo::compact_when_idle() : 0;
   if (work) {
     // Active streams still have short playback and transport deadlines.
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
@@ -78,6 +79,8 @@ static void wait_session() {
   until(pikoo::wifi::promotion_deadline());
 #endif
   until(family.context_deadline());
+  until(family.photo_deadline());
+  until(drain_due);
 #if PIKOO_LIBRARY
   if (shelf_open && library.until > at)
     until(library.until);
@@ -196,6 +199,7 @@ void session_task(void *) {
 #if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
     archive_tick();
     pikoo::runtime::photo_backlog = pending_records.size();
+    pikoo::runtime::photo_uncertain = family.photo_overdue();
 #endif
 #if !PIKOO_CAMERA_COMPANION
     pikoo::runtime::maintenance_allowed = family_ready && !active && !awake &&

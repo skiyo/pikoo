@@ -319,6 +319,8 @@ void FamilyStore::finish_photo(bool committed) {
   } else
     ++save_errors;
   photo_sequence_ = 0;
+  photo_deadline_ = 0;
+  overdue_ = false;
 }
 bool FamilyStore::automatic() const {
   return !cJSON_IsFalse(field(data_.get(), "memory_auto"));

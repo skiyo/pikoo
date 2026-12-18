@@ -705,7 +705,7 @@ void controls_task(void *) {
         if (c == '\r' && payload.empty())
           continue;
         if (c == '\n') {
-          bool ok = false;
+          bool ok = false, uncertain = false;
           if (usb_safe && !too_long && now() <= transfer_deadline) {
             PowerManager::Lease lease(power, PowerManager::Usb);
             if (transfer == Transfer::Credentials)
@@ -714,6 +714,7 @@ void controls_task(void *) {
               pikoo::StoreOp restore(pikoo::StoreOp::Restore);
               restore.base = payload;
               ok = pikoo::run_memory(restore);
+              uncertain = restore.uncertain;
             }
           }
           mbedtls_platform_zeroize(payload.data(), payload.size());
@@ -721,7 +722,7 @@ void controls_task(void *) {
           const bool restored = ok && transfer != Transfer::Credentials;
           transfer = Transfer::None;
           ESP_LOGI("pikoo", "agent usb result=%s",
-                   ok ? "ok_reboot" : "rejected");
+                   ok ? "ok_reboot" : (uncertain ? "uncertain" : "rejected"));
           if (restored) {
             vTaskDelay(pdMS_TO_TICKS(250));
             esp_restart();

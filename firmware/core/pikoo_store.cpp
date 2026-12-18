@@ -52,15 +52,24 @@ bool change(sqlite3 *db, const S &sql, std::initializer_list<S> args) {
 struct Transaction {
   sqlite3 *db;
   bool active;
-  explicit Transaction(sqlite3 *d)
-      : db(d), active(exec(d, "BEGIN IMMEDIATE")) {}
+  DrainFailure *failure;
+  bool committing = false;
+  explicit Transaction(sqlite3 *d, DrainFailure *report=nullptr)
+      : db(d), active(exec(d, "BEGIN IMMEDIATE")), failure(report) {}
   ~Transaction() {
-    if (active)
-      exec(db, "ROLLBACK");
+    const int code = failure ? (sqlite3_errcode(db) & 255) : 0;
+    if (active && !sqlite3_get_autocommit(db)) exec(db, "ROLLBACK");
+    if (!failure) return;
+    if (!sqlite3_get_autocommit(db)) *failure = DrainFailure::Uncertain;
+    else if (code == SQLITE_BUSY || code == SQLITE_LOCKED)
+      *failure = DrainFailure::Busy; // lock denied or rollback finished
+    else if (code == SQLITE_FULL) *failure = DrainFailure::Full;
+    else if (committing) *failure = DrainFailure::Uncertain;
   }
   bool commit() {
-    if (!active || !exec(db, "COMMIT"))
-      return false;
+    committing = true;
+    if (!active || !exec(db, "COMMIT")) return false;
+    failure = nullptr;
     active = false;
     return true;
   }
@@ -448,14 +457,18 @@ bool SqlMemory::stage(const Op &q) {
   return true;
 }
 bool SqlMemory::drain() {
+  failure_ = DrainFailure::None;
   if (logical_.empty()) return true;
   Op next(Op::Apply);
   next.rows.push_back(scalar(db_,"SELECT payload FROM drafts ORDER BY seq LIMIT 1"));
   next.previous=next.base=logical_;
-  return !next.rows.front().empty() && write(next);
+  failure_ = DrainFailure::Rejected;
+  if (next.rows.front().empty() || !write(next, &failure_)) return false;
+  failure_ = DrainFailure::None;
+  return true;
 }
 
-bool SqlMemory::write(const Op &q) {
+bool SqlMemory::write(const Op &q, DrainFailure *failure) {
   auto root = parse(q.base);
   auto seq = field(root.get(), "sequence");
   S prior;
@@ -464,7 +477,7 @@ bool SqlMemory::write(const Op &q) {
   auto before = parse(pending() ? logical_ : prior), expected = parse(q.previous);
   if (!expected || !cJSON_Compare(before.get(), expected.get(), true))
     return false;
-  Transaction tx(db_);
+  Transaction tx(db_, failure);
   if (!tx.active)
     return false;
   if (pending()) {
@@ -520,8 +533,10 @@ bool SqlMemory::write(const Op &q) {
         cJSON_IsNumber(field(r.get(), "revision")) &&
         field(r.get(), "revision")->valueint == 1) {
       const auto bytes = used(db_);
-      if (bytes < 0 || bytes >= Op::Budget * 9 / 10)
+      if (bytes < 0 || bytes >= Op::Budget * 9 / 10) {
+        if (failure && bytes >= 0) *failure = DrainFailure::Full;
         return false;
+      }
     }
     if (!q.key.empty() && text(r.get(), "photo_uid") == q.key &&
         field(r.get(), "revision") &&

@@ -37,11 +37,6 @@ struct Episode {
   int query_score = -1; // advisory, never serialized
   std::string observation() const;
 };
-enum class StorageResult { Pending, Committed, NotFound, Busy, Failed, Uncertain, Cancelled, Staged };
-struct StorageTicket {
-  uint64_t operation_id, session_id, revision;
-  std::string record_id;
-};
 class FamilyStore {
 public:
   using Commit = std::function<bool(const std::string &)>;
@@ -56,7 +51,7 @@ public:
   size_t backlog() const { return pending_.size() + bool(running_); }
   bool unavailable() const { return read_failed_; }
   void submit(Work, Done, bool automatic = false,
-              std::function<bool()> valid = {}, std::string key = {});
+              std::function<bool()> valid = {});
   void pump();
   bool accepts_photo(const Episode &, uint64_t policy) const;
   void pending_photos(std::vector<std::shared_ptr<const Episode>> photos) { previews_ = std::move(photos); }
@@ -84,6 +79,9 @@ public:
   uint64_t photo_policy() const { return photo_policy_; }
   bool stage_photo(Episode &e, StoreOp &batch);
   void finish_photo(bool committed);
+  void watch_photo(uint64_t at);
+  uint64_t photo_deadline() const { return overdue_ ? 0 : photo_deadline_; }
+  bool photo_overdue() const { return overdue_; }
   bool photo_pending() const { return photo_sequence_ != 0; }
   bool erase_episode(const std::string &id);
   std::vector<Episode> episodes(const std::string &term = {},
@@ -128,7 +126,7 @@ private:
   Executor executor_;
   std::deque<std::shared_ptr<Request>> pending_;
   std::shared_ptr<Request> running_;
-  uint64_t operation_id_ = 0, session_id_ = 0, revoked_all_ = 0;
+  uint64_t session_id_ = 0, revoked_all_ = 0;
   std::deque<std::pair<uint64_t, std::string>> revoked_;
   std::vector<std::shared_ptr<const Episode>> previews_;
   mutable bool read_failed_ = false;
@@ -142,6 +140,8 @@ private:
   std::vector<std::pair<std::string, std::string>> working_;
   uint64_t expire_at_ = 0, revision_ = 0;
   int photo_sequence_ = 0;
+  uint64_t photo_deadline_ = 0;
+  bool overdue_ = false;
   uint64_t photo_policy_ = 0;
   bool suppress_ = false, offered_ = false;
   std::string focus_, timezone_ = "Asia/Shanghai";

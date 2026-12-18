@@ -2,7 +2,7 @@
 // Session owns the queue and callbacks. The SQLite worker receives a private
 // projected header, never the live store, raw transcript or device handles.
 struct FamilyStore::Request {
-  StorageTicket ticket;
+  uint64_t session_id, revision;
   Work work;
   Done done;
   std::function<bool()> valid;
@@ -11,7 +11,7 @@ struct FamilyStore::Request {
   bool automatic = false;
   unsigned prior_errors = 0;
   uint64_t prior_policy = 0;
-  std::atomic<StorageResult> status{StorageResult::Pending};
+  std::atomic<bool> complete{false};
 };
 void FamilyStore::revoke(const std::string &id) {
   revoked_.emplace_back(++photo_policy_, id);
@@ -29,20 +29,21 @@ bool FamilyStore::accepts_photo(const Episode &e, uint64_t stamp) const {
   return true;
 }
 void FamilyStore::submit(Work work, Done done, bool automatic,
-                         std::function<bool()> valid, std::string key) {
+                         std::function<bool()> valid) {
   if (!executor_) {
     read_failed_ = false;
     auto value = work(*this);
     done(value);
     return;
   }
-  if (pending_.size() >= (automatic ? 6u : 10u)) {
+  if (overdue_ || pending_.size() >= (automatic ? 6u : 10u)) {
     ++save_errors;
     done(error("storage_busy"));
     return;
   }
   auto r = std::make_shared<Request>();
-  r->ticket = {++operation_id_, session_id_, revision_, std::move(key)};
+  r->session_id = session_id_;
+  r->revision = revision_;
   r->work = std::move(work);
   r->done = std::move(done);
   r->valid = std::move(valid);
@@ -53,19 +54,31 @@ void FamilyStore::submit(Work work, Done done, bool automatic,
   pending_.insert(it,std::move(r));
   pump();
 }
+void FamilyStore::watch_photo(uint64_t at) {
+  if (!photo_pending() || overdue_) return;
+  if (!photo_deadline_) photo_deadline_ = at + 15000;
+  if (at < photo_deadline_) return;
+  // Ownership stays with the worker. Only queued work that has not started
+  // may be rejected. Never submit the same photo twice after a timeout.
+  overdue_ = true;
+  auto waiting = std::move(pending_);
+  pending_.clear();
+  for (auto &r : waiting)
+    if (!r->valid || r->valid()) r->done(error("storage_busy"));
+}
 void FamilyStore::pump() {
   if (running_) {
-    if (running_->status.load() == StorageResult::Pending) return;
+    if (!running_->complete.load()) return;
     auto r = std::move(running_);
     auto &v = *r->view;
     // Never copy conversation state back across a connection or a clear.
     if (v.data_) data_ = std::move(v.data_);
-    if (v.suppress_ && r->ticket.session_id==session_id_) suppress_ = true;
-    revision_ += v.revision_ - r->ticket.revision;
+    if (v.suppress_ && r->session_id==session_id_) suppress_ = true;
+    revision_ += v.revision_ - r->revision;
     save_errors += v.save_errors - r->prior_errors;
     if (v.revoked_all_ > r->prior_policy) revoked_all_ = ++photo_policy_;
     for (auto &item : v.revoked_) revoke(item.second);
-    if (r->ticket.session_id == session_id_) {
+    if (r->session_id == session_id_) {
       if (v.cleared_) clear_context();
       offered_ |= v.offered_;
       if (!v.focus_.empty()) focus_ = std::move(v.focus_);
@@ -76,11 +89,11 @@ void FamilyStore::pump() {
     auto r = pending_.front();
     pending_.pop_front();
     if (r->valid && !r->valid()) continue;
-    if (r->automatic && (!can_learn() || r->ticket.revision != revision_)) {
+    if (r->automatic && (!can_learn() || r->revision != revision_)) {
       r->done(error("cancelled"));
       continue;
     }
-    r->ticket.revision = revision_;
+    r->revision = revision_;
     r->view = std::make_unique<FamilyStore>(Commit{});
     auto &v = *r->view;
     v.data_ = copy(data_.get());
@@ -101,7 +114,7 @@ void FamilyStore::pump() {
       auto &view = *r->view;
       if (!run) {
         r->result = error("storage_failed");
-        r->status = StorageResult::Failed;
+        r->complete = true;
         return;
       }
       view.storage_ = [run,&view,automatic=r->automatic](StoreOp &op) {
@@ -130,8 +143,7 @@ void FamilyStore::pump() {
       r->result = r->work(view);
       view.storage_ = {};
       if (view.read_failed_) r->result = error("storage_failed");
-      r->status = view.read_failed_ || view.save_errors != r->prior_errors ? StorageResult::Failed :
-          (r->automatic ? StorageResult::Staged : StorageResult::Committed);
+      r->complete = true;
     })) {
       running_.reset();
       ++save_errors;

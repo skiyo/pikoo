@@ -116,7 +116,7 @@ public:
       q.base = std::move(bytes_);
       auto ok = run_memory(q);
       cancel();
-      return ok ? "restored_reboot" : "error";
+      return ok ? "restored_reboot" : (q.uncertain ? "uncertain" : "error");
     }
     return fail();
   }

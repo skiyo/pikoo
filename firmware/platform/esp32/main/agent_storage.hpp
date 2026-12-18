@@ -13,7 +13,7 @@ bool start_memory(FamilyStore &store);
 bool run_memory(StoreOp &);
 bool queue_photo_memory(StoreOp &&);
 bool poll_photo_memory(bool &);
-void compact_when_idle();
+uint64_t compact_when_idle();
 bool legacy_for_migration(std::string &);
 bool init_family_store(FamilyStore &store);
 bool write_family_snapshot(const std::string &snapshot);

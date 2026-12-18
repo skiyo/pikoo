@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "runtime_metrics.hpp"
+#include "storage_progress.hpp"
 #include "esp_timer.h"
 #include "agent_storage.hpp"
 #include "power_manager.hpp"
@@ -130,6 +131,7 @@ bool mount(SqlMemory &db) {
 void worker(void *) {
   runtime::sqlite_task=xTaskGetCurrentTaskHandle();
   SqlMemory db;
+  DrainRetry retry;
   for (;;) {
     Job *job = nullptr;
     if (xQueueReceive(jobs, &job, portMAX_DELAY) != pdTRUE)
@@ -145,12 +147,21 @@ void worker(void *) {
       if (healthy) {
         StoreOp q(db.pending() ? StoreOp::Drain : StoreOp::Compact);
         const auto start = esp_timer_get_time();
-        if (!db.run(q)) ++runtime::failed;
-        else if (db.pending()) {
-          dirty = true;
-          if (auto owner = idle_owner.load()) xTaskNotifyGive(owner);
+        const bool ok = db.run(q);
+        if (!ok) ++runtime::failed;
+        ++runtime::storage_progress;
+        if (q.mode==StoreOp::Drain) {
+          runtime::write_us.record(esp_timer_get_time()-start);
+          const auto error = db.drain_failure();
+          runtime::drain_failure = unsigned(error);
+          runtime::drain_at = retry.after(error,esp_timer_get_time()/1000);
+          if (error == DrainFailure::Uncertain) healthy = false;
+          if (runtime::drain_at) ++runtime::drain_retries;
+          if (db.pending() && (ok || runtime::drain_at)) {
+            dirty = true;
+            if (auto owner = idle_owner.load()) xTaskNotifyGive(owner);
+          }
         }
-        if (q.mode==StoreOp::Drain) runtime::write_us.record(esp_timer_get_time()-start);
         runtime::drafts = db.pending();
       }
       continue;
@@ -165,7 +176,15 @@ void worker(void *) {
         runtime::storage_us.record(elapsed);
         (op.mode == StoreOp::Apply ? runtime::write_us : runtime::read_us).record(elapsed);
         if (!ok) ++runtime::failed;
-        if (ok && op.mode == StoreOp::Apply) dirty = true;
+        if (ok && op.mode == StoreOp::Apply) {
+          if (!db.pending()) {
+            retry = {};
+            runtime::drain_at = runtime::drain_failure = 0;
+          }
+          // A new explicit change can release capacity. A new automatic
+          // draft alone must not restart an exhausted retry loop.
+          if (!op.staged || !runtime::drain_failure) dirty = true;
+        }
         runtime::drafts = db.pending();
         if (ok && op.mode == StoreOp::Restore) healthy = false;
         return ok;
@@ -176,6 +195,7 @@ void worker(void *) {
       else job->ok = execute(job->op);
       if (job->notify) vTaskPrioritySet(nullptr, priority);
     }
+    ++runtime::storage_progress;
     xSemaphoreGive(job->done);
     if (job->notify)
       xTaskNotifyGive(job->notify);
@@ -204,8 +224,10 @@ bool dispatch(StoreOp &op, bool boot) {
   bool ok = ready && job->ok;
   if (ready)
     op = std::move(job->op);
-  else if (mutation)
-    healthy = false; // A timed-out commit is uncertain. Do not reuse stale RAM.
+  else if (mutation) {
+    op.uncertain = true;
+    healthy = false; // Do not reuse stale RAM while the worker owns this job.
+  }
   job->release();
   return ok;
 }
@@ -225,12 +247,14 @@ bool queue_photo_memory(StoreOp &&op) {
     delete job;
     return false;
   }
+  runtime::photo_started = esp_timer_get_time()/1000;
   photo_job = job;
   return true;
 }
 bool poll_photo_memory(bool &ok) {
   if (!photo_job || xSemaphoreTake(photo_job->done, 0) != pdTRUE)
     return false;
+  runtime::photo_started = 0;
   ok = photo_job->ok;
   photo_job->release();
   photo_job = nullptr;
@@ -264,12 +288,19 @@ bool start_memory(FamilyStore &store) {
   });
   return true;
 }
-void compact_when_idle() {
-  if (!healthy || !dirty.exchange(false))
-    return;
+uint64_t compact_when_idle() {
+  if (!healthy || !dirty.load()) return 0;
+  const auto due = runtime::drain_at.load();
+  if (due > uint64_t(esp_timer_get_time()/1000)) return due;
+  if (!dirty.exchange(false)) return 0;
+  runtime::drain_at = 0;
   idle_owner = xTaskGetCurrentTaskHandle();
   Job *empty = nullptr;
-  if (xQueueSend(jobs, &empty, 0) != pdTRUE)
+  if (xQueueSend(jobs, &empty, 0) != pdTRUE) {
+    runtime::drain_at = esp_timer_get_time()/1000 + 250;
     dirty = true;
+    return runtime::drain_at.load();
+  }
+  return 0;
 }
 } // namespace pikoo

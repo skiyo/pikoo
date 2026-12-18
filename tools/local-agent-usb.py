@@ -14,17 +14,27 @@ MAX_SNAPSHOT = 48 * 1024
 SNAPSHOT = b"PIKOO_AGENT_SNAPSHOT "
 
 
-def wait_for(port, prefix, seconds=15):
+COMMIT_WAIT = 75  # 60 s worker deadline plus USB transport and reboot margin
+UNKNOWN = ("Commit outcome unknown. Do not replay the write. Let the device finish, "
+           "reconnect and verify memory check --deep and memory status counts first.")
+
+
+def wait_for(port, prefix, seconds=15, *, committing=False):
     deadline = time.monotonic() + seconds
     # read_until may return a partial line at each serial timeout. A healthy
     # device can need several timeouts to transfer the largest v2 snapshot.
     limit = MAX_SNAPSHOT + len(SNAPSHOT) + 64
     pending = bytearray()
     while time.monotonic() < deadline:
-        pending.extend(port.read_until(size=limit-len(pending)))
+        try:
+            pending.extend(port.read_until(size=limit-len(pending)))
+        except OSError as exc:
+            if committing:
+                raise SystemExit(UNKNOWN) from exc
+            raise
         if not pending.endswith(b"\n"):
             if len(pending) >= limit:
-                raise SystemExit("USB reply exceeds snapshot limit")
+                raise SystemExit(UNKNOWN if committing else "USB reply exceeds snapshot limit")
             continue
         line = bytes(pending)
         pending.clear()
@@ -34,8 +44,12 @@ def wait_for(port, prefix, seconds=15):
                     return marker, line[len(marker):].strip()
         elif prefix in line:
             return line.split(prefix, 1)[1].strip()
+        if b"agent usb result=uncertain" in line:
+            raise SystemExit(UNKNOWN)
         if b"agent usb result=rejected" in line:
             raise SystemExit("Device rejected the operation. Check firmware, muted state and NVS.")
+    if committing:
+        raise SystemExit(UNKNOWN)
     raise SystemExit("Timed out waiting for the device. Close other USB monitors and retry.")
 
 
@@ -69,8 +83,16 @@ TRANSFER = b"PIKOO_TRANSFER "
 
 
 def transfer(port, command):
-    port.write(command + b"\n")
-    result = wait_for(port, TRANSFER, 75)
+    committing = command == b"memory commit"
+    try:
+        port.write(command + b"\n")
+    except OSError as exc:
+        if committing:
+            raise SystemExit(UNKNOWN) from exc
+        raise
+    result = wait_for(port, TRANSFER, COMMIT_WAIT, committing=committing)
+    if result == b"uncertain":
+        raise SystemExit(UNKNOWN)
     if result == b"error":
         raise SystemExit("USB memory transfer failed. Database not confirmed.")
     return result
@@ -216,12 +238,18 @@ def main():
             for index in range(0, len(payload), 128):
                 device.write(payload[index:index + 128])
                 time.sleep(.02)
-            device.write(b"\n")
-        if args.operation in ("reboot", "import", "recover"):
-            wait_for(device, b"agent usb result=ok_reboot")
+            try:
+                device.write(b"\n")
+            except OSError as exc:
+                if args.operation in ("import", "recover"):
+                    raise SystemExit(UNKNOWN) from exc
+                raise
+        committing = args.operation in ("import", "recover")
+        wait_for(device, b"agent usb result=ok_reboot",
+                 COMMIT_WAIT if committing else 15, committing=committing)
+        if committing or args.operation == "reboot":
             print("Device reboot requested.")
         else:
-            wait_for(device, b"agent usb result=ok_reboot")
             print("Saved. Reboot the device to apply the change.")
 
 

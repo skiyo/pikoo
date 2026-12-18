@@ -107,8 +107,10 @@ void archive_tick() {
       return;
     bool ok = false;
     if (family.photo_pending()) {
-      if (!pikoo::poll_photo_memory(ok))
+      if (!pikoo::poll_photo_memory(ok)) {
+        family.watch_photo(now());
         return;
+      }
       family.finish_photo(ok);
       family.pump();
     } else {
@@ -117,8 +119,10 @@ void archive_tick() {
       auto candidate = *r.entry;
       if (family_ready && family.accepts_photo(candidate, r.policy) &&
           family.stage_photo(candidate, op)) {
-        if (pikoo::queue_photo_memory(std::move(op)))
+        if (pikoo::queue_photo_memory(std::move(op))) {
+          family.watch_photo(now());
           return;
+        }
         family.finish_photo(false);
       }
     }
