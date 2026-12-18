@@ -46,7 +46,12 @@ private:
             bool staged=false);
   // IDs have at most eight decimal digits. Doubling the directory window
   // keeps the original 256 KiB upper bound, including while sorting.
-  struct Node { unsigned id : 28; FileKind kind : 4; };
+  struct Node {
+    unsigned id : 28;
+    FileKind kind : 4;
+    Node(unsigned number = 0, FileKind category = FileKind::None)
+        : id(number), kind(category) {}
+  };
   static_assert(sizeof(Node) == 4);
   unsigned names_ = 0;
   bool io_failure_ = false;
