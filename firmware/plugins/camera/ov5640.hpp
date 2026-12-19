@@ -103,7 +103,10 @@ class PreviewSchedule {
   unsigned failures_ = 0, corrupt_ = 0;
   bool recovery_ = false;
 public:
-  static constexpr uint32_t IntervalMs = 67; // At most ~15 starts/s.
+  static constexpr uint32_t IntervalMs = 67;
+  // Native frames arrive every ~66 ms. Enter the blocking driver wait
+  // slightly early so scheduler jitter does not accumulate at each VSYNC.
+  static constexpr uint32_t NativeWaitMs = IntervalMs - 15;
   // Sleep until the next start, interruptible by capture or cancel.
   uint32_t wait_ms(uint64_t at) const {
     if (failures_ || !next_) return 25;
@@ -133,9 +136,9 @@ public:
     corrupt_ = 0;
     if (failures_ < 3) next_ = at + (400u << failures_++);
   }
-  void decoded(uint64_t at) {
+  void decoded(uint64_t at, bool sensor_paced = false) {
     corrupt_ = failures_ = 0;
-    next_ = at + IntervalMs;
+    next_ = at + (sensor_paced ? NativeWaitMs : IntervalMs);
   }
   void idle() { *this = {}; }
 };
@@ -158,8 +161,19 @@ bool detected();
 bool preview_retrying();
 uint32_t preview_drops();
 uint32_t preview_resets();
+// Exclusive reasons for a frame that failed before publication. A slow
+// consumer skipping over a valid older image is not a decoder failure.
+enum class Reject : uint8_t {
+  Timeout, Source, Pixels, Decoder, Header, Layout, ShortInput, Decode, Output, None
+};
+inline constexpr const char *RejectNames[] = {
+    "frame_timeout", "jpeg_invalid", "pixel_memory", "decoder_init", "jpeg_header",
+    "jpeg_layout", "jpeg_short_input", "jpeg_decode", "jpeg_output"};
+static_assert(sizeof(RejectNames) / sizeof(*RejectNames) == size_t(Reject::None));
+uint32_t preview_rejected(Reject reason);
 struct PreviewStats {
-  uint32_t open_errors, native_retries, fallback_opens, width;
+  uint32_t open_errors, native_retries, fallback_opens, width, ring_bytes;
+  uint32_t dma_waits, direct_opens, direct_drops;
   const char *open_error;
   const char *fallback_reason;
 };

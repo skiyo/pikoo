@@ -120,8 +120,16 @@ bool runtime_report(const char *cmd) {
     put("sensor_to_lcd_us",preview_age_us);
     put("render_us",board::display_render_us());
     put("drops",pikoo::camera::preview_drops());
+    if (auto *counts = cJSON_AddObjectToObject(o.get(), "rejected")) {
+      using namespace pikoo::camera;
+      for (size_t i = 0; i < size_t(Reject::None); ++i)
+        cJSON_AddNumberToObject(counts, RejectNames[i], preview_rejected(Reject(i)));
+    }
     put("resets",pikoo::camera::preview_resets());
     const auto preview = pikoo::camera::preview_stats();
+    put("preview_ring_bytes",preview.ring_bytes);
+    put("dma_waits",preview.dma_waits); put("direct_opens",preview.direct_opens);
+    put("direct_drops",preview.direct_drops);
     put("last_width",preview.width); put("open_errors",preview.open_errors);
     put("native_retries",preview.native_retries); put("fallback_opens",preview.fallback_opens);
     cJSON_AddStringToObject(o.get(),"last_open_error",preview.open_error);

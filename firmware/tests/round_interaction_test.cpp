@@ -2,6 +2,7 @@
 #include "camera_companion.hpp"
 #include "camera_plugin.hpp"
 #include "ov5640.hpp"
+#include "../platform/esp32/drivers/preview_dma.h"
 #include "photo_flow.hpp"
 #include "task_health.hpp"
 #include "hardware_profile.hpp"
@@ -23,6 +24,15 @@ using pikoo::camera_companion::microphone;
 
 void test_preview_validation() {
   using namespace pikoo::camera;
+  static_assert(PIKOO_PREVIEW_RING_BYTES == 8192);
+  assert(preview_ring_fits(56 * 1024, 16 * 1024));
+  assert(!preview_ring_fits(56 * 1024 - 1, 32 * 1024));
+  assert(!preview_ring_fits(96 * 1024, 16 * 1024 - 1));
+  for (size_t i = 0; i < size_t(Reject::None); ++i) {
+    assert(RejectNames[i][0]);
+    for (size_t j = 0; j < i; ++j)
+      assert(std::string(RejectNames[i]) != RejectNames[j]);
+  }
   std::vector<uint8_t> sensor(PreviewJpegBytes);
   sensor[0] = 0xff;
   sensor[1] = 0xd8;
@@ -156,6 +166,16 @@ void simulate_photo() {
     assert(preview.wait_ms(at + 20) == 47);
     assert(preview.wait_ms(at + 80) == 1);
   }
+  // The native driver blocks for VSYNC. A stall or a rejected JPEG must
+  // never turn early wake-up into an unbounded retry loop.
+  for (uint64_t at = 30000; at < 31000; at += 66) {
+    preview.decoded(at, true);
+    assert(!preview.due(at + 51) && preview.due(at + 52));
+    assert(preview.wait_ms(at + 28) == 24 && preview.wait_ms(at + 84) == 1);
+  }
+  assert(!preview.restart_after_drop(31100, false));
+  assert(!preview.due(31166) && preview.due(31167));
+  preview.idle();
   preview.open_failed(30000);
   assert(!preview.recovery() && !preview.due(30399) && preview.due(30400));
   preview.open_failed(30400);

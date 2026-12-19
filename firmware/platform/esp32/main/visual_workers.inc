@@ -411,7 +411,9 @@ void rgb_task(void *) {
       continue;
     }
 #endif
-    vTaskDelayUntil(&next, pdMS_TO_TICKS(board::rgb::RefreshMs));
+    // Leave more scheduling room for preview while keeping ring feedback.
+    const unsigned period = state.preview ? 2 * board::rgb::RefreshMs : board::rgb::RefreshMs;
+    vTaskDelayUntil(&next, pdMS_TO_TICKS(period));
   }
 }
 void report_rgb() {

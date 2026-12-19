@@ -135,6 +135,16 @@ if(PIKOO_AGENT_TRACE)
   target_compile_definitions(${COMPONENT_LIB} PRIVATE PIKOO_AGENT_TRACE=1)
 endif()
 if(NOT PIKOO_WAKE_BENCHMARK)
+  if(PIKOO_CAMERA AND PIKOO_BOARD STREQUAL "waveshare-audio-v1.1")
+    # Keep the esp32-camera 2.2.0 HAL dependency local to the S3 adapter.
+    idf_component_get_property(cam_dir espressif__esp32-camera COMPONENT_DIR)
+    set(cam_adapter "${CMAKE_CURRENT_LIST_DIR}/../drivers/preview_dma.c")
+    target_sources(${COMPONENT_LIB} PRIVATE "${cam_adapter}")
+    set_source_files_properties("${cam_adapter}" PROPERTIES INCLUDE_DIRECTORIES
+      "${cam_dir}/driver/private_include;${cam_dir}/target/private_include")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE PIKOO_PREVIEW_RING=1)
+    target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=ll_cam_dma_sizes")
+  endif()
   if(PIKOO_CAMERA AND PIKOO_DRIVER_TCA9555)
     # Synchronize the external camera SCCB driver with board drivers without
     # maintaining a fork of either esp32-camera or ESP-IDF.

@@ -194,6 +194,10 @@ esp_err_t display_init() {
   config.cs_gpio_num = Panels[0].cs;
   config.dc_gpio_num = Screen.dc;
   config.pclk_hz = Screen.clock_hz;
+  // JD9853 four-wire writes need CS setup/hold of 15 ns. A full
+  // clock on either side keeps that margin at 40 MHz (25 ns).
+  config.cs_ena_pretrans = 1;
+  config.cs_ena_posttrans = 1;
   config.trans_queue_depth = 1;
   config.lcd_cmd_bits = config.lcd_param_bits = 8;
   config.on_color_trans_done = color_done;
