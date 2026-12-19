@@ -3,18 +3,17 @@
 
 [[maybe_unused]] void sender_task(void *) {
   pikoo::LiveUpload24k upsample;
+  std::string packet;
+  packet.reserve(2700);
   uint32_t resample_epoch = UINT32_MAX;
   std::vector<int16_t> upsampled(
       agent_config.audio_rate == 24000 ? upload_samples * 3 / 2 : 0);
 #if PIKOO_CAMERA_COMPANION
   const auto silent_audio = [&] {
     const std::array<int16_t, upload_samples * 3 / 2> silence{};
-    auto message = pikoo::object();
-    cJSON_AddStringToObject(message.get(), "type", "session.input_audio.append");
-    const auto pcm = encode(silence.data(),
-                            (agent_config.audio_rate * 40 / 1000) * sizeof(int16_t));
-    cJSON_AddStringToObject(message.get(), "audio", pcm.c_str());
-    return pikoo::json(message.get());
+    std::string message;
+    pikoo::pcm_packet(message, {}, silence.data(), agent_config.audio_rate * 40 / 1000);
+    return message;
   }();
   uint64_t next_silence = 0;
 #endif
@@ -75,7 +74,6 @@
         xQueueReceive(upload_queue, &u, 0) == pdTRUE &&
         u.epoch == stream_epoch) {
       const auto connection = connection_epoch.load();
-      auto o = event("session.input_audio.append");
       const int16_t *pcm = u.pcm;
       size_t samples = u.count;
       if (agent_config.audio_rate == 24000) {
@@ -90,9 +88,18 @@
         }
         pcm = upsampled.data();
       }
-      auto audio = encode(pcm, samples * 2);
-      cJSON_AddStringToObject(o, "audio", audio.c_str());
-      send_wire(stringify(o), connection, u.epoch, u.count);
+      char id[80];
+      const int len = snprintf(id, sizeof(id), "%s-%08lx-%lu", device_id.c_str(),
+                               static_cast<unsigned long>(boot_id),
+                               static_cast<unsigned long>(++serial));
+      if (len <= 0 || size_t(len) >= sizeof(id) ||
+          !pikoo::pcm_packet(packet, id, pcm, samples)) {
+        fail_queue(4);
+        continue;
+      }
+      send_wire(packet, connection, u.epoch, u.count);
+      mbedtls_platform_zeroize(packet.data(), packet.size());
+      packet.clear();
     }
     bool control_pending;
     {

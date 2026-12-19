@@ -75,7 +75,12 @@ endif()
 if("$ENV{PIKOO_DEP_SD}" STREQUAL "1")
   list(APPEND extension_dependencies fatfs esp_driver_sdmmc)
 endif()
-idf_component_register(SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
+set(pikoo_linker_fragments "")
+if(PIKOO_BOARD STREQUAL "waveshare-audio-v1.1" AND PIKOO_CAMERA AND PIKOO_AUDIO
+   AND CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY)
+  list(APPEND pikoo_linker_fragments "round_memory.lf")
+endif()
+idf_component_register(LDFRAGMENTS ${pikoo_linker_fragments} SRCS ${PIKOO_MAIN_SRCS} INCLUDE_DIRS "."
   PRIV_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}" "${firmware_dir}" "${profile_headers}" "${plugins_dir}/interaction" "${plugins_dir}/camera" "${firmware_dir}/platform/esp32/drivers" "${plugins_dir}/touch" "${plugins_dir}/audio" "${plugins_dir}/audio/include"
     "${plugins_dir}/body/include" "${plugins_dir}/button/include" "${plugins_dir}/display"
     "${plugins_dir}/rgb" "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"

@@ -7,8 +7,9 @@
 #include <string_view>
 
 namespace board::lcd147 {
-// Six RGB565 rows use at most 3,840 bytes of DMA-capable RAM at 320 px.
-constexpr int TransferRows = 6;
+// One bounded internal DMA buffer. Larger bursts reduce the number of
+// times the display task must be rescheduled during a Live conversation.
+constexpr int TransferRows = 12;
 enum class Screen {
   Status,
   Preview,

@@ -1,0 +1,15 @@
+# Only CPU scratch and lookup data. Never move DMA, worker control blocks
+# or cache-off state. Limit both mappings to the specific library objects.
+[scheme:pikoo_scratch]
+entries:
+    bss -> extern_ram
+
+[mapping:pikoo_jpeg_scratch]
+archive: libespressif__esp32-camera.a
+entries:
+    to_bmp (pikoo_scratch)
+
+[mapping:pikoo_attention_lut]
+archive: libespressif__esp-dl.a
+entries:
+    dl_base_attention (pikoo_scratch)

@@ -56,6 +56,38 @@ static void block_bounds() {
   p.reset();
   assert(!p.queued() && !p.in_flight());
 }
+static void wire_pcm() {
+  std::string packet;
+  int16_t source[960]{}, sink[960]{};
+  for (size_t i = 0; i < 960; ++i) source[i] = int16_t(i * 40507u + 19573u);
+  for (size_t count = 1; count <= 960; ++count) {
+    assert(pikoo::pcm_packet(packet, "pikoo-deadbeef-001-5", source, count));
+    constexpr std::string_view prefix =
+        R"({"type":"session.input_audio.append","event_id":"pikoo-deadbeef-001-5","audio":")";
+    assert(packet.compare(0, prefix.size(), prefix) == 0);
+    assert(packet.substr(packet.size() - 2) == "\"}");
+    auto data = std::string_view(packet).substr(prefix.size(), packet.size() - prefix.size() - 2);
+    assert(pikoo::decode_audio(data, 65536, sink, count * 2, pikoo::decode_pcm_block) == count * 2);
+    assert(std::equal(source, source + count, sink));
+    assert(!pikoo::decode_audio(data, 65536, sink, count * 2 - 1, pikoo::decode_pcm_block));
+  }
+  const int16_t known[]{0, 0};
+  assert(pikoo::pcm_packet(packet, {}, known, 2));
+  assert(packet == R"({"type":"session.input_audio.append","audio":"AAAAAA=="})");
+  assert(!pikoo::pcm_packet(packet, "x\"", known, 2) && packet.empty());
+  assert(!pikoo::pcm_packet(packet, {}, known, 961));
+  for (const char *bad : {"!", "AAAA", "A=AA", "AA=A", "A===", "AA==AA==", "AA/=", "====", "\xff///"})
+    assert(!pikoo::decode_audio(bad, 65536, sink, sizeof(sink), pikoo::decode_pcm_block));
+  std::vector<int16_t> full(65536 * 3 / 8);
+  for (unsigned k = 60; k <= 64; ++k) {
+    std::string input(k * 1024, '/');
+    assert(pikoo::decode_audio(input, 65536, full.data(), full.size() * 2, pikoo::decode_pcm_block) == k * 768);
+    assert(std::all_of(full.begin(), full.begin() + k * 384, [](int16_t v){return v == -1;}));
+    input[4095] = '=';
+    assert(!pikoo::decode_audio(input, 65536, full.data(), full.size() * 2, pikoo::decode_pcm_block));
+  }
+}
+
 static void audio_limits() {
   pikoo::PlaybackActivity activity;
   for (int i = 0; i < 5000; ++i) activity.mark();
@@ -77,6 +109,7 @@ static void audio_limits() {
   assert(!bytes("AAAA") && !bytes("AAAAA"));
 }
 int main() {
+  wire_pcm();
   audio_limits();
   block_bounds();
   const auto previous=replay(12000,600);

@@ -239,8 +239,14 @@ int main() {
                                Frame{padded.data(), 224, 168, 224, true}}) {
       assert(qvga_preview(preview, source, 1));
       const int batch = TransferRows * 320 / image.width;
+      // Landscape uses nine full windows and a tail, portrait five and
+      // a tail. The recovery JPEG uses the same destination windows.
+      int windows = 0, sent = 0;
       for (int y = image.y; y < image.y + image.height; y += batch) {
         const int rows = std::min(batch, image.y + image.height - y);
+        assert(rows * image.width * sizeof(uint16_t) <= 7680);
+        ++windows;
+        sent += rows * image.width;
         std::vector<uint16_t> strip(rows * image.width);
         preview_rows(strip.data(), source, size, y, rows);
         for (int j = 0; j < rows; ++j)
@@ -249,6 +255,10 @@ int main() {
                    __builtin_bswap16(artwork({x + image.x, y + j}, size,
                                              preview, source, image, false)));
       }
+      if (size.width == 320)
+        assert(windows == 10 && sent == 224 * 168);
+      else
+        assert(windows == 6 && sent == 168 * 126);
       // A shared reversal in both renderers would pass the equality test above.
       // Check left/right and top/bottom against the source in each screen mode.
       for (int corner = 0; corner < 4; ++corner) {
@@ -274,7 +284,7 @@ int main() {
     assert(chinese.count > 14);
     // Splitting a 16-pixel glyph or the last partial strip must not change
     // the rendered text or write outside the DMA buffer in any rotation.
-    static_assert(TransferRows * 320 * sizeof(uint16_t) <= 4096);
+    static_assert(TransferRows * 320 * sizeof(uint16_t) <= 7680);
     std::vector<uint16_t> expected(size.width * size.height);
     const PhotoText sample(" ", size.width, size.height, answer.y);
     sample.draw(expected.data(), size.width, 0, size.height, 0xffff);

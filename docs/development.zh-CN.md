@@ -129,6 +129,10 @@ bash tools/test-core.sh
 
 用 `tools/build-device.sh` 构建受影响的[板型](hardware-profiles.zh-CN.md)。Software checks 流水线编译Core 最小板、DualEye 与 Audio Board。对同一目标在本地构建，记录镜像大小、分区余量和静态内存。板上在语音与后端并发时测量堆低水位、最大连续块、栈余量、队列峰值和 I²S 错误，使用临时数据验证重启读回与取消。声学、断电和长稳必须有实机证据，应报告时长与负载而不是笼统写“通过”。
 
+圆板的内存回归要使用新的空构建目录。已有构建目录里的 `sdkconfig` 会保留旧的传感器选项。核对只启用 OV5640，并查看 `pikoo.map` 中 JPEG 转换暂存区和注意力查找表的位置。[链接配置](../firmware/platform/esp32/main/round_memory.lf)仅把这两个库对象的 BSS 分配到 PSRAM。音频任务栈、Flash 任务栈和 LCD DMA 缓冲区保留在片内。SD 任务优先使用 PSRAM，挂卡时由内部栈上的 Flash 任务处理 NVS。Flash 任务不可用或外部栈申请失败时，SD 任务改用内部栈。
+
+复测时分别记录无通话取景、边说边取景、重开、识图后重拍。按相同取景窗口计算已显示帧的增量与时间之比，并单列传感器回退。比较 `heap status` 的实时采样和启动以来的历史低水位，读取 `perf status` 的最近会话循环 P99，用 `audio stats` 复核供给间隔、解码、队列和 I²S 错误。画面吞吐量提升时仍需保持 900 毫秒语音起播缓冲。
+
 如要包含训练测试，请先[准备训练环境并设置两个上游源码路径](../training/README.zh-CN.md)，再使用该 Python 解释器运行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。检查是否有跳过项。语料下载和付费音频生成需要单独执行。
 
 [架构](architecture.zh-CN.md) · [构建验证](release.zh-CN.md) · [贡献指南](../CONTRIBUTING.zh-CN.md)

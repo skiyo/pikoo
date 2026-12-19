@@ -74,6 +74,7 @@
 #include "lwip/tcp.h"
 #include "mbedtls/base64.h"
 #include "mbedtls/platform_util.h"
+#include "esp_memory_utils.h"
 #include "nvs_flash.h"
 #include "pikoo_backend.hpp"
 #include "pikoo_body.hpp"
@@ -975,7 +976,17 @@ extern "C" void app_main() {
   backend.submit_work = save_work;
   if (sd_enabled)
     ++sd_request;
-  if (xTaskCreate(update_sd, "sd", 12288, nullptr, 2, &sd_worker) != pdPASS) {
+  // Keep the TCB and SDMMC DMA internal. Mount-time NVS work is sent to
+  // the Flash worker. Without that worker an internal SD stack is mandatory.
+  BaseType_t sd_started = pdFAIL;
+#if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+  if (family_ready)
+    sd_started = xTaskCreatePinnedToCoreWithCaps(
+        update_sd, "sd", 12288, nullptr, 2, &sd_worker, tskNO_AFFINITY,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#endif
+  if (sd_started != pdPASS &&
+      xTaskCreate(update_sd, "sd", 12288, nullptr, 2, &sd_worker) != pdPASS) {
     sd_worker = nullptr;
     health.fail(TaskHealth::Sd);
     sd_error = ESP_ERR_NO_MEM;
@@ -984,7 +995,7 @@ extern "C" void app_main() {
 #endif
   // Keep these stacks internal. Leave headroom for the less frequent tool
   // and maintenance paths as well as for normal voice and camera work.
-  constexpr auto session_stack = PIKOO_CAMERA_COMPANION ? 14336 : 18432;
+  constexpr auto session_stack = PIKOO_CAMERA_COMPANION ? 12288 : 18432;
   session_started = xTaskCreatePinnedToCore(session_task, "session", session_stack,
                        nullptr, 5, &session_handle, 1) == pdPASS;
   if (!session_started) {

@@ -182,6 +182,7 @@ esp_err_t display_init() {
   bus.sclk_io_num = DisplayBus.sck;
   bus.quadwp_io_num = bus.quadhd_io_num = GPIO_NUM_NC;
   bus.max_transfer_sz = strip_bytes;
+  bus.isr_cpu_id = ESP_INTR_CPU_AFFINITY_1;
   ESP_RETURN_ON_ERROR(spi_bus_initialize((DisplayBus.port == 2 ? SPI2_HOST : SPI3_HOST), &bus, SPI_DMA_CH_AUTO),
                       "display", "SPI bus");
   sent = xSemaphoreCreateBinary();

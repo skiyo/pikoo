@@ -16,7 +16,7 @@ void play_local_audio(const std::string &b64) {
   static std::vector<int16_t> pcm(limit * 3 / 8);
   const auto decode_started = esp_timer_get_time();
   const size_t bytes = pikoo::decode_audio(b64, limit, pcm.data(),
-                                         pcm.size() * 2, mbedtls_base64_decode);
+                                         pcm.size() * 2, pikoo::decode_pcm_block);
   pikoo::runtime::decode_us.record(esp_timer_get_time() - decode_started);
   if (!bytes) {
     ++pikoo::runtime::decode_errors;

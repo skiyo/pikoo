@@ -1,32 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Session and socket callbacks. Stop TX before releasing transports.
 
-std::string encode(const int16_t *p, size_t bytes) {
-  std::string result(4 * ((bytes + 2) / 3) + 1, '\0');
-  size_t n = 0;
-  mbedtls_base64_encode(reinterpret_cast<unsigned char *>(result.data()),
-                        result.size(), &n,
-                        reinterpret_cast<const unsigned char *>(p), bytes);
-  result.resize(n);
-  return result;
-}
-std::string stringify(cJSON *o) {
-  char *p = cJSON_PrintUnformatted(o);
-  std::string s = p ? p : "";
-  cJSON_free(p);
-  cJSON_Delete(o);
-  return s;
-}
-cJSON *event(const char *type) {
-  auto o = cJSON_CreateObject();
-  cJSON_AddStringToObject(o, "type", type);
-  char id[80];
-  snprintf(id, sizeof(id), "%s-%08lx-%lu", device_id.c_str(),
-           static_cast<unsigned long>(boot_id),
-           static_cast<unsigned long>(++serial));
-  cJSON_AddStringToObject(o, "event_id", id);
-  return o;
-}
 bool enqueue_control(std::string s) {
   if (!tx_enabled)
     return false;

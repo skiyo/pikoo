@@ -262,6 +262,28 @@ bool poll_photo_memory(bool &ok) {
 }
 
 bool run_memory(StoreOp &op) { return dispatch(op, false); }
+
+#if PIKOO_HAS_SD
+// Only SD's mount path waits here. Use the internal stack even if SQLite
+// subsequently becomes unhealthy. Neither subsystem depends on the other's
+// media. Job owners keep both the callback and completion safe on timeout.
+bool mount_flash_io(std::function<bool()> operation) {
+  if (!jobs || !operation) return false;
+  auto *job = new (std::nothrow) Job(StoreOp(StoreOp::Base));
+  if (!job) return false;
+  job->execute = [job, operation = std::move(operation)](MemoryStore) {
+    job->ok = operation();
+  };
+  if (!job->done || xQueueSend(jobs, &job, 0) != pdTRUE) {
+    delete job;
+    return false;
+  }
+  const bool ok = xSemaphoreTake(job->done, pdMS_TO_TICKS(1500)) == pdTRUE && job->ok;
+  job->release();
+  return ok;
+}
+#endif
+
 bool start_memory(FamilyStore &store) {
   // A pre-migration board runs voice-only. Do not allocate an idle SQLite
   // worker and its 14 KiB internal stack when the volume cannot exist.

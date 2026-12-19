@@ -129,6 +129,10 @@ For a new board, copy a shipped profile, set a unique `id` and `build_name`, ver
 
 Build the affected [profiles](hardware-profiles.md) using `tools/build-device.sh`. The Software checks workflow cross-builds core-only, DualEye and Audio Board. Build locally for the same target and record image size, partition fit and static memory. On the board measure heap low water, largest free block, stack margin, queue peaks and I²S errors under concurrent voice/backend work. Test restart readback and cancellation with disposable data. Acoustic tests, power-cut tests and long-duration runs require explicit hardware evidence; report duration and workload, not only “passed”.
 
+Use a fresh build directory for the Audio Board memory check. A cached `sdkconfig` retains previous sensor options. Verify that only OV5640 is enabled and check the JPEG conversion scratch and attention lookup table in `pikoo.map`. The [linker fragment](../firmware/platform/esp32/main/round_memory.lf) places only those two library objects' BSS in PSRAM. Audio and Flash stacks and LCD DMA stay internal. The SD worker prefers PSRAM and delegates mount-time NVS access to the Flash worker. It uses an internal stack if the Flash worker is unavailable or external stack allocation fails.
+
+Measure local preview, preview during speech, repeated opens and retakes after analysis separately. Divide completed display updates by time in matching preview windows. Report sensor recovery separately. Compare current samples and the since-boot low watermark in `heap status`. Record recent session loop P99 from `perf status` and check `audio stats` for supply gaps and decoder, queue and I²S errors. Preserve the 900 ms speech prefill when tuning preview throughput.
+
 To include training tests, [prepare the training environment](../training/README.md), then run `PIKOO_CHECK_TRAINING=1 bash tools/check.sh` with that Python interpreter. Check for skips. Downloading corpora or generating paid audio requires a separate workflow.
 
 [Architecture](architecture.md) · [Build verification](release.md) · [Contributing](../CONTRIBUTING.md)

@@ -90,6 +90,21 @@ bool set_file_consent(bool allow) {
   }
   return ok;
 }
+// The SD task may use PSRAM. NVS can disable the cache, so keep all key
+// access on an internal stack, without retaining another key between mounts.
+bool mount_key(pikoo::FileService::Key &key) {
+  // key is local to update_sd. Inspect the actual stack even on fallback.
+  if (esp_ptr_internal(&key)) return media_key(key);
+  struct Result {
+    pikoo::FileService::Key bytes{};
+    ~Result() { mbedtls_platform_zeroize(bytes.data(), bytes.size()); }
+  };
+  auto result = std::make_shared<Result>();
+  if (!pikoo::mount_flash_io([result] { return media_key(result->bytes); }))
+    return false;
+  key = result->bytes;
+  return true;
+}
 void update_sd(void *) {
   std::unique_ptr<pikoo::FileService> files;
   uint32_t last = UINT32_MAX;
@@ -169,11 +184,15 @@ void update_sd(void *) {
         sd_bytes = bytes;
         if (files_allowed) {
           pikoo::FileService::Key key{};
-          if (media_key(key)) {
+          if (mount_key(key) && files_allowed &&
+              sd_enabled && last == sd_request.load()) {
             files = std::make_unique<pikoo::FileService>("/sdcard/PIKOO", key, available);
             files_ready = files->begin();
             metadata_names = files->names();
             last_file_error = files->error();
+          } else {
+            last_file_error = "media_key";
+            failed = true; // remount on the next access, never replay a write
           }
           mbedtls_platform_zeroize(key.data(), key.size());
         }
