@@ -16,6 +16,7 @@ run_native_test core-test -Ifirmware/core/include -Ifirmware/plugins/eyes/includ
   -Ifirmware/plugins/volume/include firmware/tests/core_test.cpp
 run_native_test playback-jitter-test -Ifirmware/core/include firmware/tests/playback_jitter_test.cpp
 run_native_test live-media-test -Ifirmware/core/include firmware/tests/live_media_test.cpp
+run_native_test live-keys-test -Ifirmware/core/include -Ifirmware/plugins/button/include firmware/tests/live_keys_test.cpp
 run_native_test websocket-frame-test -Ifirmware/core/include firmware/tests/websocket_frame_test.cpp
 run_native_test wake-decision-test -Ifirmware/plugins/wake/include firmware/tests/wake_decision_test.cpp
 run_native_test rgb-ring-test -Ifirmware/plugins/rgb firmware/tests/rgb_ring_test.cpp
