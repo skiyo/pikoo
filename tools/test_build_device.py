@@ -81,6 +81,24 @@ class PrivateBuildSafety(unittest.TestCase):
                 self.assertIn(f'-DPIKOO_WAKE_POLICY={policy}', args)
                 self.assertFalse(any(arg.startswith('-DPIKOO_LIVE=') for arg in args))
 
+    def test_live_video_is_explicit_and_round_board_only(self):
+        for board, flags, expected in (
+                ('waveshare-audio-v1.1', (), 'OFF'),
+                ('waveshare-audio-v1.1', ('--live-video',), 'ON'),
+                ('waveshare-audio-v1.1', ('--live-video', '--no-camera'), None),
+                ('waveshare-audio-v1.1', ('--no-button', '--live-video'), None),
+                ('waveshare-dualeye-1.28', ('--live-video',), None),
+                ('esp32s3-core', ('--live-video',), None)):
+            with self.subTest(board=board, flags=flags), tempfile.TemporaryDirectory() as folder:
+                result, root, _ = self.run_build(folder, board=board, extensions=flags)
+                request = root / 'request.json'
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(request.exists())
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('-DPIKOO_LIVE_VIDEO=' + expected, json.loads(request.read_text()))
+
     def test_benchmark_selection_requires_a_display_and_dualeye_wake(self):
         for board in ('waveshare-dualeye-1.28','waveshare-audio-v1.1','esp32s3-core'):
             with tempfile.TemporaryDirectory() as folder:

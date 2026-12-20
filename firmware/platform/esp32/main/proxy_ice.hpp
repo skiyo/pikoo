@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+#include "esp_transport.h"
+#include "esp_peer_types.h"
+#include "pikoo_live_sdp.hpp"
+#include "pikoo_ice_packet.hpp"
+#include <atomic>
+#include <mutex>
+
+namespace pikoo::live_media {
+// One peer, one authenticated proxy stream. The peer never owns this stream.
+// Declare before the peer and destroy after esp_peer_close has returned.
+struct IcePipe {
+  esp_transport_handle_t tunnel=nullptr;
+  esp_peer_addr_t remote{};
+  PacketReader reader;
+  std::mutex sending;
+  std::atomic<bool> attached{false}, failed{false};
+  std::atomic<unsigned> wait_ms{1}, sent{0}, received{0}, refused{0};
+  std::atomic<unsigned> connects{0}, attempts{0}, reads{0}, input_bytes{0};
+  std::atomic<int> error{0};
+  uint8_t packet[PacketReader::limit+2];
+  bool pin(esp_transport_handle_t link,Target t);
+  bool allows(const esp_peer_addr_t *addr) const;
+  void select();
+  ~IcePipe();
+};
+} // namespace pikoo::live_media

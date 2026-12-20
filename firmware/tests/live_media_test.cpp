@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_live_media.hpp"
 #include "pikoo_live_sdp.hpp"
+#include "pikoo_ice_packet.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -38,6 +39,27 @@ static void raster(unsigned w, unsigned h) {
 }
 
 int main() {
+  for (int chunk=1;chunk<=8;++chunk) {
+    const uint8_t stream[]={0,0,0,3,1,2,3,0,1,4,255,255};
+    int pos=0, polls=0;
+    auto read=[&](uint8_t *p, int n) {
+      if (++polls%3==0) return 0;
+      int bytes=std::min({n,chunk,int(sizeof stream)-pos});
+      std::copy(stream+pos,stream+pos+bytes,p);
+      pos+=bytes;
+      return bytes;
+    };
+    PacketReader framed;
+    uint8_t out[4]{};
+    auto packet=[&]{
+      int n=0;
+      for (int i=0;i<20 && n==0;++i) n=framed.next(out,sizeof out,read);
+      return n;
+    };
+    assert(packet()==3 && out[0]==1 && out[2]==3);
+    assert(packet()==1 && out[0]==4);
+    assert(packet()==-1 && packet()==-1);
+  }
   const std::string_view answer =
       "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
       "a=candidate:0 1 UDP 1 192.0.2.1 443 typ host\r\n"
@@ -51,6 +73,17 @@ int main() {
   assert(!target.port);
   inspect("m=audio 9 RTP/SAVPF 111\na=candidate:1 1 TCP 1 8.8.8.8 443 typ host tcptype passive",true,&target);
   assert(target.port==443 && target.address=="8.8.8.8");
+  std::string bundle(answer);
+  bundle+="a=candidate:4 1 TCP 2 8.8.4.4 3478 typ host tcptype passive\r\n"
+          "a=candidate:5 1 TCP 2 8.8.8.8 443 typ host tcptype passive\r\n"
+          "a=fingerprint:sha-256 TEST\r\n";
+  inspect(bundle,true,&target);
+  auto filtered=selected_answer(bundle,target);
+  assert(filtered.find("a=fingerprint:sha-256 TEST")!=filtered.npos);
+  assert(inspect(filtered,true).passive_tcp==1 && !inspect(filtered,true).udp);
+  assert(filtered.find("8.8.4.4")==filtered.npos && filtered.find("8.8.8.8")!=filtered.npos);
+  assert(selected_answer(bundle,{"8.8.8.8",3478}).empty());
+  assert(selected_answer(bundle,{"192.0.2.1",443}).empty());
   for (const char *bad: {"192.168.5.7","127.0.0.1","10.1.2.3","0.0.0.0","x","169.254.169.254",
                          "172.25.0.1","100.64.2.3","198.18.0.1","0177.1.2.3","192.0.2.1","1.2.3.4:99"})
     assert(!public_v4(bad));

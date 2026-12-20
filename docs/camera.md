@@ -82,3 +82,17 @@ Taking a photo reconfigures the sensor. Capture tries 1024 × 768 and can fall b
 [Diagnose the display or camera](troubleshooting.md) · [Photo state machine](../firmware/plugins/interaction/photo_flow.hpp) · [Data flow](../SECURITY.md)
 
 [Album and library](files.md)
+
+## Live 1.2 transport experiment
+
+Only the Audio Board test profile includes this experiment. Build with `bash tools/build-device.sh --board waveshare-audio-v1.1 --live-video`. The regular firmware retains the controls and photo review above. This profile keeps the regular audio path available. It links Espressif's peer, Opus and H.264 components, and drops unused ESP-DL operators for the existing speech front end. Check the operator requirements again before enabling a neural speech front end.
+
+Mute the board over USB and leave it in standby with the camera closed. Use a serial terminal. A physical key, `mute` or `end` requests cancellation. Connection timeouts still apply. None of the tests reads the camera, microphone, album or conversation history.
+
+| USB command | Scope | Evidence |
+|---|---|---|
+| `video check` | Local loopback only. Wi-Fi stays off. | Two peers exchange synthetic Opus packets and 4 KiB ordered messages. A software decoder checks eight bars after H.264 transport, including a stop and resume. Compare TX, RX and timestamps. The first RTP packet may be lost during startup. |
+| `video route` | Uses the configured HTTPS proxy and API key to request a [Live preconnection](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live). | Checks SDP and a TCP tunnel without applying the answer. HTTP 201 and CONNECT 200 alone establish no media delivery. |
+| `video link` | **May incur Live charges.** Activates one synthetic connection using the existing proxy after the loopback check. | Looks for an opened data channel, `session.started`, a control receipt, decodable sound, a description of the synthetic picture and `session.closed`. |
+
+The diagnostic uses the official endpoint, `gpt-live-1.2`, `marin` and `store=false`. External UDP is blocked for the peer. The TCP transport accepts only one public passive candidate from the authenticated answer over the existing HTTPS proxy. No direct fallback or automatic redial is available in the experiment. Never publish session tickets, SDP, transcripts or network credentials. Check standby, radio shutdown and zero microphone uploads after the test.

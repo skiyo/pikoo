@@ -57,6 +57,10 @@ if(PIKOO_VOLUME AND NOT PIKOO_WAKE_BENCHMARK)
   list(APPEND PIKOO_MAIN_SRCS "${plugins_dir}/volume/volume_extension.cpp")
 endif()
 set(extension_dependencies "")
+if(PIKOO_LIVE_VIDEO)
+  list(APPEND PIKOO_MAIN_SRCS "live_media_check.cpp" "proxy_ice.cpp")
+  list(APPEND extension_dependencies espressif__esp_peer espressif__esp_audio_codec espressif__esp_h264)
+endif()
 if("$ENV{PIKOO_DEP_AUDIO}" STREQUAL "1")
   list(APPEND extension_dependencies esp_driver_i2s)
 endif()
@@ -86,7 +90,17 @@ idf_component_register(LDFRAGMENTS ${pikoo_linker_fragments} SRCS ${PIKOO_MAIN_S
     "${plugins_dir}/rgb" "${plugins_dir}/sd" "${plugins_dir}/volume" "${plugins_dir}/volume/include"
     "${plugins_dir}/wake" "${plugins_dir}/wake/include" "${plugins_dir}/wifi"
   REQUIRES esp_pm fatfs wear_levelling core features eyes nvs_flash esp_timer json mbedtls esp_driver_usb_serial_jtag app_update tcp_transport efuse esp_hw_support PRIV_REQUIRES ${extension_dependencies})
+if(PIKOO_LIVE_VIDEO)
+  # UDP is loopback-only. ICE TCP uses esp_peer's weak transport hooks to
+  # restrict remote packets to a single authenticated HTTPS CONNECT tunnel.
+  idf_component_get_property(peer_dir espressif__esp_peer COMPONENT_DIR)
+  target_include_directories(${COMPONENT_LIB} PRIVATE "${peer_dir}/src/transport")
+  target_link_options(${COMPONENT_LIB} INTERFACE
+      "-Wl,--wrap=udp_get_local_address" "-Wl,--wrap=udp_socket_sendto"
+      "-Wl,--wrap=esp_netif_get_default_netif")
+endif()
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
+  PIKOO_LIVE_VIDEO=$<BOOL:${PIKOO_LIVE_VIDEO}>
   PIKOO_HAS_CAMERA=$<BOOL:${PIKOO_CAMERA}>
   PIKOO_CAMERA_COMPANION=$<BOOL:${PIKOO_CAMERA_COMPANION}>
   PIKOO_VIEW_EYES=$<BOOL:${PIKOO_VIEW_EYES}>

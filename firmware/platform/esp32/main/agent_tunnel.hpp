@@ -13,4 +13,10 @@ void set_setup_deadline(esp_transport_handle_t transport, uint64_t deadline_ms);
 ConnectionFault tunnel_fault(esp_transport_handle_t transport);
 int tunnel_status(esp_transport_handle_t transport);
 void abort_tunnel(esp_transport_handle_t transport);
+#if PIKOO_LIVE_VIDEO
+// HTTP/1.1 status at the conventional RFC 9298 template. No UDP payload.
+int udp_upgrade_status(const NetworkConfig &network);
+// One authenticated HTTPS CONNECT. DTLS-SRTP runs inside this tunnel.
+esp_transport_handle_t ice_tunnel(const NetworkConfig &network);
+#endif
 }

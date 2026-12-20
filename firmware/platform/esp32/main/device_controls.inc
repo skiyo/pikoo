@@ -343,6 +343,13 @@ void input_task(void *) {
         history.note(at, ev.released == 1 ? "K1_up" : ev.released == 2 ? "K2_up" : "K3_up",
                      ev.duration);
       if (!watching && !watch_touch && power.idle() && (!ok || keys.idle())) interval = 50;
+#if PIKOO_LIVE_VIDEO
+      if (pikoo::live_media::busy()) {
+        if (raw_key) pikoo::live_media::cancel();
+        keys.reset();
+        keys_block_send=true;
+      } else
+#endif
       if (watching) {
         const unsigned mask = unsigned(voice) | unsigned(camera) << 1 | unsigned(shutter) << 2;
         if (ok && (mask != last_mask || ev.event != Event::None)) {
@@ -758,6 +765,15 @@ void controls_task(void *) {
         }
         if (!used) continue;
         command[used] = 0;
+#if PIKOO_LIVE_VIDEO
+        if (pikoo::live_media::busy() && strcmp(command,"status")) {
+          if (!strcmp(command,"mute") || !strcmp(command,"end"))
+            pikoo::live_media::cancel();
+          printf("PIKOO_VIDEO busy\n");
+          used = 0;
+          continue;
+        }
+#endif
 #if PIKOO_WIFI_SETUP
         if (wifi_setup && strcmp(command, "status")) {
           printf("PIKOO_WIFI_SETUP busy\n");
@@ -791,6 +807,30 @@ void controls_task(void *) {
                        pikoo::text(request.get(), "id"));
           else
             ESP_LOGW("body", "invalid_usb_request");
+#if PIKOO_LIVE_VIDEO
+        } else if (!strcmp(command, "video check") || !strcmp(command, "video route") ||
+                   !strcmp(command, "video link")) {
+          const bool route = strcmp(command, "video check")!=0;
+          if (usb_safe && !active && !round_network && !close_on_sender && !keys_block_send &&
+              !backend.busy() && !vision_busy && !local_wake_test() &&
+              !pikoo::wifi::radio_running() && !board::microphone_active() &&
+              !camera_active && photo_snapshot().stage == PhotoStage::Idle &&
+              !wakes.pending() && (!route || (agent_ready && wifi_enabled && has_networks()))
+#if PIKOO_LIBRARY
+              && !shelf_open
+#endif
+              ) {
+            usb_active_until = now() + 95000;
+            pikoo::live_media::check(power,route ? &agent_config : nullptr,[](bool enable) {
+              std::lock_guard<std::mutex> lock(wifi_policy_mutex);
+              if (enable && (!muted || round_network || !wifi_enabled)) return false;
+              if (enable && !wifi_driver_ready)
+                wifi_driver_ready = pikoo::wifi::configure(on_network_lost) == ESP_OK;
+              return wifi_driver_ready && pikoo::wifi::set_enabled(enable)==ESP_OK;
+            },!strcmp(command, "video link"));
+          } else
+            printf("PIKOO_VIDEO busy\n");
+#endif
         } else if (runtime_report(command)) {
           // A read-only snapshot, even when the microphone is on.
         } else if (!strcmp(command, "session trace")) {

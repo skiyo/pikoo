@@ -82,3 +82,17 @@ stateDiagram-v2
 [排查屏幕与相机](troubleshooting.zh-CN.md) · [照片状态机](../firmware/plugins/interaction/photo_flow.hpp) · [数据去向](../SECURITY.zh-CN.md)
 
 [相册与作品库](files.zh-CN.md)
+
+## Live 1.2 传输实验
+
+只有圆板的测试配置包含实验代码。用 `bash tools/build-device.sh --board waveshare-audio-v1.1 --live-video` 构建。常规固件仍按上文操作和复核照片。测试版保留原语音链路，引入乐鑫的 WebRTC、Opus 和 H.264 组件，并按当前音频前端裁掉不用的 ESP-DL 算子。以后若改用神经网络音频前端，需要重新核对算子清单。
+
+用 USB 将设备静音，保持待机和相机关闭，在串口终端输入命令。按实体键、输入 `mute` 或 `end` 可以请求取消，正在建立的连接仍受各自超时限制。三项测试都不读取摄像头、麦克风、相册或对话记录。
+
+| USB 命令 | 影响范围 | 判断依据 |
+|---|---|---|
+| `video check` | 只在板内回环，Wi-Fi 保持关闭。 | 两端交换合成 Opus 音频包和 4 KiB 有序消息。用软件解码器逐条校验 H.264 彩条，包含停发与恢复。核对收发数量和时间戳，启动时可能损失第一个 RTP 包。 |
+| `video route` | 使用已配置的 HTTPS 代理与 API 密钥申请 [Live 预连接](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live)。 | 核对 SDP 和 TCP 隧道，不把应答交给 WebRTC。HTTP 201 和 CONNECT 200 仍不足以证明媒体已送达。 |
+| `video link` | **可能产生 Live 费用。** 回环通过后，经现有代理激活一次合成媒体连接。 | 分开检查数据通道打开、`session.started`、控制回执、可解码的声音、模型描述合成画面以及 `session.closed`。 |
+
+实验限定官方端点、`gpt-live-1.2`、`marin` 和 `store=false`。WebRTC 禁止向外部发送 UDP。TCP 只允许通过现有 HTTPS 代理访问从已验证应答中选出的一个公网被动候选地址。失败不直连、不自动重拨。请勿公开票据、SDP、转写或网络凭据。测试结束后核对设备已待机、无线电已关闭、真实收音上传量为零。

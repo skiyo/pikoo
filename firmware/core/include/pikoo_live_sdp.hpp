@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <string_view>
+#include <string>
 #include <cstddef>
 #include <cstdint>
 
@@ -109,8 +110,11 @@ inline Description inspect(std::string_view sdp, bool answer, Target *target=nul
           const auto field=word(line), value=word(line);
           if (field=="tcptype" && value=="passive") {
             ++out.passive_tcp;
-            if (answer && target && !target->port && port=="443" && public_v4(host))
-              *target={host,443};
+            const uint16_t service=port=="443" ? 443 : port=="3478" ? 3478 :
+                                   port=="5349" ? 5349 : 0;
+            if (answer && target && service && public_v4(host) &&
+                (!target->port || (service==443 && target->port!=443)))
+              *target={host,service};
             break;
           }
         }
@@ -119,5 +123,32 @@ inline Description inspect(std::string_view sdp, bool answer, Target *target=nul
   }
   finish();
   return out;
+}
+
+// Pin the ICE checklist to the single candidate from the authenticated
+// answer for which an HTTPS CONNECT has succeeded. No DNS, trickle or
+// fallback to an unapproved interface. Retain the original fingerprint.
+inline std::string selected_answer(std::string_view sdp, Target selected) {
+  if (!selected.port || !public_v4(selected.address) || !inspect(sdp,true).media()) return {};
+  std::string result;
+  bool found=false;
+  while (!sdp.empty()) {
+    auto n=sdp.find('\n');
+    auto line=sdp.substr(0,n);
+    sdp=n==sdp.npos ? std::string_view{} : sdp.substr(n+1);
+    if (!line.empty() && line.back()=='\r') line.remove_suffix(1);
+    if (line.find('\r')!=line.npos) return {};
+    if (line.substr(0,12)=="a=candidate:") {
+      Target t;
+      std::string probe="m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+      probe.append(line);
+      inspect(probe,true,&t);
+      if (t.port!=selected.port || t.address!=selected.address) continue;
+      found=true;
+    }
+    result.append(line).append("\r\n");
+  }
+  if (!found) return {};
+  return result;
 }
 } // namespace pikoo::live_media

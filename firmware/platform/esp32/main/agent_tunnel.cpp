@@ -92,6 +92,10 @@ struct Tunnel {
   }
 
   bool proxied;
+#if PIKOO_LIVE_VIDEO
+  bool check_upgrade = false;
+  bool ice = false;
+#endif
   Tunnel(const NetworkConfig &network)
       : basic(network.proxy_basic), port(443),
         proxied(!network.proxy_url.empty()) {
@@ -257,7 +261,20 @@ struct Tunnel {
         return false;
       proxy_ready = esp_timer_get_time();
       metrics->proxy_tls.record(proxy_ready - tcp_ready);
-      auto request = connect_request(destination, destination_port, basic);
+      std::string request;
+#if PIKOO_LIVE_VIDEO
+      if (check_upgrade) {
+        const auto authority = (host.find(':') == std::string::npos ? host :
+                                 "[" + host + "]") + ":" + std::to_string(port);
+        request = "GET https://" + authority +
+                  "/.well-known/masque/udp/api.openai.com/443/ HTTP/1.1\r\nHost: " +
+                  authority + "\r\nConnection: Upgrade\r\nUpgrade: connect-udp\r\n"
+                  "Capsule-Protocol: ?1\r\n";
+        if (!basic.empty()) request += "Proxy-Authorization: Basic " + basic + "\r\n";
+        request += "\r\n";
+      } else
+#endif
+        request = connect_request(destination, destination_port, basic);
       size_t sent = 0;
       int n = 0;
       while (sent < request.size()) {
@@ -287,8 +304,14 @@ struct Tunnel {
         headers.push_back(char(byte));
       }
       status = connect_status(headers);
+#if PIKOO_LIVE_VIDEO
+      if (check_upgrade) return false; // Only measure. Never send media here.
+#endif
       if (status != 200)
         return fail("proxy_response", status, "proxy_error");
+#if PIKOO_LIVE_VIDEO
+      if (ice) return true;
+#endif
       tunnel_ready = esp_timer_get_time();
       metrics->tunnel.record(tunnel_ready - proxy_ready);
     }
@@ -332,12 +355,38 @@ struct Tunnel {
     }
     return wait(false, std::clamp(timeout, 0, MaxWaitMs));
   }
+  mbedtls_ssl_context *stream() {
+#if PIKOO_LIVE_VIDEO
+    if (ice) return &proxy.ssl;
+#endif
+    return &upstream.ssl;
+  }
 };
 
 Tunnel &context(esp_transport_handle_t t) {
   return *static_cast<Tunnel *>(esp_transport_get_context_data(t));
 }
 } // namespace
+
+#if PIKOO_LIVE_VIDEO
+int udp_upgrade_status(const NetworkConfig &network) {
+  const auto endpoint_info = endpoint(network.proxy_url, "https");
+  if (!endpoint_info.valid || endpoint_info.path != "/" ||
+      (!network.proxy_basic.empty() && !safe_header(network.proxy_basic)))
+    return -1;
+  Tunnel proxy_only(network);
+  proxy_only.check_upgrade = true;
+  proxy_only.connect("api.openai.com", 443, 5000);
+  return proxy_only.status;
+}
+
+esp_transport_handle_t ice_tunnel(const NetworkConfig &network) {
+  if (network.proxy_url.empty()) return nullptr;
+  auto t = service_transport(network);
+  if (t) context(t).ice = true;
+  return t;
+}
+#endif
 
 void measure_transport(esp_transport_handle_t t, runtime::Network &metrics) {
   context(t).metrics = &metrics;
@@ -374,7 +423,7 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
             s.deadline_us(timeout),
             [&] {
               const auto count = mbedtls_ssl_read(
-                  &s.upstream.ssl, reinterpret_cast<unsigned char *>(out),
+                  s.stream(), reinterpret_cast<unsigned char *>(out),
                   size);
               eof = count == 0 || count == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY;
               return count;
@@ -387,7 +436,7 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
         return s.perform(s.deadline_us(timeout),
                          [&] {
                            return mbedtls_ssl_write(
-                               &s.upstream.ssl,
+                               s.stream(),
                                reinterpret_cast<const unsigned char *>(data),
                                size);
                          });

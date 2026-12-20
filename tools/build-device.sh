@@ -13,6 +13,7 @@ button=
 volume=
 wake=
 benchmark=OFF
+video=OFF
 camera=
 while [[ ${1:-} == --* ]]; do
   case "$1" in
@@ -20,6 +21,7 @@ while [[ ${1:-} == --* ]]; do
       board="${2:?Specify the board name}"
       shift 2 ;;
     --wifi) wifi=ON; shift ;;
+    --live-video) video=ON; shift ;;
     --no-wifi) wifi=OFF; shift ;;
     --no-camera) camera=OFF; shift ;;
     --no-button) button=OFF; shift ;;
@@ -40,6 +42,14 @@ for feature in wifi button audio volume wake display touch rgb sd camera; do
 done
 resolved="$(python3 "$root/tools/hardware_profiles.py" --board "$board" ${settings[@]+"${settings[@]}"})"
 read -r build_name default_model wifi button audio volume wake display touch rgb sd camera <<< "$resolved"
+if [[ "$video" == ON ]]; then
+  if [[ "$board" != waveshare-audio-v1.1 || "$audio" != ON || "$display" != ON ||
+        "$camera" != ON || "$button" != ON || "$wifi" != ON ]]; then
+    echo 'Live video testing requires Audio Board v1.1 with camera, display, audio, buttons and Wi-Fi.' >&2
+    exit 1
+  fi
+  build_name="$build_name-live-video"
+fi
 if [[ $# -gt 1 || ( "$wake" == OFF && $# != 0 ) ]]; then
   echo 'A positional model path is supported only for wake builds.' >&2
   exit 1
@@ -83,6 +93,6 @@ mkdir -p "$build_dir"
 build_dir="$(cd "$build_dir" && pwd)"
 cd "$root/firmware"
 build_args=(-DPIKOO_BOARD="$board" -DPIKOO_WIFI="${wifi:-OFF}" -DPIKOO_BUTTON="${button:-OFF}" -DPIKOO_VOLUME="${volume:-OFF}" -DPIKOO_WAKE="$wake" -DPIKOO_DISPLAY="${display:-OFF}" -DPIKOO_AUDIO="${audio:-OFF}" -DPIKOO_TOUCH="${touch:-OFF}" -DPIKOO_RGB="${rgb:-OFF}" -DPIKOO_SD="${sd:-OFF}" -DPIKOO_CAMERA="${camera:-OFF}" -B "$build_dir" -DSDKCONFIG="$build_dir/sdkconfig" -DPIKOO_WAKE_MODEL="$model" -DPIKOO_WAKE_MAX_BYTES="${PIKOO_WAKE_MAX_BYTES:-524288}" -DPIKOO_WAKE_BENCHMARK="$benchmark" -DPIKOO_WAKE_POLICY="$policy")
-build_args+=(-DPIKOO_AGENT_TRACE=OFF)
+build_args+=(-DPIKOO_AGENT_TRACE=OFF -DPIKOO_LIVE_VIDEO="$video")
 build_args+=("-DPROJECT_VER=${PIKOO_FIRMWARE_VERSION:-$(cat "$root/VERSION")}")
 idf.py "${build_args[@]}" build

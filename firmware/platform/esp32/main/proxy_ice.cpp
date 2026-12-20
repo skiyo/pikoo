@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "proxy_ice.hpp"
+#include "tcp.h"
+#include "lwip/sockets.h"
+#include <algorithm>
+#include <cstring>
+#include <string>
+
+using pikoo::live_media::IcePipe;
+using pikoo::live_media::PacketReader;
+namespace {
+thread_local IcePipe *selected=nullptr;
+IcePipe *pipe_of(tcp_connections_handle_t handle) {
+  return reinterpret_cast<IcePipe *>(handle);
+}
+}
+bool IcePipe::pin(esp_transport_handle_t link,pikoo::live_media::Target target) {
+  if (!link || tunnel || !pikoo::live_media::public_v4(target.address) ||
+      (target.port!=443 && target.port!=3478 && target.port!=5349)) return false;
+  remote.family=AF_INET;
+  remote.port=target.port;
+  if (inet_pton(AF_INET,std::string(target.address).c_str(),remote.ipv4)!=1) return false;
+  tunnel=link;
+  return true;
+}
+bool IcePipe::allows(const esp_peer_addr_t *addr) const {
+  return tunnel && !failed && addr && addr->family==AF_INET &&
+         addr->port==remote.port && !memcmp(addr->ipv4,remote.ipv4,4);
+}
+void IcePipe::select() { selected=this; }
+IcePipe::~IcePipe() {
+  if (selected==this) selected=nullptr;
+}
+
+// esp_peer 1.5.8 defines these as weak transport hooks. Never listen, look up
+// an address, or open an unproxied socket. The active ICE TCP port is 9.
+// The caller must authenticate the SDP before pinning one passive candidate.
+extern "C" {
+tcp_connections_handle_t tcp_connections_open(tcp_connections_cfg_t *) {
+  if (!selected || selected->attached.exchange(true)) return nullptr;
+  return reinterpret_cast<tcp_connections_handle_t>(selected);
+}
+void tcp_connections_close(tcp_connections_handle_t h) {
+  if (auto p=pipe_of(h)) p->attached=false;
+}
+void tcp_connections_set_recv_timeout(tcp_connections_handle_t h,uint32_t ms) {
+  if (auto p=pipe_of(h)) p->wait_ms=std::min(ms,uint32_t(20));
+}
+int tcp_connections_bind(tcp_connections_handle_t h,esp_peer_addr_t *addr) {
+  if (!h || !addr || addr->family==AF_INET6) return -1;
+  addr->family=AF_INET;
+  addr->port=9;
+  return 0;
+}
+int tcp_connections_start_server(tcp_connections_handle_t h) {
+  return h ? 0 : -1;
+}
+int tcp_connections_connect(tcp_connections_handle_t h,esp_peer_addr_t *addr) {
+  auto p=pipe_of(h);
+  if (p && p->allows(addr)) { ++p->connects; return 0; }
+  if (p) ++p->refused;
+  return -1;
+}
+bool tcp_connections_is_connected(tcp_connections_handle_t h,esp_peer_addr_t *addr) {
+  return h && pipe_of(h)->connects && pipe_of(h)->allows(addr);
+}
+int tcp_connections_send_to(tcp_connections_handle_t h,esp_peer_addr_t *addr,
+                            const uint8_t *data,int len,uint8_t) {
+  auto p=pipe_of(h);
+  if (!p || !data || len<1 || len>PacketReader::limit) return -1;
+  ++p->attempts;
+  if (!p->allows(addr)) { ++p->refused; return -1; }
+  std::lock_guard<std::mutex> lock(p->sending);
+  if (p->failed) return -1;
+  p->packet[0]=len>>8;
+  p->packet[1]=uint8_t(len);
+  memcpy(p->packet+2,data,len);
+  for (int pos=0;pos<len+2;) {
+    int n=esp_transport_write(p->tunnel,reinterpret_cast<char *>(p->packet)+pos,len+2-pos,100);
+    if (n<=0) { p->error=n; p->failed=true; return -1; }
+    pos+=n;
+  }
+  ++p->sent;
+  return len;
+}
+int tcp_connections_recv_from(tcp_connections_handle_t h,esp_peer_addr_t *addr,
+                              uint8_t *data,int len,bool nowait) {
+  auto p=pipe_of(h);
+  if (!p || !p->tunnel || p->failed || !p->sent || !addr || !data || len<1) return -1;
+  int n=p->reader.next(data,len,[&](uint8_t *buf,int room) {
+    ++p->reads;
+    int r=esp_transport_read(p->tunnel,reinterpret_cast<char *>(buf),room,
+                             nowait ? 0 : int(p->wait_ms.load()));
+    if (r<0) p->error=r;
+    if (r>0) p->input_bytes+=unsigned(r);
+    return r;
+  });
+  if (n<0) p->failed=true;
+  if (n<=0) return -1;
+  *addr=p->remote;
+  ++p->received;
+  return n;
+}
+int tcp_connections_send_raw_to(tcp_connections_handle_t,esp_peer_addr_t *,
+                                const uint8_t *,int) { return -1; }
+int tcp_connections_recv_raw_from(tcp_connections_handle_t,esp_peer_addr_t *,
+                                  uint8_t *,int,bool) { return -1; }
+}

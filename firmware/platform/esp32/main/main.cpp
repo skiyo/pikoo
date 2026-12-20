@@ -5,6 +5,9 @@
 #include "pikoo_resources.hpp"
 #include "runtime_metrics.hpp"
 #include "power_manager.hpp"
+#if PIKOO_LIVE_VIDEO
+#include "live_media_check.hpp"
+#endif
 #if PIKOO_HAS_VOLUME
 #include "volume_extension.hpp"
 #endif

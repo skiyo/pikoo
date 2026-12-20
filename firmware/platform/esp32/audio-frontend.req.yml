@@ -1,0 +1,9 @@
+# Audio Board uses WebRTC VAD, FD AEC and a separate TFLite Micro wake model.
+# No ESP-DL graph is loaded. esp-dl requires at least one declaration, so
+# explicitly disable the identity operator and all of its kernels.
+spec_version: "0.1"
+target: esp32s3
+modules:
+  Identity:
+    register: false
+    kernels: []
