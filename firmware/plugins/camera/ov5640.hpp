@@ -7,6 +7,9 @@
 #include <string>
 
 namespace pikoo::camera {
+#if PIKOO_LIVE_VIDEO
+void ease_preview(bool enabled);
+#endif
 constexpr size_t MaxJpegBytes = 256 * 1024;
 constexpr size_t PreviewWidth = 224, PreviewHeight = 168;
 constexpr size_t PreviewPixels = PreviewWidth * PreviewHeight;

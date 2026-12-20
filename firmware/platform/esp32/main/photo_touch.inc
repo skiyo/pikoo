@@ -35,7 +35,11 @@ PhotoAction photo_touch(board::lcd147::Gesture &gesture, const PhotoDisplay &sho
   switch (released) {
   case Control::Snap: return PhotoAction::Shutter;
   case Control::Continue: return PhotoAction::Open;
+#if PIKOO_LIVE_VIDEO
+  case Control::Retake: return PhotoAction::Library;
+#else
   case Control::Retake: return PhotoAction::Retake;
+#endif
   case Control::Confirm:
     return page == Screen::Review ? PhotoAction::Send : PhotoAction::None;
   case Control::Cancel: return PhotoAction::StopSending;

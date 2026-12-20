@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+#if PIKOO_LIVE_VIDEO
+// Session-owned. In particular a local preview cannot grant itself uplink.
+using LiveShare=pikoo::live_media::Share;
+LiveShare share;
+// No timers, logging, memory allocation or locks in the two idle hooks.
+static DRAM_ATTR std::atomic<unsigned> idle_pulse[2]{};
+static bool IRAM_ATTR pulse0() { idle_pulse[0].store(1,std::memory_order_relaxed); return true; }
+static bool IRAM_ATTR pulse1() { idle_pulse[1].store(1,std::memory_order_relaxed); return true; }
+struct LensLoad {
+  pikoo::live_media::IdlePressure cpu;
+  bool registered[2]{};
+  unsigned level=0;
+  void stop() {
+    if (registered[0]) esp_deregister_freertos_idle_hook_for_cpu(pulse0,0);
+    if (registered[1]) esp_deregister_freertos_idle_hook_for_cpu(pulse1,1);
+    registered[0]=registered[1]=false;
+    level=0;
+    pikoo::camera::ease_preview(false);
+  }
+  void start(uint64_t at) {
+    stop();
+    cpu.start(at);
+    registered[0]=esp_register_freertos_idle_hook_for_cpu(pulse0,0)==ESP_OK;
+    registered[1]=esp_register_freertos_idle_hook_for_cpu(pulse1,1)==ESP_OK;
+  }
+  unsigned sample(uint64_t at) {
+    auto next=cpu.sample(at,idle_pulse[0].exchange(0),idle_pulse[1].exchange(0));
+    if (!registered[0] || !registered[1]) next=2;
+    if (next!=level) {
+      pikoo::camera::ease_preview(next!=0);
+      history.note(at,"rtc_load",next);
+      level=next;
+    }
+    return next;
+  }
+} lens_load;
+uint32_t lens_session=0;
+unsigned still_card=0;
+uint64_t still_busy=0;
+uint64_t preview_since=0, pressure_since=0;
+uint64_t review_until=0;
+void release_video() {
+  rtc_lens=0;
+  pressure_since=0;
+  pikoo::live_media::allow_preview(0);
+  still_card=0;
+}
+void finish_lens() {
+  if (!video_requested) return;
+  video_requested=false;
+  lens_toggle=false;
+  release_video();
+  lens_load.stop();
+  share.end();
+  if (photo_flow.stage()!=PhotoStage::Idle) reset_photo();
+}
+void start_lens(uint64_t at) {
+  if (!++lens_session) ++lens_session;
+  lens_load.start(at);
+  share.begin(lens_session,true);
+  open_viewfinder(at);
+  preview_since=at;
+}
+void lens_tick(uint64_t at) {
+  using S=LiveShare::State;
+  using namespace pikoo::live_media;
+  if (!video_requested) {
+    lens_toggle=false;
+    return;
+  }
+  if (muted || voice_exit || stop_request || local_wake_test() || net_down) {
+    finish_lens();
+    return;
+  }
+  if (lens_toggle.exchange(false) && rtc_enabled && voice_connected) {
+    release_video();
+    if (!share.toggle(lens_session,true)) return;
+    if (share.state()==S::Off) {
+      if (camera_active) reset_photo();
+      history.note(at,"rtc_camera_off");
+      enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"The camera is off. Previous video is history only."})");
+    } else {
+      open_viewfinder(at);
+      preview_since=at;
+    }
+    return;
+  }
+  // DMA is persistent while preview is active. Check both the free and
+  // contiguous internal budgets before spending any time on a video frame.
+  const auto remaining=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+  const auto load=lens_load.sample(at);
+  const bool budget=load<2 && remaining>=32*1024 &&
+      heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA)>=8192 &&
+      heap_caps_get_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)>2200000 &&
+      uxQueueMessagesWaiting(upload_queue)<5;
+  const bool healthy=budget && stats.rx_pending<8 && uxQueueMessagesWaiting(upload_queue)<3;
+  if (share.state()==S::Suspended) {
+    if (share.recover(lens_session,at,load==0 && healthy && voice_connected && photo_screen_ready())) {
+      open_viewfinder(at);
+      preview_since=at;
+      history.note(at,"rtc_retry");
+    }
+    return;
+  }
+  if (share.state()==S::Off) return;
+  if ((photo_flow.stage()!=PhotoStage::Preview && photo_flow.stage()!=PhotoStage::Capture) ||
+      panel_recovery.pending() || !photo_screen_ready()) {
+    release_video();
+    share.off();
+    if (camera_active) reset_photo();
+    return;
+  }
+  const auto p=share.permit();
+  if (share.state()==S::Still || !voice_connected) return;
+  if (share.state()==S::Starting && preview_ready(at) && at>=preview_since &&
+      preview_frame_at>=preview_since && board::lcd147::screen_visible()) {
+    if (!share.ready(p)) return;
+    preview_since=at;
+    const auto rev=photo_snapshot().revision;
+    allow_preview(rev);
+    rtc_lens=rev;
+    history.note(at,"rtc_share",rev);
+  }
+  if (!share.sendable(p)) return;
+  const auto ticket=rtc_lens.load();
+  if (ticket && last_sent==ticket) share.sent(p);
+  const auto frame=preview_frame_at.load();
+  if (frame>preview_since) preview_since=frame;
+  if (healthy) pressure_since=0;
+  else if (!pressure_since) pressure_since=at;
+  if (!budget || (pressure_since && at>=pressure_since+200) || (ticket && congested==ticket) ||
+      at>preview_since+1800) {
+    const int cause=load==2 ? -3 : !healthy ? int(remaining) : (congested==ticket ? -1 : -2);
+    share.overload(p);
+    release_video();
+    reset_photo();
+    history.note(at,"rtc_pressure",cause);
+    history.note(at,"rtc_voice_only");
+    enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"Video paused. Rely on speech, previous video is history."})");
+  }
+}
+#endif

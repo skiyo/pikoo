@@ -137,8 +137,10 @@ constexpr Rect button(Panel p, Screen s, Action a) {
   case Screen::Preview:
     if (a == Action::Snap)
       return w ? Rect{241, 31, 66, 66} : Rect{12, 243, 66, 66};
+#if !PIKOO_LIVE_VIDEO
     if (a == Action::Library)
       return w ? Rect{241, 110, 66, 50} : Rect{94, 251, 66, 50};
+#endif
     break;
   case Screen::Review:
     if (a == Action::Confirm)
@@ -151,8 +153,15 @@ constexpr Rect button(Panel p, Screen s, Action a) {
       return w ? Rect{241, 109, 66, 50} : Rect{94, 250, 66, 50};
     break;
   case Screen::Answer:
+#if PIKOO_LIVE_VIDEO
+    if (a == Action::Retake)
+      return w ? Rect{241, 62, 66, 44} : Rect{12, 248, 66, 44};
+    if (a == Action::Continue)
+      return w ? Rect{241, 112, 66, 44} : Rect{94, 248, 66, 44};
+#else
     if (a == Action::Continue)
       return w ? Rect{241, 113, 66, 50} : Rect{94, 250, 66, 50};
+#endif
     break;
   default:
     break;

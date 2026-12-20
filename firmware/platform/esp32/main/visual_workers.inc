@@ -278,6 +278,10 @@ void graphics_task(void *) {
       } else if (photo.stage == PhotoStage::Capture) {
         scene.status = "CAPTURING";
       } else if (photo.stage == PhotoStage::Preview) {
+#if PIKOO_LIVE_VIDEO
+        scene.ui.talking=voice_connected && rtc_enabled && !muted;
+        scene.ui.stored=photo_disk;
+#endif
         image = pikoo::camera::latest(started);
         if (image)
           scene.screen = board::lcd147::Screen::Preview;
@@ -308,6 +312,12 @@ void graphics_task(void *) {
           camera_preview =
               visible && scene.screen == board::lcd147::Screen::Preview;
           if (camera_preview && scene.frame_id != preview_frame_at.load()) {
+#if PIKOO_LIVE_VIDEO
+            if (voice_connected && !muted && !voice_exit && rtc_lens==photo.revision &&
+                image && image->wire_order && image->width==224 && image->height==168)
+              pikoo::live_media::offer_preview(photo.revision,
+                  {reinterpret_cast<const uint8_t *>(image->pixels.get()),75264,448,224,168},image->at);
+#endif
             ++preview_displayed;
             static uint64_t start = 0;
             static uint32_t frames = 0;

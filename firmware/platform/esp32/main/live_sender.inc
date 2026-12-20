@@ -23,6 +23,9 @@
     if (close_on_sender) {
       PowerManager::Lease lease(power,PowerManager::Network);
       release_socket();
+#if PIKOO_LIVE_VIDEO
+      rtc_enabled=false;
+#endif
       close_on_sender = false;
       signal_session();
       continue;
@@ -54,11 +57,23 @@
         message = std::move(control_queue.front());
         control_queue.pop_front();
       }
+#if PIKOO_LIVE_VIDEO
+      if (rtc_enabled) {
+        if (message.start && rtc_valid(message.connection)) run_call(std::move(message));
+        break;
+      }
+#endif
       send_wire(message.json, message.connection, UINT32_MAX, 0, false,
                 message.greeting, message.start, message.observation,
                 message.selection);
     }
 #if PIKOO_CAMERA_COMPANION
+#if PIKOO_LIVE_VIDEO
+    if (rtc_enabled) {
+      if (!close_on_sender) park(health.sender,pdMS_TO_TICKS(20));
+      continue;
+    }
+#endif
     if (narration != Narration::None && !uploading && now() >= next_silence) {
       if (send_wire(silent_audio, connection_epoch.load(), UINT32_MAX, 0, true)) {
 #if PIKOO_HAS_CAMERA

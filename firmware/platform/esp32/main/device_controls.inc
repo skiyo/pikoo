@@ -176,6 +176,24 @@ void report_extensions() {
                         now() < camera_button_feedback_until.load());
   cJSON_AddBoolToObject(status.get(), "camera_key_ready", camera_key_ready);
   cJSON_AddBoolToObject(status.get(), "conversation_key_ready", conversation_key_ready);
+#if PIKOO_LIVE_VIDEO
+  const auto &metrics=pikoo::live_media::stats;
+  cJSON_AddBoolToObject(status.get(),"rtc",rtc_enabled);
+  cJSON_AddBoolToObject(status.get(),"rtc_sharing",rtc_lens && voice_connected && !muted);
+  cJSON_AddNumberToObject(status.get(),"rtc_tx",metrics.up);
+  cJSON_AddNumberToObject(status.get(),"rtc_rx",metrics.down);
+  cJSON_AddNumberToObject(status.get(),"rtc_rx_full",metrics.rx_full);
+  cJSON_AddNumberToObject(status.get(),"rtc_rx_pending",metrics.rx_pending);
+  cJSON_AddNumberToObject(status.get(),"rtc_rx_peak",metrics.rx_peak);
+  cJSON_AddNumberToObject(status.get(),"rtc_max_gap_ms",metrics.peak_gap);
+  cJSON_AddNumberToObject(status.get(),"rtc_frames",metrics.frames);
+  cJSON_AddNumberToObject(status.get(),"rtc_offered",metrics.offered);
+  cJSON_AddNumberToObject(status.get(),"rtc_captured",metrics.captured);
+  cJSON_AddNumberToObject(status.get(),"rtc_drop",metrics.dropped);
+  cJSON_AddNumberToObject(status.get(),"rtc_encode_us",metrics.encode_us);
+  cJSON_AddNumberToObject(status.get(),"rtc_started",metrics.opened);
+  cJSON_AddNumberToObject(status.get(),"rtc_closed",metrics.closed);
+#endif
   cJSON_AddStringToObject(status.get(), "last_key_action", last_key_action.load());
   cJSON_AddStringToObject(status.get(), "interaction", pikoo::camera_companion::name(round_policy.phase()));
   cJSON_AddStringToObject(status.get(), "microphone_mode",
@@ -276,6 +294,9 @@ void input_task(void *) {
 #if PIKOO_HAS_BUTTON && PIKOO_CAMERA_COMPANION
   pikoo::ThreeKeys keys;
   bool watching_keys = false;
+#if PIKOO_LIVE_VIDEO
+  bool library_press=false;
+#endif
   uint64_t retry_keys = 0;
   unsigned key_failures = 0, last_mask = 8;
 #elif PIKOO_HAS_BUTTON
@@ -331,6 +352,9 @@ void input_task(void *) {
       } else if (ok) key_failures = 0;
       if (!ok || watching != watching_keys || reset_watch.exchange(false)) {
         keys.reset();
+#if PIKOO_LIVE_VIDEO
+        library_press=false;
+#endif
         last_mask = 8;
         watching_keys = watching;
       }
@@ -382,6 +406,18 @@ void input_task(void *) {
             shutter_latch.reject();
         }
 #endif
+#if PIKOO_LIVE_VIDEO
+        const bool idle_library=round_policy.phase()==RoundPhase::Standby &&
+            !shelf_open && !camera_active && !close_on_sender && !local_wake_test();
+        if (!idle_library || voice || camera || !shutter) library_press=false;
+        if (ev.shutter_down) library_press=idle_library;
+        if (library_press && ev.duration>=1000) {
+          library_press=false;
+          last_key_action="K3.hold";
+          shelf_request=true;
+          signal_session();
+        }
+#endif
         if (ev.shutter_down) {
 #if PIKOO_LIBRARY
           const auto page = shelf_shown.load();
@@ -416,6 +452,13 @@ void input_task(void *) {
           } else
             post_wake({Source::K1, stream_epoch, at, 0, 0, ev.duration});
         } else if (ev.event == Event::Camera && camera_key_ready) {
+#if PIKOO_LIVE_VIDEO
+          if (!voice_connected || !rtc_enabled || muted || voice_exit ||
+              round_policy.phase()==RoundPhase::Farewell) continue;
+          last_key_action="K2.hold";
+          rtc_lens=0;
+          lens_toggle=true;
+#else
           last_key_action = "K2.hold";
           history.note(at, "K2_hold", ev.duration);
 #if PIKOO_DRIVER_JD9853
@@ -437,6 +480,7 @@ void input_task(void *) {
             photo_press = true;
 #endif
           }
+#endif
           signal_session();
         } else if (ev.event == Event::Shutter && shutter_key_ready && !keys_block_send) {
           accept_key = true;

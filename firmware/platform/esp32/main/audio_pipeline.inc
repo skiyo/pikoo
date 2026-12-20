@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Decode output, play prompts and isolate standby wake processing from Live input.
 
-void play_local_audio(const std::string &b64) {
+void play_local_pcm(const int16_t *pcm, size_t bytes) {
 #if PIKOO_CAMERA_COMPANION
   const bool early = round_policy.phase() == RoundPhase::Connected;
 #if PIKOO_HAS_CAMERA
@@ -10,21 +10,8 @@ void play_local_audio(const std::string &b64) {
 #endif
 #endif
   if (!session.ready || !active || muted) return;
-  constexpr auto limit = pikoo::LiveAgent::MessageLimit;
-  // Session-owned ingress scratch, reused across messages. Avoid a vector
-  // allocation on every delta. The playback queue owns all retained samples.
-  static std::vector<int16_t> pcm(limit * 3 / 8);
-  const auto decode_started = esp_timer_get_time();
-  const size_t bytes = pikoo::decode_audio(b64, limit, pcm.data(),
-                                         pcm.size() * 2, pikoo::decode_pcm_block);
-  pikoo::runtime::decode_us.record(esp_timer_get_time() - decode_started);
-  if (!bytes) {
-    ++pikoo::runtime::decode_errors;
-    fail_queue(4);
-    return;
-  }
   const bool voiced =
-      std::any_of(pcm.begin(), pcm.begin() + bytes / 2,
+      std::any_of(pcm, pcm + bytes / 2,
                   [](int16_t sample) { return sample > 100 || sample < -100; });
   if (local_interrupt_gate) {
     // Acknowledgment alone does not delimit played audio. Drop the old tail
@@ -57,7 +44,7 @@ void play_local_audio(const std::string &b64) {
   if (voiced && photo_voice.submitted && agent.observation_accepted())
     observation = observation_allowed;
 #endif
-  if (!playback.append(live_stream.id, pcm.data(), bytes / 2, observation)) {
+  if (!playback.append(live_stream.id, pcm, bytes / 2, observation)) {
     fail_queue(5);
     return;
   }
@@ -74,6 +61,24 @@ void play_local_audio(const std::string &b64) {
     local_audio_at = at;
   playback_peak_samples =
       std::max(playback_peak_samples.load(), playback.queued());
+}
+
+void play_local_audio(const std::string &b64) {
+  if (!session.ready || !active || muted) return;
+  constexpr auto limit = pikoo::LiveAgent::MessageLimit;
+  // Session-owned ingress scratch, reused across messages. Avoid a vector
+  // allocation on every delta. The playback queue owns all retained samples.
+  static std::vector<int16_t> pcm(limit * 3 / 8);
+  const auto decode_started = esp_timer_get_time();
+  const size_t bytes = pikoo::decode_audio(b64, limit, pcm.data(),
+                                         pcm.size() * 2, pikoo::decode_pcm_block);
+  pikoo::runtime::decode_us.record(esp_timer_get_time() - decode_started);
+  if (!bytes) {
+    ++pikoo::runtime::decode_errors;
+    fail_queue(4);
+    return;
+  }
+  play_local_pcm(pcm.data(), bytes);
 }
 #if PIKOO_CAMERA_COMPANION && PIKOO_HAS_AUDIO
 struct PromptClip {

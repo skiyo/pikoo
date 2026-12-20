@@ -22,6 +22,9 @@ void start_audio() {
   afe_config->vad_init = true;
   afe_config->aec_init = true;
   afe_config->aec_mode = AEC_MODE_FD_LOW_COST;
+#if PIKOO_LIVE_VIDEO
+  afe_config->aec_filter_length = 2;
+#endif
   afe_config->vad_mute_playback = false;
   // FD already performs nonlinear echo suppression. An additional WebRTC NS
   // stage is discouraged by ESP-SR's config check for recognition input.
@@ -47,6 +50,14 @@ void start_audio() {
   // All workers wait at a startup barrier until every handle is valid.
   const auto launch = [](TaskFunction_t run, const char *name, uint32_t stack,
                          int priority, TaskHandle_t *handle, int core) {
+#if PIKOO_LIVE_VIDEO
+    if (run==sender_task)
+      return xTaskCreatePinnedToCoreWithCaps([](void *arg) {
+        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        reinterpret_cast<TaskFunction_t>(arg)(nullptr);
+      },name,24576,reinterpret_cast<void *>(run),priority,handle,1,
+         MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)==pdPASS;
+#endif
     return xTaskCreatePinnedToCore([](void *arg) {
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
       reinterpret_cast<TaskFunction_t>(arg)(nullptr);
@@ -59,7 +70,13 @@ void start_audio() {
       !launch(playback_task, "playback", 8192, 6, &playback_handle, 1) ||
       !launch(sender_task, "sender", 8192, 5, &sender_handle, 1)) {
     for (auto h : {capture_handle, process_handle, playback_handle, sender_handle})
-      if (h) vTaskDelete(h);
+      if (h) {
+#if PIKOO_LIVE_VIDEO
+        if (h==sender_handle) vTaskDeleteWithCaps(h);
+        else
+#endif
+          vTaskDelete(h);
+      }
     capture_handle = process_handle = playback_handle = sender_handle = nullptr;
     return;
   }

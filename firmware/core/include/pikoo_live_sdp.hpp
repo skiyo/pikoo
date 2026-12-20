@@ -10,7 +10,7 @@ namespace pikoo::live_media {
 // Capabilities only. Never retain or print candidate addresses, ICE credentials,
 // fingerprints, SDP, session tickets or channel contents in diagnostics.
 struct Description {
-  bool audio = false, h264 = false, events = false;
+  bool audio = false, pcmu = false, h264 = false, events = false;
   unsigned udp = 0, passive_tcp = 0, active_tcp = 0;
   bool media() const { return audio && h264 && events; }
 };
@@ -67,10 +67,13 @@ inline Description inspect(std::string_view sdp, bool answer, Target *target=nul
   Description out;
   if (sdp.size() > 32768 || sdp.find('\0')!=sdp.npos) return out;
   std::string_view kind;
-  bool enabled=false, active=false, opus=false, video=false, events=false;
+  bool enabled=false, active=false, opus=false, pcmu=false, video=false, events=false;
   auto finish=[&] {
     if (!enabled || !active) return;
-    if (kind=="audio") out.audio |= opus;
+    if (kind=="audio") {
+      out.audio |= opus || pcmu;
+      out.pcmu |= pcmu;
+    }
     if (kind=="video") out.h264 |= video;
     if (kind=="application") out.events |= events;
   };
@@ -86,15 +89,16 @@ inline Description inspect(std::string_view sdp, bool answer, Target *target=nul
       const auto port=word(line);
       enabled=!port.empty() && port!="0";
       active=true;
-      opus=video=false;
+      opus=pcmu=video=false;
       events=line.find("webrtc-datachannel")!=line.npos;
     } else if (line=="a=inactive" ||
                (kind=="audio" && (line=="a=recvonly" || line=="a=sendonly")) ||
                (kind=="video" && line==(answer?"a=sendonly":"a=recvonly"))) {
       active=false;
     } else if (line.substr(0,9)=="a=rtpmap:") {
-      word(line);
+      const auto payload=word(line);
       auto name=word(line);
+      pcmu |= payload=="a=rtpmap:0" && (same_ci(name,"PCMU/8000") || same_ci(name,"PCMU/8000/1"));
       opus |= same_ci(name,"opus/48000/2");
       video |= same_ci(name,"H264/90000");
     } else if (line.substr(0,12)=="a=candidate:" && enabled) {

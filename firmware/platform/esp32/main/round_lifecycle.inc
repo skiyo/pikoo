@@ -66,6 +66,9 @@ void round_standby([[maybe_unused]] bool keep_library = false) {
   if (!keep_library && !album_open)
     close_library();
 #endif
+#if PIKOO_LIVE_VIDEO
+  finish_lens();
+#endif
   history.finish(now(), muted ? "muted" : "standby");
   camera_hint_until = 0;
   camera_button_feedback_until = 0;
@@ -108,6 +111,13 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
     photo_voice.restore_context = true;
   }
 #endif
+#if PIKOO_LIVE_VIDEO
+  video_requested=cause.source==Source::K1 && agent_config.live.model=="gpt-live-1.2" &&
+      !agent_config.network.proxy_url.empty() &&
+      (agent_config.live.url=="wss://api.openai.com/v1/live/sessions" ||
+       agent_config.live.url=="wss://api.openai.com/v1/live");
+  if (video_requested) start_lens(at);
+#endif
   history.begin(cause);
 #ifdef ESP_PLATFORM
   signal_workers();
@@ -124,6 +134,9 @@ void round_connect(RoundPrompt prompt, uint64_t at, Wake cause = {}) {
 }
 
 void round_offline(uint64_t at) {
+#if PIKOO_LIVE_VIDEO
+  finish_lens();
+#endif
 #if PIKOO_HAS_CAMERA
   if (camera_active) photo_voice.hangup();
 #endif
@@ -179,6 +192,9 @@ bool narration_drained(uint64_t at) {
 }
 
 void round_retire(uint64_t at) {
+#if PIKOO_LIVE_VIDEO
+  finish_lens();
+#endif
   gate_off();
   // The same Live stream ID carries the goodbye. Drop queued silence
   // without blacklisting the ID as cancellation would.

@@ -259,6 +259,17 @@ inline uint16_t key_pixel(Point p, Rect b, char key, const View &view) {
   const bool disabled = view.screen == Screen::Review && !view.fade;
   const bool destructive = key == 'd' || key == 'f' || key == 'z';
   const uint16_t bg = held && !disabled ? Blue : primary && !disabled ? Accent : Key;
+#if PIKOO_LIVE_VIDEO
+  if (key=='r' && (view.screen==Screen::Review || view.screen==Screen::Answer))
+    return mark('a',x,y) ? White : bg;
+  if (key=='c' && view.screen==Screen::Answer) {
+    const int r=x*x+y*y;
+    const bool cone=(x>=-12 && x<=-7 && mag(y)<=4) ||
+        (x>=-7 && x<=-2 && mag(y)<=x+12);
+    const bool wave=x>=3 && ((r>=25 && r<=49) || (r>=121 && r<=156));
+    return cone || wave ? Background : bg;
+  }
+#endif
   if (confirm) {
     // A bold check is the sole primary action, even without a storage card.
     const bool check = (x >= -14 && x <= -4 && mag(y - x - 12) <= 2) ||
@@ -459,6 +470,21 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
   if (key != Action::None)
     return key_pixel(p, button(size, view.screen, key), char(key), view);
   const int x = p.x - (wide ? 274 : 44);
+#if PIKOO_LIVE_VIDEO
+  if (view.screen==Screen::Preview) {
+    const int dx=p.x-(wide ? 274:128),dy=p.y-(wide ? 118:272);
+    if (view.ui.talking) {
+      const bool camera=(mag(dx)<=9 && mag(dy)<=6) ||
+                        (dx>=11 && dx<=16 && mag(dy)<=dx-10);
+      if (camera) return Coral;
+    }
+    const int y=dy-24;
+    if (view.ui.stored==Mark::Good && mark('y',dx,y)) return Accent;
+    if (view.ui.stored==Mark::Failed && mark('!',dx,y)) return Coral;
+    if (view.ui.stored==Mark::Busy && mag(dx)<=6 && mag(y)<2) return Blue;
+    return Rail;
+  }
+#endif
   if (view.screen == Screen::Sending) {
     return transfer_pixel(p, size, view);
   } else if (view.screen == Screen::Review) {
@@ -473,7 +499,11 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
     if (view.title[0] && mark('!', dx + 30, dy))
       return Coral;
   } else if (view.screen == Screen::Answer) {
+#if PIKOO_LIVE_VIDEO
+    int y = p.y - (wide ? 43 : 236);
+#else
     int y = p.y - (wide ? 50 : 260);
+#endif
     for (int i : {-1, 1}) {
       Mark status = i < 0 ? view.ui.remembered : view.ui.stored;
       const int dx = x - i * 18;

@@ -7,6 +7,8 @@
 #include "power_manager.hpp"
 #if PIKOO_LIVE_VIDEO
 #include "live_media_check.hpp"
+#include "live_call.hpp"
+#include "esp_freertos_hooks.h"
 #endif
 #if PIKOO_HAS_VOLUME
 #include "volume_extension.hpp"
@@ -189,6 +191,19 @@ std::atomic<bool> continuous_audio{false};
 std::atomic<bool> voice_connected{false};
 std::mutex play_mutex, in_mutex, tx_mutex, tx_io_mutex;
 std::deque<std::string> incoming;
+#if PIKOO_LIVE_VIDEO
+std::deque<std::vector<int16_t>> rtc_audio;
+std::atomic<bool> rtc_enabled{false};
+bool video_requested=false;
+std::atomic<bool> lens_toggle{false};
+void finish_lens();
+void start_lens(uint64_t);
+void lens_tick(uint64_t);
+void reset_photo();
+std::atomic<uint32_t> rtc_lens{0};
+void release_peer_budget();
+bool rtc_frame(uint32_t,void*,uint32_t);
+#endif
 pikoo::PlaybackActivity playback_activity;
 struct ControlMessage {
   uint32_t connection;
@@ -533,6 +548,13 @@ pikoo::LiveAgent
                          return;
                        }
                      }
+#if PIKOO_LIVE_VIDEO
+                     if (rtc_enabled) {
+                       release_peer_budget();
+                       health.live_rx.beat(now());
+                       ws_established=true;
+                     }
+#endif
                      history.note(now(), "live_started");
                      live_stream.ready("local", connection_epoch.load());
                      continuous_audio = true;
@@ -771,6 +793,7 @@ void publish_state() { visual_state = session.state; }
 #include "hardware_plugins.inc"
 #include "runtime_report.hpp"
 #include "device_controls.inc"
+#include "rtc_sender.inc"
 #include "live_sender.inc"
 #include "session_controller.inc"
 #include "audio_startup.inc"

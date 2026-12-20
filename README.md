@@ -2,6 +2,8 @@
 
 **English** · [简体中文](README.zh-CN.md) · [pikoo.lol](https://pikoo.lol/) · [Documentation](docs/README.md)
 
+> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](docs/camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+
 **A real-time, general-purpose AI agent for children and families, running on ESP32-S3.**
 
 Fold a paper plane together. Ask what makes it turn. The next day, ask which wing you changed. Pikoo can keep a short note about the experiment. Ask for a written flight log and an Audio Board with a card can keep the whole document, too.

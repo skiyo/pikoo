@@ -183,8 +183,13 @@ void pass(int i, Transfer stage = Transfer::Uploading) {
   const char *status[] = {"LISTENING", "THINKING", "SPEAKING", "OFFLINE"};
   if (i >= 8)
     std::snprintf(v.title.data(), v.title.size(), "%s", status[i - 8]);
+#if PIKOO_LIVE_VIDEO
+  v.microphone = i==0 || i==8;
+  v.ui.talking = i==0 || i==3;
+#else
   v.microphone = i == 5 || i == 8;
   v.ui.talking = i == 3;
+#endif
   if (i == 2) {
     v.ui.transfer = stage;
     v.ui.percent = 43;
@@ -199,6 +204,9 @@ void pass(int i, Transfer stage = Transfer::Uploading) {
                      : i == 6 ? "dfzx"
                      : i == 7 ? "x"
                               : "";
+#if PIKOO_LIVE_VIDEO
+  if (i==4) keys="xw<>";
+#endif
   std::snprintf(v.buttons.data(), v.buttons.size(), "%s", keys);
   VoiceWave wave;
   wave.update(v, .84f, 600000);
@@ -246,6 +254,13 @@ int main(int argc, char **argv) {
                      "10   思考中",
                      "11   正在说",
                      "12   网络异常"};
+#if PIKOO_LIVE_VIDEO
+  s[0]="01   通话取景  /  白圈或 K3 存卡";
+  s[1]="02   相册复核  /  对勾或 K3 识图";
+  s[3]="04   记忆回执  /  点喇叭听讲解";
+  s[4]="05   待机长按 K3 进入作品库";
+  s[5]="06   查看原图  /  点眼睛复核";
+#endif
   const char *steps[] = {"01   连接服务", "02   上传照片", "03   等待识别"};
   for (int j = 0; j < (progress ? 3 : 12); j++) {
     int x = 23 + 347 * (j % 3), y = 45 + 232 * (j / 3);

@@ -2,6 +2,8 @@
 
 **English** · [简体中文](usb.zh-CN.md) · [Documentation](README.md) · [Firmware](firmware.md) · [Data flow](../SECURITY.md)
 
+> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+
 Use the repository root and replace `PORT` with one board's data port. One monitor owns a port at a time. A registered monitor queues requests. Check its output for the actual receipt. Sending a command alone does not establish success.
 
 ```sh

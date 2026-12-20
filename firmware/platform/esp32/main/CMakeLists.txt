@@ -59,7 +59,7 @@ endif()
 set(extension_dependencies "")
 if(PIKOO_LIVE_VIDEO)
   list(APPEND PIKOO_MAIN_SRCS "live_media_check.cpp" "proxy_ice.cpp")
-  list(APPEND extension_dependencies espressif__esp_peer espressif__esp_audio_codec espressif__esp_h264)
+  list(APPEND extension_dependencies espressif__esp_peer espressif__esp_h264)
 endif()
 if("$ENV{PIKOO_DEP_AUDIO}" STREQUAL "1")
   list(APPEND extension_dependencies esp_driver_i2s)
@@ -96,6 +96,7 @@ if(PIKOO_LIVE_VIDEO)
   idf_component_get_property(peer_dir espressif__esp_peer COMPONENT_DIR)
   target_include_directories(${COMPONENT_LIB} PRIVATE "${peer_dir}/src/transport")
   target_link_options(${COMPONENT_LIB} INTERFACE
+      "-Wl,--wrap=dtls_srtp_read" "-Wl,--wrap=dtls_srtp_write"
       "-Wl,--wrap=udp_get_local_address" "-Wl,--wrap=udp_socket_sendto"
       "-Wl,--wrap=esp_netif_get_default_netif")
 endif()

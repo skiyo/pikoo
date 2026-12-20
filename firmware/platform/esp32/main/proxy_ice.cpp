@@ -32,6 +32,31 @@ IcePipe::~IcePipe() {
   if (selected==this) selected=nullptr;
 }
 
+// Observe framing only at the SCTP interface of the selected ICE TCP
+// peer. The normal DTLS implementation owns authentication and transport.
+// The selected peer is pumped and destroyed on this thread only.
+extern "C" int __real_dtls_srtp_write(void*,const uint8_t*,size_t);
+extern "C" int __real_dtls_srtp_read(void*,uint8_t*,size_t);
+extern "C" int __wrap_dtls_srtp_write(void *h,const uint8_t *p,size_t n) {
+  const int r=__real_dtls_srtp_write(h,p,n);
+  if (selected && h && n && r>0 && size_t(r)==n) {
+    if (!selected->association && n>=32 && p[12]==1) selected->association=h;
+    if (h==selected->association) selected->receipts.sent(p,n);
+  }
+  return r;
+}
+extern "C" int __wrap_dtls_srtp_read(void *h,uint8_t *p,size_t n) {
+  const int r=__real_dtls_srtp_read(h,p,n);
+  if (selected && h && h==selected->association && r>0 && size_t(r)<=n)
+    selected->receipts.received(p,r);
+  return r;
+}
+void IcePipe::flush_receipt() {
+  uint8_t ack[SctpReceipts::size]{};
+  if (association && !failed && receipts.ack(ack) &&
+      __real_dtls_srtp_write(association,ack,sizeof(ack))!=int(sizeof(ack))) failed=true;
+}
+
 // esp_peer 1.5.8 defines these as weak transport hooks. Never listen, look up
 // an address, or open an unproxied socket. The active ICE TCP port is 9.
 // The caller must authenticate the SDP before pinning one passive candidate.
@@ -80,6 +105,8 @@ int tcp_connections_send_to(tcp_connections_handle_t h,esp_peer_addr_t *addr,
     if (n<=0) { p->error=n; p->failed=true; return -1; }
     pos+=n;
   }
+  if (data[0]<4) ++p->stun_tx;
+  else if (data[0]>=20 && data[0]<=63) ++p->dtls_tx;
   ++p->sent;
   return len;
 }
@@ -99,6 +126,8 @@ int tcp_connections_recv_from(tcp_connections_handle_t h,esp_peer_addr_t *addr,
   if (n<0) p->failed=true;
   if (n<=0) return n;
   *addr=p->remote;
+  if (data[0]<4) ++p->stun_rx;
+  else if (data[0]>=20 && data[0]<=63) ++p->dtls_rx;
   ++p->received;
   return n;
 }

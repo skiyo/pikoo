@@ -2,6 +2,8 @@
 
 **English** | [简体中文](SECURITY.zh-CN.md) · [Documentation](docs/README.md)
 
+> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](docs/camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+
 ## Before the first family conversation
 
 An adult chooses the providers in [device configuration](docs/configuration.md). Show everyone the microphone controls on [DualEye](docs/dualeye.md) or [Audio Board](docs/audio-board.md). Try a made-up word on a card before using [photo review](docs/camera.md).

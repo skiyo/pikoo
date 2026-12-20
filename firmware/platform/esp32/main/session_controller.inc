@@ -230,8 +230,12 @@ void session_task(void *) {
       history.note(check_at,"display_recovered");
       signal_display();
 #if PIKOO_HAS_CAMERA
+#if PIKOO_LIVE_VIDEO
+      panel_recovery.reopen=false;
+#else
       if (panel_recovery.reopen.exchange(false) && photo_flow.stage()==PhotoStage::Idle)
         open_viewfinder(check_at);
+#endif
 #endif
     } else if (panel_recovery.state==PanelRecovery::Fault &&
                panel_health==Health::Recovering) {
@@ -345,7 +349,17 @@ void session_task(void *) {
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
 #if PIKOO_LIBRARY
+#if PIKOO_LIVE_VIDEO
+      if (wake.source==Source::K1 && photo_flow.stage()==PhotoStage::Sending) {
+        reset_photo();
+        shelf_request=true;
+      } else if (wake.source==Source::K1 && !video_requested && camera_active) {
+        reset_photo();
+        conversation_press(now(),wake);
+      } else if (shelf_open) {
+#else
       if (shelf_open && !album_open) {
+#endif
         const bool reading = reader_pending();
         close_library();
         round_standby();
@@ -359,6 +373,9 @@ void session_task(void *) {
         round_connect(RoundPrompt::Ringback, now(), wake);
     }
 #if PIKOO_HAS_CAMERA
+#if PIKOO_LIVE_VIDEO
+    lens_tick(now());
+#endif
     tick_photo(now(), disconnected);
 #else
     if (photo_press.exchange(false)) {
@@ -421,7 +438,11 @@ void session_task(void *) {
 #endif
     if (start_live && active && !net_down && !overflow) {
 #if PIKOO_HAS_CAMERA
-      const bool photo_controls = photo_screen_ready();
+#if PIKOO_LIVE_VIDEO
+      constexpr bool photo_controls=false;
+#else
+      const bool photo_controls=photo_screen_ready();
+#endif
 #else
       constexpr bool photo_controls = false;
 #endif
@@ -499,6 +520,19 @@ void session_task(void *) {
           receive_max_us = std::max(receive_max_us.load(),
                                     uint32_t(esp_timer_get_time() - started));
         });
+#if PIKOO_LIVE_VIDEO
+    for (int i=0;i<6 && rtc_enabled && session.ready && !net_down;++i) {
+      std::vector<int16_t> pcm;
+      {
+        std::lock_guard<std::mutex> lock(in_mutex);
+        if (rtc_audio.empty()) break;
+        pcm=std::move(rtc_audio.front());
+        rtc_audio.pop_front();
+        pikoo::live_media::stats.rx_pending=rtc_audio.size();
+      }
+      play_local_pcm(pcm.data(),pcm.size()*2);
+    }
+#endif
     if (playback_activity.consume()) session.last_activity = now();
     session.last_activity = std::max(session.last_activity, speech_at.load());
     if (session.ready && uploading && !net_down

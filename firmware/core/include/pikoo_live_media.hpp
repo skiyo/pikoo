@@ -14,9 +14,25 @@ struct Preview {
   unsigned width, height;
 };
 
+// Compact the private encoder copy in place. Pixel centres are sampled at
+// a 7:4 ratio in both axes. Each output byte lands at or behind its source byte.
+inline bool reduce_for_call(uint8_t *p,size_t bytes) {
+  if (!p || bytes!=224*168*2) return false;
+  for (unsigned y=0;y<96;++y) {
+    auto row=p+((14*y+7)/8)*448;
+    auto dst=p+y*256;
+    for (unsigned x=0;x<128;++x) {
+      auto src=row+((14*x+7)/8)*2;
+      dst[2*x]=src[0];
+      dst[2*x+1]=src[1];
+    }
+  }
+  return true;
+}
+
 inline bool i420(const Preview &in, uint8_t *out, size_t capacity) {
   const unsigned w = in.width, h = in.height;
-  if (!in.pixels || !out || !((w == 224 && h == 168) || (w == 320 && h == 240)) ||
+  if (!in.pixels || !out || !((w == 128 && h == 96) || (w == 224 && h == 168) || (w == 320 && h == 240)) ||
       in.stride < w * 2 || in.stride > in.bytes / h || capacity < w*h*3/2)
     return false;
   auto u = out + w*h;
@@ -60,6 +76,23 @@ inline bool independent(const uint8_t *p, size_t n) {
   }
   return false;
 }
+
+// The session samples independent idle pulses. Missing one scheduling
+// window only slows preview. Prolonged starvation revokes video ahead of
+// the 10 second task watchdog, without changing its configuration.
+struct IdlePressure {
+  uint64_t last[2]{};
+  uint64_t ease_until=0;
+  void start(uint64_t t) { last[0]=last[1]=t; ease_until=0; }
+  unsigned sample(uint64_t now,bool core0,bool core1) {
+    if (core0 || now<last[0]) last[0]=now;
+    if (core1 || now<last[1]) last[1]=now;
+    uint64_t lag=now-(last[0]<last[1]?last[0]:last[1]);
+    if (lag>=600) ease_until=now+250;
+    if (lag>=3500) return 2;
+    return now<ease_until ? 1 : 0;
+  }
+};
 
 // Only the session owner grants camera access. Queue entries carry a copy of
 // these numbers and must be checked again on submission to the transport.

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_live_media.hpp"
+#include "pikoo_sctp_receipts.hpp"
 #include "pikoo_live_sdp.hpp"
 #include "pikoo_ice_packet.hpp"
+#include "pikoo_pcmu.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -38,7 +40,117 @@ static void raster(unsigned w, unsigned h) {
   assert(!i420(image,out.data(),out.size()));
 }
 
+static void receipts() {
+  using R=SctpReceipts;
+  R rx;
+  uint8_t packet[36]{}, ack[R::size]{};
+  R::put(packet,0x12345678);
+  R::put(packet+12,0x01000014);
+  R::put(packet+16,0x345);
+  rx.sent(packet,32);
+  R::put(packet,0x56781234);
+  R::put(packet+4,0x345);
+  R::put(packet+12,0x02000014);
+  R::put(packet+16,0x567);
+  R::put(packet+28,0xfffffffe);
+  R::put(packet+8,R::checksum(packet,32));
+  rx.received(packet,32);
+  R::put(packet,0x12345678);
+  R::put(packet+4,0x567);
+  R::put(packet+12,0x0a000004);
+  rx.sent(packet,16);
+  R::put(packet,0x56781234);
+  R::put(packet+4,0x345);
+  auto message=[&](uint32_t seq,uint32_t flags,uint32_t protocol=51) {
+    R::put(packet+12,(flags<<16)|20);
+    R::put(packet+16,seq);
+    R::put(packet+20,0x00010000);
+    R::put(packet+24,protocol);
+    R::put(packet+8,R::checksum(packet,32));
+    rx.received(packet,32);
+  };
+  message(0xfffffffe,3,50);
+  assert(!rx.ack(ack));
+  rx.delivered(1,false);
+  assert(rx.ack(ack) && R::get(ack+16)==0xfffffffe && R::get(ack)==0x12345678);
+  assert(R::get(ack+4)==0x567 && R::get(ack+8)==R::checksum(ack,sizeof(ack)));
+  assert(!rx.ack(ack));
+  message(0,1);
+  rx.delivered(1,true);
+  assert(!rx.ack(ack)); // missing first fragment
+  message(0xffffffff,2);
+  rx.delivered(1,true);
+  // The first fragment must advance the transport window even if the
+  // sender refuses to send the last fragment before receiving this SACK.
+  assert(rx.ack(ack) && R::get(ack+16)==0xffffffff);
+  message(0xffffffff,2);
+  assert(rx.ack(ack) && R::get(ack+16)==0xffffffff);
+  message(0,1);
+  rx.delivered(2,true);
+  assert(!rx.ack(ack)); // another stream
+  rx.delivered(1,true);
+  assert(rx.ack(ack) && !R::get(ack+16));
+  message(0,1);
+  assert(rx.ack(ack) && !R::get(ack+16)); // repeat receipt on retransmission
+  packet[28]^=1;
+  rx.received(packet,32);
+  assert(!rx.ack(ack) && rx.invalid==1);
+  uint8_t bundled[52]{};
+  message(1,3);
+  std::copy(packet,packet+32,bundled);
+  std::copy(packet+12,packet+32,bundled+32);
+  R::put(bundled+36,2);
+  R::put(bundled+8,R::checksum(bundled,sizeof(bundled)));
+  rx.received(bundled,sizeof(bundled));
+  rx.delivered(1,true);
+  assert(rx.ack(ack) && R::get(ack+16)==1);
+  rx.delivered(1,true);
+  assert(rx.ack(ack) && R::get(ack+16)==2);
+  message(3,3);
+  rx.delivered(1,true);
+  rx.sent(ack,sizeof(ack));
+  assert(!rx.ack(ack)); // native peer took over
+}
+
 int main() {
+  receipts();
+  IdlePressure cpu;
+  cpu.start(100);
+  assert(!cpu.sample(699,true,false));
+  assert(cpu.sample(700,true,false)==1);
+  assert(cpu.sample(800,true,true)==1);
+  assert(!cpu.sample(951,true,true));
+  assert(cpu.sample(4451,false,true)==2);
+  assert(cpu.sample(4452,true,true)==1);
+  assert(!cpu.sample(4800,true,true));
+  assert(Pcmu::encode(0)==0xff && Pcmu::decode(0x7f)==0);
+  assert(Pcmu::encode(-32768)==0 && Pcmu::encode(32767)==0x80);
+  assert(Pcmu::decode(0)==-32124 && Pcmu::decode(0x80)==32124);
+  for (int k=0;k<256;++k)
+    if (k!=127) assert(Pcmu::encode(Pcmu::decode(k))==k);
+  for (int k=-32768;k<32768;++k) {
+    const int error=int(Pcmu::decode(Pcmu::encode(k)))-k;
+    assert(error>=-644 && error<=644);
+  }
+  {
+    Pcmu encoder,stream;
+    std::array<int16_t,640> pcm{};
+    std::array<uint8_t,320> wire{},halves{};
+    std::array<int16_t,960> out{};
+    for (size_t i=0;i<pcm.size();++i) pcm[i]=i%2 ? 20000 : -20000;
+    assert(!encoder.pack(pcm.data(),639,wire.data(),320));
+    assert(!encoder.pack(pcm.data(),640,wire.data(),319));
+    assert(encoder.pack(pcm.data(),640,wire.data(),320));
+    assert(stream.pack(pcm.data(),320,halves.data(),160));
+    assert(stream.pack(pcm.data()+320,320,halves.data()+160,160));
+    assert(halves==wire);
+    assert(stream.unpack(wire.data(),320,out.data(),959,24000)==0);
+    assert(stream.unpack(wire.data(),320,out.data(),960,24000)==960);
+    assert(stream.unpack(wire.data(),320,out.data(),640,16000)==640);
+    assert(out[639]<100 && out[639]>-100);
+  }
+  assert(inspect("m=audio 9 UDP/TLS/RTP/SAVPF 0\na=rtpmap:0 PCMU/8000",true).pcmu);
+  assert(!inspect("m=audio 0 UDP/TLS/RTP/SAVPF 0\na=rtpmap:0 PCMU/8000",true).pcmu);
   for (int chunk=1;chunk<=8;++chunk) {
     const uint8_t stream[]={0,0,0,3,1,2,3,0,1,4,255,255};
     int pos=0, polls=0;
@@ -59,6 +171,36 @@ int main() {
     assert(packet()==3 && out[0]==1 && out[2]==3);
     assert(packet()==1 && out[0]==4);
     assert(packet()==-1 && packet()==-1);
+  }
+  {
+    PacketReader reader;
+    uint8_t out[PacketReader::limit]{};
+    int reads=0;
+    auto batch=[&](uint8_t *dst,int space) {
+      assert(++reads==1 && space>=9);
+      const uint8_t both[]={0,2,11,12,0,0,0,1,13};
+      std::copy_n(both,sizeof both,dst);
+      return int(sizeof both);
+    };
+    assert(reader.next(out,sizeof out,batch)==2 && out[1]==12);
+    assert(reader.next(out,sizeof out,batch)==1 && out[0]==13);
+    assert(reads==1);
+    // Exercise an incomplete tail followed by a full-size packet.
+    int part=0;
+    auto tail=[&](uint8_t *dst,int space) {
+      if (!part++) {
+        const uint8_t first[]={0,1,99,16};
+        std::copy_n(first,sizeof first,dst);
+        return int(sizeof first);
+      }
+      assert(space==PacketReader::limit+1);
+      dst[0]=0;
+      std::fill_n(dst+1,space-1,77);
+      return space;
+    };
+    assert(reader.next(out,sizeof out,tail)==1 && out[0]==99);
+    assert(reader.next(out,sizeof out,tail)==PacketReader::limit);
+    assert(out[0]==77 && out[sizeof out-1]==77);
   }
   const std::string_view answer =
       "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
@@ -100,6 +242,20 @@ int main() {
   assert(!inspect(answer,false).media());
   assert(!inspect("m=video 0 RTP/SAVPF 10\na=rtpmap:10 H264/90000",true).h264);
   assert(!inspect("m=video 9 RTP/SAVPF 10\na=rtpmap:10 H264/90000\na=sendonly",true).h264);
+  raster(128,96);
+  {
+    std::vector<uint8_t> copy(224*168*2);
+    for (unsigned i=0;i<copy.size();++i) copy[i]=uint8_t(i*31);
+    const auto original=copy;
+    assert(!reduce_for_call(nullptr,copy.size()));
+    assert(!reduce_for_call(copy.data(),copy.size()-1));
+    assert(reduce_for_call(copy.data(),copy.size()));
+    for (unsigned y=0;y<96;++y) for (unsigned x=0;x<128;++x) {
+      const auto src=(unsigned((y+0.5)*168/96)*224+unsigned((x+0.5)*224/128))*2;
+      for (unsigned b:{0,1}) assert(copy[(128*y+x)*2+b]==original[src+b]);
+    }
+    for (unsigned i=128*96*2;i<copy.size();++i) assert(copy[i]==original[i]);
+  }
   raster(224,168);
   raster(320,240);
   uint8_t packet[]={0,0,0,1,0x67,12,0,0,1,0x68,33,0,0,0,1,0x65,43};

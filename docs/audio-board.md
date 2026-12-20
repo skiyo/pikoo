@@ -2,6 +2,8 @@
 
 **English** | [简体中文](audio-board.zh-CN.md) · [Documentation](README.md)
 
+> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+
 Use this board for a [reading activity](agent.md) or a voice session. K1 controls Live, K2 controls the camera and K3 confirms a single action. The [`camera_companion` profile](../firmware/boards/waveshare-audio-v1.1.json) pairs an OV5640 with the 1.47-inch SKU 30499 rear touch display. It uses [`camera`](../firmware/plugins/camera/SKILL.md), [`display`](../firmware/plugins/display/SKILL.md) and [`touch`](../firmware/plugins/touch/SKILL.md) for local review. A card is optional.
 
 [Check wiring](hardware.md) → [Install the matching firmware](getting-started.md) → [Try a photo without sending](camera.md)

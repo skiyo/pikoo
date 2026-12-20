@@ -139,6 +139,12 @@ void end_socket() {
     body.cancel();
   }
   const auto stopping_at = esp_timer_get_time();
+#if PIKOO_LIVE_VIDEO
+  const bool closing_peer=rtc_enabled;
+  if (closing_peer) pikoo::live_media::cancel();
+#else
+  constexpr bool closing_peer=false;
+#endif
   tx_enabled = false;
   ws_established = false;
 #if PIKOO_HAS_CAMERA
@@ -158,7 +164,7 @@ void end_socket() {
   continuous_audio = false;
   live_stream.clear(live_stream.epoch + 1);
   clear_audio(false);
-  if (!close_on_sender && (ws || tls_transport || websocket_transport)) {
+  if (!close_on_sender && (closing_peer || ws || tls_transport || websocket_transport)) {
     close_started_us = stopping_at;
 #if PIKOO_CAMERA_COMPANION
     graceful_close = network_ready() && !net_down;
@@ -187,6 +193,10 @@ void end_socket() {
   {
     std::lock_guard<std::mutex> l(in_mutex);
     incoming.clear();
+#if PIKOO_LIVE_VIDEO
+    rtc_audio.clear();
+    pikoo::live_media::stats.rx_pending=0;
+#endif
   }
   {
     std::lock_guard<std::mutex> l(play_mutex);
@@ -318,6 +328,19 @@ void begin(bool replace_socket = true) {
   awake = true;
   connecting_at = now();
   ++reconnect_count;
+#if PIKOO_LIVE_VIDEO
+  if (video_requested && !agent_config.network.proxy_url.empty() &&
+      agent_config.live.model=="gpt-live-1.2" &&
+      (agent_config.live.url=="wss://api.openai.com/v1/live/sessions" ||
+       agent_config.live.url=="wss://api.openai.com/v1/live")) {
+    pikoo::live_media::arm();
+    rtc_enabled=true;
+    tx_enabled=true;
+    net_open_at=now();
+    history.note(now(),"rtc_offer");
+    return;
+  }
+#endif
   ws_uri = agent_config.live.url;
   headers =
       agent_config.live.api_key.empty()

@@ -373,6 +373,13 @@ void select_signed_picture() {
   if (!library.full || !library.full->jpeg || !photo_screen_ready() ||
       !confirm_module() || !photo_flow.review_existing(now()))
     return;
+#if PIKOO_LIVE_VIDEO
+  if (!library.card || library.card!=current_card() || library.selected.seal.empty()) {
+    photo_flow.clear();
+    return;
+  }
+  const auto source_card=library.card;
+#endif
   auto image = library.full;
   const auto file = library.selected;
   auto memory = library.selected_memory;
@@ -385,6 +392,9 @@ void select_signed_picture() {
   begin_record(photo_flow.photo());
   if (!memory.id.empty())
     current_record.entry = std::move(memory);
+#if PIKOO_LIVE_VIDEO
+  current_record.card=source_card;
+#endif
   current_record.entry.file_id = file.id;
   current_record.entry.file_seal = file.seal;
   if (current_record.entry.id.empty())
@@ -448,7 +458,11 @@ void library_result(MediaJob &job) {
         library.tiles[slot])
       open_slot(slot);
     else {
+#if PIKOO_LIVE_VIDEO
+      std::string keys = "xw<>";
+#else
       std::string keys = "cw<>";
+#endif
       if (!library.index)
         keys[2] = ' ';
       if (library.index + 4 >= library.total)
@@ -549,7 +563,12 @@ void library_tick(uint64_t at) {
   char c = char(event & 255);
   if (!library_gate(uint32_t(event >> 8)))
     c = 0;
-  if ((!album_open && at >= library.until) || !display_ready ||
+#if PIKOO_LIVE_VIDEO
+  const bool expired=!reader_pending() && at>=library.until;
+#else
+  const bool expired=!album_open && at>=library.until;
+#endif
+  if (expired || !display_ready ||
       !display_enabled || !touch_ready || !module_seen || local_wake_test() ||
       (library.card && library.card != current_card())) {
     bool reading = reader_pending();
@@ -601,9 +620,14 @@ void library_tick(uint64_t at) {
       return;
     }
     if (library.page == Page::Grid) {
+#if PIKOO_LIVE_VIDEO
+      if (c=='x') {
+        close_library();
+#else
       if (c == 'c') {
         close_library();
         open_viewfinder(at);
+#endif
       } else if (c >= '1' && c <= '4')
         open_slot(c - '1');
       else if ((c == '<' && library.index >= 4) ||
@@ -776,7 +800,18 @@ void media_tick() {
       printf("PIKOO_FILES %s\n", pikoo::json(result.get()).c_str());
 #if PIKOO_HAS_CAMERA
     } else if (job.kind == MediaJob::Photo) {
+#if PIKOO_LIVE_VIDEO
+      if (still_busy && job.token==still_busy) {
+        still_busy=0;
+        const bool saved=job.ok && job.generation==current_card();
+        photo_disk=saved ? Mark::Good : Mark::Failed;
+        history.note(now(),saved ? "still_saved":"still_failed",job.token);
+        if (!saved) rgb_failure();
+        signal_display();
+      }
+#else
       saved_original(job);
+#endif
 #endif
 #if PIKOO_LIBRARY
     } else

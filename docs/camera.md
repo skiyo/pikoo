@@ -2,6 +2,8 @@
 
 **English** | [简体中文](camera.zh-CN.md) · [Documentation](README.md)
 
+> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+
 **Try an offline shot first.** From standby, hold K2 for a second. Frame a card with no personal details and tap the white circle on the right. Check the still after lifting your finger. Hold K2 to discard and close. No network or card is required.
 
 [Hardware requirements](audio-board.md) · [Service setup](configuration.md#pick-the-services-for-a-task) · [How voice and vision cooperate](parallel-vision.md)
@@ -85,13 +87,26 @@ Taking a photo reconfigures the sensor. Capture tries 1024 × 768 and can fall b
 
 ## Live 1.2 transport experiment
 
-Only the Audio Board test profile includes this experiment. Build with `bash tools/build-device.sh --board waveshare-audio-v1.1 --live-video`. The regular firmware retains the controls and photo review above. This profile keeps the regular audio path available. It links Espressif's peer, Opus and H.264 components, and drops unused ESP-DL operators for the existing speech front end. Check the operator requirements again before enabling a neural speech front end.
+**Development only.** Use a non-private test scene. Keep the regular image available for rollback. A local image on the panel does not prove that a remote model received a frame.
+
+| Action | Experimental Audio Board |
+|---|---|
+| Hold K1 for one second | Dial with a local preview. Live can receive images before the greeting finishes. Real audio upload waits for the greeting to drain. Hold again to cancel or hang up. |
+| Hold K2 during the call | Toggle the negotiated video uplink. Standby K2 has no action. The service may retain earlier frames in the current conversation. |
+| Tap the white circle or short press K3 | Save an HD still on an authorized card. No separate HD upload or photo memory. Live may still see the surrounding preview. |
+| Hold K3 in standby | Open local photos and works. Select a photo, tap the eye and review for at least 600 ms. A fresh checkmark tap or K3 submits this file for paid analysis. The star follows a memory receipt. Tap the speaker to request paid narration. |
+
+The video path samples a visible 224 × 168 preview at a target of 1 FPS and reduces its own copy to 128 × 96 before H.264 encoding. This preserves the original local preview and HD still. The local target remains 15 FPS. Small text and fast motion may be missed. A single encoder slot prevents a backlog. It rejects captures older than 500 ms, drops encoded images at 750 ms and pauses video after three consecutive expirations. Audio pressure can pause video earlier. If either CPU reports no idle cycles for 600 ms, the camera worker yields additional time. At 3.5 seconds the device suspends video. The task watchdog remains enabled. After overload the sender may try once after five healthy seconds if it shared a frame. A manual stop cancels recovery. USB voice wake and reading do not select a video call. The proxy must permit both the API and the authenticated ICE media candidate. A successful HTTP CONNECT can still precede a route rejection. Check a completed ICE exchange. The optional esp_peer 1.5.8 adapter acknowledges contiguous SCTP fragments on the selected TCP path when native receipts are absent. An SCTP receipt cannot substitute for the application's final event. Revalidate fragmentation and peer callbacks when upgrading the library. Before starting a call, missing video configuration selects ordinary voice. Never start another paid session on an uncertain result.
+
+Inspect `status` for `rtc_started`, `rtc_closed`, `rtc_tx`, `rtc_rx`, `rtc_max_gap_ms`, `rtc_frames`, `rtc_drop` and `rtc_encode_us`. Counts are local. A missing close receipt leaves final usage unconfirmed. Inspect `session trace` for `rtc_load` (0 normal, 1 slower preview, 2 video budget exhausted), `rtc_voice_only`, `rtc_camera_off`, `rtc_retry`, `still_saved` and `still_failed`. An upload queue overflow, display stall or unexpected share blocks release.
+
+Only the Audio Board test profile includes this experiment. Build with `bash tools/build-device.sh --board waveshare-audio-v1.1 --live-video`. The regular firmware retains the controls and photo review above. This profile keeps the regular audio path available. It links Espressif's peer and H.264 components, and drops unused ESP-DL operators for the existing speech front end. The experimental call uses 40 ms of 8 kHz mono PCMU per audio packet to reduce CPU load. This narrows speech bandwidth. Evaluate echo and intelligibility before deployment. Check the operator requirements again before enabling a neural speech front end.
 
 Mute the board over USB and leave it in standby with the camera closed. Use a serial terminal. A physical key, `mute` or `end` requests cancellation. Connection timeouts still apply. None of the tests reads the camera, microphone, album or conversation history.
 
 | USB command | Scope | Evidence |
 |---|---|---|
-| `video check` | Local loopback only. Wi-Fi stays off. | Two peers exchange synthetic Opus packets and 4 KiB ordered messages. A software decoder checks eight bars after H.264 transport, including a stop and resume. Compare TX, RX and timestamps. The first RTP packet may be lost during startup. |
+| `video check` | Local loopback only. Wi-Fi stays off. | Two peers exchange synthetic PCMU packets and 4 KiB ordered messages. A software decoder checks eight bars after H.264 transport, including a stop and resume. Compare TX, RX and timestamps. The first RTP packet may be lost during startup. |
 | `video route` | Uses the configured HTTPS proxy and API key to request a [Live preconnection](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live). | Checks SDP and a TCP tunnel without applying the answer. HTTP 201 and CONNECT 200 alone establish no media delivery. |
 | `video link` | **May incur Live charges.** Activates one synthetic connection using the existing proxy after the loopback check. | Looks for an opened data channel, `session.started`, a control receipt, decodable sound, a description of the synthetic picture and `session.closed`. |
 

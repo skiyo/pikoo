@@ -15,31 +15,35 @@ class PacketReader {
   int next(uint8_t *out, int room, Read read) {
     if (failed_ || !out || room<=0) return -1;
     for (int n=0;n<4;n++) {
-      const int missing=need_-used_;
+      if (used_-head_>=2) {
+        auto start=bytes_+head_;
+        const int length=(int(start[0])<<8)|start[1];
+        if (length>limit || length>room) return fail();
+        if (used_-head_>=length+2) {
+          head_+=length+2;
+          if (!length) continue;
+          memcpy(out,start+2,length);
+          return length;
+        }
+      }
+      // Read a TLS record once, including coalesced packets. Retain a
+      // partial header or payload across a nonblocking poll.
+      if (head_) {
+        used_-=head_;
+        if (used_) memmove(bytes_,bytes_+head_,used_);
+        head_=0;
+      }
+      const int missing=int(sizeof(bytes_))-used_;
       int got=read(bytes_+used_,missing);
       if (got==0) return 0;
       if (got<0 || got>missing) return fail();
       used_+=got;
-      if (used_!=need_) continue;
-      if (need_==2) {
-        int length=(int(bytes_[0])<<8)|bytes_[1];
-        if (!length) { used_=0; continue; }
-        if (length>limit) return fail();
-        need_+=length;
-        continue;
-      }
-      int size=need_-2;
-      if (size>room) return fail();
-      memcpy(out,bytes_+2,size);
-      used_=0;
-      need_=2;
-      return size;
     }
     return 0;
   }
  private:
   int fail() { failed_=true; return -1; }
-  int used_=0,need_=2;
+  int head_=0,used_=0;
   uint8_t bytes_[limit+2];
   bool failed_=false;
 };

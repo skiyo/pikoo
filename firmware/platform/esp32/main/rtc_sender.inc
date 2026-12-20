@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+#if PIKOO_LIVE_VIDEO
+// Session owns all state transitions. The sender is the only consumer of
+// the capture and control queues both before and after transport selection.
+void release_peer_budget() { governor.release(Governor::Live); }
+bool rtc_valid(uint32_t id) {
+  return id==connection_epoch && rtc_enabled && tx_enabled && !net_down &&
+      !overflow && !muted && !voice_exit && !stop_request && !local_wake_test();
+}
+bool rtc_allowed(uint32_t id,uint32_t epoch) {
+  return rtc_valid(id) && uploading && voice_connected && stream_epoch==epoch;
+}
+bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
+  if (!rtc_valid(id) || lens_toggle || pikoo::live_media::stats.rx_pending>=4 ||
+      !voice_connected || !camera_preview ||
+      !display_ready || !module_seen || !camera_enabled || screen_sleep ||
+      !board::lcd147::screen_visible() || uxQueueMessagesWaiting(upload_queue)>2) return false;
+  return pikoo::live_media::publish_preview(handle,pts,rtc_lens.load());
+}
+void run_call(ControlMessage first) {
+  using namespace pikoo::live_media;
+  static Upload microphone{};
+  Call call{
+      agent_config.audio_rate,first.connection,rtc_valid,
+      [](uint32_t id,std::string message) {
+        std::lock_guard<std::mutex> lock(in_mutex);
+        if (!rtc_valid(id)) return true;
+        health.live_rx.beat(now());
+        if (incoming.size()>=32) return false;
+        incoming.push_back(std::move(message));
+        signal_session();
+        return true;
+      },
+      [](uint32_t id,const int16_t *data,unsigned n) {
+        std::lock_guard<std::mutex> lock(in_mutex);
+        if (!rtc_valid(id)) return true;
+        health.live_rx.beat(now());
+        if (rtc_audio.size()>=48 || n>1920) return false;
+        rtc_audio.emplace_back(data,data+n);
+        stats.rx_pending=rtc_audio.size();
+        if (rtc_audio.size()>stats.rx_peak) stats.rx_peak=rtc_audio.size();
+        signal_session();
+        return true;
+      },
+      [](uint32_t id,std::string &out) {
+        std::lock_guard<std::mutex> lock(tx_mutex);
+        if (control_queue.empty() || !rtc_valid(id)) return false;
+        auto next=std::move(control_queue.front());
+        control_queue.pop_front();
+        if (next.connection!=id || next.start ||
+            (next.selection && next.selection!=selection_epoch) ||
+            (next.observation && next.observation!=observation_allowed)) return false;
+        if (next.greeting) history.greeting(now(),false);
+        out=std::move(next.json);
+        return true;
+      },
+      [](uint32_t id,int16_t *out)->uint32_t {
+        health.sender.beat(now());
+        if (!rtc_valid(id) || !uploading) return 0;
+        if (xQueueReceive(upload_queue,&microphone,0)!=pdTRUE) return 0;
+        if (microphone.count!=640 || !rtc_allowed(id,microphone.epoch)) {
+          return 0;
+        }
+        memcpy(out,microphone.pcm,1280);
+        return microphone.epoch;
+      },
+      rtc_allowed,[](unsigned samples){ ++upload_count; uploaded_samples+=samples; },rtc_frame
+  };
+  health.sender.park();
+  const auto result=pikoo::live_media::connect(agent_config,std::move(first.json),call);
+  health.sender.beat(now());
+  mbedtls_platform_zeroize(&microphone,sizeof(microphone));
+  if (rtc_valid(call.id)) {
+    history.finish(now(),result);
+    net_down=true;
+  }
+  signal_session();
+}
+#endif

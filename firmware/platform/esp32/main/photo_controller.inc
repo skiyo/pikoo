@@ -84,7 +84,9 @@ bool photo_screen_ready() {
 void fail_photo_capture() {
   reset_photo();
 #if PIKOO_LIBRARY
+#if !PIKOO_LIVE_VIDEO
   if (module_seen && display_ready && touch_ready) shelf_request = true;
+#endif
 #endif
   camera_button_feedback_until = now() + 2200;
   rgb_failure();
@@ -107,7 +109,7 @@ void open_viewfinder(uint64_t at) {
   }
 #endif
   if (!photo_screen_ready()) {
-#if PIKOO_LIBRARY
+#if PIKOO_LIBRARY && !PIKOO_LIVE_VIDEO
     if (module_seen && display_ready && touch_ready) shelf_request = true;
 #endif
     camera_button_feedback_until = at + 2200;
@@ -155,9 +157,27 @@ void open_viewfinder(uint64_t at) {
   history.note(at, "camera_preview");
 }
 
+#include "video_lens.inc"
 void take_photo(uint64_t at) {
+#if PIKOO_LIVE_VIDEO
+  if (!video_requested || !voice_connected || !rtc_lens || muted || voice_exit ||
+      lens_toggle || !share.sendable(share.permit()) || still_busy) return;
+  if (!files_allowed || !current_card()) {
+    check_media();
+    photo_disk=Mark::Failed;
+    rgb_failure();
+    return;
+  }
+#endif
   if (!preview_ready(at) || !board::lcd147::screen_visible() ||
       !photo_flow.capture(0, at)) return;
+#if PIKOO_LIVE_VIDEO
+  share.pause_still(share.permit());
+  rtc_lens=0;
+  pikoo::live_media::allow_preview(0);
+  still_card=current_card();
+  photo_disk=Mark::Busy;
+#endif
   publish_photo();
   history.note(at, "camera_capture", photo_flow.photo());
   pikoo::camera::snap(photo_flow.photo());
@@ -189,6 +209,11 @@ void send_photo(uint32_t revision, uint64_t at) {
 #if PIKOO_DRIVER_JD9853
   if (!fully_lit(at))
     return;
+#endif
+#if PIKOO_LIVE_VIDEO
+  if (video_requested || muted || active || current_record.disk!=Mark::Good ||
+      !current_record.entry.file_id || current_record.entry.file_seal.empty() ||
+      !current_record.card || current_record.card!=current_card()) return;
 #endif
   const auto displayed = photo_flow.photo();
   const auto current = photo_snapshot();
@@ -227,12 +252,16 @@ void send_photo(uint32_t revision, uint64_t at) {
   vision_stage = VisionStage::WaitingNetwork;
   cancel_summary();
   vision_radio = true;
+#if PIKOO_LIVE_VIDEO
+  photo_voice.hangup();
+#else
   const auto phase = round_policy.phase();
   photo_voice.blocked = false; // Each new local confirmation owns a new request.
   photo_voice.confirm((phase == RoundPhase::Standby || phase == RoundPhase::Offline) &&
                       !muted && !voice_exit && audio_enabled && audio_ready &&
                       !agent_config.live.url.empty());
   if (phase == RoundPhase::Chat && voice_connected) ++vision_reuse;
+#endif
   publish_photo(current.image);
   history.note(at, "vision_confirm", photo_flow.request());
   set_round_network(session_radio);
@@ -341,7 +370,11 @@ void tick_photo_voice(uint64_t at, bool playing) {
     photo_voice.submitted = 0;
     photo_voice.preparing = false;
     round_policy.camera_activity(at);
+#if PIKOO_LIVE_VIDEO
+    if (cold) round_standby();
+#else
     if (cold) start_listening();
+#endif
   } else if (photo_voice.timed_out(at) || agent.observation_failed()) {
     observation_allowed = 0;
     const char *failure = agent.observation_failed() ? "vision_live_error" :
@@ -365,6 +398,18 @@ void tick_photo_voice(uint64_t at, bool playing) {
 }
 
 void tick_photo(uint64_t at, bool disconnected) {
+#if PIKOO_LIVE_VIDEO
+  const auto page=photo_flow.stage();
+  if (page==PhotoStage::Answer || page==PhotoStage::Review) {
+    if (!current_record.card || current_record.card!=current_card() ||
+        (review_until && at>=review_until && !active)) { reset_photo(); return; }
+    if (!review_until) review_until=at+60000;
+  } else review_until=0;
+  if (page==PhotoStage::Sending && current_record.card!=current_card()) {
+    reset_photo();
+    return;
+  }
+#endif
   // A completed, confirmed observation belongs to the current Live
   // conversation. Losing the display must not hang up mid-syllable. Before
   // completion the display remains mandatory, including for every retry.
@@ -407,7 +452,11 @@ void tick_photo(uint64_t at, bool disconnected) {
     switch (event.action) {
 #if PIKOO_LIBRARY
     case PhotoAction::Library:
+#if PIKOO_LIVE_VIDEO
+      if (!video_requested && !active && photo_flow.stage()!=PhotoStage::Sending) {
+#else
       if (photo_flow.stage() == PhotoStage::Preview) {
+#endif
         reset_photo();
         shelf_request = true;
       }
@@ -415,7 +464,18 @@ void tick_photo(uint64_t at, bool disconnected) {
 #endif
     case PhotoAction::Open:
     case PhotoAction::Retake:
+#if PIKOO_LIVE_VIDEO
+      if (photo_flow.stage()==PhotoStage::Answer && photo_answer &&
+          !active && !muted && !close_on_sender && !voice_exit && !stop_request &&
+          round_policy.phase()==RoundPhase::Standby) {
+        photo_voice={};
+        photo_voice.confirm(true);
+        photo_confirmed_at=at;
+        round_connect(RoundPrompt::None,at);
+      }
+#else
       open_viewfinder(at);
+#endif
       break;
     case PhotoAction::Shutter:
       take_photo(at);
@@ -452,6 +512,25 @@ void tick_photo(uint64_t at, bool disconnected) {
     if (photo_flow.expired(at) || (result.id && !result.image)) {
       fail_photo_capture();
     } else if (result.image && photo_flow.review(result.id, at)) {
+#if PIKOO_LIVE_VIDEO
+      const auto ticket=share.permit();
+      MediaJob job(MediaJob::Photo);
+      job.token=result.id;
+      job.generation=still_card;
+      job.image=std::move(result.image);
+      if (still_card && files_allowed && still_card==current_card() && job.image->jpeg &&
+          queue_file(std::move(job))) {
+        still_busy=result.id;
+        history.note(at,"still_queued",result.id);
+      } else { photo_disk=Mark::Failed; rgb_failure(); }
+      still_card=0;
+      if (voice_connected && !muted && !voice_exit && !lens_toggle &&
+          share.resume_still(ticket)) {
+        photo_flow.preview(at);
+        preview_since=preview_opened_at=at;
+        publish_photo();
+      } else reset_photo();
+#else
 #if PIKOO_HAS_SD
       check_media();
 #endif
@@ -464,6 +543,7 @@ void tick_photo(uint64_t at, bool disconnected) {
                (unsigned long)result.id, result.image->jpeg_width,
                result.image->jpeg_height, unsigned(result.image->bytes));
       publish_photo(std::move(result.image));
+#endif
     }
     break;
   }

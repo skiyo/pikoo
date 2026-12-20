@@ -2,6 +2,8 @@
 
 [English](SECURITY.md) | **简体中文** · [文档目录](docs/README.zh-CN.md)
 
+> **实验固件隐私提示**　使用 `--live-video` 构建的圆板长按 K1 会同时拨号和开启镜头。接通后会向 Live 发送画面，可能计费。待机长按 K3 打开相册。[查看视频版操作和验收限制](docs/camera.zh-CN.md#live-12-传输实验)。以下常规操作适用于默认构建。
+
 ## 第一次家庭对话前
 
 建议由家长选择[设备配置](docs/configuration.zh-CN.md)中的服务商。一起熟悉[双眼板](docs/dualeye.zh-CN.md)或[圆板](docs/audio-board.zh-CN.md)上的麦克风控制。第一次[复核照片](docs/camera.zh-CN.md)可以用一张写着虚构词语的卡片。

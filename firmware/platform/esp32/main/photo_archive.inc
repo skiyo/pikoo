@@ -56,7 +56,7 @@ void store_original(const PhotoDisplay &shot, unsigned card) {
   photo_disk = record.disk;
   signal_display();
 }
-void saved_original(const MediaJob &job) {
+[[maybe_unused]] void saved_original(const MediaJob &job) {
   auto apply = [&](PhotoRecord &r) {
     if (r.token != job.token || r.disk != Mark::Busy ||
         r.card != job.generation)

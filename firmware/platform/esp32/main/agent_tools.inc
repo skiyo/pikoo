@@ -45,7 +45,12 @@ std::string device_status() {
   cJSON_AddStringToObject(
       r.get(), "camera",
       preview_ready(now()) ? "preview" : stages[unsigned(photo_flow.stage())]);
+#if PIKOO_LIVE_VIDEO
+  cJSON_AddBoolToObject(r.get(),"video_controls",true);
+  cJSON_AddBoolToObject(r.get(),"sharing_video",rtc_lens.load()!=0);
+#else
   cJSON_AddBoolToObject(r.get(), "local_preview_only", true);
+#endif
 #endif
 #if PIKOO_VIEW_STATUS
   cJSON_AddItemToObject(r.get(), "resolution",
@@ -128,6 +133,9 @@ void tick_device_action(uint64_t at) {
       done(nullptr, "closed");
     return;
   }
+#if PIKOO_LIVE_VIDEO
+  return done("permission_denied");
+#endif
   if (op.action != "open")
     return done("permission_denied");
   if (!op.started) {
@@ -169,7 +177,7 @@ pikoo::PluginRuntime plugin_runtime{
 #endif
      },
      [] {
-#if PIKOO_HAS_CAMERA
+#if PIKOO_HAS_CAMERA && !PIKOO_LIVE_VIDEO
        return module_seen && camera_worker && !muted && voice_connected;
 #else
        return false;

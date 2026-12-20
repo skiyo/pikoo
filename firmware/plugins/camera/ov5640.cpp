@@ -19,6 +19,10 @@
 #include <mutex>
 
 namespace pikoo::camera {
+#if PIKOO_LIVE_VIDEO
+static std::atomic<bool> ease{};
+void ease_preview(bool enabled) { ease=enabled; }
+#endif
 namespace {
 using namespace pikoo::hardware;
 enum class Mode { Off, Preview, Photo };
@@ -452,6 +456,9 @@ void run(void *) {
       parked = false;
       continue;
     }
+#if PIKOO_LIVE_VIDEO
+    if (ease && preview_requested && !shot) vTaskDelay(pdMS_TO_TICKS(48));
+#endif
     const auto delay = pdMS_TO_TICKS(preview_timing.wait_ms(now()));
     ulTaskNotifyTake(pdTRUE, delay ? delay : 1);
   }

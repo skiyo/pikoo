@@ -2,6 +2,8 @@
 
 [English](audio-board.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+> **实验固件隐私提示**　使用 `--live-video` 构建的圆板长按 K1 会同时拨号和开启镜头。接通后会向 Live 发送画面，可能计费。待机长按 K3 打开相册。[查看视频版操作和验收限制](camera.zh-CN.md#live-12-传输实验)。以下常规操作适用于默认构建。
+
 [一起读生词](agent.zh-CN.md)或进行语音对话可以用这块板。K1 管语音，K2 管相机，K3 每次只确认一个动作。[`camera_companion` 板型](../firmware/boards/waveshare-audio-v1.1.json)搭配 OV5640 和 SKU 30499 的 1.47 寸背部触屏。[`camera`](../firmware/plugins/camera/SKILL.md)、[`display`](../firmware/plugins/display/SKILL.md) 和 [`touch`](../firmware/plugins/touch/SKILL.md) 共同支持本机复核。无需插卡。
 
 [核对接线](hardware.zh-CN.md) → [安装匹配的固件](getting-started.zh-CN.md) → [试拍但不发送](camera.zh-CN.md)
