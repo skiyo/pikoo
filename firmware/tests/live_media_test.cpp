@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+#include "pikoo_live_media.hpp"
+#include "pikoo_live_sdp.hpp"
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdio>
+#include <vector>
+
+using namespace pikoo::live_media;
+
+static void raster(unsigned w, unsigned h) {
+  const auto stride=w*2+8;
+  const auto n=w*h;
+  std::vector<uint8_t> in(stride*h,0xaa), out(n*3/2+1,0xba);
+  Preview image{in.data(),in.size(),stride,w,h};
+  for (unsigned y=0;y<h;++y) {
+    for (unsigned x=0;x<w;++x) {
+      const unsigned pixel=(x<w/2 ? (y<h/2?0xf800:0x001f) : (y<h/2?0x07e0:0xffff));
+      in[y*stride+2*x]=pixel>>8;
+      in[y*stride+2*x+1]=pixel&255;
+    }
+  }
+  assert(!i420(image,out.data(),out.size()-2));
+  assert(i420(image,out.data(),out.size()-1));
+  const auto u=out.data()+n, v=u+n/4;
+  assert(out.front()==82 && out[w-1]==144 && out[n-w]==41 && out[n-1]==235);
+  assert(u[0]==90 && v[0]==240 && u[w/2-1]==54 && v[w/2-1]==34);
+  assert(u[n/4-w/2]==240 && v[n/4-w/2]==110);
+  assert(u[n/4-1]==128 && v[n/4-1]==128 && out.back()==0xba);
+  --image.bytes;
+  assert(!i420(image,out.data(),out.size()));
+  image.stride=SIZE_MAX;
+  assert(!i420(image,out.data(),out.size()));
+  image.width=1024;
+  image.height=768;
+  assert(!i420(image,out.data(),out.size()));
+}
+
+int main() {
+  const std::string_view answer =
+      "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
+      "a=candidate:0 1 UDP 1 192.0.2.1 443 typ host\r\n"
+      "a=candidate:1 1 tcp 2 192.0.2.1 443 typ host tcptype passive\r\n"
+      "a=candidate:2 1 TCP 3 192.0.2.1 9 typ host tcptype active\r\n"
+      "m=video 9 UDP/TLS/RTP/SAVPF 96\na=rtpmap:96 h264/90000\na=recvonly\n"
+      "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+  auto parsed = inspect(answer,true);
+  Target target;
+  inspect(answer,true,&target);
+  assert(!target.port);
+  inspect("m=audio 9 RTP/SAVPF 111\na=candidate:1 1 TCP 1 8.8.8.8 443 typ host tcptype passive",true,&target);
+  assert(target.port==443 && target.address=="8.8.8.8");
+  for (const char *bad: {"192.168.5.7","127.0.0.1","10.1.2.3","0.0.0.0","x","169.254.169.254",
+                         "172.25.0.1","100.64.2.3","198.18.0.1","0177.1.2.3","192.0.2.1","1.2.3.4:99"})
+    assert(!public_v4(bad));
+  assert(parsed.media() && parsed.udp==1 && parsed.passive_tcp==1);
+  assert(!inspect(answer,false).media());
+  assert(!inspect("m=video 0 RTP/SAVPF 10\na=rtpmap:10 H264/90000",true).h264);
+  assert(!inspect("m=video 9 RTP/SAVPF 10\na=rtpmap:10 H264/90000\na=sendonly",true).h264);
+  raster(224,168);
+  raster(320,240);
+  uint8_t packet[]={0,0,0,1,0x67,12,0,0,1,0x68,33,0,0,0,1,0x65,43};
+  assert(independent(packet,sizeof packet));
+  for (size_t i=0;i<sizeof packet;++i) assert(!independent(packet,i));
+  assert(!independent(packet+5,sizeof packet-5));
+  packet[sizeof packet-2]=0x41;
+  assert(!independent(packet,sizeof packet));
+  Share s;
+  for (unsigned call=1; call<=500; ++call) {
+    s.begin(call,true);
+    auto old=s.permit();
+    assert(!s.sent(old) && s.ready(old) && s.sent(old));
+    assert(s.pause_still(old));
+    const auto during=s.permit();
+    assert(!s.sent(old) && !s.ready(old) && !s.sent(during));
+    if (call%2==0) {
+      assert(s.toggle(call,false) && !s.resume_still(during));
+      assert(!s.toggle(call,false) && s.toggle(call,true));
+    } else {
+      assert(s.resume_still(during) && !s.resume_still(during));
+    }
+    auto current=s.permit();
+    assert(!s.sendable(old) && s.ready(current) && s.sent(current));
+    s.overload(old);
+    assert(s.sendable(current));
+    s.overload(current);
+    assert(!s.sent(current) && !s.recover(call,10,true));
+    assert(!s.recover(call,5009,true) && !s.recover(call,5010,false));
+    assert(!s.recover(call,5011,true) && !s.recover(call+1,10011,true));
+    if (call%3==0) {
+      assert(s.toggle(call,true) && !s.recover(call,10011,true));
+    } else {
+      assert(s.recover(call,10011,true));
+      auto last=s.permit();
+      assert(s.ready(last) && s.sent(last));
+      s.overload(last);
+      assert(!s.recover(call,10012,true) && !s.recover(call,20012,true));
+      assert(s.state()==Share::State::Off);
+    }
+    s.end();
+    assert(!s.toggle(call,true) && !s.sent(current));
+    s.begin(call+1000,false);
+    assert(!s.ready(old) && !s.sent(current));
+    s.end();
+  }
+  puts("Live media: 500 permission cycles, RGB565 BE, I420 and Annex B checks passed");
+}

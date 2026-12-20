@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace pikoo::live_media {
+
+// HD stills are deliberately not accepted here. Input is the validated LCD
+// raster, with big-endian RGB565 pixels and a stride in bytes.
+struct Preview {
+  const uint8_t *pixels;
+  size_t bytes, stride;
+  unsigned width, height;
+};
+
+inline bool i420(const Preview &in, uint8_t *out, size_t capacity) {
+  const unsigned w = in.width, h = in.height;
+  if (!in.pixels || !out || !((w == 224 && h == 168) || (w == 320 && h == 240)) ||
+      in.stride < w * 2 || in.stride > in.bytes / h || capacity < w*h*3/2)
+    return false;
+  auto u = out + w*h;
+  auto v = u + w*h/4;
+  for (unsigned y=0; y<h; y+=2) {
+    for (unsigned x=0; x<w; x+=2) {
+      int sr=0, sg=0, sb=0;
+      for (unsigned dy=0; dy<2; ++dy) {
+        auto p = in.pixels + (y+dy)*in.stride + x*2;
+        for (unsigned dx=0; dx<2; ++dx, p+=2) {
+          const unsigned pixel = unsigned(p[0]) * 256 + p[1];
+          int r=(pixel>>11), g=(pixel>>5)&63, b=pixel&31;
+          r = (r<<3)|(r>>2);
+          g = (g<<2)|(g>>4);
+          b = (b<<3)|(b>>2);
+          out[(y+dy)*w+x+dx] = 16 + (66*r+129*g+25*b+128)/256;
+          sr+=r; sg+=g; sb+=b;
+        }
+      }
+      // BT.601 limited range, one chroma pair per two rows and columns.
+      *u++ = (128*1024 - 38*sr - 74*sg + 112*sb + 512)/1024;
+      *v++ = (128*1024 + 112*sr - 94*sg - 18*sb + 512)/1024;
+    }
+  }
+  return true;
+}
+
+// A resumed stream must start with an independently decodable access unit.
+inline bool independent(const uint8_t *p, size_t n) {
+  if (!p || n < 5) return false;
+  bool sps = false, pps = false;
+  for (size_t i=2; i+2<n; ++i) {
+    if (p[i] != 1 || p[i-1] || p[i-2]) continue;
+    if (p[i+1] & 0x80) return false;
+    switch (p[i+1] & 31) {
+      case 7: sps = true; break;
+      case 8: pps = sps; break;
+      case 5: return sps && pps;
+      case 1: return false;
+    }
+  }
+  return false;
+}
+
+// Only the session owner grants camera access. Queue entries carry a copy of
+// these numbers and must be checked again on submission to the transport.
+struct Permit {
+  uint32_t call = 0, lens = 0, capture = 0;
+};
+
+class Share {
+ public:
+  enum class State { Off, Starting, Active, Still, Suspended };
+  void begin(uint32_t call, bool requested) {
+    end();
+    if (!call) return;
+    current_.call = call;
+    retried_ = false;
+    shared_ = false;
+    if (requested) start();
+  }
+  void end() {
+    off();
+    current_.call = 0;
+  }
+  void off() {
+    ++current_.lens;
+    healthy_since_ = 0;
+    state_ = State::Off;
+  }
+  bool toggle(uint32_t call, bool available) {
+    if (!call || current_.call != call) return false;
+    if (state_ != State::Off) off();
+    else if (available) start();
+    else return false;
+    return true;
+  }
+  bool ready(Permit p) {
+    if (!matches(p) || state_ != State::Starting) return false;
+    state_ = State::Active;
+    return true;
+  }
+  bool sendable(Permit p) const { return state_ == State::Active && matches(p); }
+  bool sent(Permit p) {
+    if (!sendable(p)) return false;
+    shared_ = true;
+    return true;
+  }
+  bool pause_still(Permit p) {
+    if (!sendable(p)) return false;
+    ++current_.capture;
+    state_ = State::Still;
+    return true;
+  }
+  bool resume_still(Permit p) {
+    if (!matches(p) || state_ != State::Still) return false;
+    ++current_.capture;
+    state_ = State::Starting;
+    return true;
+  }
+  void overload(Permit p) {
+    if (!matches(p) || state_ == State::Off || state_ == State::Suspended) return;
+    off();
+    if (shared_ && !retried_) state_ = State::Suspended;
+  }
+  bool recover(uint32_t call, uint64_t now_ms, bool healthy) {
+    if (call != current_.call || state_ != State::Suspended) return false;
+    if (!healthy) { healthy_since_=0; return false; }
+    if (!healthy_since_) healthy_since_=now_ms;
+    if (now_ms < healthy_since_ || now_ms - healthy_since_ < 5000) return false;
+    retried_=true;
+    start();
+    return true;
+  }
+  State state() const { return state_; }
+  Permit permit() const { return current_; }
+ private:
+  bool matches(Permit p) const {
+    return current_.call && p.call==current_.call && p.lens==current_.lens &&
+           p.capture==current_.capture;
+  }
+  void start() {
+    ++current_.lens;
+    ++current_.capture;
+    state_ = State::Starting;
+  }
+  State state_ = State::Off;
+  Permit current_;
+  uint64_t healthy_since_ = 0;
+  bool retried_ = false, shared_ = false;
+};
+
+} // namespace pikoo::live_media
