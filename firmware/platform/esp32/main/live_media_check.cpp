@@ -659,9 +659,10 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
     link.reset(new(std::nothrow) Link);
     if (!link || !link->offer(*media)) return "link_offer";
   }
-  const auto &offer=link ? link->endpoint.local_offer : local;
-  int upgrade=link ? -1 : udp_upgrade_status(config.network);
-  printf("PIKOO_VIDEO udp_upgrade=%d\n",upgrade);
+  const auto offer=activate ? active_offer(link->endpoint.local_offer) : local;
+  const int upgrade=activate ? -1 : udp_upgrade_status(config.network);
+  if (!activate) printf("PIKOO_VIDEO udp_upgrade=%d\n",upgrade);
+  else printf("PIKOO_VIDEO offered_active=%u\n",inspect(offer,false).active_tcp);
   if (offer.empty() || !inspect(offer,false).media()) return "local_offer";
   const auto &live=config.live;
   if ((live.url!="wss://api.openai.com/v1/live/sessions" &&
@@ -694,21 +695,35 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
   auto sdp=text(transport,"sdp");
   Target target;
   auto caps=inspect(sdp,true,&target);
-  std::string host(target.address);
 
   printf("PIKOO_VIDEO accepted_opus=%d h264=%d data=%d udp=%u passive_tcp=%u\n",
          int(caps.audio),int(caps.h264),int(caps.events),caps.udp,caps.passive_tcp);
   if (!caps.media()) return "media_rejected";
   if (target.port && permission) {
-    auto tunnel=ice_tunnel(config.network);
-    if (!tunnel) return "ice_transport";
-    const bool connected=esp_transport_connect(tunnel,host.c_str(),target.port,6500)==0;
-    int status=tunnel_status(tunnel);
-    const char *result=connected ? "tcp_connected" : "tcp_proxy_failed";
-    if (link && connected && permission) result=link->run(tunnel,sdp,target);
+    Target alternate;
+    inspect(sdp,true,&alternate,target.address);
+    const char *result="tcp_proxy_failed";
+    for (auto endpoint : {target,alternate}) {
+      if (!endpoint.port || !permission) break;
+      auto tunnel=ice_tunnel(config.network);
+      if (!tunnel) return "ice_transport";
+      const std::string host(endpoint.address);
+      const bool connected=esp_transport_connect(tunnel,host.c_str(),endpoint.port,6500)==0;
+      // A proxy may acknowledge CONNECT before its upstream dial finishes.
+      // No ICE or DTLS bytes have been sent. A passive candidate cannot
+      // legitimately initiate an RFC 4571 stream on an inactive ticket.
+      const auto opened=ms();
+      char one;
+      const int early=connected ? esp_transport_read(tunnel,&one,1,1800) : -1;
+      printf("PIKOO_VIDEO ice_connect=%d alternate=%d idle_read=%d idle_ms=%u\n",
+             tunnel_status(tunnel),int(bool(alternate.port)),early,unsigned(ms()-opened));
+      const bool ready=connected && !early;
+      if (connected) result=ready ? "tcp_connected" : "closed_before_ice";
+      if (link && ready && permission) result=link->run(tunnel,sdp,endpoint);
+      esp_transport_destroy(tunnel);
+      if (ready) break; // Never send a second check after possible activation.
+    }
     mbedtls_platform_zeroize(sdp.data(),sdp.size());
-    esp_transport_destroy(tunnel);
-    printf("PIKOO_VIDEO ice_connect=%d\n",status);
     return result;
   }
   if (caps.passive_tcp) return "no_approved_tcp";

@@ -11,7 +11,7 @@ namespace pikoo::live_media {
 // fingerprints, SDP, session tickets or channel contents in diagnostics.
 struct Description {
   bool audio = false, h264 = false, events = false;
-  unsigned udp = 0, passive_tcp = 0;
+  unsigned udp = 0, passive_tcp = 0, active_tcp = 0;
   bool media() const { return audio && h264 && events; }
 };
 struct Target {
@@ -61,7 +61,8 @@ inline std::string_view word(std::string_view &line) {
 
 // For the preflight report only. This is not a substitute for the peer's
 // own codec negotiation, ICE candidate validation or DTLS verification.
-inline Description inspect(std::string_view sdp, bool answer, Target *target=nullptr) {
+inline Description inspect(std::string_view sdp, bool answer, Target *target=nullptr,
+                           std::string_view skip={}) {
   if (target) *target={};
   Description out;
   if (sdp.size() > 32768 || sdp.find('\0')!=sdp.npos) return out;
@@ -112,16 +113,45 @@ inline Description inspect(std::string_view sdp, bool answer, Target *target=nul
             ++out.passive_tcp;
             const uint16_t service=port=="443" ? 443 : port=="3478" ? 3478 :
                                    port=="5349" ? 5349 : 0;
-            if (answer && target && service && public_v4(host) &&
+            if (answer && target && service && host!=skip && public_v4(host) &&
                 (!target->port || (service==443 && target->port!=443)))
               *target={host,service};
             break;
           }
+          if (field=="tcptype" && value=="active") ++out.active_tcp;
         }
       }
     }
   }
   finish();
+  return out;
+}
+
+// The lab has one outbound ICE TCP route and no listener. Advertise only
+// that active transport on the peer's synthetic interface. RFC 6544 section
+// 4.5 uses discard port 9 for an active candidate. Keep ICE and DTLS
+// attributes byte-for-byte and do not advertise unsupported UDP checks.
+inline std::string active_offer(std::string_view sdp) {
+  if (!inspect(sdp,false).media()) return {};
+  std::string out;
+  bool advertised=false, section=false;
+  while (!sdp.empty()) {
+    const auto n=sdp.find('\n');
+    auto line=sdp.substr(0,n);
+    sdp=n==sdp.npos ? std::string_view{} : sdp.substr(n+1);
+    if (!line.empty() && line.back()=='\r') line.remove_suffix(1);
+    if (line.find('\r')!=line.npos) return {};
+    if (line.substr(0,2)=="m=") section=false;
+    if (line.substr(0,12)=="a=candidate:") {
+      if (!section) {
+        out+="a=candidate:1 1 tcp 2128609279 127.0.0.1 9 typ host tcptype active\r\n";
+        advertised=section=true;
+      }
+      continue;
+    }
+    out.append(line).append("\r\n");
+  }
+  if (!advertised) return {};
   return out;
 }
 

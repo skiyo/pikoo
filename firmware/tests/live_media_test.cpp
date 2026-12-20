@@ -68,6 +68,12 @@ int main() {
       "m=video 9 UDP/TLS/RTP/SAVPF 96\na=rtpmap:96 h264/90000\na=recvonly\n"
       "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
   auto parsed = inspect(answer,true);
+  auto offer=std::string(answer);
+  offer.replace(offer.find("a=recvonly"),10,"a=sendonly");
+  auto outgoing=active_offer(offer);
+  auto offered=inspect(outgoing,false);
+  assert(offered.media() && offered.active_tcp==1 && !offered.passive_tcp && !offered.udp);
+  assert(outgoing.find("192.0.2.1")==outgoing.npos && active_offer(answer).empty());
   Target target;
   inspect(answer,true,&target);
   assert(!target.port);
@@ -79,6 +85,9 @@ int main() {
           "a=fingerprint:sha-256 TEST\r\n";
   inspect(bundle,true,&target);
   auto filtered=selected_answer(bundle,target);
+  Target second;
+  inspect(bundle,true,&second,target.address);
+  assert(second.port==3478 && second.address=="8.8.4.4");
   assert(filtered.find("a=fingerprint:sha-256 TEST")!=filtered.npos);
   assert(inspect(filtered,true).passive_tcp==1 && !inspect(filtered,true).udp);
   assert(filtered.find("8.8.4.4")==filtered.npos && filtered.find("8.8.8.8")!=filtered.npos);
