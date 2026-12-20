@@ -661,8 +661,20 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
   }
   const auto offer=activate ? active_offer(link->endpoint.local_offer) : local;
   const int upgrade=activate ? -1 : udp_upgrade_status(config.network);
-  if (!activate) printf("PIKOO_VIDEO udp_upgrade=%d\n",upgrade);
-  else printf("PIKOO_VIDEO offered_active=%u\n",inspect(offer,false).active_tcp);
+  if (!activate) {
+    printf("PIKOO_VIDEO udp_upgrade=%d\n",upgrade);
+    // Same authority, CONNECT implementation, no payload and same deadline
+    // as the ICE test. Distinguish a transport timeout from early EOF.
+    auto control=ice_tunnel(config.network);
+    if (!control) return "control_transport";
+    const bool connected=esp_transport_connect(control,"api.openai.com",443,6500)==0;
+    char one;
+    auto opened=ms();
+    int idle=connected ? esp_transport_read(control,&one,1,1800) : -1;
+    printf("PIKOO_VIDEO control_connect=%d idle_read=%d idle_ms=%u\n",
+           tunnel_status(control),idle,unsigned(ms()-opened));
+    esp_transport_destroy(control);
+  } else printf("PIKOO_VIDEO offered_active=%u\n",inspect(offer,false).active_tcp);
   if (offer.empty() || !inspect(offer,false).media()) return "local_offer";
   const auto &live=config.live;
   if ((live.url!="wss://api.openai.com/v1/live/sessions" &&

@@ -428,6 +428,10 @@ esp_transport_handle_t service_transport(const NetworkConfig &network) {
               eof = count == 0 || count == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY;
               return count;
             });
+#if PIKOO_LIVE_VIDEO
+        if (s.ice && (eof || result<0))
+          printf("PIKOO_VIDEO tunnel_eof=%d tls_read=%d\n",int(eof),result);
+#endif
         return eof ? int(ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN) : result;
       },
       [](esp_transport_handle_t handle, const char *data, int size,
