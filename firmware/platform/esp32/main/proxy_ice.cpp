@@ -86,7 +86,8 @@ int tcp_connections_send_to(tcp_connections_handle_t h,esp_peer_addr_t *addr,
 int tcp_connections_recv_from(tcp_connections_handle_t h,esp_peer_addr_t *addr,
                               uint8_t *data,int len,bool nowait) {
   auto p=pipe_of(h);
-  if (!p || !p->tunnel || p->failed || !p->sent || !addr || !data || len<1) return -1;
+  if (!p || p->failed || !addr || !data || len<1) return -1;
+  if (!p->tunnel || !p->sent) return 0;
   int n=p->reader.next(data,len,[&](uint8_t *buf,int room) {
     ++p->reads;
     int r=esp_transport_read(p->tunnel,reinterpret_cast<char *>(buf),room,
@@ -96,7 +97,7 @@ int tcp_connections_recv_from(tcp_connections_handle_t h,esp_peer_addr_t *addr,
     return r;
   });
   if (n<0) p->failed=true;
-  if (n<=0) return -1;
+  if (n<=0) return n;
   *addr=p->remote;
   ++p->received;
   return n;

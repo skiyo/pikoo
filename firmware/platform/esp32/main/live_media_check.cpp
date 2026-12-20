@@ -296,7 +296,10 @@ struct Endpoint {
         for (const char *word : {"stripe","bars","band","彩条","条纹","色条"})
           if (e.transcript.find(word)!=e.transcript.npos) e.described=true;
       }
-      if (type.empty() || type=="error") e.bad=true;
+      if (type.empty() || type=="error") {
+        printf("PIKOO_VIDEO invalid_event=%u\n",e.events);
+        e.bad=true;
+      }
       return 0;
     }
     if (frame->type!=ESP_PEER_DATA_CHANNEL_STRING || frame->stream_id!=e.stream ||
@@ -332,7 +335,7 @@ struct Endpoint {
     memset(event,' ',sizeof(event));
     event[0]='{'; event[1]='}';
     event[2]=caller ? '\t':' ';
-    options.agent_recv_timeout=1;
+    options.agent_recv_timeout=remote ? 1 : 8;
     options.tcp_support=!remote;
     options.max_tcp_connections=1;
     options.data_ch_cfg.send_cache_size=16384;
@@ -605,12 +608,13 @@ struct Link {
     }
     share.end();
     if (e.channel_open && !pipe.failed && !e.closed &&
-        e.command(R"({"type":"session.close","event_id":"lab02"})")) {
+        e.command(R"({"type":"session.close"})")) {
       auto closing=ms();
-      while (!e.closed && !pipe.failed && ms()-closing<2200) {
+      while (!e.closed && !e.bad && !pipe.failed && ms()-closing<15000) {
         esp_peer_main_loop(e.handle);
         vTaskDelay(pdMS_TO_TICKS(1));
       }
+      printf("PIKOO_VIDEO close_ms=%u bad=%d\n",unsigned(ms()-closing),int(e.bad));
     }
     printf("PIKOO_VIDEO started_ms=%u audio_tx=%u video_tx=%u audible=%u ack=%d pattern=%d closed=%d\n",
            unsigned(started-begin),audio_tx,video_tx,e.audible,int(e.acknowledged),
@@ -621,6 +625,11 @@ struct Link {
   const char *run(esp_transport_handle_t tunnel,std::string &sdp,Target target) {
     auto filtered=selected_answer(sdp,target);
     if (filtered.empty() || !pipe.pin(tunnel,target)) return "pin";
+    printf("PIKOO_VIDEO setup_actpass=%d response_active=%d passive=%d lite=%d\n",
+           int(endpoint.local_offer.find("a=setup:actpass")!=std::string::npos),
+           int(sdp.find("a=setup:active")!=std::string::npos),
+           int(sdp.find("a=setup:passive")!=std::string::npos),
+           int(sdp.find("a=ice-lite")!=std::string::npos));
     auto begin=ms();
     const char *result=exchange(filtered);
     printf("PIKOO_VIDEO ice_ms=%u active=%d passive=%d connects=%u attempts=%u reads=%u bytes=%u error=%d\n",
