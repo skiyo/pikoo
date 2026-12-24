@@ -1,5 +1,7 @@
 CONFIG_PM_ENABLE=y
 CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# Start SNTP only after association. Keep jitter within the cold call budget.
+CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY=500
 CONFIG_PM_LIGHT_SLEEP_CALLBACKS=y
 CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
 # On the camera board internal SRAM is shared by code and the Live task,

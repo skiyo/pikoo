@@ -44,7 +44,7 @@ The trace resets on reboot. NVS retains the unstable-start counter and one first
 
 | Signal | Stage |
 |---|---|
-| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | The board allows 20 seconds from dial to Live readiness. Check Wi-Fi, time sync, proxy, TLS and WebSocket progress. |
+| `wifi_unavailable`, `wifi_lost`, `clock_timeout`, `connect_timeout` | The board allows 20 seconds from dial to Live readiness. Check Wi-Fi, time sync, proxy, TLS and the active transport. For `clock_timeout`, check DNS and outbound UDP 123 before investigating the media connection. |
 | `live_start_timeout`, `start_send_failed` | WebSocket opened. Check `start_sent` (local send completed), `first_live_message` (first complete text frame sequence) and `live_started` (valid startup acknowledgement). Only the last confirms Live readiness. |
 | `dns_error`, `tcp_error`, `socket_error`, `proxy_error`, `tls_timeout` | Inspect the numeric event before the failure. The trace distinguishes name lookup, TCP, socket wait, proxy negotiation and TLS handshake. A proxy HTTP 200 only confirms that the tunnel opened. |
 | `authentication`, `rate_limit`, `tls_error`, `websocket_error`, `remote_close`, `live_protocol` | Check credentials, throttling, TLS, transport, remote termination or service events respectively. Zero for `ws_close_code` means no close code was observed. |
@@ -55,6 +55,8 @@ The trace resets on reboot. NVS retains the unstable-start counter and one first
 | `standby`, `muted`, `K1_exit` | Normal return, mute or manual end. Holding K1 also cancels connection. |
 
 Greeting failure keeps the microphone closed and returns to standby with brief audio and amber feedback if available. No retry loop. A 500 ms guard protects optional wake after local prompts. [Timing](conversation-lifecycle.md)
+
+The Audio Board starts SNTP after verifying the station address. It queries `time.cloudflare.com` directly. If the clock is still invalid after 2.1 seconds with the standard build settings, it switches once to `ntp.aliyun.com`. These services see the source IP of a time request. No audio, images, Wi-Fi credentials or model keys are included. Phone setup and offline standby do not start SNTP. The same 20-second call deadline and TLS certificate checks still apply.
 
 ## Optional hardware
 

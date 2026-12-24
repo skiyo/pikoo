@@ -185,13 +185,28 @@ inline int esp_wifi_sta_get_ap_info(wifi_ap_record_t *p) {
   *p = fake::linked;
   return ESP_OK;
 }
-using esp_sntp_config_t = int;
-#define ESP_NETIF_SNTP_DEFAULT_CONFIG(x) 0
-inline int esp_netif_sntp_init(int *) {
+#define CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY 500
+namespace fake {
+inline bool clock_active = false, reject_clock = false;
+inline std::string clock_server;
+}
+struct esp_sntp_config_t {
+  const char *server;
+  bool wait_for_sync;
+};
+#define ESP_NETIF_SNTP_DEFAULT_CONFIG(x) {x,true}
+inline int esp_netif_sntp_init(esp_sntp_config_t *config) {
+  assert(!fake::clock_active && !config->wait_for_sync);
   ++fake::clock_starts;
+  if (fake::reject_clock) return ESP_FAIL;
+  fake::clock_server = config->server;
+  fake::clock_active = true;
   return ESP_OK;
 }
-inline void esp_netif_sntp_deinit() {}
+inline void esp_netif_sntp_deinit() {
+  assert(fake::clock_active);
+  fake::clock_active = false;
+}
 inline void mbedtls_platform_zeroize(void *dst, size_t n) { memset(dst, 0, n); }
 using httpd_handle_t = int *;
 struct httpd_req_t {

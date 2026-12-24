@@ -44,7 +44,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1","value":1000}
 
 | 信号 | 检查点 |
 |---|---|
-| `wifi_unavailable`、`wifi_lost`、`clock_timeout`、`connect_timeout` | 从拨号到 Live 确认启动共用 20 秒。核对 Wi-Fi、校时、代理、TLS 和 WebSocket 进度。 |
+| `wifi_unavailable`、`wifi_lost`、`clock_timeout`、`connect_timeout` | 从拨号到 Live 确认启动共用 20 秒。核对 Wi-Fi、校时、代理、TLS 和当前通话链路。遇到 `clock_timeout` 先检查 DNS 和出站 UDP 123，再查媒体连接。 |
 | `live_start_timeout`、`start_send_failed` | WebSocket 已连通。检查 `start_sent`（本地发送成功）、`first_live_message`（首个完整文本回包）和 `live_started`（有效启动确认）。前两项均不能单独证明 Live 已就绪。 |
 | `dns_error`、`tcp_error`、`socket_error`、`proxy_error`、`tls_timeout` | 查看失败前的数值事件，区分域名解析、TCP、套接字等待、代理协商和 TLS 握手。代理返回 HTTP 200 仅说明隧道已建立。 |
 | `authentication`、`rate_limit`、`tls_error`、`websocket_error`、`remote_close`、`live_protocol` | 分别排查认证、限流、TLS、传输、远端关闭和服务事件。`ws_close_code=0` 表示未取得关闭码。 |
@@ -55,6 +55,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1","value":1000}
 | `standby`、`muted`、`K1_exit` | 正常返回、静音或手动挂断。长按 K1 也可以取消连接。 |
 
 问候失败保持停麦，尝试短音和琥珀色反馈后回待机，不自动重拨。提示音后为可选唤醒留 500 毫秒保护期。[时序](conversation-lifecycle.zh-CN.md)
+
+圆板核实 Wi-Fi 地址后才启动 SNTP，直接向 `time.cloudflare.com` 校时。按默认构建参数，2.1 秒后时钟仍无效才切换一次到 `ntp.aliyun.com`。时间服务能看到请求来源 IP，校时请求不包含语音、照片、Wi-Fi 凭据或模型密钥。手机配网和离线待机不启动校时。通话总期限仍为 20 秒，TLS 证书校验保持开启。
 
 ## 可选硬件
 

@@ -7,6 +7,7 @@
 #include "esp_wifi.h"
 #include <atomic>
 #include <cstring>
+#include <ctime>
 
 #include "esp_timer.h"
 #include "mbedtls/platform_util.h"
@@ -51,6 +52,30 @@ void record_roam(const WifiProfile &profile) {
   retry_order_at = 0;
 }
 bool configured = false, event_loop_ready = false, sntp_initialized = false;
+// Owned by the station state machine under radio. DNS is usable only after
+// association and DHCP. A lost first SNTP packet can otherwise consume almost
+// the whole 20 s call budget before lwIP retries.
+uint64_t clock_fallback_at = 0;
+void stop_clock() {
+  clock_fallback_at = 0;
+  if (sntp_initialized) esp_netif_sntp_deinit();
+  sntp_initialized = false;
+}
+void start_clock(const char *server) {
+  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(server);
+  sntp.wait_for_sync = false;
+  sntp_initialized = esp_netif_sntp_init(&sntp) == ESP_OK;
+  if (!sntp_initialized)
+    ESP_LOGW(Tag, "Could not initialize network time");
+}
+#if PIKOO_CAMERA_COMPANION
+void check_clock(uint64_t now, bool valid) {
+  if (valid) clock_fallback_at = 0;
+  if (!clock_fallback_at || now < clock_fallback_at || !has_ip) return;
+  stop_clock();
+  start_clock("ntp.aliyun.com");
+}
+#endif
 esp_netif_t *station = nullptr;
 Disconnected on_disconnect = nullptr;
 enum class Phase { Off, Connecting, Online, Gap, Scanning, Retry, Portal };
@@ -193,8 +218,14 @@ void first(uint64_t now) {
 void station_tick(uint64_t now) {
   switch (phase) {
   case Phase::Online:
-    if (!has_ip)
+    if (!has_ip) {
+      stop_clock();
       retry(now);
+    }
+#if PIKOO_CAMERA_COMPANION
+    else if (clock_fallback_at)
+      check_clock(now, std::time(nullptr) >= 1700000000);
+#endif
     break;
   case Phase::Connecting:
     if (failed.exchange(false) || now >= deadline) {
@@ -208,6 +239,15 @@ void station_tick(uint64_t now) {
         break;
       }
       phase = Phase::Online;
+      start_clock("time.cloudflare.com");
+#if PIKOO_CAMERA_COMPANION
+      // Also allow for existing build directories with a longer IDF jitter.
+      unsigned grace_ms = 1600;
+#ifdef CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY
+      grace_ms += CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY;
+#endif
+      clock_fallback_at = now + (sntp_initialized ? grace_ms : 250);
+#endif
       record_roam(attempts[current]);
       attempts.clear();
     }
@@ -246,10 +286,7 @@ esp_err_t stop_radio() {
   running = false;
   bool up = has_ip.exchange(false);
   stop_scan();
-  if (sntp_initialized) {
-    esp_netif_sntp_deinit();
-    sntp_initialized = false;
-  }
+  stop_clock();
   if (up)
     on_disconnect();
   attempts.clear();
@@ -337,10 +374,6 @@ esp_err_t set_enabled(bool enabled) {
   running = true;
   esp_wifi_set_ps(WIFI_PS_NONE);
   first(ms());
-  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("time.cloudflare.com");
-  sntp_initialized = esp_netif_sntp_init(&sntp) == ESP_OK;
-  if (!sntp_initialized)
-    ESP_LOGW(Tag, "Could not initialize network time");
   return ESP_OK;
 }
 uint32_t promotion_errors() { return promotion_failures; }
