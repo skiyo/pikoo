@@ -311,8 +311,11 @@ struct VoiceWave {
   int64_t last_us = 0;
 
   void update(View &view, float level, int64_t us) {
-    view.phase = (view.ui.talking || view.screen == Screen::Sending)
-                     ? (us / 120000) % 16 : 0;
+    // On a shared preview, talking denotes the static camera badge. Advancing
+    // the phase there invalidates the image-only DMA path on every slow frame.
+    const bool animate = view.screen == Screen::Sending ||
+                         (view.ui.talking && view.screen != Screen::Preview);
+    view.phase = animate ? (us / 120000) % 16 : 0;
     const std::string_view title(view.title.data());
     const bool talking = title == "SPEAKING";
     const bool thinking = title == "THINKING";

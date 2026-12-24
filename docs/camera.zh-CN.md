@@ -102,6 +102,12 @@ stateDiagram-v2
 
 只有圆板的测试配置包含实验代码。用 `bash tools/build-device.sh --board waveshare-audio-v1.1 --live-video` 构建。常规固件仍按上文操作和复核照片。测试版保留原语音链路，引入乐鑫的 WebRTC 和 H.264 组件，并按当前音频前端裁掉不用的 ESP-DL 算子。实验通话采用 8 kHz 单声道 PCMU，每包 40 毫秒，降低 CPU 负载的同时也收窄了语音频带。发布前要验证回声和清晰度。以后若改用神经网络音频前端，需要重新核对算子清单。
 
+构建后用独立的依赖锁文件核验视频版。如设置过 `PIKOO_BUILD_DIR`，请将下方路径替换为实际构建目录。此检查仅在本地读取应用，不打开串口。
+
+```bash
+python tools/wake_distribution.py --board waveshare-audio-v1.1 --live-video --build firmware/build-audio-live-video
+```
+
 用 USB 将设备静音，保持待机和相机关闭，在串口终端输入命令。按实体键、输入 `mute` 或 `end` 可以请求取消，正在建立的连接仍受各自超时限制。三项测试都不读取摄像头、麦克风、相册或对话记录。
 
 | USB 命令 | 影响范围 | 判断依据 |

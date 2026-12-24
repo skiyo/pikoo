@@ -102,6 +102,12 @@ Inspect `status` for `rtc_started`, `rtc_closed`, `rtc_tx`, `rtc_rx`, `rtc_max_g
 
 Only the Audio Board test profile includes this experiment. Build with `bash tools/build-device.sh --board waveshare-audio-v1.1 --live-video`. The regular firmware retains the controls and photo review above. This profile keeps the regular audio path available. It links Espressif's peer and H.264 components, and drops unused ESP-DL operators for the existing speech front end. The experimental call uses 40 ms of 8 kHz mono PCMU per audio packet to reduce CPU load. This narrows speech bandwidth. Evaluate echo and intelligibility before deployment. Check the operator requirements again before enabling a neural speech front end.
 
+After the build, verify the video profile against its own dependency lock. Pass the build directory you used if you set `PIKOO_BUILD_DIR`. This check reads the application locally. It never opens the serial port.
+
+```bash
+python tools/wake_distribution.py --board waveshare-audio-v1.1 --live-video --build firmware/build-audio-live-video
+```
+
 Mute the board over USB and leave it in standby with the camera closed. Use a serial terminal. A physical key, `mute` or `end` requests cancellation. Connection timeouts still apply. None of the tests reads the camera, microphone, album or conversation history.
 
 | USB command | Scope | Evidence |
