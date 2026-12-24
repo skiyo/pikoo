@@ -86,6 +86,19 @@ class FirmwareIdentity(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack.component_licenses(meta)
 
+    def test_live_video_build_requires_explicit_profile_and_matching_board(self):
+        from wake_distribution import check_profile
+
+        board = 'waveshare-audio-v1.1'
+        video = b'rtc_sharing\0video link\0'
+        check_profile(board, b'standard', False)
+        check_profile(board, video, True)
+        for target, image, enabled in [(board, video, False), (board, b'', True),
+                                       (board, b'rtc_sharing\0', True),
+                                       ('esp32s3-core', video, True)]:
+            with self.assertRaises(ValueError):
+                check_profile(target, image, enabled)
+
     def test_default_build_requires_exact_board_dependencies(self):
         from wake_distribution import check_dependencies
 

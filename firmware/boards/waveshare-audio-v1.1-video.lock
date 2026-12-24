@@ -31,7 +31,7 @@ dependencies:
       type: service
     version: 1.7.19~2
   espressif/dl_fft:
-    component_hash: 965be7152132b365061abf5fc5fc7b85e525f73b94a204cdda61cfe9572c0d77
+    component_hash: 9b7287ae3e8a23ec55b7ce325cdbf9f9c06243eacacbea77235220ca95f30ca0
     dependencies:
     - name: idf
       require: private
@@ -39,7 +39,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 0.8.0
+    version: 0.8.1
   espressif/esp-dl:
     component_hash: e83d021034c880f8f02164b62e2d43ee9118e429bca6e7e91611845d2e19149a
     dependencies:
@@ -142,16 +142,6 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 2.2.0
-  espressif/esp_audio_codec:
-    component_hash: 97643cfbc71e68b2bbf6aeaf91d1a5e385ece2accf94660710584c985dd3e1fc
-    dependencies:
-    - name: idf
-      require: private
-      version: '>=4.4'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 2.7.0
   espressif/esp_codec_dev:
     component_hash: df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348
     dependencies:
@@ -242,13 +232,12 @@ direct_dependencies:
 - espressif/esp-sr
 - espressif/esp-tflite-micro
 - espressif/esp32-camera
-- espressif/esp_audio_codec
 - espressif/esp_codec_dev
 - espressif/esp_h264
 - espressif/esp_new_jpeg
 - espressif/esp_peer
 - espressif/esp_websocket_client
 - idf
-manifest_hash: f7371ca5ae53c61838be6da1f33756b6bd149d26b8f96d873329a33ad7c31509
+manifest_hash: feb218e6c6c30ad970d2eaba8219dff893ea331c2a56942562e174830928beb0
 target: esp32s3
 version: 2.0.0

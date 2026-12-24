@@ -48,11 +48,19 @@ def check_dependencies(expected, actual):
     return len(resolved)
 
 
-def verify(build, board):
+def check_profile(board, app, live_video):
+    if live_video and board != 'waveshare-audio-v1.1':
+        raise ValueError('Live video requires Audio Board')
+    if any((marker in app) != live_video for marker in (b'rtc_sharing\0', b'video link\0')):
+        raise ValueError('Unexpected video profile in application')
+
+
+def verify(build, board, live_video=False):
     import yaml  # Provided by the ESP-IDF component manager.
 
     locked = check_dependencies(
-        yaml.safe_load((ROOT / 'firmware' / 'boards' / f'{board}.lock').read_text()),
+        yaml.safe_load((ROOT / 'firmware' / 'boards' /
+                        (board + ('-video' if live_video else '') + '.lock')).read_text()),
         yaml.safe_load((build / 'pikoo-dependencies.lock').read_text()))
     files, table = build_files(build, board)
     ext = build_marker(build, board)['extensions']
@@ -61,6 +69,7 @@ def verify(build, board):
         raise ValueError('Expected firmware version from VERSION')
     factory = table['factory']
     app = next(path.read_bytes() for addr, path in files if addr == factory['offset'])
+    check_profile(board, app, live_video)
     return {'board': board, 'firmware_version': version, 'app_sha256': sha256(app).hexdigest(),
             'app_bytes': len(app), 'free_bytes': factory['size'] - len(app),
             'locked_components': locked, 'offline_qualified': False, **check_image(board, ext, app)}
@@ -70,5 +79,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--board', required=True, choices=BOARDS)
     parser.add_argument('--build', required=True, type=Path)
+    parser.add_argument('--live-video', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(verify(args.build, args.board), indent=2))
+    print(json.dumps(verify(args.build, args.board, args.live_video), indent=2))
