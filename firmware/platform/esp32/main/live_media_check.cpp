@@ -769,6 +769,9 @@ struct Link {
       }
       printf("PIKOO_VIDEO close_ms=%u bad=%d\n",unsigned(ms()-closing),int(e.bad));
     }
+    // The synthetic USB link also increments opened above. Count only an
+    // acknowledged close, independently of how many test frames arrived.
+    if (e.closed) ++stats.closed;
     printf("PIKOO_VIDEO started_ms=%u audio_tx=%u video_tx=%u audible=%u ack=%d pattern=%d closed=%d\n",
            unsigned(started-begin),audio_tx,video_tx,e.audible,int(e.acknowledged),
            int(e.described),int(e.closed));
