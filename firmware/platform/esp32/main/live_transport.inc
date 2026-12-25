@@ -6,16 +6,11 @@ bool enqueue_control(std::string s) {
     return false;
   std::lock_guard<std::mutex> lock(tx_mutex);
   if (control_queue.size() >= 64) {
+    if (greeting_control) return false;
     fail_queue(9);
     return false;
   }
   ControlMessage control{connection_epoch.load(), std::move(s), greeting_control, start_control};
-#if PIKOO_HAS_CAMERA
-  if (agent.sending_photo_detail())
-    control.selection = selection_epoch.load();
-  if (observation_control)
-    control.observation = observation_allowed.load();
-#endif
   control_queue.push_back(std::move(control));
   if (sender_handle) xTaskNotifyGive(sender_handle);
   return true; // Accepted by the bounded TX queue, not a delivery receipt.
@@ -23,18 +18,13 @@ bool enqueue_control(std::string s) {
 bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
                bool synthetic_silence = false, bool greeting = false,
-               bool start = false, [[maybe_unused]] uint32_t observation = 0,
-               [[maybe_unused]] uint32_t selection = 0) {
+               bool start = false) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
   if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
-#if PIKOO_HAS_CAMERA
-  if (voice_exit) return false;
-  if (selection &&
-      (selection != selection_epoch || muted || stop_request || voice_exit))
-    return false;
-  if (observation && (observation != observation_allowed || voice_exit || stop_request || muted))
-    return false;
+#if PIKOO_CAMERA_COMPANION
+  if (voice_exit || (greeting && (!uploading || muted || stop_request ||
+                                  !opening.claim(call_generation)))) return false;
 #endif
   if (samples && (!uploading || muted || !voice_connected || stop_request || local_wake_test() || audio_epoch != stream_epoch))
     return false;
@@ -80,6 +70,7 @@ void clear_audio(bool notify) {
 }
 void gate_off() {
 #if PIKOO_CAMERA_COMPANION
+  opening.cancel();
   narration = Narration::None;
 #endif
   wake_cancel_diagnostics();
@@ -147,10 +138,6 @@ void end_socket() {
 #endif
   tx_enabled = false;
   ws_established = false;
-#if PIKOO_HAS_CAMERA
-  observation_allowed = 0;
-  ++selection_epoch;
-#endif
   ++connection_epoch;
   {
     std::lock_guard<std::mutex> lock(tx_mutex);
@@ -313,10 +300,6 @@ void begin(bool replace_socket = true) {
   if (!governor.acquire(Governor::Live, available_resources())) {
     drop_idle_http = true;
     if (backend_handle) xTaskNotifyGive(backend_handle);
-#if PIKOO_HAS_CAMERA
-    drop_idle_vision=true;
-    if (vision_handle) xTaskNotifyGive(vision_handle);
-#endif
     history.finish(now(), "live_resources");
     net_down = true;
     active = true;

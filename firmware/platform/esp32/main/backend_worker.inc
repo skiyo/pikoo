@@ -15,12 +15,6 @@ void cancel_summary() {
   agent.memory.cancel(old);
 }
 void memory_tick(uint64_t at) {
-#if PIKOO_HAS_CAMERA
-  if (vision_radio || vision_busy) {
-    cancel_summary();
-    return;
-  }
-#endif
   auto token = summary_token.load();
   if (token && (!active || muted || !network_ready() || backend.busy() ||
                 !agent.memory.active(token))) {

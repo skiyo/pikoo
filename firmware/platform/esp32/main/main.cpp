@@ -30,9 +30,6 @@
 #include "hardware_profile.hpp"
 #if PIKOO_HAS_CAMERA
 #include "ov5640.hpp"
-#include "photo_flow.hpp"
-#include "parallel_vision.hpp"
-#include "pikoo_vision.hpp"
 #endif
 #if PIKOO_HAS_BUTTON
 #include "button_driver.hpp"
@@ -42,6 +39,9 @@
 #endif
 #if PIKOO_CAMERA_COMPANION
 #include "camera_companion.hpp"
+#if PIKOO_HAS_BUTTON
+#include "pikoo_live_keys.hpp"
+#endif
 #include "boot_journal.hpp"
 #endif
 #include "board_audio.hpp"
@@ -209,7 +209,6 @@ struct ControlMessage {
   uint32_t connection;
   std::string json;
   bool greeting = false, start = false;
-  uint32_t observation = 0, selection = 0;
 };
 std::deque<ControlMessage> control_queue;
 bool start_control = false; // session task only
@@ -240,9 +239,10 @@ using pikoo::camera_companion::PromptMask;
 using RoundAction = pikoo::camera_companion::Action;
 BootJournal journal;
 pikoo::camera_companion::Policy round_policy;
+pikoo::camera_companion::Opening opening;
 std::atomic<uint32_t> live_quiet_ms{0}, live_idle_blockers{0};
 std::atomic<bool> round_network{false};
-std::atomic<bool> camera_key_ready{false}, conversation_key_ready{false}, shutter_key_ready{false};
+std::atomic<bool> camera_key_ready{false}, library_key_ready{false}, call_key_ready{false};
 #if PIKOO_DRIVER_JD9853
 std::atomic<uint64_t> dim_at{0}, review_after{0}, calibrate_until{0},
     trace_until{0};
@@ -252,12 +252,13 @@ std::atomic<char> pressed_control{0};
 void page_changed();
 void signal_display();
 #endif
+std::atomic<uint32_t> call_generation{0};
 std::atomic<bool> voice_exit{false}, keys_block_send{false};
 std::atomic<const char *> last_key_action{"none"};
 std::atomic<uint64_t> camera_hint_until{0};
 // Live needs a clock even before opening the microphone. Only generated
-// zero frames are permitted during greetings, farewells and photo answers.
-enum class Narration { None, Greeting, Farewell, WaitingPhoto, Photo, Reading };
+// zero frames are permitted during connected cues, farewells and reading.
+enum class Narration { None, Farewell, Reading };
 #if PIKOO_LIBRARY
 std::atomic<bool> album_open{false};
 std::atomic<bool> shelf_open{false}, shelf_exit{false}, shelf_request{false};
@@ -269,7 +270,6 @@ std::atomic<Narration> narration{Narration::None};
 std::atomic<uint32_t> live_greetings{0}, live_farewells{0};
 uint64_t narration_at = 0;
 #if !PIKOO_HAS_CAMERA
-std::atomic<bool> photo_press{false};
 #endif
 std::atomic<uint32_t> prompt_request{0}, prompt_complete{0}, prompt_played{0};
 std::array<std::atomic<uint32_t>, unsigned(RoundPrompt::End) + 1> prompts_played{};
@@ -327,10 +327,7 @@ void display_fault() {
 }
 #endif
 #if PIKOO_HAS_CAMERA
-#include "photo_state.inc"
-#if PIKOO_DRIVER_JD9853 && PIKOO_HAS_TOUCH
-#include "photo_touch.inc"
-#endif
+#include "preview_state.inc"
 #endif
 PluginState readiness(bool ready) {
   return ready ? PluginState::Ready : PluginState::Unavailable;
@@ -342,6 +339,7 @@ std::mutex capture_policy_mutex;
 std::atomic<uint64_t> quiet_until{0};
 std::atomic<bool> local_tone_active{false};
 
+std::atomic<uint64_t> wake_test_until_ms{0};
 bool local_wake_capture() {
 #if PIKOO_WIFI_SETUP
   if (wifi_setup) return false;
@@ -358,7 +356,7 @@ bool local_wake_capture() {
   if (!audio_enabled || muted || !wake_ready || !wake_enabled)
     return false;
 #if PIKOO_CAMERA_COMPANION
-  return round_policy.phase() == RoundPhase::Standby && !prompt_pending();
+  return wake_test_until_ms != 0 && round_policy.phase() == RoundPhase::Standby && !prompt_pending();
 #else
   return !awake;
 #endif
@@ -378,7 +376,7 @@ bool sync_capture() {
 #if PIKOO_CAMERA_COMPANION
     const auto mode = pikoo::camera_companion::microphone(
         round_policy.phase(), muted || !audio_enabled || voice_exit,
-        wake_ready && wake_enabled
+        wake_test_until_ms != 0 && wake_ready && wake_enabled
 #if PIKOO_HAS_CAMERA
             && !camera_active
 #endif
@@ -446,7 +444,7 @@ QueueHandle_t wake_queue;
 std::atomic<uint32_t> wake_dropped{0};
 // Explicit USB evaluation only. Reboot/default and automatic expiry restore
 // ordinary behavior; enabling this never opens a cloud voice session.
-std::atomic<uint64_t> wake_test_until_ms{0};
+
 esp_websocket_client_handle_t ws = nullptr;
 esp_transport_handle_t tls_transport = nullptr, websocket_transport = nullptr;
 std::string ws_uri, headers, fragment;
@@ -533,7 +531,18 @@ void start_listening() {
     net_down = true;
     return;
   }
-  history.phase(now(), "chat");
+  const auto ready = now();
+#if PIKOO_CAMERA_COMPANION
+  if (voice_exit || stop_request || muted) {
+    uploading = capture_active = false;
+    sync_capture();
+    return;
+  }
+  round_policy.listen(ready);
+  opening.arm(call_generation.load(), ready);
+  if (local_audio_at) opening.cancel();
+#endif
+  history.phase(ready, "chat");
   uploading = true;
   signal_audio();
   session.state = State::Listening;
@@ -577,10 +586,6 @@ pikoo::LiveAgent
                        if (start_reader())
                          break;
 #endif
-#if PIKOO_HAS_CAMERA
-                       if (speak_photo_on_ready())
-                         break;
-#endif
                        start_listening();
                        break;
                      default:
@@ -614,10 +619,6 @@ pikoo::LiveAgent
 #endif
                    },
                    [] {
-#if PIKOO_HAS_CAMERA
-                     observation_allowed = 0;
-                     photo_voice.submitted = 0;
-#endif
                      local_interrupt_gate = true;
                      local_interrupt_ack = false;
                      local_interrupt_quiet = 0;
@@ -765,7 +766,6 @@ std::string execute_body(const std::string &id, const std::string &name,
 // Include them once here, not as independent translation units. Pure policy,
 // diagnostics and liveness checks are also compiled by the host tests.
 #include "network_budget.hpp"
-#include "vision_worker.inc"
 #include "backend_worker.inc"
 // Keep isolation until the session task invalidates all pre-expiry events.
 bool local_wake_test() { return wake_test_until_ms.load() != 0; }
@@ -784,7 +784,7 @@ void check_media();
 #endif
 #include "round_lifecycle.inc"
 #include "media_worker.inc"
-#include "photo_controller.inc"
+#include "preview_controller.inc"
 #include "library.inc"
 // clang-format on
 void publish_state() { visual_state = session.state; }
@@ -873,9 +873,9 @@ extern "C" void app_main() {
   button_ready = board::user_button_init() == ESP_OK;
 #if PIKOO_CAMERA_COMPANION
   camera_key_ready = button_ready && pikoo::hardware::ShutterButton;
-  conversation_key_ready = board::user_button_init(board::Key::Conversation) == ESP_OK;
-  shutter_key_ready = board::user_button_init(board::Key::Shutter) == ESP_OK;
-  button_ready = button_ready || conversation_key_ready || shutter_key_ready;
+  library_key_ready = board::user_button_init(board::Key::Library) == ESP_OK;
+  call_key_ready = board::user_button_init(board::Key::Call) == ESP_OK;
+  button_ready = button_ready || library_key_ready || call_key_ready;
 #endif
 #endif
 #if PIKOO_HAS_DISPLAY
@@ -963,23 +963,7 @@ extern "C" void app_main() {
   }
   config_ready = agent_ready;
   if (agent_ready) {
-#if PIKOO_HAS_CAMERA
-    if (camera_worker && !agent_config.llm.url.empty()) {
-#if CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
-      const auto started = xTaskCreatePinnedToCoreWithCaps(
-          vision_task, "vision", 16384, nullptr, 3, &vision_handle, 1,
-          MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-#else
-      const auto started = xTaskCreatePinnedToCore(
-          vision_task, "vision", 16384, nullptr, 3, &vision_handle, 1);
-#endif
-      if (started != pdPASS) {
-        vision_handle = nullptr;
-        health.fail(TaskHealth::Vision);
-      }
-    }
-#endif
-    // Like vision, backend only performs HTTP and posts results. Flash
+    // Backend only performs HTTP and posts results. Flash
     // commits remain on internal stacks in the session and storage tasks.
 #if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
     const auto backend_started = xTaskCreatePinnedToCoreWithCaps(
@@ -1037,7 +1021,7 @@ extern "C" void app_main() {
   rgb_ready = board::rgb::init() == ESP_OK;
   if (rgb_ready) {
 #if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
-    // Keep internal RAM for simultaneous Live + vision handshakes. Only
+    // Keep internal RAM for Live and audio. Only
     // the animation task's stack moves. RMT still reads the driver's grb buffer.
     rgb_ready = xTaskCreatePinnedToCoreWithCaps(
         rgb_task, "rgb", 3072, nullptr, 2, &rgb_handle, tskNO_AFFINITY,

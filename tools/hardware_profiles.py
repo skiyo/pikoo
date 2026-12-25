@@ -45,15 +45,15 @@ def load_profile(board, folder=PROFILES, *, simulation=False):
 def device_map(profile):
     """Normalize role bindings for single-button and camera-companion boards."""
     devices = dict(profile['devices'])
-    if {'conversation_button', 'shutter_button'} & devices.keys():
-        raise ValueError('Use buttons for a conversation key')
+    if {'library_button', 'call_button'} & devices.keys():
+        raise ValueError('Use buttons for the three-key layout')
     if 'buttons' not in devices:
         return devices
     keys = devices.pop('buttons')
     if 'button' in devices or not isinstance(keys, list) or not keys or profile['interaction'] != 'camera_companion':
         raise ValueError('Invalid buttons layout')
     for key in keys:
-        if not isinstance(key, dict) or key.get('id') not in ('camera', 'conversation', 'shutter'):
+        if not isinstance(key, dict) or key.get('id') not in ('camera', 'library', 'call'):
             raise ValueError('Invalid button id')
         name = 'button' if key['id'] == 'camera' else key['id'] + '_button'
         if name in devices:
@@ -127,7 +127,7 @@ def validate(profile, *, simulation=False):
             pin(bus[signal], f'{name}.{signal}')
 
     for name, spec in devices.items():
-        if spec.get('driver') not in DRIVERS.get('button' if name in ('conversation_button', 'shutter_button') else name, ()):
+        if spec.get('driver') not in DRIVERS.get('button' if name in ('library_button', 'call_button') else name, ()):
             raise ValueError(f'Unknown driver {spec.get("driver")!r} for {name}')
         if name in ('expander', 'touch'):
             address(spec['bus'], spec['address'])
@@ -136,7 +136,7 @@ def validate(profile, *, simulation=False):
             bus_ref(spec['pcm'], 'i2s')
         if name == 'speaker':
             wire(spec['enable'], 'speaker.enable')
-        if name in ('button', 'conversation_button', 'shutter_button'):
+        if name in ('button', 'library_button', 'call_button'):
             roles = (name[:-7],) if name.endswith('_button') else ('primary', 'camera', 'shutter')
             if (spec.get('role') not in roles or not isinstance(spec.get('pin'), dict)
                     or (spec['role'] == 'shutter' and profile['interaction'] != 'camera_companion')
@@ -197,7 +197,7 @@ def resolve(profile, overrides=None):
     features.update(overrides or {})
     required = {
         'audio': ('microphone', 'speaker'), 'display': ('display',),
-        'button': ('button' if 'button' in devices else 'conversation_button',), 'touch': ('touch',), 'rgb': ('rgb',), 'sd': ('sd',), 'camera': ('camera',),
+        'button': ('button' if 'button' in devices else 'library_button',), 'touch': ('touch',), 'rgb': ('rgb',), 'sd': ('sd',), 'camera': ('camera',),
     }
     for extension, dependencies in required.items():
         if features[extension] and not all(name in devices for name in dependencies):
@@ -226,7 +226,7 @@ def generate(profile, features, directory):
     selected = dict.fromkeys((name for name in ('display', 'button', 'touch', 'rgb', 'sd')
                               if features[name]))
     if features['button']:
-        for key in ('conversation_button', 'shutter_button'):
+        for key in ('library_button', 'call_button'):
             if key in devices:
                 selected[key] = None
         if 'button' not in devices:
@@ -286,7 +286,7 @@ def generate(profile, features, directory):
     button = devices.get('button', {})
     lines.append(f'inline constexpr bool ShutterButton = {str(button.get("role") in ("camera", "shutter")).lower()};')
     if features['button']:
-        for symbol, name in (('ButtonPin', 'button'), ('ConversationPin', 'conversation_button'), ('ShutterPin', 'shutter_button')):
+        for symbol, name in (('ButtonPin', 'button'), ('LibraryPin', 'library_button'), ('CallPin', 'call_button')):
             pin = wire(devices[name]['pin']) if name in devices else '{-1, -1, false}'
             lines.append(f'inline constexpr Wire {symbol}{pin};')
     if features['display']:

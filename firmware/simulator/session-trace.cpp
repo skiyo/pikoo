@@ -44,9 +44,9 @@ int main() {
   for (unsigned i = 1; i <= 200; ++i) {
     const uint64_t t = i * 1000;
     inbox.post({Source::Keyword, i, t, .92f, .02f});
-    inbox.post({Source::K1, i, t + 5, 0, 0, 1000});
+    inbox.post({Source::K3, i, t + 5, 0, 0, 1000});
     auto w = inbox.take(i, t + 10, false);
-    assert(w.source == Source::K1 && w.duration == 1000 && !inbox.pending());
+    assert(w.source == Source::K3 && w.duration == 1000 && !inbox.pending());
     trace.begin(w);
     trace.phase(t + 20, "connected_cue");
     trace.finish(t + 30, "speaker_write", 0);

@@ -47,16 +47,12 @@ void graphics_task(void *) {
     auto state = visual_state.load();
 #if PIKOO_HAS_CAMERA
     pikoo::camera::preview(photo_screen_ready() && board::lcd147::screen_visible() &&
-                          photo_snapshot().stage == PhotoStage::Preview &&
+                          camera_active &&
                           started >= display_pause_until.load());
 #endif
 #if PIKOO_CAMERA_COMPANION
 #if PIKOO_DRIVER_JD9853
     bool stationary = false;
-#if PIKOO_HAS_CAMERA
-    const auto stage = photo_snapshot().stage;
-    stationary = stage == PhotoStage::Review || stage == PhotoStage::Answer;
-#endif
 #if PIKOO_LIBRARY
     stationary |= shelf_open.load();
 #endif
@@ -247,40 +243,11 @@ void graphics_task(void *) {
 #endif
 #if PIKOO_HAS_CAMERA
       const auto photo = photo_snapshot();
-      auto image = photo.image;
-      if (photo.stage == PhotoStage::Answer) {
-        scene.ui.stored = photo_disk;
-        scene.ui.remembered = photo_memory;
-      }
-      if (photo.stage == PhotoStage::Review || photo.stage == PhotoStage::Sending) {
-        scene.screen = photo.stage == PhotoStage::Sending
-                           ? board::lcd147::Screen::Sending : board::lcd147::Screen::Review;
-        scene.status = photo.message;
-        if (photo.stage == PhotoStage::Sending) {
-          using board::lcd147::Transfer;
-          const auto stage = vision_stage.load();
-          scene.ui.transfer = stage == VisionStage::WaitingResult ||
-                                      stage == VisionStage::Completed
-                                  ? Transfer::Recognizing
-                              : stage == VisionStage::Uploading
-                                  ? Transfer::Uploading
-                                  : Transfer::Connecting;
-          if (scene.ui.transfer == Transfer::Uploading)
-            scene.ui.percent = vision_percent;
-        }
-        if (photo.stage == PhotoStage::Review) {
-          scene.fade = fully_lit(started) && review_ready(photo, started) ? 6 : 0;
-        }
-      } else if (photo.stage == PhotoStage::Answer) {
-        scene.screen = board::lcd147::Screen::Answer;
-        scene.ui.talking = state == State::Speaking && !reduced_light;
-        scene.frame_id = photo.photo;
-      } else if (photo.stage == PhotoStage::Capture) {
-        scene.status = "CAPTURING";
-      } else if (photo.stage == PhotoStage::Preview) {
+      std::shared_ptr<const pikoo::camera::Image> image;
+      if (photo.active) {
 #if PIKOO_LIVE_VIDEO
-        scene.ui.talking=voice_connected && rtc_enabled && !muted;
-        scene.ui.stored=photo_disk;
+        scene.ui.connected = voice_connected;
+        scene.ui.talking = video_sharing();
 #endif
         image = pikoo::camera::latest(started);
         if (image)
@@ -301,19 +268,11 @@ void graphics_task(void *) {
       {
         std::lock_guard<std::mutex> lock(photo_mutex);
         if (photo_display.revision == photo.revision) {
-          if (!visible || !image || !scene.frame ||
-              photo.stage != PhotoStage::Review) {
-            photo_display.shown = 0;
-            photo_display.rendered = 0;
-          } else if (!photo_display.shown) {
-            photo_display.rendered = photo.photo;
-            photo_display.shown = now();
-          }
           camera_preview =
               visible && scene.screen == board::lcd147::Screen::Preview;
           if (camera_preview && scene.frame_id != preview_frame_at.load()) {
 #if PIKOO_LIVE_VIDEO
-            if (voice_connected && !muted && !voice_exit && rtc_lens==photo.revision &&
+            if (uploading && voice_connected && !muted && !voice_exit && rtc_lens==photo.revision &&
                 image && image->wire_order && image->width==224 && image->height==168)
               pikoo::live_media::offer_preview(photo.revision,
                   {reinterpret_cast<const uint8_t *>(image->pixels.get()),75264,448,224,168},image->at);
@@ -335,18 +294,10 @@ void graphics_task(void *) {
             preview_age_us = image && image->sensor_start_us && image->sensor_start_us <= done
                              ? uint32_t(done - image->sensor_start_us) : 0;
           }
-          preview_frame_at = camera_preview ? scene.frame_id : 0;
+          // Losing one frame invalidates the live view immediately, not the
+          // watchdog's last good timestamp. set_preview resets both on a new view.
+          if (camera_preview && scene.frame_id) preview_frame_at = scene.frame_id;
         }
-      }
-      if (photo.stage == PhotoStage::Review ||
-          photo.stage == PhotoStage::Answer ||
-          photo.stage == PhotoStage::Sending) {
-        unsigned refresh = !displayed ? 150 :
-            (photo.stage == PhotoStage::Sending || scene.ui.talking) ? 120 : 0;
-        if (photo.stage == PhotoStage::Review && !scene.fade && !reduced_light)
-          refresh = 100;
-        park_page(refresh, photo.stage != PhotoStage::Sending);
-        continue;
       }
 #else
       static unsigned failed_frames = 0;
@@ -392,23 +343,12 @@ void rgb_task(void *) {
     state.speaker = board::speaker_level();
     state.thinking = voice_connected && backend_scope.load() != 0;
 #if PIKOO_HAS_CAMERA
-    PhotoStage photo;
-    {
-      std::lock_guard<std::mutex> lock(photo_mutex);
-      photo = photo_display.stage;
-    }
     state.preview = preview_ready(now()) && state.screen_visible && camera_enabled;
-    state.shutter_at = photo_shutter;
-    if (photo == PhotoStage::Review)
-      state.photo = board::rgb::PhotoStage::Review;
-    else if (photo == PhotoStage::Sending && vision_token)
-      state.photo = board::rgb::PhotoStage::Sending;
 #endif
 #if PIKOO_CAMERA_COMPANION
     if (round_policy.phase() == RoundPhase::Standby
 #if PIKOO_HAS_CAMERA
-        && (!camera_active || photo == PhotoStage::Review ||
-            photo == PhotoStage::Answer)
+        && !camera_active
 #endif
         && !board::rgb::temporary_effect(now()))
       state.enabled = false;

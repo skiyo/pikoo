@@ -30,7 +30,7 @@ public:
     std::vector<int16_t> pcm;
     uint32_t epoch;
     unsigned sample_rate = 24000;
-    uint32_t observation = 0; // nonzero only for voiced photo playback
+    uint32_t opening = 0; // generation for optional pre-input Live audio
   };
   static constexpr size_t BlockSamples = 4096;
   static constexpr size_t MaxDescriptors = 4096;
@@ -54,7 +54,7 @@ public:
       rejected_.insert(id);
   }
   bool append(const std::string &id, const int16_t *data, size_t count,
-              uint32_t observation = 0) {
+              uint32_t opening = 0) {
     append_error_=AppendError::None;
     if (id.empty() || id.size() > 128 || !count || !data) {
       append_error_=AppendError::Invalid;return false;
@@ -87,7 +87,7 @@ public:
     responses_[id].remaining += count;
     for(size_t left=count;left;) {
       auto n=std::min(left,PacketSamples);
-      queue_.push_back({id,n,observation});
+      queue_.push_back({id,n,opening});
       left-=n;
     }
     queued_ += count;
@@ -120,7 +120,7 @@ public:
     out.id=std::move(entry.id);
     out.epoch=epoch_;
     out.sample_rate=rate_;
-    out.observation=entry.observation;
+    out.opening=entry.opening;
     out.pcm.resize(entry.samples);
     for(size_t pos=0; pos<entry.samples;) {
       auto n=std::min({entry.samples-pos,BlockSamples-head_%BlockSamples,limit_-head_});
@@ -198,7 +198,7 @@ private:
   unsigned rate_ = 24000;
   uint32_t epoch_ = 0;
   AppendError append_error_=AppendError::None;
-  struct Descriptor { std::string id; size_t samples; uint32_t observation; };
+  struct Descriptor { std::string id; size_t samples; uint32_t opening; };
   std::deque<Descriptor> queue_;
   size_t head_ = 0;
   std::vector<std::unique_ptr<int16_t[]>> blocks_;

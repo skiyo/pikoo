@@ -15,7 +15,7 @@ class HardwareProfilesTest(unittest.TestCase):
                 profile = load_profile(name)
                 resolve(profile)
         self.assertEqual({k['id']: k['pin']['line'] for k in self.audio['devices']['buttons']},
-                         {'conversation': 9, 'camera': 10, 'shutter': 11})
+                         {'library': 9, 'camera': 10, 'call': 11})
         self.assertTrue(resolve(self.audio)['wake'])
         self.assertFalse(self.audio['extensions']['wake'])
         self.assertTrue(resolve(self.audio)['sd'])
@@ -35,7 +35,7 @@ class HardwareProfilesTest(unittest.TestCase):
 
     def test_rejects_unknown_chip_and_conflicting_wiring(self):
         mutations = (
-            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='shutter')),
+            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='call')),
             ('Invalid button id', lambda p: p['devices']['buttons'][1].update(id='agent')),
             ('Expander line 10 conflict', lambda p: p['devices']['buttons'][1]['pin'].update(line=10)),
             ('Invalid button role', lambda p: p['devices']['buttons'][1].update(driver='gpio')),

@@ -227,7 +227,7 @@ public:
     store_.set_timezone(config.timezone);
   }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
-             bool photo_controls = false, bool reader = false);
+             bool button_call = false, bool reader = false);
   bool submit_observation(const VisionResult &result, bool speak = true);
   void clear_observation(bool notify = false);
   bool sending_photo_detail() const { return sending_detail_; }
@@ -242,7 +242,8 @@ public:
   void result(const std::string &id, const std::string &content);
   std::string task_history() const;
   std::string recent_visual_question(uint64_t now) const;
-  bool announce(bool farewell, bool wake_available = false);
+  bool announce(bool farewell, bool wake_available = false, bool k3_call = false);
+  void yield_opening();
   void interrupt(uint64_t now, bool button = true);
   void body_progress(const std::string &receipt);
   void receive(const std::string &message, uint64_t now);
@@ -263,7 +264,8 @@ public:
   static constexpr unsigned Rate = 16000;
 
 private:
-  std::string send(Json event);
+  std::string send(Json event, bool optional = false);
+  std::string opening_event_, yield_event_;
   void dispatch(uint64_t now);
   bool local_recall(const std::string &id);
   void classify(const cJSON *message, uint64_t now);

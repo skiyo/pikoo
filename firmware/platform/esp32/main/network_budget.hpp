@@ -5,7 +5,7 @@
 std::atomic<bool> backend_http{false};
 using Governor = pikoo::ResourceGovernor;
 Governor governor;
-std::atomic<bool> drop_idle_http{false}, drop_idle_vision{false};
+std::atomic<bool> drop_idle_http{false};
 pikoo::ResourceSnapshot available_resources() {
   constexpr auto caps = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
   constexpr auto dma = MALLOC_CAP_DMA | caps;
@@ -26,33 +26,17 @@ bool acquire_http(Governor::Client kind, uint64_t deadline,
     bool preparing = false, pending = false;
 #if PIKOO_HAS_CAMERA
     preparing = round_policy.phase() == RoundPhase::Connecting;
-    pending = vision_token != 0;
 #endif
     const auto s = available_resources();
     // Give cold Live first use of its stack before the second TLS client.
     if ((!preparing || active) && governor.acquire(kind, s, preparing, pending)) {
-#if PIKOO_HAS_CAMERA
-      if (kind == Governor::Vision) vision_busy = true;
-      else
-#endif
-        backend_http = true;
+      backend_http = true;
       return true;
     }
     if (!deferred) {
       ++pikoo::runtime::deferred;
       deferred = true;
       client.close();
-#if PIKOO_HAS_CAMERA
-      if (kind != Governor::Vision) {
-        drop_idle_vision=true;
-        if (vision_handle) xTaskNotifyGive(vision_handle);
-      } else {
-        history.note(now(), "vision_ram", s.internal_free);
-        history.note(now(), "vision_block", s.internal_largest);
-        drop_idle_http = true;
-        if (backend_handle) xTaskNotifyGive(backend_handle);
-      }
-#endif
     }
     if (kind == Governor::Summary) break;
     vTaskDelay(pdMS_TO_TICKS(20));

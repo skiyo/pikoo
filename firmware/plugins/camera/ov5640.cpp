@@ -25,14 +25,14 @@ void ease_preview(bool enabled) { ease=enabled; }
 #endif
 namespace {
 using namespace pikoo::hardware;
-enum class Mode { Off, Preview, Photo };
+enum class Mode { Off, Preview };
 Mode mode = Mode::Off; // Only the worker owns the sensor and driver buffers.
 int64_t orientation_ready_us = 0; // Camera worker only, same clock as frame start.
 TaskHandle_t worker = nullptr;
 std::atomic<bool> parked{true};
 std::atomic<bool> preview_requested{false}, sensor_ok{false};
 std::atomic<uint32_t> heartbeat{0};
-std::atomic<uint32_t> shot{0}, previews{0}, photos{0};
+std::atomic<uint32_t> preview_generation{0}, previews{0};
 std::atomic<const char *> last_error{"not_probed"};
 std::mutex frames;
 std::shared_ptr<const Image> preview_image;
@@ -49,7 +49,6 @@ std::atomic<const char *> last_open_error{"none"}, fallback_reason{"none"};
 // The JPEG converter has a single static working buffer. Album jobs
 // can overlap a camera transition even after cancellation.
 std::mutex jpeg_decoder;
-Capture completed;
 
 uint64_t now() { return esp_timer_get_time() / 1000; }
 
@@ -116,12 +115,12 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
   config.ledc_timer = LEDC_TIMER_1;
   config.ledc_channel = LEDC_CHANNEL_1;
   const bool fast_preview = requested == Mode::Preview && !fallback && Camera.xclk_hz == 12000000;
-  // Keep the DVP bus in JPEG mode across retakes. A shifted RGB565 stream
+  // Keep the DVP bus in JPEG mode during preview. A shifted RGB565 stream
   // could still have the expected byte count and paint whole bands in false colors.
   config.pixel_format = PIXFORMAT_JPEG;
   config.frame_size = fast_preview ? FRAMESIZE_HQVGA : size;
   config.jpeg_quality = 12;
-  config.jpeg_buffer_size = requested == Mode::Photo ? MaxJpegBytes : PreviewJpegBytes;
+  config.jpeg_buffer_size = PreviewJpegBytes;
   config.fb_location = CAMERA_FB_IN_PSRAM;
   config.fb_count = buffers_for(requested);
   config.grab_mode = requested == Mode::Preview ? CAMERA_GRAB_LATEST : CAMERA_GRAB_WHEN_EMPTY;
@@ -133,7 +132,7 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
     // DMA for the entire preview. Sleep in the camera worker only, with
     // no I2C lock held. Stop immediately on cancellation.
     for (unsigned i = 0; ; ++i) {
-      if (!preview_requested || shot) {
+      if (!preview_requested) {
         close();
         return false;
       }
@@ -326,39 +325,12 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
       return nullptr;
     }
   }
-  if (retain) {
-    image->jpeg = allocate<uint8_t>(raw->len);
-    if (!image->jpeg)
-      return nullptr;
-    std::memcpy(image->jpeg.get(), raw->buf, raw->len);
-    image->bytes = raw->len;
-    image->jpeg_width = raw->width;
-    image->jpeg_height = raw->height;
-  }
   image->at = now();
   return image;
 }
 
-std::shared_ptr<Image> capture(uint32_t id) {
-  for (auto size : {FRAMESIZE_XGA, FRAMESIZE_VGA}) {
-    if (shot != id || !open(Mode::Photo, size))
-      return nullptr;
-    { const Frame warmup; }
-    if (shot != id)
-      return nullptr;
-    const Frame frame;
-    if (auto image = decode(frame.value, true)) {
-      last_error = "none";
-      return image;
-    }
-  }
-  last_error = "invalid_jpeg";
-  return nullptr;
-}
-
 void run(void *) {
   close(); // Assert PWDN before the first use after a cold boot.
-  uint32_t previous_shot = 0;
   PreviewSchedule preview_timing;
   std::shared_ptr<const Image> spare;
   while (true) {
@@ -366,26 +338,15 @@ void run(void *) {
     parked = false;
     {
     PowerManager::Lease lease(power, PowerManager::Sensor);
-    const auto id = shot.load();
-    if (id && id != previous_shot) {
-      spare.reset();
-      previous_shot = id;
-      auto image = capture(id);
-      close();
-      std::lock_guard<std::mutex> lock(frames);
-      if (shot == id) {
-        if (image)
-          ++photos;
-        completed = {id, std::move(image)};
-      }
-    } else if (preview_requested && !id && preview_timing.due(now())) {
+    const auto request = preview_generation.load();
+    if (preview_requested && preview_timing.due(now())) {
       const auto at = now();
       const bool opening = mode != Mode::Preview;
       const bool fallback = preview_timing.recovery();
       if (opening && preview_timing.retrying() && !fallback && Camera.xclk_hz == 12000000)
         ++native_retries;
       if (opening && !open(Mode::Preview, FRAMESIZE_QVGA, fallback)) {
-        if (!preview_requested || shot) {
+        if (!preview_requested) {
           preview_timing.idle();
           retrying = false;
           continue;
@@ -428,7 +389,7 @@ void run(void *) {
         } else {
           preview_timing.decoded(at, image->width == PreviewWidth);
           std::lock_guard<std::mutex> lock(frames);
-          if (preview_requested && !shot) {
+          if (preview_requested && request == preview_generation) {
             last_error = "none";
             decoded_width = image->width;
             ++previews;
@@ -440,7 +401,7 @@ void run(void *) {
           }
         }
       }
-    } else if ((!preview_requested || id) && mode == Mode::Preview) {
+    } else if (!preview_requested && mode == Mode::Preview) {
       close();
     }
     if (!preview_requested) {
@@ -449,7 +410,7 @@ void run(void *) {
     }
     retrying = preview_timing.retrying();
     }
-    if (!preview_requested && (!shot || shot == previous_shot) && mode != Mode::Preview) {
+    if (!preview_requested && mode != Mode::Preview) {
       parked = true;
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
       heartbeat = uint32_t(now());
@@ -457,7 +418,7 @@ void run(void *) {
       continue;
     }
 #if PIKOO_LIVE_VIDEO
-    if (ease && preview_requested && !shot) vTaskDelay(pdMS_TO_TICKS(48));
+    if (ease && preview_requested) vTaskDelay(pdMS_TO_TICKS(48));
 #endif
     const auto delay = pdMS_TO_TICKS(preview_timing.wait_ms(now()));
     ulTaskNotifyTake(pdTRUE, delay ? delay : 1);
@@ -526,11 +487,11 @@ std::shared_ptr<const Image> thumbnail(std::string &bytes, unsigned w,
   return tile;
 }
 void preview(bool enabled) {
-  if (preview_requested.exchange(enabled) == enabled)
-    return;
   {
     std::lock_guard<std::mutex> lock(frames);
-    // Only the graphics task enables preview. Capture and cancel may stop it.
+    if (preview_requested.exchange(enabled) == enabled) return;
+    // A frame decoded across a K2 close/reopen belongs to the previous lens.
+    ++preview_generation;
     viewer = enabled ? xTaskGetCurrentTaskHandle() : nullptr;
     if (!enabled) preview_image.reset();
   }
@@ -540,24 +501,6 @@ std::shared_ptr<const Image> latest(uint64_t at) {
   std::lock_guard<std::mutex> lock(frames);
   return preview_requested && preview_image && at < preview_image->at + 1000
              ? preview_image : nullptr;
-}
-void snap(uint32_t id) {
-  preview(false);
-  {
-    std::lock_guard<std::mutex> lock(frames);
-    completed = {};
-    shot = id;
-  }
-  notify();
-}
-void cancel() { snap(0); }
-Capture take() {
-  std::lock_guard<std::mutex> lock(frames);
-  auto result = std::move(completed);
-  completed = {};
-  if (result.id == shot)
-    shot = 0;
-  return result;
 }
 bool detected() { return sensor_ok; }
 bool preview_retrying() { return preview_requested && retrying; }
@@ -574,6 +517,5 @@ const char *last_preview_drop() { return last_drop; }
 uint32_t preview_frames() { return previews; }
 uint32_t preview_decode_us() { return decode_us; }
 uint32_t preview_wait_us() { return wait_us; }
-uint32_t captured_frames() { return photos; }
 const char *error() { return last_error; }
 } // namespace pikoo::camera

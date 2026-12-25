@@ -102,7 +102,7 @@ struct Permit {
 
 class Share {
  public:
-  enum class State { Off, Starting, Active, Still, Suspended };
+  enum class State { Off, Starting, Active, Suspended };
   void begin(uint32_t call, bool requested) {
     end();
     if (!call) return;
@@ -136,18 +136,6 @@ class Share {
   bool sent(Permit p) {
     if (!sendable(p)) return false;
     shared_ = true;
-    return true;
-  }
-  bool pause_still(Permit p) {
-    if (!sendable(p)) return false;
-    ++current_.capture;
-    state_ = State::Still;
-    return true;
-  }
-  bool resume_still(Permit p) {
-    if (!matches(p) || state_ != State::Still) return false;
-    ++current_.capture;
-    state_ = State::Starting;
     return true;
   }
   void overload(Permit p) {

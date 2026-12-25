@@ -213,20 +213,6 @@ void update_sd(void *) {
         if (available())
           job.ok = files->save(job.file, job.content);
         break;
-      case MediaJob::Photo:
-#if PIKOO_HAS_CAMERA
-        if (job.image && job.image->jpeg) {
-          job.file.kind = pikoo::FileKind::Photo;
-          job.file.title = "照片";
-          job.file.width = job.image->jpeg_width;
-          job.file.height = job.image->jpeg_height;
-          job.ok = files->save(
-              job.file,
-              std::string_view(reinterpret_cast<const char *>(job.image->jpeg.get()),
-                          job.image->bytes));
-        }
-#endif
-        break;
       case MediaJob::Works:
       case MediaJob::Album:
       case MediaJob::Usb:

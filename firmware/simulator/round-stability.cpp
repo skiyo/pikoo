@@ -47,7 +47,7 @@ void simulate(bool display, bool camera, Source trigger, unsigned latency, Case 
   auto tools = json(backend.tools().schemas().get());
   assert((tools.find("camera_control") != std::string::npos) == (display && camera));
   live.configure(config);
-  live.start(1, false, 16000, display && camera);
+  live.start(1, false, 16000, true);
   live.receive(start_event, latency);
   auto muted_input = [&] {
     return microphone(policy.phase(), false, true, state.live_ready) != Microphone::Live;
@@ -57,41 +57,32 @@ void simulate(bool display, bool camera, Source trigger, unsigned latency, Case 
   assert(policy.tick(cue_end - 1, state) == Action::None);
   state.prompt_pending = false;
   state.prompt_played = mode != Case::CueFailed;
-  auto action = policy.tick(cue_end, state);
-  if (mode != Case::CueFailed) {
-    assert(action == Action::Greet && muted_input());
-    const bool announced = live.announce(false);
-    assert(announced == (mode != Case::SendFailed) && announcements == 1);
-    if (mode == Case::RemoteClose) state.network_down = true;
-    if (mode == Case::Healthy || mode == Case::Slow) {
-      const auto first = cue_end + (mode == Case::Slow ? 9800 : 100);
-      assert(policy.tick(first, state) == Action::None);
-      policy.first_speech(first);
-      Playback playback;
-      assert(playback.set_sample_rate(16000));
-      int16_t sample[320]{512};
-      assert(playback.append("test", sample, 320));
-      Playback::Chunk chunk;
-      assert(playback.take(chunk));
-      assert(playback.in_flight() == 320 && muted_input());
-      playback.drained(chunk);
-      state.speech_drained = playback.in_flight() == 0;
-      assert(policy.tick(first + 1000, state) == Action::Listen);
-      policy.listen(first + 1000);
-      assert(!muted_input() && !failure);
-      playback.reset();
-      playback.drained(chunk);
-      assert(!playback.in_flight());
-      policy.standby();
-      assert(muted_input());
-      return;
-    }
-    action = policy.tick(cue_end + (mode == Case::Missing ? 10000 : 1), state);
+  state.network_down = mode == Case::RemoteClose;
+  const auto action = policy.tick(cue_end, state);
+  if (mode == Case::CueFailed || state.network_down) {
+    assert(action == Action::Offline && muted_input());
+    policy.offline(cue_end);
+    assert(policy.tick(cue_end+1800, state) == Action::Standby);
+    return;
   }
-  assert(action == Action::Offline && muted_input());
-  policy.offline(cue_end + 10000);
-  assert(policy.tick(cue_end + 11800, state) == Action::Standby);
-  policy.standby();
+  assert(action == Action::Listen && muted_input() && !announcements);
+  policy.listen(cue_end);
+  Opening prompt;
+  prompt.arm(1, cue_end);
+  assert(!muted_input());
+  for (unsigned dt = 0; dt <= 20000; dt += 10) {
+    const auto at = cue_end+dt;
+    if (dt == 1000 && mode == Case::Healthy) prompt.cancel();
+    if (prompt.poll(1, at, false)) {
+      assert(dt == 3000 && mode != Case::Healthy);
+      assert(live.announce(false, false, true) == (mode != Case::SendFailed));
+      if (mode != Case::SendFailed) assert(prompt.claim(1));
+    }
+    assert(policy.idle_due(at, 0, false, false, false) == (dt == 20000));
+    assert(!muted_input() && !failure);
+  }
+  assert(announcements == (mode == Case::Healthy ? 0u : 1u));
+  policy.retire(cue_end+20000);
   assert(muted_input() && trace.latest().wake.source == trigger);
 }
 // Reuse the *same* instances. A delayed completion from the preceding
@@ -121,7 +112,7 @@ void repeated_sessions() {
   for (uint32_t epoch = 1; epoch <= 200; ++epoch) {
     t += 10000;
     inbox.post({Source::Keyword, epoch - 1, t});
-    inbox.post({epoch % 2 ? Source::K1 : Source::Keyword, epoch, t});
+    inbox.post({Source::K3, epoch, t});
     auto wake = inbox.take(epoch, t + 1, false);
     assert(wake && !inbox.pending());
     trace.begin(wake);
@@ -129,9 +120,9 @@ void repeated_sessions() {
     live.start(t + 10, false, 16000, false);
     live.receive(start_event, t + 1000);
     ConnectionState state{false, true, false, true, true, true, true};
-    assert(policy.tick(t + 1930, state) == Action::Greet);
-    assert(live.announce(false) && greetings == epoch);
-    assert(policy.first_speech(t + 2050));
+    assert(policy.tick(t + 1930, state) == Action::Listen);
+    assert(!greetings);
+    policy.listen(t + 1930);
     int16_t pcm[160]{700};
     assert(playback.append("local", pcm, 160));
     Playback::Chunk current;
@@ -141,11 +132,10 @@ void repeated_sessions() {
     assert(policy.tick(t + 2950, state) == Action::None);
     playback.drained(current);
     state.speech_drained = !playback.in_flight();
-    assert(policy.tick(t + 3000, state) == Action::Listen);
-    policy.listen(t + 3000);
+    assert(policy.tick(t + 3000, state) == Action::None);
     assert(microphone(policy.phase(), false, true, true) == Microphone::Live);
     assert(playback.append("local", pcm, 160) && playback.take(old));
-    trace.finish(t + 3500, "K1_exit");
+    trace.finish(t + 3500, "manual_exit");
     live.reset();
     playback.reset();
     policy.standby();
@@ -158,12 +148,12 @@ int main() {
   repeated_sessions();
   std::cout << "PASS: 200 simulated wake, chat and exit cycles with delayed completions\n";
   for (unsigned mask = 0; mask < 4; ++mask)
-    for (auto source : {Source::USB, Source::Keyword, Source::K1}) {
+    for (auto latency : {4000u, 14990u, 19999u}) {
       for (unsigned i = 0; i < 10; ++i)
-        simulate(mask & 1, mask & 2, source, i % 2 ? 14990 : 4000,
+        simulate(mask & 1, mask & 2, Source::K3, latency,
                  i < 5 ? Case::Healthy : Case::Slow);
       for (auto mode : {Case::Missing, Case::SendFailed, Case::CueFailed, Case::RemoteClose})
-        simulate(mask & 1, mask & 2, source, 4000, mode);
+        simulate(mask & 1, mask & 2, Source::K3, latency, mode);
     }
-  std::cout << "PASS: 120 simulated round connections, 48 failure scenarios\n";
+  std::cout << "PASS: 120 simulated K3 connections, 48 cue, prompt and disconnect cases\n";
 }

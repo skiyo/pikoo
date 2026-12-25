@@ -50,26 +50,26 @@ class Button {
 };
 
 // One gesture owns the entire interval through stable release. Remember
-// the first raw edge so bounce cannot move K3 into a later confirmation.
+// the first raw edge so bounce cannot move K1 into a later confirmation.
 class ThreeKeys {
  public:
-  enum class Event { None, Voice, Camera, Shutter, Setup };
+  enum class Event { None, Library, Camera, Call, Confirm, Setup };
   struct Result {
     Event event = Event::None;
-    bool shutter_down = false, blocked = true;
+    bool first = false, blocked = true;
     // Debounced physical edges are diagnostic data even for inert taps.
     unsigned pressed = 0, released = 0;
     uint32_t duration = 0;
   };
   void reset() { *this = ThreeKeys{}; }
   bool idle() const { return armed_ && !key_; }
-  Result update(bool voice, bool camera, bool shutter, uint64_t now) {
+  Result update(bool k1, bool camera, bool k3, uint64_t now) {
     if (!sampled_ || now - sample_ > 100) { reset(); edge_ = now; }
     sample_ = now;
     sampled_ = true;
     Result r;
-    const unsigned mask = unsigned(voice) | (unsigned(camera) << 1) |
-                          (unsigned(shutter) << 2);
+    const unsigned mask = unsigned(k1) | (unsigned(camera) << 1) |
+                          (unsigned(k3) << 2);
     if (mask != raw_) {
       raw_ = mask;
       edge_ = now;
@@ -100,9 +100,9 @@ class ThreeKeys {
         r.duration = uint32_t(edge_ - start_);
       }
       if (r.released && !fired_) {
-        if (key_ == 4 && r.duration < 1000) r.event = Event::Shutter;
-        if (key_ != 4 && r.duration >= 1000)
-          r.event = key_ == 1 ? Event::Voice : Event::Camera;
+        if (key_ == 1 && r.duration < 1000) r.event = Event::Confirm;
+        if (r.duration >= 1000)
+          r.event = hold();
       }
       key_ = 0;
       fired_ = valid_ = false;
@@ -114,7 +114,7 @@ class ThreeKeys {
     if (!key_) {
       key_ = mask;
       start_ = now;
-      r.shutter_down = mask == 4;
+      r.first = true;
     }
     if (!valid_ && now - edge_ >= 25) {
       valid_ = true;
@@ -123,11 +123,12 @@ class ThreeKeys {
     if (valid_ && !fired_ && now - start_ >= 1000) {
       fired_ = true;
       r.duration = uint32_t(now - start_);
-      if (key_ != 4) r.event = key_ == 1 ? Event::Voice : Event::Camera;
+      r.event = hold();
     }
     return r;
   }
  private:
+  Event hold() const { return key_ == 1 ? Event::Library : key_ == 2 ? Event::Camera : Event::Call; }
   uint64_t sample_ = 0, edge_ = 0, start_ = 0;
   unsigned raw_ = 0, key_ = 0;
   bool sampled_ = false, armed_ = false, fired_ = false, valid_ = false;

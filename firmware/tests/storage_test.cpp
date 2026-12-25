@@ -42,64 +42,14 @@ bool poll_photo_memory(bool &ok) {
 }
 } // namespace pikoo
 namespace fixture {
-#define PIKOO_HAS_SD 1
-FamilyStore family(nullptr);
-bool family_ready = true;
-unsigned generation = 3, writes = 0;
-void esp_fill_random(void *p, size_t n) {
-  static unsigned char x = 0;
-  std::fill_n(static_cast<unsigned char *>(p), n, ++x);
-}
-void signal_display() {}
-struct PhotoDisplay {
-  unsigned photo;
-  std::shared_ptr<pikoo::camera::Image> image;
-};
-struct MediaJob {
-  enum Kind { Photo };
-  MediaJob(Kind) {}
-  unsigned token = 0, generation = 0;
-  bool ok = false;
-  FileEntry file;
-  std::shared_ptr<pikoo::camera::Image> image;
-};
-std::optional<MediaJob> queued;
-bool queue_file(MediaJob job) {
-  if (!job.generation || job.generation != generation)
-    return false;
-  ++writes;
-  queued = std::move(job);
-  return true;
-}
-uint64_t milliseconds=100;
-uint64_t now() { return milliseconds; }
-bool voice_open = false;
-bool photo_write_idle() { return !voice_open; }
-#include "platform/esp32/main/photo_archive.inc"
-#undef PIKOO_HAS_SD
 void test(const S &path) {
-  S backup, uid;
-  const S seal(64, 'a'), other(64, 'b');
+  S backup, uid(32, '1');
+  const S seal(64,'a');
   {
     SqlMemory db;
+    FamilyStore family(nullptr);
     assert(db.open(path.c_str(), true));
     assert(family.attach([&](StoreOp &q) { return db.run(q); }));
-    auto settle = [&](bool fail = false) {
-      assert(transaction);
-      committed = !fail && db.run(*transaction);
-      transaction.reset();
-      archive_tick();
-      assert(committed != fail);
-    };
-    auto finish_file = [&](bool ok, unsigned id = 42) {
-      assert(queued);
-      queued->ok = ok;
-      queued->file.id = id;
-      queued->file.seal = id == 42 ? seal : other;
-      saved_original(*queued);
-      queued.reset();
-      archive_tick();
-    };
     Episode e;
     e.title = "窗边的向日葵";
     e.goal = "照片 photo";
@@ -107,173 +57,25 @@ void test(const S &path) {
     e.description = "画面左侧有金色窗帘，右边是一朵黄色的花。";
     e.characters = {"向日葵", "窗帘"};
     e.tags = {"花", "黄色", "植物"};
-    auto image = std::make_shared<camera::Image>();
-    image->jpeg = std::make_shared<uint8_t>(42);
-    PhotoDisplay shot{1, image};
-    auto start = [&](unsigned card) {
-      begin_record(++shot.photo);
-      current_record.card = card;
-      current_record.learn = family.can_learn();
-    };
-    start(generation);
-    // No wall clock at the shutter. The network gets time one day later.
-    current_record.entry.captured_at = 0;
-    current_record.captured_ms = 1000;
-    voice_open = true;
-    // Capture/review alone must never queue a file. A successful observation
-    // starts exactly one save without an earlier manual download action.
-    assert(!queued && !transaction && !writes);
-    archive_observation(shot, e, 1000 + 86400000);
-    assert(writes == 1 && !transaction);
-    finish_file(true);
-    assert(photo_memory == Mark::Busy && photo_disk == Mark::Good);
-    for (int tick = 0; tick < 6000; ++tick) archive_tick();
-    assert(!transaction && !family.photo_pending() && pending_records.size() == 1);
-    const auto pending_uid = pending_records.front().entry->photo_uid;
-    archive_observation(shot, e, 1000 + 86400000);
-    assert(pending_records.size() == 1 && writes == 1 && !transaction);
-    assert(pending_records.front().entry->photo_uid == pending_uid);
-    voice_open = false;
-    archive_tick();
-    settle();
-    auto stored = family.photo(seal, 42);
-    uid = stored.photo_uid;
-    assert(family.recall("我昨天拍了什么？").find("向日葵") != S::npos);
-    assert(uid.size() == 32 && stored.description == e.description);
-    assert(family.photo(seal, 43).id.empty() &&
-           family.photo(other, 42).id.empty());
-    assert(family.recall("我们上次拍的黄色花叫什么？").find("窗帘") != S::npos);
-    assert(family.maintenance("search 窗帘").find(uid) != S::npos);
-    start(generation);
-    current_record.entry = stored;
-    current_record.disk = Mark::Good;
-    archive_observation(shot, e);
-    settle();
-    assert(writes == 1 && family.episodes().size() == 1 &&
-           family.photo(seal, 42).revision == 2);
+    e.photo_uid=uid;
+    e.file_id=42;
+    e.file_seal=seal;
+    e.captured_at=1720000000;
+    StoreOp write(StoreOp::Apply);
+    assert(family.stage_photo(e, write) && db.run(write));
+    family.finish_photo(true);
+    assert(family.photo(seal,42).photo_uid==uid);
+    assert(family.photo(S(64,'b'),42).id.empty());
+    assert(family.photo(seal,43).id.empty());
+    assert(family.stage_photo(e,write) && db.run(write));
+    family.finish_photo(true);
+    assert(family.episodes().size()==1 && family.photo(seal,42).revision==2);
+    assert(family.recall("我们上次拍的黄色花叫什么？").find("窗帘")!=S::npos);
+    assert(family.maintenance("search 窗帘").find(uid)!=S::npos);
     StoreOp ex(StoreOp::Export);
     assert(db.run(ex));
-    backup = ex.base;
-    assert(backup.find(uid) != S::npos && backup.find("image/jpeg") == S::npos);
-    start(0);
-    archive_observation(shot, e);
-    settle();
-    assert(photo_disk == Mark::Failed && photo_memory == Mark::Good &&
-           family.episodes().size() == 2);
-    assert(family.recall("我们上次拍的黄色花叫什么？").find("Ask which")!=S::npos);
-    start(generation++);
-    archive_observation(shot, e);
-    settle();
-    assert(!queued && writes == 1);
-    start(generation);
-    archive_observation(shot, e);
-    finish_file(false);
-    settle();
-    assert(photo_memory == Mark::Good && photo_disk == Mark::Failed &&
-           writes == 2);
-    start(generation);
-    archive_observation(shot, e);
-    finish_file(true, 43);
-    settle(true);
-    assert(photo_memory == Mark::Failed && photo_disk == Mark::Good &&
-           family.photo(other, 43).id.empty());
-    start(0);
-    auto sensitive = e;
-    sensitive.description = "家庭住址和密码";
-    archive_observation(shot, sensitive);
-    assert(!transaction && photo_memory == Mark::Failed);
-    start(generation);
-    archive_observation(shot, e);
-    assert(queued);
-    voice_open = true;
-    finish_file(true, 43);
-    assert(!transaction && !pending_records.empty());
-    family.block_learning();
-    family.begin_session();
-    voice_open = false;
-    archive_tick();
-    assert(!transaction && family.photo(other, 43).id.empty());
-    start(generation);
-    family.maintenance("auto off");
-    family.maintenance("auto on");
-    archive_observation(shot, e);
-    finish_file(true, 43);
-    assert(!transaction && family.photo(other, 43).id.empty());
-    // A pending observation must survive an unrelated explicit deletion.
-    voice_open = true;
-    for (unsigned i=0;i<20;++i) {
-      start(generation);
-      current_record.disk=Mark::Good;
-      current_record.entry.file_id=100+i;
-      current_record.entry.file_seal=S(63,'f')+char('a'+i%6);
-      current_record.entry.file_seal[0]='0'+i/6;
-      archive_observation(shot,e);
-    }
-    assert(pending_records.size()==20 && !transaction);
-    auto saved=parse(family.call("blue","memory_save",
-        R"({"type":"preference","key":"color","value":"blue","tags":[]})"));
-    auto items=parse(family.maintenance("list"));
-    auto records=field(items.get(),"entries");
-    assert(records && records->child);
-    auto fact=text(records->child,"id");
-    auto before=family.photo_policy();
-    auto del=family.call("forget-blue","memory_forget","{\"id\":\""+fact+"\"}");
-    assert(del.find("error")==S::npos && before==family.photo_policy());
-    voice_open=false;
-    archive_tick();
-    assert(transaction && family.photo_pending());
-    std::function<void(MemoryStore)> work;
-    family.executor([&](auto fn){work=std::move(fn); return true;});
-    bool added=false;
-    family.submit([](auto &v){
-      return v.call("todo-water","family_list",
-                    R"({"operation":"add","group":"todo","entry":"带水杯"})");
-    },[&](auto &result){added=result.find("error")==S::npos;});
-    assert(!work && !added);
-    settle();
-    assert(work && !added);
-    work([&](StoreOp &op){return db.run(op);});
-    family.pump();
-    assert(added && family.snapshot().find("带水杯")!=S::npos);
-    family.executor({});
-    archive_tick();
-    assert(transaction && family.photo_deadline()==now()+15000);
-    int rejected=0;
-    auto never=[](FamilyStore &){assert(false);return S{};};
-    auto busy=[&](const S &r){assert(r.find("storage_busy")!=S::npos); ++rejected;};
-    family.executor([](auto){assert(false);return false;});
-    for (unsigned i=0;i<11;++i) family.submit(never,busy);
-    milliseconds+=14999;
-    archive_tick();
-    assert(rejected==1 && family.backlog()==10 && !family.photo_overdue());
-    ++milliseconds;
-    archive_tick();
-    assert(rejected==11 && family.photo_pending() && family.photo_overdue() &&
-           !family.photo_deadline() && !family.busy());
-    family.submit(never,busy);
-    assert(rejected==12 && transaction);
-    milliseconds+=90000;
-    archive_tick();
-    family.executor({});
-    for (unsigned i=1;i<20;++i) settle();
-    assert(!family.photo_pending() && !family.photo_overdue());
-    assert(pending_records.empty());
-    auto committed_e=family.episodes().front();
-    voice_open=true;
-    start(generation);
-    current_record.entry=committed_e;
-    current_record.disk=Mark::Good;
-    archive_observation(shot,e);
-    assert(family.erase_episode(committed_e.id));
-    voice_open=false;
-    archive_tick();
-    assert(!transaction && pending_records.empty());
-    family.maintenance("auto off");
-    start(generation);
-    archive_observation(shot, e);
-    finish_file(true, 44);
-    assert(!transaction && photo_disk == Mark::Good &&
-           photo_memory == Mark::None);
+    backup=ex.base;
+    assert(backup.find(uid)!=S::npos && backup.find("image/jpeg")==S::npos);
   }
   {
     SqlMemory db;
@@ -298,7 +100,7 @@ void test(const S &path) {
     f.finish_photo(false);
     assert(f.episodes().empty());
   }
-  puts("PASS: signed photo join, dedup, no/changed/full card, SQLite faults, "
+  puts("PASS: legacy photo join, revision, changed card, "
        "restore, erase and stale writes");
 }
 } // namespace fixture
@@ -874,12 +676,12 @@ static void deferred_test(const S &path) {
     int16_t block[160]{};
     assert(play.append("current", block, 160));
     for (unsigned tick=0; tick<=1000; tick+=5)
-      assert(keys.update(tick>=100, false, false, tick).event == ThreeKeys::Event::None);
+      assert(keys.update(false, false, tick>=100, tick).event == ThreeKeys::Event::None);
     int stops=0;
     for (int tick=0; tick<ms; tick+=5) {
       store.pump();
       assert(store.busy() && !replied);
-      if (keys.update(true, false, false, tick+1005).event == ThreeKeys::Event::Voice) {
+      if (keys.update(false, false, true, tick+1005).event == ThreeKeys::Event::Call) {
         play.cancel();
         ++stops;
       }
@@ -945,7 +747,7 @@ static void deferred_test(const S &path) {
   step();
   assert(db.pending() && store.erase_episode(row.id) && !db.pending());
   assert(store.episodes().empty());
-  puts("Concurrent SQLite worker: simulated 300/1000/3000 ms, K1 cancellation, read failures, merged revisions, forget and idle flush passed");
+  puts("Concurrent SQLite worker: simulated 300/1000/3000 ms, K3 cancellation, read failures, merged revisions, forget and idle flush passed");
 }
 static void forget_exact_title(const S &path) {
   SqlMemory db;

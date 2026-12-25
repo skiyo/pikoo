@@ -128,7 +128,7 @@ int main() {
   assert(measured.candidate(90) == 0);
   assert(measured.candidate(270) == 3);
   const auto shutter = *map_touch(90, 64, 274);
-  assert(touch_action(panel(90), Screen::Preview, shutter) == Action::Snap);
+  assert(touch_action(panel(90), Screen::Preview, shutter) == Action::None);
   const auto image = *map_touch(90, 107, 45);
   assert(touch_action(panel(90), Screen::Preview, image) == Action::None);
   assert(touch_action(panel(90), Screen::Review, shutter) == Action::Confirm);
@@ -428,16 +428,12 @@ int main() {
       assert((confirms > 0) == (state == Screen::Review));
       assert((retake > 0) == (state == Screen::Review));
       assert((cancel > 0) == (state == Screen::Sending));
-      assert((library > 0) == (state == Screen::Preview));
+      assert(!library);
       for (int y = 0; y < size.height; y++)
         for (int x = 0; x < size.width; x++) {
           Point pt{x, y};
           char c = hit(size, state, pt);
-          if (state == Screen::Preview && c == 'o') {
-            auto b = button(size, state, Action::Snap);
-            int u = 2 * (x - b.x) - 65, v = 2 * (y - b.y) - 65;
-            assert(u * u + v * v <= 66 * 66);
-          }
+          if (state == Screen::Preview) assert(!c);
           if (c)
             assert(controls(pt, size, view) != Rail);
           if (image.contains(pt))

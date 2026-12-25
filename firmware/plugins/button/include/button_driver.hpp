@@ -3,8 +3,8 @@
 #include "esp_err.h"
 
 namespace board {
-enum class Key { Primary, Conversation, Shutter };
-esp_err_t user_buttons_read(bool &voice, bool &camera, bool &shutter);
+enum class Key { Primary, Library, Call };
+esp_err_t user_buttons_read(bool &k1, bool &camera, bool &k3);
 esp_err_t user_button_init(Key key = Key::Primary);
 esp_err_t user_button_read(bool &down, Key key = Key::Primary);
 }

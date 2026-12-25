@@ -30,13 +30,13 @@ struct Overlay {
   char pressed = 0;
   uint8_t tiles = 0, stars = 0, target = 0;
   Mark stored = Mark::None, remembered = Mark::None;
-  bool talking = false;
+  bool talking = false, connected = false;
   Transfer transfer = Transfer::Connecting;
   uint8_t percent = 0;
   bool operator==(const Overlay &o) const {
     return pressed == o.pressed && tiles == o.tiles && stars == o.stars &&
            target == o.target && stored == o.stored &&
-           remembered == o.remembered && talking == o.talking &&
+           remembered == o.remembered && talking == o.talking && connected == o.connected &&
            transfer == o.transfer && percent == o.percent;
   }
 };
@@ -119,8 +119,7 @@ constexpr std::optional<Point> map_touch(int angle, uint16_t raw_x,
   }
 }
 
-// Controls use their actual visible outline, including the round shutter.
-// Confirm belongs only to a fully rendered review. It shares the K3 send gate.
+// The call view has no touch actions. Only hardware controls change sharing.
 enum class Action : char {
   None = 0,
   Library = 'a',
@@ -134,14 +133,7 @@ constexpr bool landscape(Panel p) { return p.width > p.height; }
 constexpr Rect button(Panel p, Screen s, Action a) {
   const bool w = landscape(p);
   switch (s) {
-  case Screen::Preview:
-    if (a == Action::Snap)
-      return w ? Rect{241, 31, 66, 66} : Rect{12, 243, 66, 66};
-#if !PIKOO_LIVE_VIDEO
-    if (a == Action::Library)
-      return w ? Rect{241, 110, 66, 50} : Rect{94, 251, 66, 50};
-#endif
-    break;
+  case Screen::Preview: break;
   case Screen::Review:
     if (a == Action::Confirm)
       return w ? Rect{241, 30, 66, 52} : Rect{12, 239, 66, 52};
@@ -152,17 +144,7 @@ constexpr Rect button(Panel p, Screen s, Action a) {
     if (a == Action::Cancel)
       return w ? Rect{241, 109, 66, 50} : Rect{94, 250, 66, 50};
     break;
-  case Screen::Answer:
-#if PIKOO_LIVE_VIDEO
-    if (a == Action::Retake)
-      return w ? Rect{241, 62, 66, 44} : Rect{12, 248, 66, 44};
-    if (a == Action::Continue)
-      return w ? Rect{241, 112, 66, 44} : Rect{94, 248, 66, 44};
-#else
-    if (a == Action::Continue)
-      return w ? Rect{241, 113, 66, 50} : Rect{94, 250, 66, 50};
-#endif
-    break;
+  case Screen::Answer: break;
   default:
     break;
   }

@@ -146,20 +146,12 @@ public:
   void idle() { *this = {}; }
 };
 
-struct Capture {
-  uint32_t id = 0;
-  std::shared_ptr<const Image> image;
-};
-
 std::shared_ptr<const Image> thumbnail(std::string &, unsigned, unsigned);
 std::shared_ptr<const Image> album_image(std::string &, unsigned, unsigned);
 bool progressing(uint64_t at);
 bool start();
 void preview(bool enabled);
 std::shared_ptr<const Image> latest(uint64_t now);
-void snap(uint32_t id);
-void cancel();
-Capture take();
 bool detected();
 bool preview_retrying();
 uint32_t preview_drops();
@@ -185,6 +177,5 @@ const char *last_preview_drop();
 uint32_t preview_frames();
 uint32_t preview_decode_us();
 uint32_t preview_wait_us();
-uint32_t captured_frames();
 const char *error();
 } // namespace pikoo::camera

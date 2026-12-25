@@ -20,9 +20,9 @@ done
   firmware/tests/body_test.cpp "${objects[@]}" -o "$out/test-body"
 "$out/test-body"
 "${cxx[@]}" -Ifirmware/platform/esp32/main -Ifirmware/plugins/camera \
-  -Ifirmware/plugins/interaction -Ifirmware/plugins/display firmware/tests/parallel_vision_test.cpp \
-  "${objects[@]}" -o "$out/test-parallel-vision"
-"$out/test-parallel-vision"
+  -Ifirmware/plugins/interaction -Ifirmware/plugins/display firmware/tests/k3_call_test.cpp \
+  "${objects[@]}" -o "$out/test-k3-call"
+"$out/test-k3-call"
 "${cxx[@]}" -Ifirmware/tests/http_stubs -Ifirmware/platform/esp32/main \
   firmware/platform/esp32/main/agent_storage.cpp firmware/tests/agent_v3_test.cpp \
   "${objects[@]}" -o "$out/test-v3"

@@ -17,8 +17,8 @@
     "speaker": {"driver": "es8311", "control": "control", "pcm": "pcm", "address": 24, "enable": {"expander": "expander", "line": 8}},
     "buttons": [
       {"id": "camera", "driver": "tca9555", "pin": {"expander": "expander", "line": 10, "active_low": true}},
-      {"id": "conversation", "driver": "tca9555", "pin": {"expander": "expander", "line": 9, "active_low": true}},
-      {"id": "shutter", "driver": "tca9555", "pin": {"expander": "expander", "line": 11, "active_low": true}}
+      {"id": "library", "driver": "tca9555", "pin": {"expander": "expander", "line": 9, "active_low": true}},
+      {"id": "call", "driver": "tca9555", "pin": {"expander": "expander", "line": 11, "active_low": true}}
     ],
     "display": {"driver": "jd9853", "bus": "lcd", "dc": 7, "clock_hz": 40000000, "width": 172, "height": 320, "rotation": 90,
       "panels": [{"cs": 3, "backlight": 5, "reset": {"expander": "expander", "line": 0, "active_low": true}}]},

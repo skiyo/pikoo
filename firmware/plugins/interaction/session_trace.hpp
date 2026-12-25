@@ -7,11 +7,11 @@
 namespace pikoo::diagnostic {
 // USB compatibility field. Boot history has no authority to initiate Live.
 inline constexpr bool boot_auto_allowed = false;
-enum class Source { None, Power, Keyword, K1, USB, Photo, Button, Reading };
+enum class Source { None, Power, Keyword, K1, USB, Photo, Button, Reading, K3 };
 constexpr const char *name(Source source) {
   constexpr const char *names[] = {"none",   "power_on", "keyword",
                                    "K1",     "USB",      "photo_resume",
-                                   "button", "file_read"};
+                                   "button", "file_read", "K3"};
   return names[unsigned(source)];
 }
 
@@ -40,7 +40,7 @@ public:
   void post(Wake w) {
     std::lock_guard<std::mutex> guard(lock_);
     if (!next_ || int32_t(w.epoch - next_.epoch) > 0 ||
-        (w.epoch == next_.epoch && (w.source == Source::K1 ||
+        (w.epoch == next_.epoch && (w.source == Source::K3 ||
          (next_.source == Source::Keyword && w.source == Source::USB))))
       next_ = w;
   }

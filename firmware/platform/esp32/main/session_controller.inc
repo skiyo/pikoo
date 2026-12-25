@@ -17,10 +17,7 @@ static unsigned foreground_reasons(uint64_t at) {
     mask |= PowerManager::Display;
 #endif
 #if PIKOO_HAS_CAMERA
-  if (photo_flow.stage() == PhotoStage::Preview ||
-      photo_flow.stage() == PhotoStage::Capture)
-    mask |= PowerManager::Camera;
-  if (vision_radio || vision_busy) mask |= PowerManager::Vision;
+  if (camera_active) mask |= PowerManager::Camera;
 #endif
   return mask;
 }
@@ -54,13 +51,6 @@ static void wait_session() {
     previous = mask;
     signal_workers();
   }
-#if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
-  // A hangup can park the session in this iteration. Start deferred work
-  // here so it does not depend on a future key press. The worker signals
-  // the session when its durable receipt is ready.
-  if (!pending_records.empty() && !family.photo_pending() && photo_write_idle())
-    archive_tick();
-#endif
   pikoo::runtime::maintenance_allowed = !work && !wakes.pending() &&
       !family.busy() && !family.photo_pending();
   const uint64_t drain_due = pikoo::runtime::maintenance_allowed ?
@@ -107,7 +97,7 @@ static bool setup_tick(uint64_t at) {
         stop_request || voice_exit || prompt_pending() || diagnostic_tone ||
         pikoo::wifi::radio_running()
 #if PIKOO_HAS_CAMERA
-        || camera_active || vision_busy
+        || camera_active
 #endif
 #if PIKOO_LIBRARY
         || shelf_open
@@ -196,11 +186,6 @@ void session_task(void *) {
       writing_token = 0;
     media_tick();
 #endif
-#if PIKOO_DRIVER_JD9853 && PIKOO_HAS_CAMERA
-    archive_tick();
-    pikoo::runtime::photo_backlog = pending_records.size();
-    pikoo::runtime::photo_uncertain = family.photo_overdue();
-#endif
 #if !PIKOO_CAMERA_COMPANION
     pikoo::runtime::maintenance_allowed = family_ready && !active && !awake &&
         !family.busy() && !family.photo_pending();
@@ -216,10 +201,6 @@ void session_task(void *) {
 #if PIKOO_HAS_DISPLAY
 #if PIKOO_DRIVER_JD9853
     if (panel_recovery.state==PanelRecovery::Restored) {
-#if PIKOO_HAS_CAMERA
-      auto current=photo_snapshot();
-      publish_photo(current.image,current.message,current.answer);
-#endif
       review_after = check_at+600;
       panel_recovery.state=PanelRecovery::Running;
       panel_health=Health::Ready;
@@ -229,14 +210,7 @@ void session_task(void *) {
       board::display_enable(display_enabled);
       history.note(check_at,"display_recovered");
       signal_display();
-#if PIKOO_HAS_CAMERA
-#if PIKOO_LIVE_VIDEO
-      panel_recovery.reopen=false;
-#else
-      if (panel_recovery.reopen.exchange(false) && photo_flow.stage()==PhotoStage::Idle)
-        open_viewfinder(check_at);
-#endif
-#endif
+      panel_recovery.reopen = false;
     } else if (panel_recovery.state==PanelRecovery::Fault &&
                panel_health==Health::Recovering) {
       panel_health=Health::Fault;
@@ -274,16 +248,12 @@ void session_task(void *) {
     pikoo::wifi::poll(check_at);
 #endif
 #if PIKOO_HAS_CAMERA
-    // The sensor loop blocks while acquiring a still. Honor the dedicated
-    // 18 s deadline instead of disabling an otherwise healthy worker at 8 s.
     if (camera_stalled && pikoo::camera::progressing(check_at)) {
       camera_worker = true;
       camera_stalled = false;
       history.note(check_at, "camera_recovered");
     }
-    if (camera_worker && (photo_flow.stage() == PhotoStage::Preview ||
-                          (photo_flow.stage() == PhotoStage::Capture &&
-                           photo_flow.expired(check_at))) &&
+    if (camera_worker && camera_active &&
         !pikoo::camera::progressing(check_at)) {
       camera_stalled = true;
       camera_worker = false;
@@ -323,10 +293,6 @@ void session_task(void *) {
         printf("PIKOO_AGENT_REPLY {\"error\":\"unavailable\"}\n");
       deferred_usb_ask.clear();
       usb_link = false;
-#if PIKOO_HAS_CAMERA
-      if (photo_flow.stage() == PhotoStage::Sending && muted)
-        photo_error(now(), "CANCELLED");
-#endif
       round_standby();
 #else
       end_socket();
@@ -348,46 +314,17 @@ void session_task(void *) {
       voice_exit = false;
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
+      if (wake.source == Source::K3 && round_policy.phase() == RoundPhase::Standby
 #if PIKOO_LIBRARY
-#if PIKOO_LIVE_VIDEO
-      if (wake.source==Source::K1 && photo_flow.stage()==PhotoStage::Sending) {
-        reset_photo();
-        shelf_request=true;
-      } else if (wake.source==Source::K1 && !video_requested && camera_active) {
-        reset_photo();
-        conversation_press(now(),wake);
-      } else if (shelf_open) {
-#else
-      if (shelf_open && !album_open) {
+          && !shelf_open && !shelf_request
 #endif
-        const bool reading = reader_pending();
-        close_library();
-        round_standby();
-        if (!reading && wake.source == Source::K1) conversation_press(now(), wake);
-      } else
-#endif
-          if (wake.source == Source::K1)
-        conversation_press(now(), wake);
-      else if (round_policy.phase() == RoundPhase::Standby &&
-               (wake.source != Source::Keyword || local_wake_capture()))
-        round_connect(RoundPrompt::Ringback, now(), wake);
+      ) conversation_press(now(), wake);
     }
-#if PIKOO_HAS_CAMERA
 #if PIKOO_LIVE_VIDEO
     lens_tick(now());
 #endif
-    tick_photo(now(), disconnected);
-#else
-    if (photo_press.exchange(false)) {
-      const auto at = now();
-      {
-        camera_button_feedback_until = at + 2200;
-#if PIKOO_DRIVER_JD9853
-        board::lcd147::show_demo(board::lcd147::Screen::Status);
-#endif
-        rgb_failure();
-      }
-    }
+#if PIKOO_HAS_CAMERA
+    tick_preview(now());
 #endif
 #if PIKOO_LIBRARY
     library_tick(now());
@@ -414,9 +351,6 @@ void session_task(void *) {
     case RoundAction::Offline:
       round_offline(at);
       break;
-    case RoundAction::Greet:
-      start_narration(Narration::Greeting, at);
-      break;
     case RoundAction::Standby:
       round_standby();
       break;
@@ -437,18 +371,9 @@ void session_task(void *) {
     const bool start_live = net_open_at.exchange(0) != 0;
 #endif
     if (start_live && active && !net_down && !overflow) {
-#if PIKOO_HAS_CAMERA
-#if PIKOO_LIVE_VIDEO
-      constexpr bool photo_controls=false;
-#else
-      const bool photo_controls=photo_screen_ready();
-#endif
-#else
-      constexpr bool photo_controls = false;
-#endif
       start_control = true;
-      agent.start(now(), interaction.greeting_pending(),
-                  agent_config.audio_rate, photo_controls
+      agent.start(now(), !PIKOO_CAMERA_COMPANION && interaction.greeting_pending(),
+                  agent_config.audio_rate, bool(PIKOO_CAMERA_COMPANION)
 #if PIKOO_LIBRARY
                   , reader_pending()
 #endif
@@ -661,27 +586,36 @@ void session_task(void *) {
       observe_playback(now());
       agent.tick(now());
       memory_tick(now());
-#if PIKOO_HAS_CAMERA
-      tick_photo_voice(now(), playing);
-#endif
 #if PIKOO_CAMERA_COMPANION
       if (round_policy.phase() == RoundPhase::Chat) {
         const auto at = now();
-        const bool speaking = pikoo::camera_companion::Inactivity::audible(
-            playing, board::speaker_level(), agent.recent_output_text(at));
+        const auto call = call_generation.load();
         const bool working = backend.busy() || agent.working();
         const bool input = agent.recent_input(at);
-        bool pending_photo = false;
-#if PIKOO_HAS_CAMERA
-        pending_photo = photo_voice.defers_idle(
-            photo_flow.stage() == PhotoStage::Sending, photo_answer.has_value());
-#endif
+        const bool available = uploading && !muted && !voice_exit && !stop_request &&
+                               !net_down && voice_connected;
+        if (!available || working || input || agent.last_addressed_at()) opening.cancel();
+        const bool speaking = !opening.pre_input(call, at) &&
+            pikoo::camera_companion::Inactivity::audible(
+                playing, board::speaker_level(), agent.recent_output_text(at));
+        if (opening.poll(call, at, !available || input || working || speaking ||
+                        agent.recent_output_text(at) || !agent.can_announce(at))) {
+          greeting_control = true;
+          const bool queued = agent.announce(false, false, true);
+          greeting_control = false;
+          if (!queued) {
+            opening.cancel();
+            history.note(at, "opening_skipped");
+          }
+        }
+        if (available && opening.yield(call, at)) {
+          history.note(at, "opening_yield");
+          agent.yield_opening();
+        }
         live_idle_blockers = unsigned(speaking) | (unsigned(working) << 1) |
-                             (unsigned(input) << 2) | (unsigned(pending_photo) << 3);
+                             (unsigned(input) << 2);
         if (agent.farewell_due(at, playing))
           round_standby();
-        else if (pending_photo)
-          round_policy.camera_activity(at);
         else if (round_policy.idle_due(at, agent.last_addressed_at(), speaking,
                                        working, input)) {
           history.note(at, "idle_farewell", int(round_policy.quiet_ms(at)));

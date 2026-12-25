@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+// Real session, viewfinder and Live policies. The clock, hardware, transport
+// and queues below are in-memory fixtures with no access to real devices.
+#include "camera_companion.hpp"
+#include "pikoo_agent.hpp"
+#include "pikoo_live_media.hpp"
+#include <cassert>
+#include <iostream>
+#include <mutex>
+#include <vector>
+
+namespace fixture {
+#define PIKOO_HAS_CAMERA 1
+#define PIKOO_LIVE_VIDEO 1
+#define PIKOO_HAS_TOUCH 0
+#define IRAM_ATTR
+#define DRAM_ATTR
+enum { ESP_OK=0, MALLOC_CAP_INTERNAL=1, MALLOC_CAP_8BIT=2, MALLOC_CAP_DMA=4, MALLOC_CAP_SPIRAM=8 };
+unsigned esp_register_freertos_idle_hook_for_cpu(bool(*)(),int) { return ESP_OK; }
+void esp_deregister_freertos_idle_hook_for_cpu(bool(*)(),int) {}
+unsigned heap_caps_get_free_size(unsigned) { return 4000000; }
+unsigned heap_caps_get_largest_free_block(unsigned) { return 16000; }
+unsigned upload_queue;
+unsigned uxQueueMessagesWaiting(unsigned n) { return n; }
+struct { unsigned rx_pending=0; } stats;
+struct { void note(uint64_t,const char*,int=0) {} } history;
+struct { bool pending() const {return false;} } panel_recovery;
+void signal_display() {}
+void page_changed() {}
+void enqueue_control(const std::string &) {}
+bool local_wake_test() {return false;}
+namespace board {
+unsigned brightness() {return 70;}
+namespace lcd147 {
+enum class Screen {Status};
+void show_demo(Screen) {}
+bool screen_visible() {return true;}
+bool transfer_healthy() {return true;}
+}
+}
+bool camera_enabled=true,display_enabled=true,display_ready=true,module_seen=true,screen_sleep=false;
+uint64_t camera_hint_until=0, camera_button_feedback_until=0;
+bool video_requested=false,voice_connected=false,rtc_enabled=true,uploading=false;
+bool muted=false,voice_exit=false,stop_request=false,net_down=false;
+std::atomic<bool> lens_toggle{};
+std::atomic<uint32_t> rtc_lens{};
+using RoundPhase=pikoo::camera_companion::Phase;
+pikoo::camera_companion::Policy round_policy;
+}
+namespace pikoo::live_media {
+unsigned allowed=0,last_sent=0,congested=0;
+void allow_preview(unsigned generation) {allowed=generation; last_sent=congested=0;}
+}
+namespace pikoo::camera {
+void preview(bool) {}
+void ease_preview(bool) {}
+bool preview_retrying() {return false;}
+}
+namespace fixture {
+#include "preview_state.inc"
+#include "preview_controller.inc"
+using namespace pikoo::live_media;
+using namespace pikoo::camera_companion;
+void step(uint64_t t,bool frame=true) {
+  pulse0(); pulse1();
+  if (camera_active && frame) {
+    camera_preview=true;
+    preview_frame_at=t;
+  }
+  tick_preview(t);
+  lens_tick(t);
+}
+void calls() {
+  camera_worker=true;
+  for (unsigned n=0;n<500;++n) {
+    module_seen=true;
+    voice_connected=uploading=muted=voice_exit=false;
+    round_policy.connect(1,Prompt::Ringback);
+    video_requested=true;
+    start_lens(1);
+    step(100);
+    assert(camera_active && !allowed);
+    voice_connected=true;
+    assert(round_policy.live_ready(200)==Action::PlayConnected);
+    step(220);
+    assert(!allowed);
+    round_policy.listen(900);
+    step(910);
+    assert(!allowed);
+    uploading=true;
+    step(920);
+    assert(allowed && !video_sharing());
+    unsigned first=allowed;
+    last_sent=first;
+    step(930);
+    assert(video_sharing());
+    auto old=share.permit();
+    lens_toggle=true;
+    step(940);
+    assert(!allowed && !camera_active && !share.sendable(old));
+    last_sent=first; // an old encode callback must never light the camera indicator
+    lens_toggle=true;
+    step(960);
+    step(970,false);
+    assert(!allowed);
+    step(1000);
+    assert(allowed && allowed!=first && !video_sharing());
+    last_sent=allowed;
+    step(1100);
+    assert(video_sharing());
+    upload_queue=5;
+    step(1200);
+    assert(!allowed && !camera_active && share.state()==Share::State::Suspended);
+    upload_queue=0;
+    step(1300);
+    step(6299);
+    assert(!camera_active);
+    step(6300);
+    step(6400);
+    assert(allowed);
+    congested=allowed;
+    step(6500);
+    step(12000);
+    step(18000);
+    assert(!camera_active && !allowed && voice_connected && uploading);
+    lens_toggle=true;
+    step(18100);
+    step(18200);
+    assert(allowed);
+    if (n%3==0) muted=true;
+    else if (n%3==1) voice_exit=true;
+    else module_seen=false;
+    step(18300);
+    assert(!allowed && !camera_active);
+    finish_lens();
+    assert(!round_policy.idle_due(20899,0,false,false,false));
+    assert(round_policy.idle_due(20900,0,false,false,false));
+    round_policy.standby();
+  }
+}
+void openings() {
+  Opening o;
+  for (unsigned i=1;i<=500;++i) {
+    o.arm(i,100);
+    assert(!o.poll(i,3099,false));
+    if (i%5==0) {o.cancel();assert(!o.poll(i,3100,false));continue;}
+    if (i%5==1) {assert(!o.poll(i,3100,true));assert(!o.poll(i,3110,false));continue;}
+    if (i%5==2) {assert(!o.poll(i,3601,false));continue;}
+    assert(o.poll(i,3100,false) && !o.poll(i,3101,false));
+    assert(!o.claim(i-1)); // packet left in a queue from an earlier call
+    if (i%5==3) {o.cancel();assert(!o.claim(i));continue;}
+    assert(o.claim(i) && !o.claim(i));
+    assert(o.pre_input(i,3200) && o.first_audio() && !o.first_audio());
+    o.cancel();
+    assert(!o.pre_input(i,3210) && o.yield(i,3210) && !o.yield(i,3220));
+  }
+}
+}
+void protocol() {
+  using namespace pikoo;
+  FamilyStore family([](const std::string &){return true;});
+  std::vector<std::string> packets;
+  bool accept=true;
+  LiveAgent agent(family, {
+      [&](const std::string &s){packets.push_back(s); return accept;},
+      [](unsigned){}, [](const std::string &){}, [](int){assert(false);}});
+  AgentConfig cfg;
+  cfg.live.model="fixture";
+  cfg.live.url="wss://fixture.invalid/live";
+  cfg.language="zh-CN";
+  agent.configure(cfg);
+  agent.start(1,false,16000,true);
+  assert(!packets.empty() && packets.front().find("long-press K3")!=std::string::npos);
+  agent.receive(R"({"type":"session.started","session":{"audio":{"format":{"type":"audio/pcm","rate":16000}}}})",2);
+  for (auto &s:packets) assert(s.find("session.commentary.append")==std::string::npos);
+  packets.clear();
+  assert(agent.announce(false,false,true));
+  assert(packets.size()==1 && packets.back().find("我在呀")!=std::string::npos);
+  auto id=text(parse(packets.back()).get(),"event_id");
+  agent.yield_opening();
+  agent.yield_opening();
+  assert(packets.size()==2 && packets.back().find("session.instructions.append")!=std::string::npos);
+  agent.receive("{\"type\":\"error\",\"error\":{\"client_event_id\":\""+id+"\"}}",4);
+  assert(agent.announce(true,false,true));
+  assert(packets.back().find("第三")!=std::string::npos);
+  accept=false;
+  assert(!agent.announce(false,false,true));
+}
+int main() {
+  fixture::calls();
+  fixture::openings();
+  protocol();
+  std::cout<<"PASS: 500 K3 sessions, 500 opening races, live-only hello, stale video and one recovery\n";
+}

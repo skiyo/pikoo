@@ -29,7 +29,7 @@ std::string device_status() {
                               ? "local_wake"
                               : "off");
   cJSON_AddBoolToObject(r.get(), "wake_available",
-                        wake_enabled && wake_ready && audio_enabled && !muted);
+                        !PIKOO_CAMERA_COMPANION && wake_enabled && wake_ready && audio_enabled && !muted);
   cJSON_AddBoolToObject(r.get(), "card_mounted", sd_ready && sd_enabled);
 #if PIKOO_HAS_WIFI
   if (network_ready())
@@ -40,14 +40,11 @@ std::string device_status() {
     cJSON_AddNumberToObject(r.get(), "card_bytes", sd_bytes.load());
 #endif
 #if PIKOO_HAS_CAMERA
-  const char *stages[] = {"idle",   "opening", "capturing",
-                          "review", "sending", "answer"};
-  cJSON_AddStringToObject(
-      r.get(), "camera",
-      preview_ready(now()) ? "preview" : stages[unsigned(photo_flow.stage())]);
+  cJSON_AddStringToObject(r.get(), "camera", preview_ready(now()) ?
+      "preview" : camera_active ? "opening" : "idle");
 #if PIKOO_LIVE_VIDEO
   cJSON_AddBoolToObject(r.get(),"video_controls",true);
-  cJSON_AddBoolToObject(r.get(),"sharing_video",rtc_lens.load()!=0);
+  cJSON_AddBoolToObject(r.get(),"sharing_video",video_sharing());
 #else
   cJSON_AddBoolToObject(r.get(), "local_preview_only", true);
 #endif
@@ -118,37 +115,7 @@ void tick_device_action(uint64_t at) {
     pikoo::complete_tool(backend, t, device_status(), at);
     return;
   }
-  if (!camera_enabled || !camera_worker || !voice_connected || muted ||
-      round_policy.phase() != RoundPhase::Chat || voice_exit)
-    return done("unavailable");
-  auto stage = photo_flow.stage();
-  if (op.action == "capture") return done("local_shutter_required");
-  if (stage != PhotoStage::Idle && stage != PhotoStage::Preview)
-    return done("busy");
-  if (op.action == "close") {
-    if (!op.started && stage == PhotoStage::Preview)
-      reset_photo();
-    op.started = true;
-    if (!camera_preview)
-      done(nullptr, "closed");
-    return;
-  }
-#if PIKOO_LIVE_VIDEO
-  return done("permission_denied");
-#endif
-  if (op.action != "open")
-    return done("permission_denied");
-  if (!op.started) {
-    screen_sleep = false;
-    if (stage == PhotoStage::Idle)
-      open_viewfinder(at);
-    op.started = true;
-    return;
-  }
-  if (stage != PhotoStage::Preview)
-    return done("unavailable");
-  if (!preview_ready(at) || !screen_lit()) return;
-  return done(nullptr, "preview");
+  return done("physical_control_required");
 #else
   done("unavailable");
 #endif
@@ -177,7 +144,7 @@ pikoo::PluginRuntime plugin_runtime{
 #endif
      },
      [] {
-#if PIKOO_HAS_CAMERA && !PIKOO_LIVE_VIDEO
+#if PIKOO_HAS_CAMERA && !PIKOO_CAMERA_COMPANION
        return module_seen && camera_worker && !muted && voice_connected;
 #else
        return false;

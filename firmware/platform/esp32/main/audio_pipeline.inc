@@ -4,10 +4,6 @@
 void play_local_pcm(const int16_t *pcm, size_t bytes) {
 #if PIKOO_CAMERA_COMPANION
   const bool early = round_policy.phase() == RoundPhase::Connected;
-#if PIKOO_HAS_CAMERA
-  if (narration == Narration::WaitingPhoto ||
-      (narration == Narration::Photo && !agent.observation_accepted())) return;
-#endif
 #endif
   if (!session.ready || !active || muted) return;
   const bool voiced =
@@ -39,20 +35,24 @@ void play_local_pcm(const int16_t *pcm, size_t bytes) {
     return;
   }
 #endif
-  uint32_t observation = 0;
-#if PIKOO_HAS_CAMERA
-  if (voiced && photo_voice.submitted && agent.observation_accepted())
-    observation = observation_allowed;
+  uint32_t prompt_call = 0;
+#if PIKOO_CAMERA_COMPANION
+  if (voiced) {
+    const auto call = call_generation.load();
+    if (opening.pre_input(call, at)) {
+      prompt_call = call;
+      if (opening.first_audio()) {
+        ++live_greetings;
+        history.greeting(at, true);
+      }
+    } else if (!opening.sent(call)) opening.cancel();
+  }
 #endif
-  if (!playback.append(live_stream.id, pcm, bytes / 2, observation)) {
+  if (!playback.append(live_stream.id, pcm, bytes / 2, prompt_call)) {
     fail_queue(5);
     return;
   }
 #if PIKOO_CAMERA_COMPANION
-  if (voiced && (early || narration == Narration::Greeting) && round_policy.first_speech(at)) {
-    history.greeting(at, true);
-    ++live_greetings;
-  }
   if (voiced && narration == Narration::Farewell && !local_audio_at)
     ++live_farewells;
 #endif
@@ -234,11 +234,8 @@ void play_round_prompt(uint32_t request) {
 #if PIKOO_CAMERA_COMPANION
       // Hold early Live speech behind the *complete* local cue. Reuse the
       // bounded playback queue and its existing session cancellation epoch.
-      narrating = narration == Narration::Greeting || narration == Narration::Photo;
       const bool hold = voice_exit || stop_request || muted ||
-                        round_policy.phase() == RoundPhase::Connected ||
-                        (round_policy.phase() == RoundPhase::Greeting &&
-                         narration != Narration::Greeting);
+                        round_policy.phase() == RoundPhase::Connected;
 #else
       constexpr bool hold = false;
 #endif
@@ -279,6 +276,15 @@ void play_round_prompt(uint32_t request) {
       bool played = true;
       const size_t block_samples = chunk.sample_rate / 100;
       for (size_t pos = 0; pos < chunk.pcm.size(); pos += block_samples) {
+#if PIKOO_CAMERA_COMPANION
+        // Retire only pre-input blocks. Never clear the shared Live stream
+        // or invalidate a delegation because the child spoke first.
+        if (chunk.opening && !opening.valid(chunk.opening)) {
+          converter.reset();
+          last_block = 0;
+          break;
+        }
+#endif
         auto entered = esp_timer_get_time();
         if (last_block && entered - last_block > 45000) {
           auto gap = uint32_t(entered - last_block);
@@ -312,13 +318,6 @@ void play_round_prompt(uint32_t request) {
           played = false;
           break;
         }
-#if PIKOO_HAS_CAMERA
-        if (chunk.observation && chunk.observation == observation_allowed &&
-            observation_played != chunk.observation &&
-            std::any_of(chunk.pcm.begin() + pos, chunk.pcm.begin() + pos + count,
-                        [](int16_t sample) { return sample > 100 || sample < -100; }))
-          observation_played = chunk.observation;
-#endif
         last_block = esp_timer_get_time();
         if (started) {
           ESP_LOGI("pikoo",
@@ -493,8 +492,12 @@ void processing_task(void *) {
     if (!PIKOO_CAMERA_COMPANION)
       process_wake(epoch);
     if (uploading) {
-      if (r->vad_state == VAD_SPEECH && board::microphone_level() > .001f)
+      if (r->vad_state == VAD_SPEECH && board::microphone_level() > .001f) {
         speech_at = now();
+#if PIKOO_CAMERA_COMPANION
+        opening.cancel();
+#endif
+      }
       if (packet_epoch != epoch) {
         used = 0;
         packet_epoch = epoch;

@@ -22,58 +22,51 @@ static Action gesture(unsigned mask,unsigned duration,View initial,View after,bo
 }
 
 int main() {
-  using A=Action;
-  View idle, dial, call, closed, paused, gallery, job;
-  dial.page=Page::Dialing;
-  dial.call=2;
-  call=dial;
-  call.page=Page::Call;
-  call.video=call.writable=true;
-  call.lens=Share::State::Active;
-  closed=paused=call;
-  closed.lens=Share::State::Off;
-  paused.lens=Share::State::Suspended;
-  gallery.page=Page::Library;
-  gallery.confirm=true;
-  job.page=Page::LocalJob;
-  struct Row {View v; A voice,camera,tap,hold;};
-  for (Row row : {Row{idle,A::Dial,A::None,A::None,A::OpenLibrary},
-                  Row{dial,A::End,A::None,A::None,A::None},
-                  Row{call,A::End,A::DisableLens,A::TakeStill,A::None},
-                  Row{closed,A::End,A::EnableLens,A::None,A::None},
-                  Row{paused,A::End,A::DisableLens,A::None,A::None},
-                  Row{gallery,A::Dial,A::None,A::Confirm,A::None},
-                  Row{job,A::CancelJob,A::None,A::None,A::None}}) {
-    assert(gesture(1,1200,row.v,row.v)==row.voice);
-    assert(gesture(2,1200,row.v,row.v)==row.camera);
-    assert(gesture(4,95,row.v,row.v)==row.tap);
-    assert(gesture(4,1000,row.v,row.v)==row.hold);
-    assert(gesture(4,2000,row.v,row.v)==row.hold);
-    for (unsigned mask:{1u,2u,4u,5u,6u,7u})
-      assert(gesture(mask,1200,row.v,row.v,true)==A::None);
+  View idle{Page::Idle}, dialing{Page::Dialing}, call{Page::Call}, ending{Page::Farewell},
+       library{Page::Library}, blocked{};
+  call.video = true;
+  library.revision = 7;
+  library.confirm = true;
+  for (auto view : {idle, dialing, call, ending, library, blocked}) {
+    for (unsigned ms : {20u, 50u, 995u}) {
+      assert(gesture(4,ms,view,view) == Action::None);
+      assert(gesture(2,ms,view,view) == Action::None);
+    }
+    assert(gesture(4,1500,view,view,true) == Action::None);
+    for (unsigned mask : {5u,6u,7u}) assert(gesture(mask,3600,view,view) == Action::None);
+    if (view.page!=Page::Idle) {
+      assert(gesture(4,1300,view,idle)==Action::None);
+      assert(gesture(3,3400,view,idle)==Action::None);
+    }
   }
-  assert(gesture(3,3100,idle,idle)==A::Setup);
-  assert(gesture(1,1500,call,idle)==A::None);
-  assert(gesture(2,1100,dial,closed)==A::None);
-  assert(gesture(2,1100,paused,closed)==A::None);
-  assert(gesture(4,100,call,gallery)==A::None);
-  assert(gesture(4,100,gallery,call)==A::None);
-  assert(gesture(4,1200,idle,gallery)==A::None);
-  closed.video=false;
-  assert(gesture(2,1100,closed,closed)==A::VoiceOnly);
-  idle.muted=true;
-  assert(gesture(1,1200,idle,idle)==A::None);
-  assert(gesture(4,1200,idle,idle)==A::OpenLibrary);
-  call.writable=false;
-  assert(gesture(4,100,call,call)==A::CardUnavailable);
-  call.busy=true;
-  assert(gesture(4,100,call,call)==A::None);
-  for (unsigned i=0;i<500;i++) {
-    auto changed=gallery;
-    ++changed.revision;
-    assert(gesture(4,100,gallery,changed)==A::None);
-    assert(gesture(4,100,changed,changed)==A::Confirm);
-    gallery=changed;
+  for (auto v : {dialing,call,ending}) {
+    assert(gesture(4,1000,v,v)==Action::End);
+    assert(gesture(4,4000,v,ending)==Action::End);
+    assert(gesture(1,1200,v,v)==Action::None);
   }
-  puts("Live controls: dial, sharing, SD-only stills and 500 gallery revision changes passed");
+  assert(gesture(4,4500,idle,idle)==Action::Dial);
+  assert(gesture(1,1200,idle,idle)==Action::OpenLibrary);
+  assert(gesture(2,1200,idle,idle)==Action::None);
+  assert(gesture(3,3005,idle,idle)==Action::Setup);
+  assert(gesture(2,1200,call,call)==Action::ToggleLens);
+  assert(gesture(2,1200,dialing,call)==Action::None);
+  assert(gesture(4,1300,library,library)==Action::CloseLibrary);
+  assert(gesture(1,1300,library,library)==Action::CloseLibrary);
+  assert(gesture(1,150,library,library)==Action::Confirm);
+  auto other=library;
+  ++other.revision;
+  assert(gesture(1,150,library,other)==Action::None);
+  other=library;
+  other.confirm=false;
+  assert(gesture(1,150,other,library)==Action::None);
+  auto voice=call;
+  voice.video=false;
+  assert(gesture(2,1200,voice,voice)==Action::VoiceOnly);
+  ++voice.call;
+  assert(gesture(4,1200,call,voice)==Action::None);
+  auto muted=idle;
+  muted.muted=true;
+  assert(gesture(4,1200,muted,idle)==Action::None);
+  assert(gesture(4,1200,idle,muted)==Action::None);
+  puts("K3 call, K2 lens, K1 library and edge-bound consent passed");
 }

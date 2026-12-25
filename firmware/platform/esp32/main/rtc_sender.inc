@@ -11,7 +11,7 @@ bool rtc_allowed(uint32_t id,uint32_t epoch) {
   return rtc_valid(id) && uploading && voice_connected && stream_epoch==epoch;
 }
 bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
-  if (!rtc_valid(id) || lens_toggle || pikoo::live_media::stats.rx_pending>=4 ||
+  if (!rtc_valid(id) || !uploading || lens_toggle || pikoo::live_media::stats.rx_pending>=4 ||
       !voice_connected || !camera_preview ||
       !display_ready || !module_seen || !camera_enabled || screen_sleep ||
       !board::lcd147::screen_visible() || uxQueueMessagesWaiting(upload_queue)>2) return false;
@@ -47,10 +47,11 @@ void run_call(ControlMessage first) {
         if (control_queue.empty() || !rtc_valid(id)) return false;
         auto next=std::move(control_queue.front());
         control_queue.pop_front();
-        if (next.connection!=id || next.start ||
-            (next.selection && next.selection!=selection_epoch) ||
-            (next.observation && next.observation!=observation_allowed)) return false;
-        if (next.greeting) history.greeting(now(),false);
+        if (next.connection != id || next.start) return false;
+        if (next.greeting) {
+          if (!uploading || !opening.claim(call_generation)) return false;
+          history.greeting(now(), false);
+        }
         out=std::move(next.json);
         return true;
       },

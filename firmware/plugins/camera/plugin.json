@@ -1,7 +1,7 @@
 {
   "id": "camera",
   "version": 1,
-  "description": "Local viewfinder and camera, physical confirmation for vision",
+  "description": "Local viewfinder and user-controlled Live video",
   "actions": ["open", "close", "status"],
   "dependencies": ["display"],
   "permission": "explicit_local_only",

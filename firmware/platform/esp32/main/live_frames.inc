@@ -63,6 +63,7 @@ void encoder_task(void *) {
 void allow_preview(uint32_t ticket) {
   std::lock_guard<std::mutex> lock(encoder_lock);
   allowed=ticket;
+  last_sent=0;
   due=0;
   if (!ticket) {
     if (encoder_handle) xTaskNotifyGive(encoder_handle);

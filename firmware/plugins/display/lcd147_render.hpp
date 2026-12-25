@@ -243,33 +243,13 @@ inline uint16_t header(Point p, Panel size, const View &v) {
 inline uint16_t key_pixel(Point p, Rect b, char key, const View &view) {
   int x = p.x - b.x - b.width / 2, y = p.y - b.y - b.height / 2;
   bool held = view.ui.pressed == key;
-  if (key == 'i' && view.screen == Screen::Picture &&
-      view.ui.remembered == Mark::Good && mark('*', x - 20, y - 8))
-    return Gold;
-  if (key == 'i' && view.screen == Screen::Picture &&
-      view.ui.remembered == Mark::Busy && mag(x - 20) <= 4 && mag(y - 8) <= 1)
-    return Gold;
-  if (key == 'o') {
-    int u = 2 * x + 1, v = 2 * y + 1;
-    int radius = u * u + v * v;
-    return radius >= 54 * 54 && radius < 60 * 60 ? Key : held ? Accent : White;
-  }
+  if (key == 'm' && view.screen == Screen::Picture &&
+      view.ui.remembered == Mark::Good && mark('*', x - 18, y - 8)) return Gold;
   const bool confirm = view.screen == Screen::Review && key == 'y';
   const bool primary = confirm || (key == 'c' && view.screen == Screen::Answer);
   const bool disabled = view.screen == Screen::Review && !view.fade;
   const bool destructive = key == 'd' || key == 'f' || key == 'z';
   const uint16_t bg = held && !disabled ? Blue : primary && !disabled ? Accent : Key;
-#if PIKOO_LIVE_VIDEO
-  if (key=='r' && (view.screen==Screen::Review || view.screen==Screen::Answer))
-    return mark('a',x,y) ? White : bg;
-  if (key=='c' && view.screen==Screen::Answer) {
-    const int r=x*x+y*y;
-    const bool cone=(x>=-12 && x<=-7 && mag(y)<=4) ||
-        (x>=-7 && x<=-2 && mag(y)<=x+12);
-    const bool wave=x>=3 && ((r>=25 && r<=49) || (r>=121 && r<=156));
-    return cone || wave ? Background : bg;
-  }
-#endif
   if (confirm) {
     // A bold check is the sole primary action, even without a storage card.
     const bool check = (x >= -14 && x <= -4 && mag(y - x - 12) <= 2) ||
@@ -474,17 +454,17 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
     return key_pixel(p, button(size, view.screen, key), char(key), view);
   const int x = p.x - (wide ? 274 : 44);
 #if PIKOO_LIVE_VIDEO
-  if (view.screen==Screen::Preview) {
-    const int dx=p.x-(wide ? 274:128),dy=p.y-(wide ? 118:272);
-    if (view.ui.talking) {
-      const bool camera=(mag(dx)<=9 && mag(dy)<=6) ||
-                        (dx>=11 && dx<=16 && mag(dy)<=dx-10);
-      if (camera) return Coral;
-    }
-    const int y=dy-24;
-    if (view.ui.stored==Mark::Good && mark('y',dx,y)) return Accent;
-    if (view.ui.stored==Mark::Failed && mark('!',dx,y)) return Coral;
-    if (view.ui.stored==Mark::Busy && mag(dx)<=6 && mag(y)<2) return Blue;
+  if (view.screen == Screen::Preview) {
+    // Static connection ring and camera indicator. Mic lives in the header.
+    const int dx = p.x - (wide ? 274 : 44), dy = p.y - (wide ? 58 : 270);
+    const int radius = dx * dx + dy * dy;
+    if (radius >= 169 && radius <= 289)
+      return view.ui.connected ? Accent : Blue;
+    if (view.ui.connected && mark('y', dx, dy)) return Accent;
+    const int u = p.x - (wide ? 274 : 128), v = p.y - (wide ? 121 : 270);
+    if ((mag(u + 4) <= 12 && mag(v) <= 10) ||
+        (u >= 11 && u <= 19 && mag(v) <= u - 10))
+      return view.ui.talking ? Coral : Muted;
     return Rail;
   }
 #endif

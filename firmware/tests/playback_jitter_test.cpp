@@ -48,7 +48,7 @@ static void block_bounds() {
   for (unsigned i=0; i<500; ++i) {
     for (unsigned j=0; j<data.size(); ++j) data[j]=int16_t(j+i);
     assert(p.append("voice",data.data(),data.size(),17));
-    assert(p.take(c) && c.observation==17 && c.pcm==data);
+    assert(p.take(c) && c.opening==17 && c.pcm==data);
     p.drained(c);
   }
   for (size_t i=0; i<p.MaxDescriptors; ++i) assert(p.append("voice",data.data(),1));

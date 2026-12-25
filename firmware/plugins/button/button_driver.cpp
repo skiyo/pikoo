@@ -7,19 +7,19 @@
 #include "tca9555.hpp"
 #endif
 namespace board {
-esp_err_t user_buttons_read(bool &voice, bool &camera, bool &shutter) {
+esp_err_t user_buttons_read(bool &k1, bool &camera, bool &k3) {
   using namespace pikoo::hardware;
 #if PIKOO_DRIVER_TCA9555
-  if (ConversationPin.line >= 0 && ButtonPin.line >= 0 && ShutterPin.line >= 0 &&
-      ConversationPin.line / 8 == ButtonPin.line / 8 &&
-      ShutterPin.line / 8 == ButtonPin.line / 8) {
+  if (LibraryPin.line >= 0 && ButtonPin.line >= 0 && CallPin.line >= 0 &&
+      LibraryPin.line / 8 == ButtonPin.line / 8 &&
+      CallPin.line / 8 == ButtonPin.line / 8) {
     uint8_t bits = 0;
     const auto result = tca9555::read_port(ButtonPin.line / 8, bits);
     if (result != ESP_OK) return result;
     auto down = [bits](Wire w) { return bool(bits & (1u << (w.line % 8))) != w.active_low; };
-    voice = down(ConversationPin);
+    k1 = down(LibraryPin);
     camera = down(ButtonPin);
-    shutter = down(ShutterPin);
+    k3 = down(CallPin);
     return ESP_OK;
   }
 #endif
@@ -27,12 +27,12 @@ esp_err_t user_buttons_read(bool &voice, bool &camera, bool &shutter) {
     down = false;
     return (pin.line < 0 && pin.gpio < 0) || read(pin, down) == ESP_OK;
   };
-  return sample(ConversationPin, voice) && sample(ButtonPin, camera) &&
-         sample(ShutterPin, shutter) ? ESP_OK : ESP_FAIL;
+  return sample(LibraryPin, k1) && sample(ButtonPin, camera) &&
+         sample(CallPin, k3) ? ESP_OK : ESP_FAIL;
 }
 static pikoo::hardware::Wire binding(Key key) {
   using namespace pikoo::hardware;
-  return key == Key::Conversation ? ConversationPin : key == Key::Shutter ? ShutterPin : ButtonPin;
+  return key == Key::Library ? LibraryPin : key == Key::Call ? CallPin : ButtonPin;
 }
 esp_err_t user_button_init(Key key) {
   auto pin = binding(key);

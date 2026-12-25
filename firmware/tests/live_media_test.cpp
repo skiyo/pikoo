@@ -269,15 +269,8 @@ int main() {
     s.begin(call,true);
     auto old=s.permit();
     assert(!s.sent(old) && s.ready(old) && s.sent(old));
-    assert(s.pause_still(old));
-    const auto during=s.permit();
-    assert(!s.sent(old) && !s.ready(old) && !s.sent(during));
-    if (call%2==0) {
-      assert(s.toggle(call,false) && !s.resume_still(during));
-      assert(!s.toggle(call,false) && s.toggle(call,true));
-    } else {
-      assert(s.resume_still(during) && !s.resume_still(during));
-    }
+    assert(s.toggle(call, true) && !s.sent(old));
+    assert(!s.toggle(call, false) && s.toggle(call, true));
     auto current=s.permit();
     assert(!s.sendable(old) && s.ready(current) && s.sent(current));
     s.overload(old);

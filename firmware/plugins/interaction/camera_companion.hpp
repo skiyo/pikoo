@@ -4,7 +4,7 @@
 #include <cstdint>
 
 namespace pikoo::camera_companion {
-enum class Phase { Boot, Connecting, Connected, Greeting, Chat, Preparing, Reading, Farewell, Offline, Standby };
+enum class Phase { Boot, Connecting, Connected, Chat, Reading, Farewell, Offline, Standby };
 enum class Prompt { None, Ringback, Connected, Shutter, Failure, End };
 constexpr unsigned PromptMask = 7;
 constexpr uint64_t RingbackPeriodMs = 5000;
@@ -15,8 +15,6 @@ constexpr const char *name(Phase phase) {
   case Phase::Boot: return "boot";
   case Phase::Connecting: return "connecting";
   case Phase::Connected: return "connected";
-  case Phase::Greeting: return "greeting";
-  case Phase::Preparing: return "preparing";
   case Phase::Reading: return "reading";
   case Phase::Chat: return "chat";
   case Phase::Farewell: return "farewell";
@@ -70,13 +68,61 @@ private:
   uint64_t last_activity_ = 0;
 };
 enum class Action {
-  None, Ringback, OpenLive, PlayConnected, Greet, Listen, Offline, Standby
+  None, Ringback, OpenLive, PlayConnected, Listen, Offline, Standby
 };
 
 struct ConnectionState {
   bool prompt_pending, prompt_played, network_down, live_ready;
   bool opening, can_connect, transport_ready;
   bool speech_drained = false;
+};
+
+// A single optional Live commentary, separate from user input, reply and
+// delegation lifetimes. Session arms, Sender claims, AFE can always revoke.
+// The permit also identifies the bounded *pre-input* PCM tail in Playback.
+class Opening {
+ public:
+  void arm(uint32_t call, uint64_t mic_at) {
+    permit_ = 0;
+    sent_ = pending_ = 0;
+    waiting_ = true;
+    yielded_ = heard_ = false;
+    due_ = mic_at + 3000;
+    permit_ = call;
+  }
+  void cancel() { permit_ = 0; }
+  bool poll(uint32_t call, uint64_t at, bool busy) {
+    if (!waiting_ || !valid(call)) return false;
+    if (busy || at > due_ + 500) { cancel(); return false; }
+    if (at < due_) return false;
+    waiting_ = false;
+    pending_ = call;
+    return true;
+  }
+  bool claim(uint32_t call) {
+    if (!valid(call) || pending_.exchange(0) != call) return false;
+    sent_ = call;
+    return valid(call);
+  }
+  bool valid(uint32_t call) const { return call && call == permit_; }
+  bool sent(uint32_t call) const { return call && sent_ == call; }
+  bool pre_input(uint32_t call, uint64_t at) const {
+    return sent(call) && valid(call) && at <= due_ + 6000;
+  }
+  bool first_audio() {
+    if (heard_) return false;
+    heard_ = true;
+    return true;
+  }
+  bool yield(uint32_t call, uint64_t at) {
+    if (!sent(call) || valid(call) || yielded_ || at > due_ + 6000) return false;
+    yielded_ = true;
+    return true;
+  }
+ private:
+  std::atomic<uint32_t> permit_{0}, pending_{0}, sent_{0};
+  bool waiting_ = false, yielded_ = false, heard_ = false;
+  uint64_t due_ = 0;
 };
 
 class Policy {
@@ -90,11 +136,7 @@ public:
     return upgraded_ ? "live_start_timeout" : "connect_timeout";
   }
 
-  void prepare_photo() { phase_ = Phase::Preparing; }
   void reading() { phase_ = Phase::Reading; }
-  void camera_activity(uint64_t at) {
-    if (phase() == Phase::Chat) quiet_.start(at);
-  }
 
   void standby() {
     phase_ = Phase::Standby;
@@ -102,7 +144,6 @@ public:
   }
 
   void connect(uint64_t now, Prompt prompt) {
-    received_ = false;
     upgraded_ = false;
     phase_ = Phase::Connecting;
     deadline_ = now + ConnectMs;
@@ -131,16 +172,6 @@ public:
     return Action::PlayConnected;
   }
 
-  bool first_speech(uint64_t now) {
-    if ((phase() != Phase::Greeting && phase() != Phase::Connected) ||
-        received_ || now >= deadline_) return false;
-    received_ = true;
-    first_audio_ = now;
-    // Early PCM must not extend the independent local cue deadline.
-    if (phase() == Phase::Greeting) deadline_ = now + 10000;
-    return true;
-  }
-  bool received() const { return received_; }
   void listen(uint64_t now) {
     quiet_.start(now);
     phase_ = Phase::Chat;
@@ -187,15 +218,9 @@ public:
         break;
       if (!state.prompt_played)
         return Action::Offline;
-      phase_ = Phase::Greeting;
-      deadline_ = (received_ ? first_audio_ : now) + 10000;
-      return Action::Greet;
-    case Phase::Greeting:
-      if (state.network_down || !state.live_ready || now >= deadline_)
-        return Action::Offline;
-      if (received_ && state.speech_drained)
-        return Action::Listen;
-      break;
+      // No cloud prompt is required. Session must start the hardware
+      // successfully before it advertises a microphone or a video permit.
+      return Action::Listen;
     case Phase::Farewell:
       if (state.speech_drained || state.network_down || !state.live_ready ||
           now >= deadline_)
@@ -214,8 +239,7 @@ public:
 private:
   std::atomic<Phase> phase_{Phase::Boot};
   Inactivity quiet_;
-  bool received_ = false, upgraded_ = false;
-  uint64_t first_audio_ = 0;
+  bool upgraded_ = false;
   uint64_t deadline_ = 0;
   uint64_t ringback_at_ = 0;
 };

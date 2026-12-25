@@ -71,7 +71,6 @@ bool runtime_report(const char *cmd) {
     put("screen_parked",health.display.parked);
     put("playback_parked",health.playback.parked);
 #if PIKOO_HAS_CAMERA
-    task("vision",vision_handle);
 #endif
   } else if (!strcmp(cmd,"heap status")) {
     put("internal_8bit",s.internal_free); put("internal_largest",s.internal_largest);
@@ -103,7 +102,7 @@ bool runtime_report(const char *cmd) {
       add("connect_us",m.tunnel); add("service_tls_us",m.service_tls);
       add("send_us",m.send); add("first_byte_us",m.first_byte); add("parse_us",m.parse);
     };
-    net("live",live_net); net("vision",image_net); net("backend",backend_net);
+    net("live",live_net); net("backend",backend_net);
 #if PIKOO_HAS_WIFI
     put("wifi_save_failures",pikoo::wifi::promotion_errors());
     put("wifi_order_pending",pikoo::wifi::promotion_pending());
@@ -134,7 +133,6 @@ bool runtime_report(const char *cmd) {
     put("native_retries",preview.native_retries); put("fallback_opens",preview.fallback_opens);
     cJSON_AddStringToObject(o.get(),"last_open_error",preview.open_error);
     cJSON_AddStringToObject(o.get(),"fallback_reason",preview.fallback_reason);
-    put("vision_result_ms",vision_latency); put("vision_audio_ms",vision_first_voice);
     put("transfer_us",board::display_transfer_us());
 #else
     put("available",0);

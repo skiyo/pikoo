@@ -35,16 +35,12 @@ struct LensLoad {
     return next;
   }
 } lens_load;
-uint32_t lens_session=0;
-unsigned still_card=0;
-uint64_t still_busy=0;
+uint32_t lens_session=0, announced_lens=0;
 uint64_t preview_since=0, pressure_since=0;
-uint64_t review_until=0;
 void release_video() {
   rtc_lens=0;
   pressure_since=0;
   pikoo::live_media::allow_preview(0);
-  still_card=0;
 }
 void finish_lens() {
   if (!video_requested) return;
@@ -53,10 +49,11 @@ void finish_lens() {
   release_video();
   lens_load.stop();
   share.end();
-  if (photo_flow.stage()!=PhotoStage::Idle) reset_photo();
+  if (camera_active) reset_photo();
 }
 void start_lens(uint64_t at) {
   if (!++lens_session) ++lens_session;
+  announced_lens=0;
   lens_load.start(at);
   share.begin(lens_session,true);
   open_viewfinder(at);
@@ -104,15 +101,17 @@ void lens_tick(uint64_t at) {
     return;
   }
   if (share.state()==S::Off) return;
-  if ((photo_flow.stage()!=PhotoStage::Preview && photo_flow.stage()!=PhotoStage::Capture) ||
+  if (!camera_active ||
       panel_recovery.pending() || !photo_screen_ready()) {
+    const bool was_live = rtc_lens && voice_connected;
     release_video();
     share.off();
+    if (was_live) enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"Video stopped. All previous frames are history."})");
     if (camera_active) reset_photo();
     return;
   }
   const auto p=share.permit();
-  if (share.state()==S::Still || !voice_connected) return;
+  if (!voice_connected || !rtc_enabled || round_policy.phase()!=RoundPhase::Chat || !uploading) return;
   if (share.state()==S::Starting && preview_ready(at) && at>=preview_since &&
       preview_frame_at>=preview_since && board::lcd147::screen_visible()) {
     if (!share.ready(p)) return;
@@ -124,7 +123,11 @@ void lens_tick(uint64_t at) {
   }
   if (!share.sendable(p)) return;
   const auto ticket=rtc_lens.load();
-  if (ticket && last_sent==ticket) share.sent(p);
+  if (ticket && last_sent==ticket && share.sent(p) && announced_lens!=ticket) {
+    announced_lens=ticket;
+    history.note(at, "rtc_first_frame", ticket);
+    enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"A new camera view has started. Use only newly received frames. Wait for the user."})");
+  }
   const auto frame=preview_frame_at.load();
   if (frame>preview_since) preview_since=frame;
   if (healthy) pressure_since=0;
