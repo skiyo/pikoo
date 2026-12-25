@@ -2,7 +2,7 @@
 
 **English** · [简体中文](usb.zh-CN.md) · [Documentation](README.md) · [Firmware](firmware.md) · [Data flow](../SECURITY.md)
 
-> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+> **Camera and microphone** — On the standard Audio Board image, holding K3 for one second starts Live and requests the camera. Speech and sampled images may go to the provider and incur charges. Hold K2 in the call for audio only, or hold K3 to hang up.
 
 Use the repository root and replace `PORT` with one board's data port. One monitor owns a port at a time. A registered monitor queues requests. Check its output for the actual receipt. Sending a command alone does not establish success.
 
@@ -28,52 +28,38 @@ Pass one line of up to 511 UTF-8 bytes to `--command`, or enter the line directl
 | `power stats` | Audio Board | Sleep count, cumulative sleep and awake ms, resume errors |
 | `agent capabilities` · `agent state` | All, maintenance | Read `PIKOO_DEVICE`. Compare advertised actions with current readiness. |
 | `mute` · `unmute` | Mute on all, unmute on configured voice boards | Stop capture or re-enable local listening. Recheck `muted` after each. |
-| `wake` · `stop` · `end` | Voice boards | Request a Live call, interrupt current output, or end and clear context. Check `state` and `upload`. |
+| `wake` · `stop` · `end` | Voice boards | Audio Board requires physical K3 for a call and rejects USB wake. On DualEye wake can dial. Stop interrupts and end closes the session. |
 | `wake test on` · `wake test off` | Wake enabled, maintenance, network idle | Arm before unmuting. Require `wake_test=1`. Exit before five-minute expiry following [test steps](stability.md). |
 | `wake trace` · `wake capture` | Unmuted idle, wake enabled | Sensitive detector diagnostics. Use the [wake test tooling](../models/hi-pikoo/README.md) privately. |
 | `agent ask TEXT` | All, maintenance with Wi-Fi build and LLM | Online request, may invoke authorized tools and writes. Wait for `PIKOO_AGENT_REPLY`. USB text cannot auto-save a work. |
 
 ```text
 diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K3.hold","value":1000}
 ```
 
 ## Camera and voice diagnostics
 
-The display reports dimming as `screen_dim`. `photo_storage` and `photo_memory` report the card and SQLite receipts separately. Values are 0 for no action, 1 for pending, 2 for committed, and 3 for failed. A dimmed review requires a new confirmation after the panel has been bright for 600 ms.
-
-On an Audio Board with the camera compiled in, compare two `status` snapshots from the same `boot_id`. Inspect `session trace` before its 64 events roll over. The following **illustrative excerpts** omit other fields. The first is a review during chat. The second shows what can happen after a separate local confirmation. A tap on the review checkmark records `touch_confirm` before `vision_confirm`. K3 records `K3_short` instead.
+Compare `status` twice in the same call. Use `session trace` for the first failure and lens events. The following excerpts are synthetic.
 
 ```text
-PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}
-PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"vision_confirm","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":94010,"event":"vision_queued","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":94022,"event":"vision_queue_ms","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":95110,"event":"vision_uploaded","value":0}
-PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","value":3300}
-PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":99500,"event":"vision_audio_ms","value":5500}
-PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":3200}
+PIKOO_EXTENSIONS {"profile":"pikoo-k3-live-v1","boot_id":17,"session_id":3,"wake_source":"K3","interaction":"chat","uploading":true,"rtc":true,"rtc_permitted":true,"rtc_sharing":true,"rtc_frames":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value":5}
 ```
 
-`vision_drained` measures milliseconds from first confirmed voice to playback drain. After standalone analysis, look for `chat` next. A receipt alone cannot prove playback. On an explicit restart at the same answer, `vision_context_sent` and `vision_context_failed` report whether text entered the send queue. They do not confirm remote delivery.
+The event value is a local view revision. It does not identify a stored photo. A voice-only build reports `pikoo-k3-voice-v1` and omits peer counters.
 
 | Question | Fields to compare | Interpretation |
 |---|---|---|
-| What is on screen? | `photo_stage`, `camera_preview`, `confirmation_ready` | `idle`, `preview`, `capturing`, `review`, `sending` or `answer`. Preview needs a fresh frame. The 600 ms guard alone grants no consent. |
-| Is real audio leaving? | `interaction`, `microphone_mode`, `uploading`, `uploaded_samples`, `photo_silence_frames` | Check sample deltas. An open Live session in `preparing` can be sending synthetic silence only. |
-| Did shooting start a call? | `session_id`, `live_attempts`, `vision_reuse`, `vision_preconnects` | Reuse counts confirmations during connected chat. Preconnects count photo-initiated attempts. `photo_resume` labels this entry, even from standby. |
-| Is a request moving? | `vision_worker`, `vision_stage`, `camera_confirmed_requests`, `camera_http_status` | The worker flag reports creation. The counter records eligible confirmations before upload. Status 0 means no HTTP status was recorded. |
-| When was it heard? | `vision_result_ms`, `vision_audio_ms` | Both start at confirmation. The first ends at worker completion. The second ends when a voiced speaker write is observed. Zero can mean pending. An acknowledgment alone proves no playback. |
-| Why was it slow? | `active_transports`, `http_deferred`, `internal_min`, `internal_largest`, `psram_peak`, `vision_stack_free` | Active Live socket plus HTTP exchanges, excluding idle HTTP clients. Deferrals indicate pressure. Heap and stack figures are bytes. |
-| Why is the call still open? | `live_quiet_ms`, `live_idle_blockers` | The first field counts quiet milliseconds. The second is a bit mask for speech (1), work (2), settling input (4, at most 3 more seconds) and photo delivery (8). The `idle_farewell` event records elapsed quiet time at sign-off. |
-| Did audio or video stall? | `camera_first_frame_ms`, `camera_preview_fps`, `camera_display_frames`, `playback_gaps`, `playback_gap_max_us`, `audio_queue_errors` | Compare frame deltas and gap counters. The maximum gap is in microseconds. |
-| Was an old result rejected? | `vision_cancelled`, `vision_stale` | A cancellation can finish before a reply exists. These counters need not match. |
+| Is the preview local? | `camera_preview`, `camera_display_frames`, `display_visible` | Check deltas. Rendering does not imply sharing. |
+| Is audio leaving? | `microphone_mode`, `uploading`, `uploaded_samples`, `rtc_mic`, `rtc_silence` | Distinguish captured packets from synthesized silence. |
+| Did this view reach the sender? | `rtc_permitted`, `rtc_sharing`, `rtc_frames` | Permission, first submitted frame and count are separate. No model acknowledgement is implied. |
+| Is the call quiet? | `live_quiet_ms`, `live_idle_blockers` | Bits 1, 2 and 4 mean audible response, work and recent input. |
+| Was an opening attempted? | `greeting_requested`, `greeting_audio_received`, `rtc_optional_errors` | Optional opening, observed early audio and rejected optional control sends. These are local observations. |
+| Was there a stall? | `rtc_max_gap_ms`, `rtc_drop`, `camera_preview_fps`, `audio_queue_errors`, `playback_gaps` | Compare local playback, rendering and transport separately. |
+| Was shutdown observed? | `rtc_started`, `rtc_closed` | Missing close receipts leave the remote state uncertain. |
 
-`vision_stage` follows `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result`. Terminal values are `completed`, `failed` and `cancelled`. `idle` means no active workflow. Encoding streams during upload, so the intermediate states are not independent timers. A poll can miss a short transition.
-
-In a standalone flow, confirmation can precede the new Live session ID. Match request numbers on `vision_confirm`, `vision_queued`, `vision_offered` and `vision_accepted` within the same boot. `vision_queue_ms` measures the wait for HTTP admission. `vision_uploading` marks the start of the write. During upload, `status` reports the fraction of the request body written locally in `vision_upload_percent`. `vision_uploaded` marks the end of the local request write. The server may still reject it. The other `_ms` events report time since confirmation. [Resolve missing results](troubleshooting.md#photo-or-voice) · [Sampled acceptance](stability.md#camera-and-voice-on-the-same-board)
+Check [hardware evidence](stability.md) before interpreting a counter as a quality measure.
 
 ## Read-only performance counters
 
@@ -84,10 +70,10 @@ All boards accept these local commands without connecting to a service or writin
 | `perf status` | All | Session duration, key dispatch and local stop P99 in microseconds, reservation mask and deferrals. On the Audio Board, `key_bus_reads`, `key_bus_errors` and `key_bus_max_us` report reads, failures and the longest read since boot. `touch_deferred` counts polls skipped during microphone transitions. `touch_bus_errors` counts failed touch reads. |
 | `heap status` | All | Internal, DMA and external free bytes, largest blocks, allocation failures and historical low water. |
 | `tasks status` | All | Sample twice for task runtime deltas. Check stack low water and parked states before diagnosing a stall. |
-| `audio stats` | Audio paths | Buffer ms, upload frames, decoding, input gaps, local playback gaps, queue and I²S errors. `narration_refills` counts new playbacks that rebuffer after a drained greeting or photo narration. `narration_refill_us` reports the last such interval separately from gaps within playback. A software gap alone cannot establish a hardware DMA underrun. |
+| `audio stats` | Audio paths | Buffer ms, upload frames, decoding, playback gaps, queue and I²S errors. Compare changes within a call. |
 | `network stats` | Available clients | Last observed DNS, TCP, proxy TLS, CONNECT, service TLS, send, first byte and parse times in µs. A reused connection can skip phases. Check `wifi_order_pending` and `wifi_save_failures` after roaming. |
-| `storage stats` | All | Request and photo backlog, draft flag, read/write maxima in µs and errors. Wait for pending work before export. |
-| `camera stats` | Audio Board camera | First frame ms, FPS × 10, drops, recognition and playback ms. Timings in µs include frame wait (`frame_wait_us`), conversion or decode (`decode_us`), rendering (`render_us`), total draw including rendering (`transfer_us`) and age of the displayed frame from camera DMA timestamp to draw completion (`sensor_to_lcd_us`). Compare `preview_frames` and `display_frames` over the same interval. |
+| `storage stats` | All | Pending requests, automatic drafts, maximum read/write times in µs and errors. Wait for commits before export. |
+| `camera stats` | Audio Board camera | First frame ms, FPS × 10 and drops. Inspect `frame_wait_us`, `decode_us`, `render_us` and DMA timings separately. |
 
 Sampling includes USB overhead. P99 uses up to 128 recent samples per window. Key timing ends at dispatch or local gating. Verify visible feedback and actual speaker silence separately.
 
@@ -142,7 +128,7 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | `rgb status` · `rgb test colors` · `rgb test off` | Audio Board, use effects only when idle | Inspect `PIKOO_RGB` and the ring. [More patterns](audio-board.md). |
 | `eyes freeze` · `eyes resume` | DualEye | Pause and resume the display animation. |
 
-For structured actions use [body.py](usage.md) with the [tool reference](family-tools.md). A local command cannot authorize photo upload, reading or deletion of a library file.
+Use [body.py](usage.md) with the [tool reference](family-tools.md). A serial command cannot confirm file deletion, reading or lens sharing.
 
 ## Host tools for all three boards
 
@@ -179,12 +165,12 @@ Both read-only commands return `PIKOO_POWER`. Check `pm` and `meter` before usin
 
 | Bits | Meaning |
 |---|---|
-| 1, 2, 4, 8 | Live, camera, vision, library |
+| 1, 2, 4, 8 | Live, camera, reserved legacy vision, library |
 | 16, 32, 64, 128 | Network, audio, local wake, display |
 | 256, 512, 1024 | SD operation, SQLite operation, backend |
 | 2048, 4096, 8192 | USB maintenance, startup, sensor |
 
-Use `button check` for 15 seconds of action suppression. A 1 indicates a pressed key. Look for K1.hold, K2.hold or K3.short and release all keys afterward. Check `session trace` for debounced edges such as `K1_down` and `K1_up`. The release `value` is the duration in milliseconds. Tapping K1 or K2 only records these edges. Compare `status` fields `audio_powered`, `key_guard`, `wake_listening`, `sd_retries` and `sd_generation` with [acceptance checks](stability.md).
+Use `button check` for 15 seconds of action suppression. Check K1.hold, K2.hold, K3.hold and K1.short, then release all keys before leaving the test.
 
 On Audio Board, `status` reports the network count in `wifi_saved`, [phone setup](configuration.md#wifi-setup) in `wifi_setup` and radio activity in `wifi_radio`. During `button check`, `K1K2.hold` tests the gesture without opening a hotspot. During setup only USB status queries are accepted.
 

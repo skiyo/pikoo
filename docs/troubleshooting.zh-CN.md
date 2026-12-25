@@ -6,9 +6,9 @@
 
 | 现象 | 先对照什么 |
 |---|---|
-| 喊“Hi, Pikoo”没有问候 | 双眼板试 BOOT，圆板长按 K1。圆板默认关闭本地唤醒。先核对静音和插件状态再测试识别。 |
+| 没听到招呼 | 圆板长按 K3，接通音后即可说话。安静三秒才可能问候。双眼板可用 BOOT。 |
 | 可以聊天，却不能眨眼 | 确认使用的是双眼板、显示已就绪且[能力列表](capabilities.zh-CN.md)中有 `eyes`。圆板显示状态面板。 |
-| 看到照片但没有听到答案 | 先看 `photo_stage`，分清[复核、传输和播报](#照片和语音分别排查)，再决定是否重试。 |
+| 有画面但没有回答 | 分别检查[语音、本地画面和提交帧](#照片和语音分别排查)。 |
 | 模型请求里缺少某个工具 | 对照[插件声明和 Skill](../firmware/plugins/README.zh-CN.md)、板型开关与最近的请求。改动 Skill 后要重新构建。 |
 
 从 USB `status` 开始，依次确认板型和构建、插件就绪、网络与时钟、服务鉴权、任务与回执。每次只改一层设置。
@@ -18,29 +18,23 @@
 | 现象 | 下一步 |
 |---|---|
 | 安静时突然回铃 | 下次呼叫前抓取 `status` 和 `session trace`。按[诊断指南](stability.zh-CN.md)对照启动编号和唤醒来源。单看模型分数无法定因。 |
-| 听到接通音后安静了 | 查看首次错误、两项问候标记，对照 `audio_tx_errors` 与 `audio_rx_errors`。换稳定网络复测，断电后再拆装模块。缺相机时语音应可用。 |
+| 接通后安静 | 看 `microphone_mode`、`uploaded_samples` 和首个故障。只凭没听到问候无法判定失败。 |
 | 明明保存过却没想起来 | 进入 [USB 维护](usb.zh-CN.md)，先看 `memory status`，再用有辨识度的词执行 `memory search TERM`。核对编号和写入回执，记录可能仍在库中。 |
 | 数据库检查失败或迁移中断 | 停止写入，保留整机镜像和已校验的迁移前导出。重试前核对[存储恢复步骤](storage.zh-CN.md)，避免将旧槽数据写回。 |
 | 保存失败、签名不符或朗读中断 | 用 `files status` 核对授权、剩余空间和原卡。在电脑上私下备份被拒绝的文件，保留校验机制。朗读中断时检查 Live，回[作品库](files.zh-CN.md)重新确认。 |
 
 ## 照片和语音分别排查
 
-先用[只读 USB 诊断](usb.zh-CN.md#相机与语音诊断)。每次重新确认识图都可能再次发送照片并产生费用。要保留未保存的画面，先别关闭相机。
+对比同一通话中两次[只读 USB 采样](usb.zh-CN.md)。
 
-| 现象 | 先看什么 | 下一步 |
-|---|---|---|
-| 取景消失或切换到空相册 | 取景没有观看倒计时。连续 6 秒没有有效画面会关闭相机，恢复期间最多等 10 秒。`shelf_open` 可判断是否进入了作品库。 | 对照 `camera_preview_drops` 和 `camera_preview_resets`。单次坏帧会跳过，连续三次坏帧或取帧超时才会重启摄像头。检查 `camera_last_drop`、`camera_error` 和 `display_health`。在相册点相机图标可重试。 |
-| 识图开口后屏幕熄灭 | 在 `session trace` 找到 `vision_audio_ms`，检查后面是否有 `display_late`、`display_resumed` 或 `display_stall`。 | 前两项依次表示延迟和恢复。持续无进展才会隔离屏幕。识图已完成时，屏幕故障不应打断本次讲解。收到 `vision_drained` 才算播放排空。 |
-| 通话结束、照片还在 | 检查 20 秒空闲计时、K1、静音和网络。 | 长按 K1 通话。复核页点 ✓ 或短按 K3 会请求识图。 |
-| 停在复核页 | 检查屏幕、`confirmation_ready` 和 600 毫秒等待。 | 松开全部按键，确实想发送时点 ✓ 或再短按 K3。 |
-| `VISION UNAVAILABLE` 或 `NO VISION` | 查看 `vision_worker`、相机构建和[图像输入支持](configuration.zh-CN.md#按任务选择服务)。 | 使用可处理图片的 Responses 端点。单独测试文字聊天无法验证识图。 |
-| `OFFLINE` 或 `VISION NETWORK` | 先看 Wi-Fi 和校时，再查 TLS 与代理。只有 Live 故障时，识图仍可能成功。 | 排查期间保留复核照片，设备不会自动重发。 |
-| `NO MEMORY` 或 `SEND TIMEOUT` | 对比 `http_deferred`、内部堆、最大连续块和音频队列错误。25 秒预算包含排队。 | 等其他任务完成后再决定是否重新确认。 |
-| `CHECK AUTH`、`VISION BUSY` 或 `VISION FAILED` | 查看 `camera_http_status`。401/403 关联视觉服务授权，429 表示限流。2xx 响应也可能缺少可用文字。 | 私下核对 LLM 端点和返回格式，避免反复确认。 |
-| 照片还在，没声音或说完不能追问 | 查看 `vision_offered` → `vision_accepted` → `vision_audio_ms` → `vision_drained` → `chat`（独立识图）。 | 提交后 15 秒内，缺回执记为 `vision_ack_timeout`，有回执但没确认声音记为 `vision_audio_timeout`。首音后 30 秒仍未排空记为 `vision_drain_timeout`，再看 `vision_pending_pcm` 和 `vision_quiet_ms`。`vision_live_error` 表示服务异常。留在结果页长按 K1 可以重新通话，无需重传照片。 |
-| 语音要求熄屏没有生效 | 相机开启时 `display_power` 会返回 `busy`，通话仍可继续。 | 先[关闭相机](camera.zh-CN.md#按键触屏与时限)，再请求熄屏。 |
-
-本地保存成功不能证明照片已经送去识别。屏幕显示答案也不能证明 SD 卡写入成功。[核对本机文件](files.zh-CN.md)。
+| 现象 | 查看 | 下一步 |
+| --- | --- | --- |
+| K2 没反应 | 待机、拨号还是已接通 | 对准可分享场景后先长按 K3。纯语音连接没有视频轨。 |
+| 只有本地取景 | `rtc`、`rtc_permitted`、`rtc_sharing`、`rtc_frames` | 等接通音、新画面显示和新增提交。 |
+| 模型还在说上个画面 | 是否关闭后重新开镜 | 物品停留片刻。确认提交帧有增量，再问一个不暗示答案的问题。 |
+| 视频停了，语音还在 | 事件中的 `rtc_pressure`、`rtc_voice_only` 或 `rtc_retry` | 已共享的镜头在连续健康五秒后最多重试一次。核对负载和屏幕可见性。 |
+| 音视频都结束 | `last_disconnect_reason`、`live_quiet_ms` 和音频错误 | 区分手动挂断、空闲道别和故障。不会自动重拨。 |
+| 旧照片没有星光 | 检查卡片、签名和 SQLite | 本机[相册](files.zh-CN.md)不会再次提交原图。视频通话没有照片回执。 |
 
 ## 采集可安全分享的状态
 
@@ -63,7 +57,7 @@ python tools/device.py diagnose --port PORT --command status
 | `persistence_failed` | `applied`、`saved` 及实际设置 | 再次相对调节前先读状态，重启后复查。 |
 | `memory_full` 或 `storage_full` | 检查数据库和回滚日志空间 | [先备份](firmware.zh-CN.md)，按 ID 找出目标，仅删除确认的条目。 |
 | `city_required`、`clock_unsynced` 或 `weather_unverified` | 城市、时钟、来源日期 | 指定城市、同步时钟并核实来源。天气任务最多用时 60 秒。 |
-| `not_probed` 或复核时无法发送 | 首帧、复核照片及 `confirmation_ready` | [等待完整复核画面](camera.zh-CN.md)，请求失败后须重新确认。 |
+| `not_probed` | 硬件尚未验证 | 在获准的通话中[检查取景和授权](camera.zh-CN.md)。 |
 | 没有 USB 端口 | 数据线、直连、供电、系统权限 | 重新列端口，更换已知可传数据的线，检查供电 |
 | 有端口但占用或超时 | 是否被监视器或其他程序打开 | 关闭竞争程序，只保留一个维护进程，复位后重查端口 |
 | `MIC OFF` | USB 导出或配置后是否保持静音 | 发送 `unmute`，不用重编译 |
@@ -81,7 +75,7 @@ python tools/device.py diagnose --port PORT --command status
 | 聊天时屏幕黑了 | `screen_sleep` 和 `brightness_percent` | 先说“打开屏幕”，再调节亮度。 |
 | 身体指令未生效 | 实际回执、Live 转交和推理错误 | 重试前查询实际状态；相对调整重试复用 USB 调用 ID |
 | 双眼方向不对 | 已保存的安装方向 | 使用 `rotate 90` 或 `rotate 270`（DualEye），圆板另支持 `rotate 0` 与 `rotate 180` |
-| 圆板 K2 长按显示 `CAMERA NOT READY` | 查看 `camera`、`camera_error`、屏幕就绪和亮度 | 断电后核对 J3 排线和模组。用 `button check` 可验证实体键 |
+| 镜头不可用 | 查 `camera_error`、屏幕就绪状态和亮度 | 断电再检查排线。 |
 | 对话后无法取景 | 查 USB 日志，确认是否有 `cam_dma_config` 申请 16384 字节失败 | 使用 `CONFIG_CAMERA_PSRAM_DMA=y`。旧构建目录可能保留旧值，设置 `PIKOO_BUILD_DIR` 指向新目录，安装器也使用该目录。 |
 | USB 供电但屏幕没有 USB 图标 | `display_usb_host`、线缆数据能力、背屏亮度 | 用数据线直连电脑验证图标。充电看板载指示灯 |
 | 卡未挂载 | `sd`、`sd_error`、`sd_busy` | 启用 `sd`，等挂载完成后复查状态 |
@@ -94,9 +88,7 @@ python tools/device.py diagnose --port PORT --command status
 
 ## 唤醒与音频诊断
 
-用 `status` 核对板型和 `PIKOO_EXTENSIONS`。圆板检查音频后长按 K1 一秒。离线仍可本地取景和复核。
-
-测试唤醒词前先显式启用插件。长按 K1 可辅助区分声学与网络问题。保持自然距离，检查麦克风开孔。
+在 `status` 中检查板型和 `PIKOO_EXTENSIONS`。圆板 K3 通话可能共享声音和画面并产生费用。本地测试检测器时明确开启唤醒插件并使用 `wake test`。测试结束后再验证通话。双眼板保留 BOOT 和已启用的语音唤醒。
 
 声音断续时，记录是否出现欠载、发送帧错误、重连和堆内存不足。桌面测试延迟不等于真实 Wi-Fi 下的服务延迟；眼睛在动或 HTTP 请求成功不能单独证明音频链路已经修复。
 

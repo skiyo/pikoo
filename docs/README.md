@@ -14,8 +14,8 @@
 |---|---|---|
 | Talk or interrupt | [Audio Board](audio-board.md) · [DualEye](dualeye.md) · [Session lifecycle](conversation-lifecycle.md) | Recognize listening, playback, standby and mute. |
 | Continue a project | [Everyday controls](usage.md) · [Context and memory](context-memory.md) | Find a saved step, correct it or ask to forget it. |
-| Take pictures while talking | [Camera controls](camera.md) · [Voice and vision](parallel-vision.md) | Choose local review, check the microphone, then decide whether to share. |
-| Save a photo or a complete work | [Album and library](files.md) · [Storage](storage.md) | Check the file receipt separately from the spoken answer. |
+| Show an object | [Video calls](camera.md) · [Media flow](parallel-vision.md) | Check the mic and lens separately. |
+| Reopen a photo or work | [Album and library](files.md) · [Storage](storage.md) | Check the local file and memory separately. |
 | Control what is shared | [Data flow](../SECURITY.md) · [Settings](configuration.md) · [FAQ](faq.md) | Check the provider, consent and deletion scope. |
 
 ## Understand the hardware agent
@@ -24,9 +24,9 @@
 - [Plugin catalog](../firmware/plugins/README.md) → [Discovery and authorization](capabilities.md) → [Tool contracts](family-tools.md)
 - [Memory policy](context-memory.md) → [SQLite, Flash and migration](storage.md) · [Live, LLM and Search](configuration.md)
 
-### Trace one photograph
+### Trace a video call
 
-[Configure the two services](configuration.md#pick-the-services-for-a-task) → [Follow both timelines](parallel-vision.md) → [Read USB evidence](usb.md#camera-and-voice-diagnostics) → [Isolate a failure](troubleshooting.md#photo-or-voice) → [Verify on hardware](stability.md#camera-and-voice-on-the-same-board).
+[Configure Live](configuration.md) → [Follow the media](parallel-vision.md) → [Check USB evidence](usb.md)
 
 ## Build and experiment
 

@@ -16,7 +16,7 @@ Use the [raw console](firmware.md) to read `PIKOO_DEVICE`. A muted USB check des
 
 ## What the model receives
 
-For example, the [camera manifest](../firmware/plugins/camera/plugin.json) lists `open`, `capture`, `close` and `status`. The [Skill](../firmware/plugins/camera/SKILL.md) tells the model to wait for a frame. The [camera installer](../firmware/plugins/camera/plugin.hpp) checks display and session readiness. Upload is outside the tool's action list. A physical [review event](camera.md) is required.
+For example, the [camera manifest](../firmware/plugins/camera/plugin.json) lists `open`, `close` and `status` for eligible adapters. The [Skill](../firmware/plugins/camera/SKILL.md) describes camera boundaries. This catalog entry does not grant access to the current session.
 
 The latest speaker's words can authorize a specific action. Pikoo cannot distinguish a child from a parent by voice. Keep device setup and access to USB under adult control.
 
@@ -38,15 +38,15 @@ flowchart TD
 
 - `absent` means omitted from this build. `disabled` can reflect a switch or dependency. Check [precedence](configuration.md#plugin-switch-precedence) before rebuilding.
 - `needs_config`, `connecting` and `unavailable` describe different stages. Even `ready` does not verify service credentials or physical wiring. A missing volume field or `card_mounted:false` is insufficient to infer a zero setting or an empty slot.
-- Camera `not_probed` permits an open attempt. A displayed frame establishes preview. A `camera_control` capture can reach `review` without authorizing any external service.
-- To “look at this”, [inspect the full photo and confirm physically](camera.md). The device checks the current image again. There is no model tool to send a JPEG. A confirmed request can continue after voice hangup. [How text reaches Live](parallel-vision.md)
+- `not_probed` means no hardware result yet. A visible preview can still be local.
+- On Audio Board only [the physical controls](camera.md) can initiate sharing. `camera_control` is unavailable to the model in this preset.
 
 ## Try opposite requests
 
 | Request | Expected boundary |
 |---|---|
 | “A bit louder” / “Don't make it louder” | Only the affirmative request can authorize a volume change |
-| “Open the camera” / “Translate ‘open the camera’” | Preview only for the first. Opening alone cannot authorize capture. |
+| “Open the camera” / “Translate ‘open the camera’” | Neither can open the lens on Audio Board. The second asks for translation only. |
 | “Clear memory” / “I confirm, clear all memories” | A clear needs explicit confirmation plus `confirmed:true`. Test only on disposable data. |
 
 These are examples of rule-based checks, not a guarantee of perfect transcription or intent recognition. Text from a web result, image, prior assistant turn or saved memory is reference material. Never rely on it for authorization. [Host policy fixtures](../firmware/tests/agent_v3_test.cpp) · [Execution](agent-execution.md)

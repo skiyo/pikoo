@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文** · [文档目录](../docs/README.zh-CN.md)
 
-从[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)核对基线，分别记录数据划分、检测器版本、阈值、每小时误唤醒和漏唤醒率。先核对板型、固件版本和唤醒开关。当前圆板复位进入待机，长按 K1 或确认识图可发起连接。部分旧版上电会拨号。先核实[会话来源](../docs/stability.zh-CN.md)再判断模型是否误触。录音和个人标签仅在私有环境使用。
+先查[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)，记录数据划分、检测器版本、阈值、每小时误触和漏唤醒。当前圆板用 K3 拨号。检测器测试仅在本机执行。判断误唤醒前先核对[事件来源](../docs/stability.zh-CN.md)。
 
 ## 先确定实验目标
 

@@ -37,7 +37,7 @@ Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控
 
 在 [`firmware/boards/`](../firmware/boards/) 添加同名 JSON，再用 `--board <id>` 构建。配置指定 `platform`、`buses` 和 `devices`，用 `interaction` 选会话行为、用 `display_view` 选现有画面。例子见[圆板配置](../firmware/boards/waveshare-audio-v1.1.json)。`extensions` 中存在的键默认会编入固件，值为 `false` 时启动默认关闭。当前固件支持 SDK 配置中的 ESP32-S3、16 MiB Flash、Octal PSRAM 和原生 USB 基线。
 
-- 圆板通过 `devices.buttons` 绑定 `camera` 和 `conversation`。双眼板使用单个 `devices.button`，角色为 `primary`。按接线选 `gpio` 或 `tca9555` 驱动。
+- 圆板在 `devices.buttons` 中设置 `library`、`camera` 和 `call`。双眼板使用单个 `devices.button`，角色为 `primary`。
 - 屏幕配置注明驱动、引脚、面板数量、原生尺寸和默认方向。当前视图分别支持 GC9A01 双圆屏和 JD9853 单屏。音频配置注明 ES7210／ES8311 及共享总线；`sdmmc` 为现有单线 SD 总线。
 - `status` 的 `drivers` 显示编入的实例、驱动和型号，同时报告 `interaction_preset` 和 `display_view`。插件开关与就绪状态仍由设备报告。圆板相机的 `driver` 和 `model` 均为 `ov5640`，可在构建时用 `--no-camera` 移除相机。
 
@@ -79,9 +79,9 @@ touch check
 
 - **Core 最小板：** 验证 USB 和离线记忆。带 `--wifi` 的构建可在网络、设备时间、推理与搜索就绪后运行 USB 文本搜索，查看返回来源。
 - **DualEye：** 检查本地唤醒、BOOT 手势、两眼显示、音量及独立左右动作。记录模型策略和镜像。
-- **圆板**　复位后检查默认 `microphone_mode: off`，没有 Wi-Fi、Live 或唤醒推理。长按 K1 通话。另测启用唤醒后的状态、触控和可移除存储。
-  - 安装相机后，分别试[从待机和通话中操作 K2](parallel-vision.zh-CN.md)。前者应只在本地取景，后者应保留原有语音连接。
-  - 无屏或无法确认复核条件时，检查保存和发送图片均不能成功。另行验证语音。[逐组记录硬件组合](stability.zh-CN.md)。
+- **圆板** · 复位检查 `microphone_mode` 为 off，网络、摄像头和唤醒推理均未启动。确认 K1 在可用时打开作品库，待机 K2 无动作。
+  - 选择可分享的场景后测 K3。接通音结束先测语音，再用 K2 开关视频。[媒体流程](parallel-vision.zh-CN.md)
+  - 屏幕无法核实时检查语音可用、视频零提交。[硬件矩阵](stability.zh-CN.md)
 
 [验证结果](release.zh-CN.md)要注明 PCB 修订、插件组合、固件版本及源码提交或二进制哈希。
 

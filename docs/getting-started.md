@@ -12,7 +12,7 @@ An adult can start with an offline experiment, then choose whether to connect a 
 |---|---|---|
 | [Read back a memory over USB](local-agent.md) | ESP32-S3 Core | `esp32s3-core` |
 | [Ask for a wink](dualeye.md) | Waveshare non-touch DualEye 1.28 | `waveshare-dualeye-1.28` |
-| [Read a word together](camera.md) | Waveshare Audio Board v1.1 with camera and rear display | `waveshare-audio-v1.1` |
+| [Show an object](camera.md) | Audio Board v1.1 with camera and rear display | `waveshare-audio-v1.1` |
 
 Check the model, PCB revision and connections. Use 16 MiB Flash, 8 MiB octal PSRAM, stable USB power and a data cable. See [Board profiles](hardware-profiles.md) and [Hardware](hardware.md).
 
@@ -108,11 +108,11 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 When you need online functions, provision the complete private configuration with `python tools/device.py configure --port PORT --config /absolute/private/device.json`. After reboot check Wi-Fi, device time and the services needed for the task. Online Core builds require Wi-Fi from [Board profiles](hardware-profiles.md#choose-a-build).
 
 - **DualEye voice:** Send `unmute` if needed and say the full **“Hi, Pikoo”** phrase.
-- **Audio Board voice:** With battery power, switch ON. Wait for the connection cue and Live greeting to finish. After standby, say “Hi, Pikoo”. If explicitly muted, first send `unmute` over USB.
+- **Audio Board.** Power on into standby. After [configuring Live](configuration.md), point the camera at something safe. Hold K3 for one second to call. Speech and images may leave the device and incur charges. Speak after the connected cue. Hold K3 again to end.
 - **USB text and search:** Stay in muted standby and configure LLM. Configure Search when needed and check source links using the [User guide](usage.md#time-weather-and-search).
 
 See [Firmware and USB](firmware.md) for upgrades and recovery or [Troubleshooting](troubleshooting.md) for setup problems.
 
 ## Hand the device over together
 
-Show how to mute with BOOT on [DualEye](dualeye.md) or USB `mute` on [Audio Board](audio-board.md). On Audio Board hold K1 for a second to start or hang up. Practice local preview with K2 and a K3 tap, then hold K2 to discard.
+Teach everyone to mute with BOOT on [DualEye](dualeye.md) or USB `mute` on [Audio Board](audio-board.md). Check both the lens and microphone indicators.

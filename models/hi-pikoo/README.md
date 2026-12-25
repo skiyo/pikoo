@@ -4,15 +4,15 @@
 
 For a call you did not request, capture [session evidence](../../docs/stability.md) before changing the threshold. A keyword event identifies the detector path. Local diagnostics, recorded playback and on-device child speech tests each cover different conditions. Check the [model card](MODEL_CARD.md) before interpreting a result.
 
-Say **“Hi, Pikoo”** as a single phrase, pronounced “Hi, Piku” or “Hi, Piko”. The [wake plugin](../../firmware/plugins/wake/) detects it locally during unmuted standby on [Audio Board](../../docs/audio-board.md) and [DualEye](../../docs/dualeye.md). The minimal Core profile omits the model.
+Say **“Hi, Pikoo”** in one breath using “Hi, Piku” or “Hi, Piko”. The [plugin](../../firmware/plugins/wake/) listens on an enabled [DualEye](../../docs/dualeye.md) in unmuted standby. [Audio Board](../../docs/audio-board.md) uses K3 to call and permits only explicit local wake tests. Core omits the model.
 
 ## From sound to a conversation
 
 1. The microphone supplies 16 kHz mono audio. The feature extractor advances a 30 ms window by 10 ms at a time.
 2. The streaming INT8 [detector](hi_pikoo.tflite) consumes three 40-bin frames every 30 ms. The [policy](wake-policy.json) compares the mean of three consecutive output scores with `679/768`.
-3. A trigger asks the board to start a [voice session](../../docs/conversation-lifecycle.md). Wait for the greeting. The wake model cannot transcribe speech or identify who spoke.
+3. A match on DualEye can request a [voice session](../../docs/conversation-lifecycle.md). An Audio Board test reports the match locally. The model cannot transcribe speech or determine who spoke.
 
-If the phrase is missed, try a smooth pronunciation or use a one-second K1 hold on Audio Board or BOOT on DualEye. Tests with synthetic phrases do not establish recall for children's voices. See the [model card](MODEL_CARD.md) for the measured results and open checks.
+Try BOOT on DualEye for manual wake. On Audio Board hold K3 for one second. This can start a paid video call. Synthetic tests do not establish recall for children. [Model card](MODEL_CARD.md)
 
 ## Build and check
 

@@ -28,11 +28,9 @@ Speech and reasoning run through configured providers. The device owns the sessi
 
 The [generated catalog](../../tools/plugin_catalog.py) binds 13 service tools and 7 hardware tools across all profiles. The [plugin registry](pikoo_plugin.cpp) reads probes and tracks asynchronous work. A board may expose fewer tools. Compare [Volume and Camera](../../examples/README.md) with the [hardware catalog](../plugins/README.md) before [adding a capability](../../docs/plugin-sdk.md).
 
-## Follow an observation into Live
+## Live camera boundaries
 
-A photo request has its own identity and deadline. [`vision_request`](pikoo_backend.cpp) prepares a Responses request. The platform streams the [JPEG body](include/pikoo_vision.hpp) on a dedicated transport. `decode_vision` validates the structured observation in a completed response.
-
-After the controller checks the image, [LiveAgent](pikoo_agent.cpp) sends a brief answer followed by silent details. Each piece fits in 500 bytes including escaping and instructions, and has its own receipt. A signed file reference and photo identifier link a saved observation. Changing the image retires pending receipts. [Platform handoff and failure cases](../../docs/parallel-vision.md)
+The [Audio Board transport](../../docs/parallel-vision.md) accepts permitted preview samples. Live can answer a visual question in the same call. The device does not issue a standalone image request, archive the raster or generate per-frame memories. Shared vision helpers support host compatibility tests. Preserve existing SQLite photo links and signed album access.
 
 ## Follow a result to storage
 

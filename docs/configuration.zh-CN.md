@@ -6,7 +6,7 @@
 
 ## 决定要接入什么
 
-先试 [USB 离线记忆](local-agent.zh-CN.md)。要和孩子语音聊天，配置 Wi-Fi 和 Live。要执行修改购物清单等任务，再加 LLM。查天气和来源链接时启用 Search。使用识图前，先练习[丢弃照片](camera.zh-CN.md)，确认[哪些数据会发给服务商](../SECURITY.zh-CN.md)。
+先试 [USB 离线记忆](local-agent.zh-CN.md)。语音使用 Wi-Fi 和 Live，工具任务增加 LLM，联网检索增加 Search。通话前了解[画面共享控制](camera.zh-CN.md)。
 
 板型配置选择硬件，[Skill](../firmware/plugins/README.zh-CN.md) 在能力可用时提示模型如何使用。只有已编入的扩展才能实际启用。修改 `agent.instructions` 无法增加相机，也不能授权上传。
 
@@ -36,9 +36,9 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 
 Live、LLM 和 Search 各自配置 `url`、`model` 和凭证。省略不用的服务段。给 Wi-Fi 插件提供网络凭证时填写 `wifi` 段。详细操作见[快速开始](getting-started.zh-CN.md)。
 
-圆板识图需要支持图片输入的 `openai_responses` 模型。相机启动开关可设 `"plugins":{"camera":{"enabled":false}}`。
+圆板视频使用 `openai_live`、`gpt-live-1.2` 和支持媒体传输的现有 HTTPS 代理。这条路径接受 `wss://api.openai.com/v1/live/sessions` 或 `wss://api.openai.com/v1/live`。沿用已配置的音色，例如 `marin`。升级时保留私有设置。
 
-推理和识图共用 `llm` 地址和凭证。请核对网关是否接受图片。通过 `openai_chat_completions` 发出文字请求，只能验证文字推理。搜索和 SD 卡可单独使用。[分别排查连接、识图和语音故障](troubleshooting.zh-CN.md#照片和语音分别排查)
+普通 `llm` 负责委托推理。Live 镜头无需单独的识图凭证。使用前阅读[K3 共享范围](camera.zh-CN.md)。
 
 <a id="wifi-setup"></a>
 
@@ -126,11 +126,9 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 |---|---|---|
 | 本地记忆 | `{"version":1}` | [USB 写入与读回](usage.zh-CN.md) |
 | USB 文本或时间 | Wi-Fi、校时、`llm` | `agent ask 今天星期几` |
-| 语音任务 | 语音板上再配 `live` | 问候结束后询问设备设置 |
+| 语音任务 | 语音板配置 `live` | 圆板接通音后开口，双眼板等问候。 |
 | 天气与检索 | 在 LLM 基础上增加 `search` | 指定城市和日期，核对引用 |
-| 本机拍照与复核 | 圆板、可用相机和可核验屏幕 | 长按 K2，短按 K3。无需在线服务或存储卡。 |
-| 识别一张已复核的照片 | Wi-Fi、校时和支持图片的 `openai_responses` LLM | [实体确认](camera.zh-CN.md)后才发送。仅看文字无需 Live。两项在线服务都可能计费。 |
-| 听答案并追问 | 在上述条件上再配 `openai_live` 和可用的音频设备 | [复用通话或与识图并行准备](parallel-vision.zh-CN.md)。独立自动播报跳过问候。 |
+| Live 视频 | 圆板、可用镜头、可确认的屏幕、Live 1.2 和代理 | K3 拨号并可共享画面。通话时 K2 可关闭镜头。 |
 
 提供 `agent` 时，必须同时提供 `name` 和 `language`。下面的离线示例设置了音量上限和固定时区。联网设备请先合并到私有配置，单独写入会替换全部服务设置。
 
@@ -199,8 +197,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 | 角色 | 协议 | 必须支持的行为 |
 |---|---|---|
 | 语音 | `openai_live` | WSS、客户端委派、输入输出转写、单声道 PCM16、Decisions 交互事件 |
-| 识图播报 | `openai_live` | `session.commentary.append`、带匹配 `client_event_id` 的 `session.commentary.appended`，以及可播放的语音 |
-| 照片识别 | `openai_responses` | `input_text`、携带 JPEG 数据 URL 的 `input_image`，返回 `status=completed` 和消息文字 |
+| 圆板视频 | `openai_live` | WebRTC 承载 PCMU、抽样 H.264 和控制消息 |
 | 推理 | `openai_responses` | Responses 请求、函数调用、完成输出、工具结果 |
 | 推理 | `openai_chat_completions` | 非流式 Chat Completions、函数工具、工具结果消息 |
 | 搜索 | `openai_responses` | 支持托管 `web_search` 的 Responses 和可用引用 |

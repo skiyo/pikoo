@@ -47,7 +47,7 @@ flowchart TD
 | 交互预设 | `firmware/plugins/interaction/` | 挂件的回铃、问候、开麦与退场时序，以及用户输入的处理策略 |
 | 公共插件 SDK | `sdk/plugin/` | C++ 插件就绪状态、工具注册、Skill 和执行回执 |
 
-圆板一次读取 TCA9555 端口获得 K1（`conversation`，EXIO9）、K2（`camera`，EXIO10）和 K3（`shutter`，EXIO11）。`camera_companion` 的会话任务负责状态切换。双眼板保留 BOOT 与 `companion` 预设。
+圆板一次读取 TCA9555 上的 K1（`library`，EXIO9）、K2（`camera`，EXIO10）和 K3（`call`，EXIO11）。
 
 硬件基线为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 
@@ -59,7 +59,7 @@ flowchart TD
 | 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [插件与 Skill](../firmware/plugins/README.zh-CN.md) · [注册](../firmware/core/include/pikoo_runtime.hpp) |
 | 策略与工具 | 根据最新发言筛选工具，复查参数与可用性，再顺序执行 | [策略](../firmware/core/include/pikoo_policy.hpp) · [后端](../firmware/core/pikoo_backend.cpp) |
 | 记忆 | 会话核对修改与回执，存储任务串行提交 SQLite 事务 | [策略](../firmware/core/memory/storage.inc) · [数据库](../firmware/core/pikoo_store.cpp) · [挂载与队列](../firmware/platform/esp32/main/flash_memory.cpp) |
-| 文件 | 仅接受已授权成品或复核过的照片，文件服务管理编号、验签与删除 | [文件服务](../firmware/core/pikoo_files.cpp) · [作品库](../firmware/platform/esp32/main/library.inc) |
+| 文件 | SD 任务处理有签名的旧照片和已授权的作品。通话不写入画面。 |
 
 ## 调度与取消
 
@@ -69,37 +69,25 @@ flowchart TD
 
 ### 资源不足时谁先让路
 
-圆板长按 K1 挂断时，按键任务先关闭本地采音通路并停止播放。Live 发送任务负责释放连接，最后一个网络使用者退出后再关无线电。[播放缓冲](../firmware/core/include/pikoo_playback.hpp)按需分配固定大小的 PCM 页，保留 900 毫秒启动缓冲与 10 毫秒输出分块。播放进度用计数器传递。解码器检查整条消息长度，每次处理最多 4 KiB Base64。
+圆板一次读取三键。K3 挂断时先停采音和播放，再清理连接。采样中断后必须全部松开。显示任务等待 DMA 完成或隔离缓冲区。屏幕故障会撤销共享，保留语音。
 
-[资源管理器](../firmware/core/include/pikoo_resources.hpp)为 Live 建连、视觉、普通推理和摘要提供最多两个并发名额。Live 建连完成后释放名额。首次申请要求内部可用 24 KiB、最大连续块 6 KiB、DMA 可用 8 KiB、DMA 最大连续块 4 KiB、PSRAM 可用 384 KiB。并发时分别提高到 48、12、16、4、768 KiB。DMA 和内部内存有重叠，不能相加。这些是首轮准入阈值，仍待实机校准。
-
-播放期间，新的 HTTP 请求要求至少有 250 毫秒音频缓冲。麦克风队列占用须低于四分之一，最近一轮会话处理须在 20 毫秒预算内。[网络调度](../firmware/platform/esp32/main/network_budget.hpp)会在内存紧张时释放空闲连接，自动摘要先让路。已确认照片可以排队，超过期限则退回复核，重新确认后才能再发。视觉任务可以在同一使用范围内复用自己的健康连接。
-
-显示健康检查区分主动休眠、等待资源和传输。只有显示任务确认 DMA 完成后才能复用对应缓冲区。故障时尝试一次受控恢复，仍被隔离时可以按 K2 重新探测。照片需要重新完整渲染才能确认。工作时按键读取错误的退避上限为 40 毫秒，采样中断后需要全部松键。
+[资源管理器](../firmware/core/include/pikoo_resources.hpp)和[网络准入](../firmware/platform/esp32/main/network_budget.hpp)保护音频与 DMA 余量。Live 建连和高开销 HTTP 任务共用有限预算，自动摘要优先让路。视频编码与音频发送分别执行。内部可用 RAM 和 DMA 最大连续块需实机核对。
 
 ## 网络与内存
 
 服务连接验证 TLS 证书，默认直连。可选 HTTPS CONNECT 对外层连接单独鉴权，服务 TLS 仍端到端。API 不跟随重定向。
 
-同一文字委派内，工作任务可复用已完整读取响应、同源且代理配置相同的 HTTP 连接。取消、响应不完整、收到 `Connection: close`、新任务或空闲 15 秒都会释放连接。未收到完整推理响应就发生传输故障时，可在原期限内重试一次。HTTP 错误、取消或到期即停止。收到完整响应后才执行工具。**照片上传不会自动重试。**
+委托任务在同一来源和代理策略下可以复用已读完响应的 HTTP 连接。不重复提交已经部分发送的操作。Live 画面与语音共用对等连接。
 
 ESP32-S3 上 cJSON 优先分配 PSRAM，为 Wi-Fi、TLS 和 DMA 留出内部内存。音频为单声道 PCM16，支持 16/24 kHz，使用 900 ms 预缓冲与有界 PSRAM 队列。USB 状态提供内部堆低水位、最大连续块、后端栈余量和队列峰值；这些板上指标与桌面 RSS 不同。
 
-## 圆板的视觉并发
+## 圆板的并行视频
 
-[对照两种通话时序](parallel-vision.zh-CN.md) · [各服务能接触哪些数据](../SECURITY.zh-CN.md) · [测量相机和语音并发](stability.zh-CN.md)
+[取景](../firmware/platform/esp32/main/preview_controller.inc)在拨号时启动。[镜头控制](../firmware/platform/esp32/main/video_lens.inc)等本地显示、对话和收音都就绪后，才授权本轮画面。发送端一次只处理一幅抽样 H.264 画面。槽位忙或代次失效时放弃该帧，音频不等待编码。
 
-[照片控制器](../firmware/platform/esp32/main/photo_controller.inc)负责取景、复核和结果，实体确认识图时才申请联网。语音控制器独立申请联网。任一方结束后，另一方仍可继续使用网络。
+K3 同时关闭音视频入口。K2 只控制镜头。负载引起的暂停最多在连续健康五秒后重试一次。[后台 HTTP](../firmware/platform/esp32/main/backend_worker.inc)仍可处理委托任务。没有逐帧 HTTPS 请求或照片归档。
 
-- [视觉任务](../firmware/platform/esp32/main/vision_worker.inc)一次只处理一张已复核、只读的照片。取消旧请求后，若传输尚未退出，最多暂存一个新请求。独立 HTTPS 客户端以 1 KiB 为单位流式发送 Base64，完成后关闭连接，绝不自动重发 JPEG。
-- [普通推理任务](../firmware/platform/esp32/main/backend_worker.inc)可以并行推进。识图时暂停后台记忆整理，资源紧张时释放空闲连接并暂缓新请求。暂定并发条件为内部空闲至少 48 KiB、连续块至少 12 KiB、PSRAM 空闲至少 768 KiB，上传队列低于四分之一。视觉单独请求的三个内存门槛为 24、6 和 384 KiB，队列低于一半。需要用实机校准，使用代理时还要覆盖两层 TLS。
-- 会话任务校验相机流程、照片、请求三个编号，匹配后保留画面并处理观察结果。等待对话空隙或独立预连接就绪，再提交一次引用形式的观察结果。`session.commentary.appended` 匹配只说明服务已接收。首个有效语音写入 I²S、播放排空另行记录。Live 使用连续音频流，已有对话中回执后的第一段有效声音只能估算时延，无法证明具体说了什么。
-
-圆板把取景帧、复核图、JPEG、缩略图以及相机、显示、视觉和推理任务栈放在 PSRAM。Live 的 12 KiB WebSocket 栈仍需一块连续的片内内存。为给它和 DMA 留空间，[圆板构建配置](../firmware/sdkconfig.audio.defaults)允许部分网络静态数据使用 PSRAM，并关闭两项用片内空间换取 Wi-Fi 峰值吞吐量的优化。升级旧构建环境时，用新的 `PIKOO_BUILD_DIR` 生成配置，避免复用旧的 `sdkconfig`。
-
-在 `session trace` 中，`ws_stack_room` 是创建任务前片内最大连续块的字节数。`ws_event_error` 和 `ws_start_error` 分别记录事件注册和启动错误。视觉请求首次推迟时，`vision_ram` 和 `vision_block` 分别记录片内空闲总字节数和最大连续块。
-
-[按键与确认](camera.zh-CN.md) · [实机验收](stability.zh-CN.md)
+[媒体时序](parallel-vision.zh-CN.md) · [操作](camera.zh-CN.md) · [验收](stability.zh-CN.md)
 
 ## 存储边界
 

@@ -6,7 +6,7 @@
 
 ## Decide what to connect
 
-Start with [offline USB memory](local-agent.md). To talk with a child, configure Wi-Fi and Live. Add an LLM for actions such as updating a shopping list. Enable Search for forecasts and source links. Before turning on image questions, practice [discarding a photo](camera.md) and review [data sent to providers](../SECURITY.md).
+Start with [offline USB memory](local-agent.md). Configure Wi-Fi and Live to talk. Add an LLM for tool requests and Search for web results. Before a call review the [sharing controls](camera.md).
 
 A board profile enables hardware. A [Skill](../firmware/plugins/README.md) guides the model when that capability is available. Only compiled extensions accept startup switches. The model instructions in `agent.instructions` cannot add a camera or grant upload permission.
 
@@ -36,9 +36,9 @@ The device reboots after writing settings. Validation checks structure and limit
 
 Live, LLM and Search each use a configured URL, model and credential. Omit unused service sections. Supply the `wifi` section when configuring the Wi-Fi plugin. See [Quick start](getting-started.md).
 
-For photo analysis on Audio Board, select an image-capable `openai_responses` model. Use `"plugins":{"camera":{"enabled":false}}` to disable the built-in camera at startup.
+For Audio Board video use `openai_live`, `gpt-live-1.2` and the existing HTTPS proxy with media support. The firmware accepts `wss://api.openai.com/v1/live/sessions` or `wss://api.openai.com/v1/live` for this path. Use the configured voice, for example `marin`. Preserve private settings when upgrading.
 
-Use the same `llm` endpoint and credential for reasoning and images. Verify that the gateway accepts image input. A successful text request through `openai_chat_completions` only tests text. Search and SD access are independent. [Separate connection, analysis and speech failures](troubleshooting.md#photo-or-voice)
+The ordinary `llm` service handles delegated reasoning. The Live camera needs no image-analysis credential. Review [what the K3 hold sends](camera.md) before use.
 
 <a id="wifi-setup"></a>
 
@@ -126,11 +126,9 @@ Include the file on subsequent configuration updates or keep the corresponding f
 |---|---|---|
 | Local memory | `{"version":1}` | [USB write and readback](usage.md) |
 | USB text or time | Wi-Fi, synced clock, `llm` | `agent ask What day is it?` |
-| Spoken tasks | Add `live` on a voice board | Wait for the greeting, ask about a setting |
+| Spoken tasks | Add `live` on a voice board | On Audio Board speak after the cue. On DualEye wait for the greeting. |
 | Weather and web | Add `search` to LLM access | Ask for a named city and date, check sources |
-| Local capture and review | Audio Board, working camera and verified panel | Hold K2 and tap K3. No online service or card required. |
-| Analyze one reviewed photo | Wi-Fi, time sync and an image-capable `openai_responses` LLM | [Confirm physically](camera.md). Live is optional for text on screen. Both services can incur charges. |
-| Hear the answer and ask more | The above plus `openai_live` and working audio | [Reuse the call or prepare one alongside analysis](parallel-vision.md). Standalone automatic narration skips the greeting. |
+| Live video | Audio Board, working camera, verified screen, Live 1.2 and proxy | K3 calls and can share the view. K2 disables it during a call. |
 
 If you include `agent`, supply both `name` and `language`. This standalone offline example sets a ceiling and a fixed time zone. Merge it into your private config before provisioning an online device. Writing it alone replaces all service settings.
 
@@ -199,8 +197,7 @@ In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `dis
 | Role | Protocol | Required behavior |
 |---|---|---|
 | Voice | `openai_live` | WSS, client delegation, input/output transcripts, PCM16 mono, Decisions interaction events |
-| Spoken photo result | `openai_live` | `session.commentary.append`, matching `session.commentary.appended` with `client_event_id`, then playable speech |
-| Photo analysis | `openai_responses` | `input_text` and `input_image` with a JPEG data URL, followed by `status=completed` and message text |
+| Audio Board video | `openai_live` | WebRTC peer carrying PCMU, sampled H.264 and control messages |
 | Reasoning | `openai_responses` | Responses requests, function calls, completed output and tool results |
 | Reasoning | `openai_chat_completions` | Non-streamed Chat Completions, function tools and tool-result messages |
 | Search | `openai_responses` | Responses with hosted `web_search` capability and available citations |

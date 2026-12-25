@@ -28,7 +28,7 @@ On macOS, set `OPENSSL_PREFIX` to the OpenSSL installation prefix if needed. On 
 | `firmware/boards` | Board JSON for wiring, instances, interaction and startup defaults |
 | `firmware/platform/esp32` | ESP-IDF boot, tasks, USB, transport, storage and shared buses |
 | `sdk/plugin` | Public C++ plugin contracts and registration API |
-| `firmware/simulator` | Native test drivers, Agent and shutter regression, eye rendering tests |
+| `firmware/simulator` | Native test drivers, Agent and call regression, eye rendering tests |
 | `tools` | Changing installation, provisioning, packaging or checks |
 | `examples` | Configuration template and [runnable plugins](../examples/README.md) |
 | `models/hi-pikoo` | Updating a reviewed model/policy and its metadata |
@@ -61,7 +61,7 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 | Evidence | What it checks |
 |---|---|
-| [Session controllers](../firmware/tests/parallel_vision_test.cpp) | Two simulated 30-minute holds, 100 shots on an existing call, 100 cancelled requests with late replies, both response orders, consent and hangup |
+| [Session controllers](../firmware/tests/k3_call_test.cpp) | 500 call cycles, 500 opening races, optional Live hello, cold and stale frames, bounded recovery |
 | [HTTP transport](../firmware/tests/body_http_test.cpp) | Concurrent reasoning and maximum-size synthetic JPEG requests over 100 iterations, including 50 cancellations |
 | Core and [audit tests](../tools/test_stability.py) | Button and display behavior, sample validation, counter changes and rejected traces |
 
@@ -75,7 +75,6 @@ The optional [screen simulator](../firmware/simulator/photo-screen.cpp) uses syn
 c++ -std=c++17 -O2 -Ifirmware/plugins/display firmware/simulator/photo-screen.cpp \
   $(pkg-config --cflags --libs cairo) -o /tmp/pikoo-screen
 /tmp/pikoo-screen /tmp/pikoo-screens.png
-/tmp/pikoo-screen /tmp/pikoo-progress.png --progress
 ```
 
 ## Targeted checks and real speech
@@ -111,17 +110,17 @@ For a new inference protocol, update both [Python](../tools/configure.py) and [f
 
 Keep the implementation and driver under the relevant capability in `firmware/plugins/`. Use public C++ interfaces from `sdk/plugin/`. Register device-side requirements and follow the [Plugin SDK](plugin-sdk.md) for model tools, Skill, argument validation and receipts. Test omitted, disabled and ready cases for optional features, plus a tool becoming disabled before dispatch and failed executions.
 
-### Simulate a profile and shutter
+### Simulate a profile and the camera key
 
-Run from the source root:
+Use a fixture for wiring checks. Production profiles do not accept simulator IDs.
 
 ```sh
 python3 tools/hardware_profiles.py --board waveshare-audio-v1.1
-python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/profiles --board simulator-gpio-shutter
+python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/profiles --board simulator-gpio-camera
 bash tools/test-core.sh
 ```
 
-The real Audio Board profile and [simulated profile](../firmware/simulator/profiles/simulator-gpio-shutter.json) run through the same C++ state machine. The fixture uses GPIO4 as the shutter, the seven-pixel WS2812 layout on GPIO38, and a fake OV5640 for registration and readiness checks. Each profile prints `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`. Tests cover zero microphone upload during ringback and greeting, the 20-second setup deadline and 20-second idle timeout, capture replacement, single confirmation and stale result rejection. Run `tools/test-body.sh` to check the vision request, response and device-memory boundary. The [parallel vision fixture](../firmware/tests/parallel_vision_test.cpp) runs the session controllers with a virtual clock and simulated I/O. Use `tools/test-body-http.sh` for concurrent transports and `tools/test-eyes.sh` for eye rendering.
+The [GPIO fixture](../firmware/simulator/profiles/simulator-gpio-camera.json) exercises mapping only. Use the [K3 call test](../firmware/tests/k3_call_test.cpp) for the actual viewfinder, session, interruption and stale-authorization policies.
 
 For a new board, copy a shipped profile, set a unique `id` and `build_name`, verify pins, buses, addresses and roles, then run `python3 tools/hardware_profiles.py --board <id>` and `bash tools/build-device.sh --board <id>`. Select supported chip instances in production and keep the OV5640 fixture in the simulator profile. Pass both `--board` and `--build` for an installer preflight.
 
@@ -131,7 +130,7 @@ Build the affected [profiles](hardware-profiles.md) using `tools/build-device.sh
 
 Use a fresh build directory for the Audio Board memory check. A cached `sdkconfig` retains previous sensor options. Verify that only OV5640 is enabled and check the JPEG conversion scratch and attention lookup table in `pikoo.map`. The [linker fragment](../firmware/platform/esp32/main/round_memory.lf) places only those two library objects' BSS in PSRAM. Audio and Flash stacks and LCD DMA stay internal. The SD worker prefers PSRAM and delegates mount-time NVS access to the Flash worker. It uses an internal stack if the Flash worker is unavailable or external stack allocation fails.
 
-Measure local preview, preview during speech, repeated opens and retakes after analysis separately. Divide completed display updates by time in matching preview windows. Report sensor recovery separately. Compare current samples and the since-boot low watermark in `heap status`. Record recent session loop P99 from `perf status` and check `audio stats` for supply gaps and decoder, queue and I²S errors. Preserve the 900 ms speech prefill when tuning preview throughput.
+Compare local FPS, submitted frames, audio gaps, stop latency and internal RAM on the [same board](stability.md). Use local fixtures first.
 
 To include training tests, [prepare the training environment](../training/README.md), then run `PIKOO_CHECK_TRAINING=1 bash tools/check.sh` with that Python interpreter. Check for skips. Downloading corpora or generating paid audio requires a separate workflow.
 
@@ -146,4 +145,4 @@ The [Flash adapter](../firmware/platform/esp32/main/flash_memory.cpp) now splits
 1. Record board, build revision, partition map, filesystem settings and alignment. With synthetic bytes compare sequential and unaligned reads spanning one or more pages against the source. Repeat after remount and reboot. Preserve offsets and checksums on any mismatch.
 2. Exercise real transactions, search, update, forget, backup and restore. Compare IDs, revisions, counts and payloads with an independent commit log. Interrupt 100 writes at randomized points on expendable hardware. Require the last acknowledged changes to survive and transactions to remain atomic. Stop on any discrepancy.
 3. With the same query set report cold and warm p50/p95/p99 read times at the current 32 KiB cache target. Measure free heap, audio drops and task progress during saves and card removal. Larger caches, PSRAM search text and compression remain experiments. Keep the baseline unchanged for comparison.
-4. Attach the [physical matrix](stability.md), a private backup verification result and [migration preflight](storage.md). Run the complete [file workflow](files.md) with no card, a full card and a changed card. Use synthetic content to check that capture alone creates no file, either confirmation sends one image and only successful recognition triggers automatic saving.
+4. Attach the [physical matrix](stability.md), a private backup check and [migration preflight](storage.md). Exercise the [library](files.md) with missing, full and changed cards. Verify that video calls never write images or issue a separate photo request.

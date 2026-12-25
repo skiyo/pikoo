@@ -61,13 +61,11 @@ For a scoped clear, specify a literal goal or title and repeat the same target i
 
 [Memory policy](../firmware/core/memory/SKILL.md) · [Extractor](../firmware/core/memory/manager.inc) · [Data flow](../SECURITY.md)
 
-### Can we pick up a photo discussion tomorrow?
+### What happens to earlier photos?
 
-Ask “What was the yellow flower we photographed?” The Agent searches titles, objects, attributes, tags, descriptions and available capture times. Equal matches require clarification. Inside the album it checks the selected file number and seal. Browsing does not resubmit the JPEG. Tap the eye to [review again](camera.md).
+An older episode may contain `photo_uid`, `file_id`, `file_seal`, `description` and `captured_at`. Existing summaries are searchable. The [album](files.md) verifies the selected file number and signature. SQLite holds no JPEG.
 
-A single analysis produces a short reply and up to 2,048 UTF-8 bytes of detail. After screening, an ordinary episode can carry `photo_uid`, `file_id`, `file_seal`, `description` and `captured_at`. SQLite stores no JPEG. Unknown dates stay unknown. See the [album](files.md) for originals. Updates check the revision. Capacity maintenance shortens old unpinned detail first and keeps summaries and links.
-
-[LiveAgent](../firmware/core/pikoo_agent.cpp) skips transcript learning while holding photo context. A confirmed observation needs no extra summarizer call. With `memory auto off` new observations stay in the current conversation. Filters can miss personal data, so inspect each image before sending. See [Live delivery](parallel-vision.md).
+[Live video](camera.md) does not automatically save a picture or make an episode for each frame. Spoken discussion still follows the ordinary memory rules. Ask explicitly to remember a conclusion. An unavailable detail should remain unknown.
 
 ## Write and retrieve a record
 

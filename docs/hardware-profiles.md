@@ -37,7 +37,7 @@ The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106
 
 Add a JSON file under [`firmware/boards/`](../firmware/boards/) and build with `--board <id>`. The profile describes `platform`, `buses`, and `devices`, and selects `interaction` and `display_view`. See the [Audio Board profile](../firmware/boards/waveshare-audio-v1.1.json) for a complete example. Keys under `extensions` select default build inputs. A value of `false` keeps the extension compiled but disabled at startup. The current platform baseline is ESP32-S3 with 16 MiB flash, octal PSRAM and native USB.
 
-- Audio Board binds `camera` and `conversation` in `devices.buttons`. DualEye uses one `devices.button` with role `primary`. Pick the matching `gpio` or `tca9555` driver.
+- Audio Board uses `devices.buttons` with `library`, `camera` and `call`. DualEye uses a single `devices.button` with role `primary`.
 - Display configuration covers controller, wiring, panel count, native geometry and default rotation. The current views support a GC9A01 pair and one JD9853 panel. Audio binds ES7210 and ES8311 to their shared buses, and `sdmmc` uses the existing one-bit bus.
 - USB `status` reports compiled driver instances and models in `drivers` and shows `interaction_preset` and `display_view`. The same report gives live enablement and readiness. On the Audio Board, the camera's `driver` and `model` are both `ov5640`. Build with `--no-camera` to omit it.
 
@@ -79,9 +79,9 @@ First follow the [User guide](usage.md#try-the-local-tools) to write, read back 
 
 - **Core:** verify USB and offline memory. A `--wifi` build can test USB text search after networking, device time, reasoning and search are ready. Check its source links.
 - **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
-- **Audio Board** · On reset verify `microphone_mode: off` and no Wi-Fi, Live or wake inference by default. Hold K1 to call. Compare with optional wake enabled and verify touch and removable storage separately.
-  - With the camera fitted, check [K2 from standby and during a call](parallel-vision.md). Expect a local preview with no new connection in the first case, and the original voice session in the second.
-  - With the display absent or review unverifiable, check that neither save nor image submission succeeds. Verify voice independently. Record the [hardware setup for each run](stability.md).
+- **Audio Board** · On reset check `microphone_mode` is off and no network, camera or wake inference is running. Confirm K1 opens the library if available, and K2 does nothing in standby.
+  - Test K3 with a safe subject. After the cue check voice, then toggle video using K2. [Media flow](parallel-vision.md)
+  - With no verified panel check that voice remains usable and no video is submitted. [Hardware matrix](stability.md)
 
 Include PCB revision, plugin selection, firmware version and source or binary digest with each [validation result](release.md).
 

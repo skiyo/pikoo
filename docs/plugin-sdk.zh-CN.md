@@ -60,15 +60,13 @@ ID 用小写字母开头，共 1 至 15 位，可含数字、下划线和连字�
 
 ## 4. 异步相机
 
-[正式插件](../firmware/plugins/camera/plugin.hpp)调用 `r.action` 注册 `camera_control`，共享实现使用 `register_async_tool`。摄像头允许按需探测，语音操作还要求屏幕、相机工作任务和语音连接可用。[样例](../examples/plugins/camera/plugin.hpp)只演示打开和关闭。
+[相机插件](../firmware/plugins/camera/plugin.hpp)演示适用宿主上的异步工具。它不能绕过 K3 授权。[圆板适配器](../firmware/platform/esp32/main/agent_tools.inc)在此预设下对 Agent 隐藏 `camera_control`。
 
-1. 启动回调复制动作并保存 `ToolTask`。会话任务在执行前检查 `active`、截止时间、依赖和当前交互状态。本地动作期限为 6500 ms，受整轮任务期限约束。
-2. [设备适配](../firmware/platform/esp32/main/agent_tools.inc)等到真实帧才报告取景成功。工具不能拍照或发送。点白圈或短按 K3 拍照，复核后由用户点 ✓ 或再短按 K3 发送。[照片流程](camera.zh-CN.md)
-3. 常规完成调用一次 `complete_tool`，取消使用 `cancel_tool`。旧会话回执丢弃。仍有效但已到期的票据返回 `timeout`。
+1. 宿主接受操作时保留 `ToolTask` 及截止时间。
+2. 等待独立观测到的设备状态。命令入队无法证明画面已经显示。
+3. 用 `complete_tool` 完成一次，取消时使票据失效。回调不可跨会话复用。
 
-`open` 成功时回执包含 `state=preview` 和 `frame_ready=true`。拒绝模型给出的 `capture` 或 `send`。[从确认到语音交付](parallel-vision.zh-CN.md)
-
-[显示 Skill](../firmware/plugins/display/SKILL.md) 仍写着熄屏会结束取景。当前圆板适配器在相机打开时会返回 `busy`，请以回执为准。修改打包进固件的 Skill 会改变模型输入，需要另做固件回归。
+圆板通过[镜头控制器](../firmware/platform/esp32/main/video_lens.inc)核对按键意图和共享授权。[显示 Skill](../firmware/plugins/display/SKILL.md)说明屏幕操作。
 
 ## 5. 验证
 

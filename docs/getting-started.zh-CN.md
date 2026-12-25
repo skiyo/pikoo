@@ -12,7 +12,7 @@
 |---|---|---|
 | [通过 USB 读回一条记忆](local-agent.zh-CN.md) | ESP32-S3 Core 最小板 | `esp32s3-core` |
 | [请它眨眨眼](dualeye.zh-CN.md) | 微雪非触控 DualEye 1.28 | `waveshare-dualeye-1.28` |
-| [一起读个词](camera.zh-CN.md) | 微雪 Audio Board v1.1 圆板，配相机和背屏 | `waveshare-audio-v1.1` |
+| [展示物品](camera.zh-CN.md) | 圆板 v1.1、相机与背屏 | `waveshare-audio-v1.1` |
 
 先核对实物型号、PCB 修订版与接线。使用 16 MiB Flash、8 MiB Octal PSRAM、稳定 USB 供电及可传数据的线。对照[板型与外设](hardware-profiles.zh-CN.md)和[硬件说明](hardware.zh-CN.md)。
 
@@ -108,11 +108,11 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 如需联网，再运行 `python tools/device.py configure --port PORT --config /absolute/private/device.json` 写入完整私有配置并重启。确认 Wi-Fi 已连接、设备时间有效，且任务所需服务已配置。Core 最小板联网需先按[板型页](hardware-profiles.zh-CN.md#选择构建)选用带 Wi-Fi 的构建。
 
 - **DualEye 语音**使用 `unmute` 解除静音后，说完整的 **“Hi, Pikoo”**。
-- **圆板语音**电池供电时拨到 ON，等接通音和 Live 问候播完后说话。待机时喊「Hi, Pikoo」。若手动静音，先通过 USB 发送 `unmute`。
+- **圆板。** 上电进入待机。[配置 Live](configuration.zh-CN.md) 后，把镜头对准适合分享的物品。长按 K3 一秒拨号。语音和画面可能发给服务商并计费。听完接通音即可说话，再长按 K3 挂断。
 - **USB 文本与搜索**保持静音待机，先配置 LLM。需要搜索时再配置 Search，并按[使用指南](usage.zh-CN.md#时间天气和搜索)检查返回的来源。
 
 升级和恢复见[固件与 USB](firmware.zh-CN.md)。首轮检查失败时从[故障排查](troubleshooting.zh-CN.md)的 `status` 开始。
 
 ## 第一次和孩子一起用
 
-示范怎样用[双眼板](dualeye.zh-CN.md) BOOT 或[圆板](audio-board.zh-CN.md) USB `mute` 静音。圆板长按 K1 一秒通话或挂断。长按 K2 取景，短按 K3 拍照，长按 K2 丢弃。
+教家人使用[双眼板](dualeye.zh-CN.md)的 BOOT 或[圆板](audio-board.zh-CN.md)的 USB `mute` 静音。分别核对镜头和收音标志。

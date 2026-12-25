@@ -12,14 +12,11 @@ Choose a short activity with a result you can see or hear. An adult sets up the 
 
 ## Read a word together
 
-On [Audio Board](audio-board.md), fit the OV5640 and the rear touch display. Configure Live and an image-capable Responses model. Use a card with one word, such as “orbit”.
+With a working Audio Board camera, display and Live video configuration, choose a card with a large symbol and no personal details. Live may charge for this call.
 
-1. Start a conversation and ask Pikoo to read the card. Hold K2 if preview is closed, frame the word and tap K3.
-2. Check the entire picture together. Retake it if anything private is visible. To finish without sending, cancel the review.
-3. Wait 600 ms after full review. Tap ✓ or press K3 again to send this picture.
-4. Keep chatting while you wait. Try “How does the moon move?” Once Pikoo has read the word, ask “Can you use it in a sentence?”
-
-The red mic means voice upload is still active. Hold K1 to end the call and keep the screen open. The photo and storage indicators survive a voice failure. [Check the two paths](parallel-vision.md) · [Retake or discard](camera.md)
+1. Hold K3 for one second. After the connection tone ask “What shape do you see?”
+2. Hold the card steady for a few seconds. Turn it and ask what changed. Fine print may be unclear at this resolution.
+3. Hold K2 to stop showing the scene and continue the discussion. Hold K3 to hang up. See [video controls](camera.md).
 
 ## Make a face, then change the rules
 

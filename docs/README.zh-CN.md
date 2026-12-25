@@ -14,8 +14,8 @@
 |---|---|---|
 | 对话或插话 | [圆板](audio-board.zh-CN.md) · [双眼板](dualeye.zh-CN.md) · [会话生命周期](conversation-lifecycle.zh-CN.md) | 区分收听、播放、待机和静音。 |
 | 接着上次做 | [日常操作](usage.zh-CN.md) · [上下文与记忆](context-memory.zh-CN.md) | 找到进度，试着更正或遗忘。 |
-| 边拍边聊 | [相机操作](camera.zh-CN.md) · [语音与识图协作](parallel-vision.zh-CN.md) | 在本机复核，确认麦克风状态，再决定是否发送。 |
-| 保存照片或完整作品 | [相册与作品库](files.zh-CN.md) · [存储](storage.zh-CN.md) | 分别核对文件保存回执和语音回答。 |
+| 边看边聊 | [视频通话](camera.zh-CN.md) · [媒体协作](parallel-vision.zh-CN.md) | 分别核对麦克风与镜头。 |
+| 浏览旧照片和作品 | [相册与作品库](files.zh-CN.md) · [存储](storage.zh-CN.md) | 分别核对文件和记忆。 |
 | 管理隐私 | [数据去向](../SECURITY.zh-CN.md) · [配置](configuration.zh-CN.md) · [常见问题](faq.zh-CN.md) | 了解服务商、授权和删除范围。 |
 
 ## 理解硬件 Agent
@@ -24,9 +24,9 @@
 - [插件清单](../firmware/plugins/README.zh-CN.md) → [能力发现与授权](capabilities.zh-CN.md) → [工具与回执](family-tools.zh-CN.md)
 - [记忆策略](context-memory.zh-CN.md) → [SQLite、Flash 与迁移](storage.zh-CN.md) · [Live、LLM 和 Search](configuration.zh-CN.md)
 
-### 跟踪一次拍照
+### 追踪一通视频
 
-[配置两项服务](configuration.zh-CN.md#按任务选择服务) → [理解两种时序](parallel-vision.zh-CN.md) → [读懂 USB 记录](usb.zh-CN.md#相机与语音诊断) → [定位故障](troubleshooting.zh-CN.md#照片和语音分别排查) → [实机验收](stability.zh-CN.md#同板相机与语音验收)。
+[配置 Live](configuration.zh-CN.md) → [跟踪音视频](parallel-vision.zh-CN.md) → [核对 USB 证据](usb.zh-CN.md)
 
 ## 搭建与实验
 

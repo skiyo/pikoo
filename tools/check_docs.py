@@ -296,19 +296,18 @@ def runtime_limits(docs, suffix, errors):
     quiet = value("plugins/interaction/camera_companion.hpp", r"QuietMs\s*=\s*(\d+);") // 1000
     dual = value("core/pikoo_agent.cpp", r"now - effective_ >= (\d+);") // 1000
     zh = suffix == ".zh-CN.md"
-    for page, pattern in (
-        ("camera", r"照片队列最多暂存 (\d+) 条观察，合计不超过 (\d+) KiB" if zh else
-         r"photo queue holds up to (\d+) observations within (\d+) KiB"),
-        ("storage", r"两类队列各自最多 (\d+) 条，内容预算各为 (\d+) KiB" if zh else
-         r"Each queue accepts up to (\d+) entries within a (\d+) KiB"),
-    ):
-        path = "docs/" + page + suffix
-        if re.findall(pattern, docs.get(path, "")) != [(str(count), str(kib))]:
-            errors.append(f"{path} queue budget differs from firmware")
+    path = "docs/storage" + suffix
+    pattern = (r"自动草稿上限为 (\d+) 条，内容预算为 (\d+) KiB" if zh else
+               r"Automatic drafts accept up to (\d+) entries within a (\d+) KiB")
+    if re.findall(pattern, docs.get(path, "")) != [(str(count), str(kib))]:
+        errors.append(f"{path} queue budget differs from firmware")
+    opening = value("plugins/interaction/camera_companion.hpp", r"due_ = mic_at \+ (\d+);") // 1000
     checks = [
         ("dualeye", r"DualEye 空闲 (\d+) 秒" if zh else r"DualEye sessions close after (\d+) seconds", dual),
-        ("dualeye", r"的 (\d+) 秒空闲计时在取景、复核、结果页继续" if zh else
-         r"the (\d+)-second idle timer runs in preview, review and on the result page", quiet),
+        ("dualeye", r"的 (\d+) 秒空闲计时不受镜头开关影响" if zh else
+         r"the (\d+)-second idle timer runs with the lens on or off", quiet),
+        ("conversation-lifecycle", r"实际开麦 \| 约 (\d+) 秒" if zh else
+         r"Mic ready \| About (\d+) s", opening),
         ("camera", r"通话在 (\d+) 秒无交流后道别" if zh else r"Live says goodbye after (\d+) quiet seconds", quiet),
         ("conversation-lifecycle", r"任务结束后计时 (\d+) 秒" if zh else
          r"After speech and work finish, count (\d+) quiet seconds", quiet),

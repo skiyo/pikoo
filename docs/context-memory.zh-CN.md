@@ -61,13 +61,11 @@
 
 [记忆策略](../firmware/core/memory/SKILL.md) · [提炼实现](../firmware/core/memory/manager.inc) · [数据流向](../SECURITY.zh-CN.md)
 
-### 明天还能继续聊这张照片吗？
+### 以前的照片还记得吗？
 
-试试问“我们上次拍的黄色花叫什么”。Agent 会按标题、主体、属性、标签、描述和可用的拍摄时间检索。同样匹配的照片需要先澄清。相册内优先核对文件编号和签名。只看图不重传。点眼睛可重新[复核](camera.zh-CN.md)。
+旧经历可保留 `photo_uid`、`file_id`、`file_seal`、`description` 和 `captured_at`。已有摘要仍可检索。[相册](files.zh-CN.md)核对所选文件编号与签名。SQLite 不保存 JPEG。
 
-一次识图生成简短讲解和最多 2,048 个 UTF-8 字节的详细观察。通过敏感内容检查后，通用经历记录可带 `photo_uid`、`file_id`、`file_seal`、`description` 和 `captured_at`。SQLite 不存 JPEG。无可靠时间时不猜日期。原图见[相册](files.zh-CN.md)。记忆更新核对修订号，容量紧张先缩短较旧且未固定的描述，保留摘要与关联。
-
-[LiveAgent](../firmware/core/pikoo_agent.cpp) 持有照片上下文时跳过转写学习。照片记忆直接来自已确认的识图请求，不额外调用摘要模型。执行 `memory auto off` 后，新观察只用于当前会话。过滤可能漏掉个人信息，请在发送前检查。详见[语音交付](parallel-vision.zh-CN.md)。
+[Live 视频](camera.zh-CN.md)不会自动存图或逐帧生成经历。语音交流沿用普通记忆规则。希望长期保留结论时可明确要求记住。缺少的细节应说明不知道。
 
 ## 写入与检索
 

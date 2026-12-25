@@ -36,7 +36,7 @@ class ManualChecks(unittest.TestCase):
                                   "doc.md:3 missing script training/gone.py"])
 
     def test_stability_subcommand(self):
-        self.reject("docs/stability.zh-CN.md", "audit review", "audit no-such-mode",
+        self.reject("docs/stability.zh-CN.md", "audit camera-chat", "audit no-such-mode",
                     "invalid stability command")
 
     def test_stale_action_and_option(self):
@@ -67,7 +67,7 @@ class ManualChecks(unittest.TestCase):
         self.reject("firmware/plugins/README.md", "`memory_save`", "`fake_tool`", "tool ownership")
 
     def test_bilingual_runtime_limits(self):
-        self.reject("docs/camera.zh-CN.md", "32 条观察", "999 条观察", "queue budget")
+        self.reject("docs/camera.zh-CN.md", "20 秒无交流", "999 秒无交流", "idle policy")
         self.reject("docs/storage.md", "within a 128 KiB", "within a 999 KiB", "queue budget")
         self.reject("docs/dualeye.zh-CN.md", "20 秒空闲计时", "987 秒空闲计时", "idle policy")
         self.reject("docs/dualeye.md", "after 60 seconds", "after 987 seconds", "idle policy")

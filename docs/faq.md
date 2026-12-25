@@ -10,7 +10,7 @@ Yes, if [onboard memory](context-memory.md) saved the relevant progress. A missi
 
 ### What can we try without sharing audio?
 
-Run the [plugin examples](../examples/README.md), use [USB memory](local-agent.md) or render a [DualEye snapshot](dualeye.md#run-the-preview). For a camera demonstration without a voice session, start local preview from standby with K2 and hold K2 to discard the picture.
+Run the [plugin examples](../examples/README.md), try [USB memory](local-agent.md) or render the [synthetic display](development.md).
 
 ### Does it recognize a particular child's voice?
 
@@ -30,17 +30,17 @@ An adult selects the Live, reasoning and search providers. Responses can be inco
 
 Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `status` reports `agent_version: 3` in `PIKOO_EXTENSIONS`. Check the board ID and source commit using the [build guide](release.md).
 
-### Can speech alone send a photo?
+### Does video require a photo?
 
-No. A voice request can open preview. Tap the white circle or K3 to take a photo. Wait for a complete review plus 600 ms, then tap ✓ or press K3 again to send. Each retry needs fresh confirmation. [Camera](camera.md)
+No. Holding K3 on the standard Audio Board starts Live and requests video. There is no shutter or separate photo approval. Choose a safe scene before calling. [Camera controls](camera.md)
 
-### Will the camera or call close on its own?
+### Will the call close on its own?
 
-Preview, review and results stay open. Hold K2 to close. Voice says goodbye independently after 20 quiet seconds. Confirmed analysis and its narration defer that timer. Hold K1 to hang up immediately.
+After about 20 seconds without an exchange, Pikoo requests a goodbye and closes both paths. A manual K3 hangup skips the goodbye. K2 changes only the lens.
 
-### I can see the answer. Why is it silent?
+### I see the picture. Is it being sent?
 
-An answer can arrive after hangup. Hold K1 to talk again. [Check voice delivery](troubleshooting.md) before sending another photo.
+Local preview can appear during dialling. Check the red camera icon and whether `rtc_frames` is increasing. Neither proves the model has understood an object. [Diagnostics](troubleshooting.md#photo-or-voice)
 
 ### Why did only the first action work?
 

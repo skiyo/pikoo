@@ -37,7 +37,7 @@ sequenceDiagram
 
 If screen-off returns `busy`, report the volume change and explain why the screen stayed on. Do not roll back or repeat the first action. To turn the screen off, close the camera first.
 
-For “Read this label”, the [camera tool](plugin-sdk.md#4-asynchronous-camera) can report a live preview. Tap the white shutter or K3 for a still. After review, tap ✓ or press K3 again to send. [Vision and Live](parallel-vision.md) handle text and narration separately.
+Visual questions can use current Live frames. The model cannot authorize an image, start a call or toggle a lens. [Camera flow](parallel-vision.md)
 
 ## From spoken request to finished work
 
@@ -87,8 +87,7 @@ Starting at −6 dB with a −4 dB ceiling, a +3 dB request can reach only −4 
 |---|---|
 | One backend delegation | 4 model rounds, up to 4 calls per response. Normally 30 s overall, 60 s for guarded weather requests. |
 | Search or extraction | 8 s, or 28 s for a forecast search, capped by remaining task time |
-| Asynchronous screen or camera control | Up to 6.5 s for the tool. Still capture has its own 18 s capture budget. |
-| [Photo review and vision](camera.md) | Voice continues during review without a viewing timer. Allow 20 s for network setup and 25 s for a confirmed request. |
+| Display operation | Up to 6.5 s for the tool. The [camera](camera.md) is under physical control. |
 
 Interrupting invalidates pending work and changes the playback generation. An expired or stale [ToolTask](plugin-sdk.md) cannot deliver a second result. If speech cuts out, read the state before trying again. A new call ID can cause a second relative change.
 

@@ -8,7 +8,7 @@
 
 | 实验 | 核对部件 | 第一个可观察结果 |
 |---|---|---|
-| [相机和语音](audio-board.zh-CN.md) | 三键、背部触屏、相机 | 待机长按 K2 查看本地取景。 |
+| [镜头与语音](audio-board.zh-CN.md) | 三键、背部触屏、摄像头 | 配置后长按 K3 开启带镜头的 Live，可能计费。 |
 | [表情](dualeye.zh-CN.md) | BOOT、两块屏和安装方向 | 对照示例图检查聆听与静音的表情。 |
 | [最小板 USB](local-agent.zh-CN.md) | 原生 USB 数据口 | 读到所选板型和可用动作。 |
 
@@ -18,7 +18,7 @@
 
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
-| 用户键 | K1 语音、K2 相机、K3 快门，分别接 TCA9555 P11、P12、P13，低电平有效 |
+| 用户按键 | K1 作品库、K2 镜头、K3 通话，对应 TCA9555 P11、P12、P13，低电平有效 |
 | 电池 ON/OFF 拨杆 | 切换电池供电。拨到 OFF 时，USB-C 仍可给板子供电 |
 | 功放／显示复位／触控复位 | TCA9555 P10／P00／P01 |
 | I²C／I²S | SDA11／SCL10；MCLK12／BCLK13／WS14／ADC15／DAC16 |
@@ -30,7 +30,7 @@
 
 Core 最小板使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
-[板型配置](../firmware/boards/waveshare-audio-v1.1.json)中，`devices.buttons` 的 `conversation`、`camera`、`shutter` 分别对应扩展线 9、10、11。先用 USB `button check` 核对键帽再实测。
+[板型配置](../firmware/boards/waveshare-audio-v1.1.json)中的 `library`、`camera` 和 `call` 分别对应 EXIO9、10、11。组装后用 `button check` 校验键帽。
 
 ## DualEye 板卡与接线
 
@@ -61,7 +61,7 @@ Core 最小板使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显�
 
 1. 用稳定 USB 供电，确认串口、板型和固件。按[快速开始](getting-started.zh-CN.md)完成备份和离线检查。
 2. 双眼板核对 BOOT 和两块屏。圆板核对 K1、K2、K3、扬声器和选配屏幕。Core 核对 USB 与本地记忆。
-3. 配好语音所需服务后，从低音量验证播放、唤醒或 K1 对话。面板方向见[板型页](hardware-profiles.zh-CN.md)。
+3. 先用低增益核对音频。获准分享声音和画面后，用圆板 K3 或双眼板 BOOT 测试可能计费的通话。
 4. 按目标板型的外壳条件复查供电、压线、板温及声学，再记录结果。
 
 ## 记录哪些条件

@@ -76,7 +76,7 @@ void simulate(bool display, bool camera, Source trigger, unsigned latency, Case 
     if (prompt.poll(1, at, false)) {
       assert(dt == 3000 && mode != Case::Healthy);
       assert(live.announce(false, false, true) == (mode != Case::SendFailed));
-      if (mode != Case::SendFailed) assert(prompt.claim(1));
+      if (mode != Case::SendFailed) assert(prompt.claim(1,at));
     }
     assert(policy.idle_due(at, 0, false, false, false) == (dt == 20000));
     assert(!muted_input() && !failure);

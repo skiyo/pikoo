@@ -50,13 +50,13 @@ For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 by
 | `body_perform`<br>Smile. | Explicit gesture on DualEye, session actions on voice boards.<br>`{"action":"happy","duration_ms":3000}` | Temporary `applied`, `saved:false`. Check `invalid_action` or `invalid_duration`. |
 | `display_power`<br>Turn off the screen. | Explicit `on` or `off`. Ready display.<br>`{"action":"off"}` | `state` and `applied` after checking visibility. Can return `busy` or `timeout`. |
 | `rgb_control`<br>Turn off the idle light. | Explicit request on a ready ring. Integer 0–100.<br>`{"idle_percent":0}` | `applied` and `idle_percent` or `invalid_setting`. Capture indicators take priority. |
-| `camera_control`<br>Open the camera. | Audio Board, active chat, unmuted, camera and display available.<br>`{"action":"open"}` | Preview needs `frame_ready:true`. `unavailable`, `busy` and `timeout` require a state check. |
+| `camera_control` | Requires a host that exposes this tool. Hidden on the K3 Audio Board. | No model request can authorize video. |
 
 - **Gain.** Send one integer `value` and a `mode` of `gain_db` (−50…0), `delta_db` (−50…50) or `percent` (0…100). Percent maps to `lround(-50 + value / 2.0)`, then the device applies `agent.max_volume_db`.
 - **Display.** `percent` accepts 0…100 and `delta_percent` accepts −100…100. Device brightness clamps to 5–100%. Use `display_power` for temporary sleep. On Audio Board, requesting sleep while the camera is active returns `busy`. Close the camera first. Chat can continue.
 - **Session.** `stop_speaking` interrupts, `sleep` ends chat and `mute_microphone` also stops local wake. Restore capture via USB or the DualEye BOOT button.
 - **DualEye.** `happy`, `curious`, `drowsy` and `neutral` default to 3000 ms. `look_left`, `look_right` and `look_front` default to 2000 ms. Optional `duration_ms` is 1–10000. `blink`, `blink_left` and `blink_right` last 350 ms.
-- **Camera.** Use `status`, `open` and `close` for local preview. A photo request can open preview. Tap the shutter or K3 to take a picture. After review, tap ✓ or press K3 again to send it.
+- **Camera.** On Audio Board the user holds K3 for Live and K2 in a connected call to toggle the lens. Read [media rules](camera.md).
 
 ## Clock, forecasts and web
 

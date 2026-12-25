@@ -28,11 +28,9 @@
 
 [目录生成器](../../tools/plugin_catalog.py)把 13 个服务工具和 7 个硬件工具接到同一套运行时。[插件注册表](pikoo_plugin.cpp)读取探针状态并跟踪异步任务。单块板实际提供的工具可能更少。可以先把[音量与相机样例](../../examples/README.zh-CN.md)与[正式硬件插件](../plugins/README.zh-CN.md)对照，再[接入自己的能力](../../docs/plugin-sdk.zh-CN.md)。
 
-## 从识图结果追到 Live
+## Live 视频边界
 
-照片请求有独立标识和截止时间。[`vision_request`](pikoo_backend.cpp) 准备 Responses 请求，平台用独立连接分块发送 [JPEG 正文](include/pikoo_vision.hpp)。`decode_vision` 从完整响应中提取并校验结构化观察。
-
-控制器核对照片后，[LiveAgent](pikoo_agent.cpp) 先提交简短讲解，再逐段静默发送详细内容。每段含转义和提示最多 500 字节，并各自核对事件回执。文件签名和照片标识用于关联已保存的观察。切换图片会作废迟到的回执。[平台交接和异常处理](../../docs/parallel-vision.zh-CN.md)
+[圆板传输层](../../docs/parallel-vision.zh-CN.md)只接收本轮授权的取景样本。Live 在同一通话中回答视觉问题。设备不单独发起识图请求、不归档画面、不逐帧生成记忆。共享视觉辅助代码用于主机兼容性测试。保留现有 SQLite 照片关联和签名相册访问。
 
 ## 从执行结果追到持久化
 

@@ -6,7 +6,7 @@ Start with a short spoken question on a configured voice board, or use USB below
 
 | Activity | First request | How to check it |
 |---|---|---|
-| Read a word | “Read this word.” | Tap K3 to capture. Inspect, hold K2 to discard or tap ✓ or K3 after review to send. |
+| Show an object | “What shape is this?” | Hold K3 with a safe subject. Check the red lens indicator and ask after the cue. |
 | Explore expressions | “Blink left.” | On DualEye, watch from the viewer's left. Without a board, see the [expression snapshots](dualeye.md#run-the-preview). |
 | Prepare a project | “Add cardboard to the shopping list.” | Read back the exact entry, then remove it when done. Lists are shared. |
 | Try a local record | Use the USB steps below. | Find the same ID after a restart. |
@@ -113,6 +113,4 @@ python tools/device.py diagnose --port PORT --command 'extension volume on'
 
 ## Camera
 
-Hold K2 and tap K3 to take a local picture. Hold K2 to discard. For analysis wait until review finishes plus 600 ms and tap ✓ or press K3 again. Successful analysis also saves to an authorized card. [Camera controls](camera.md)
-
-Hold K1 to hang up without losing the photo. Touch × while sending to cancel. The 20-second idle timer continues in preview and review. [Voice and camera](parallel-vision.md)
+[K3 calls](camera.md) can share voice and sampled images and incur charges. Hold K2 during a video call to toggle only the lens. Hold K3 to stop. In standby hold K1 for local files.

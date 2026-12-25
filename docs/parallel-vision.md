@@ -1,85 +1,46 @@
-# How a photo joins a conversation
+# How the viewfinder joins Live
 
 **English** · [简体中文](parallel-vision.zh-CN.md) · [Documentation](README.md) · [Camera controls](camera.md)
 
-**Hold K1 for voice, hold K2 for the camera, tap K3 for a still.** Tap ✓ or press K3 again after review to authorize a single JPEG. The preview stays local.
-
-> **Development firmware.** The controller tests use simulated time, transport and audio. Verify the mic indicator, speech timing, provider behavior and memory headroom [on a board](stability.md#camera-and-voice-on-the-same-board).
-
-## During a call
-
-Point the camera at a leaf. Ask “What kind of tree is this?” Take a picture and check the background. After you confirm, ask why leaves change color. Pikoo can answer the second question while the first photo is being analyzed.
-
-```mermaid
-sequenceDiagram
-    participant U as Family
-    participant P as Pikoo
-    participant V as Vision
-    participant L as Live
-    U->>P: Capture and review locally
-    U->>P: Confirm this picture
-    par One vision request
-        P->>V: JPEG and relevant question
-        V-->>P: Spoken answer and detailed observation
-    and Existing call
-        U->>P: Ask another question
-        P->>L: Ongoing microphone audio
-        L-->>P: Spoken reply
-    end
-    P->>P: Wait for a conversational pause
-    P->>L: Offer quoted text once
-    L-->>P: Receipt, then audio if generated
-```
-
-The local Agent checks for recent speech, pending replies, prompts and other work before speaking up. The photograph stays on screen. There is no second greeting. **The microphone stays live.** Hold K1 to end the call. An analysis you already confirmed can finish on screen without redialing.
+Use the [controls](audio-board.md) only with a subject safe to share. A call can incur charges.
 
 ## From standby
 
-Hold K2 for a local preview. Tap K3 to capture, then tap ✓ or press K3 again after review. Before sending, holding K1 can start a normal call. This sequence assumes no separate K1 action.
-
 ```mermaid
 sequenceDiagram
-    participant U as Family
-    participant P as Pikoo
-    participant V as Vision
-    participant L as Live
-    U->>P: Preview, take a photo, review
-    U->>P: Confirm analysis
-    P->>P: Acquire Wi-Fi and sync time
-    par Independent vision request
-        P->>V: One reviewed JPEG
-        V-->>P: Structured observation, keep picture visible
-    and Optional voice setup
-        P->>L: Connect without a greeting
-        L-->>P: Session ready
-        P->>L: Generated silence
-    end
-    P->>L: Offer the observation once
-    L-->>P: Matching receipt and spoken audio
-    P->>P: Finish playback and drain
-    P->>L: Start real microphone audio
+  participant K as K3
+  participant S as Session
+  participant D as LCD
+  participant L as Live
+  K->>S: 1 s
+  par Local
+    S->>D: Preview
+  and Network
+    S->>L: Connect
+  end
+  L-->>S: Ready
+  S->>S: Cue, then microphone check
+  S->>L: Audio
+  opt Verified new view
+    D-->>S: Published frame
+    S->>L: Sampled H.264
+  end
+  opt Quiet for 3 s
+    S->>L: One optional greeting
+  end
+  K->>S: 1 s
+  S->>S: Revoke audio and video
+  S->>L: Close
 ```
 
-Both services can incur charges. The storage indicators can appear first. If Live connects first it waits with synthetic silence until the spoken answer drains. Holding K1 during preparation cancels voice, leaving the confirmed image request active.
+## During a call
 
-| Event | Camera and vision | Voice |
-|---|---|---|
-| Vision fails or you stop analysis | Return to review while the display works. A retry needs fresh consent. | Release a photo-only connection. Keep a user-started call. |
-| Live fails while Wi-Fi works | Allow the confirmed request to finish and retain the photo. | No automatic redial. |
-| K1 held before a result arrives | Keep the picture and any pending request. | Remain disconnected. Start voice explicitly to allow a pending answer to be spoken. |
-| K1 or USB `wake` starts a new call on the same answer after narration was offered | Keep the text until close or retake. Never resubmit the image. | On entering chat, queue the quoted text once via `session.thinking.append` for follow-ups without requesting a replay. |
-| Wi-Fi lost | Local preview still works. An unfinished send returns to review. | A connected call can end. |
-| Close the camera or retake | Discard the superseded result. Saved files remain. | A normal call keeps its independent 20-second timer. |
+Control messages, PCMU speech and H.264 video use the same peer. The connected cue gates the mic. New preview pixels become eligible only in chat with a visible display. K2 stops the lens without changing the call. The Agent receives a reminder to treat old frames as history. A new lens generation needs a new displayed frame.
 
 ## Where work crosses a boundary
 
-| Owner | Responsibility and evidence |
-|---|---|
-| [Camera and display](../firmware/platform/esp32/main/visual_workers.inc) | Render local frames. The displayed photo ID, visible panel, completed transfer and a fresh gesture after 600 ms are required for consent. |
-| [Session task](../firmware/platform/esp32/main/photo_controller.inc) | Hold the relevant visual question through composition. Recheck the module and match `camera_session`, `photo_id` and `request_id` before accepting a result. |
-| [Vision worker](../firmware/platform/esp32/main/vision_worker.inc) | Stream one immutable JPEG through its own HTTPS client. Share the configured `llm` endpoint with ordinary reasoning. Keep cancellation and deadlines separate. |
-| [Ordinary reasoning](../firmware/platform/esp32/main/backend_worker.inc) | Handle delegated work and search. Postpone automatic memory summaries during vision. [Resource limits](architecture.md#concurrent-vision-on-audio-board) can serialize HTTP requests. |
-| [Live Agent](../firmware/core/pikoo_agent.cpp) | Submit bounded, quoted text through `session.commentary.append`. Check `session.commentary.appended` against the outgoing event ID. A camera tool receipt alone cannot authorize this request. |
-| [Playback](../firmware/platform/esp32/main/audio_pipeline.inc) | Track the audio generation and the first voiced write. A continuous stream cannot identify the exact words the family heard. |
-
-Vision has a 1,024-token output budget. Live gets a short answer first. After its receipt, `session.thinking.append` delivers quoted detail one acknowledged piece at a time. Each content field is at most 500 bytes including instructions and quoting. Changing the selection retires pending pieces. Sent bytes cannot be withdrawn. The display retains decoded pixels. The file worker releases the JPEG after writing. See [privacy](../SECURITY.md), [USB evidence](usb.md#camera-and-voice-diagnostics) and [troubleshooting](troubleshooting.md#photo-or-voice).
+- [Input](../firmware/plugins/button/include/pikoo_live_keys.hpp) keeps the intent at the initial press. A hold crossing a disconnect cannot start the next call.
+- [Preview](../firmware/platform/esp32/main/preview_controller.inc) opens locally. [Lens policy](../firmware/platform/esp32/main/video_lens.inc) grants a revision only when safe.
+- [Frame staging](../firmware/platform/esp32/main/live_frames.inc) accepts the 224 × 168 LCD raster into one encoder slot. Input over 500 ms old is skipped. Encoded data must be under 750 ms old and still permitted at submission. A busy slot drops work. Each frame is independently decodable.
+- [The sender](../firmware/platform/esp32/main/rtc_sender.inc) prioritizes audio at 40 ms intervals. The loop only offers video when time remains. No photo worker, SD archive or visual summary task runs for these frames.
+- [Diagnostics](stability.md) separate local rendering, submission to the peer and model comprehension. Network delivery and service response still require physical tests.

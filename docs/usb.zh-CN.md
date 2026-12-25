@@ -2,7 +2,7 @@
 
 [English](usb.md) · **简体中文** · [文档目录](README.zh-CN.md) · [固件维护](firmware.zh-CN.md) · [数据去向](../SECURITY.zh-CN.md)
 
-> **实验固件隐私提示**　使用 `--live-video` 构建的圆板长按 K1 会同时拨号和开启镜头。接通后会向 Live 发送画面，可能计费。待机长按 K3 打开相册。[查看视频版操作和验收限制](camera.zh-CN.md#live-12-传输实验)。以下常规操作适用于默认构建。
+> **摄像头与麦克风**　标准圆板固件长按 K3 一秒开启 Live 并请求打开镜头。语音和抽样画面可能发送给服务商并产生费用。通话中长按 K2 仅保留语音，长按 K3 挂断。
 
 在仓库根目录执行，把 `PORT` 换成对应板型的数据端口。一个端口只交给一个监视器。已有项目监视器时命令会排队，需要在监视器里查看实际回执。发送成功无法证明命令已生效。
 
@@ -28,52 +28,38 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 | `power stats` | 圆板 | 休眠次数、累计休眠与清醒毫秒数、恢复错误 |
 | `agent capabilities` · `agent state` | 全部，静音维护 | 查看 `PIKOO_DEVICE`，比较已声明动作与当前就绪状态。 |
 | `mute` · `unmute` | 全部可静音，已配置语音板可解除 | 停采或恢复本地收听。操作后核实 `muted`。 |
-| `wake` · `stop` · `end` | 语音板 | 请求 Live 连接、打断当前输出或结束并清空上下文。检查 `state` 和 `upload`。 |
+| `wake` · `stop` · `end` | 语音板 | 圆板要求实体 K3，拒绝 USB 唤醒拨号。双眼板 wake 可拨号。stop 打断，end 结束会话。 |
 | `wake test on` · `wake test off` | 已启用唤醒，静音维护，网络空闲 | 先开启再解除静音，确认 `wake_test=1`。按[测试步骤](stability.zh-CN.md)在五分钟到期前退出。 |
 | `wake trace` · `wake capture` | 未静音待机，唤醒已启用 | 敏感的检测器诊断，私下使用[唤醒测试工具](../models/hi-pikoo/README.zh-CN.md)。 |
 | `agent ask TEXT` | 全部，静音维护，编入 Wi-Fi 且配置 LLM | 在线请求，可能调用已授权的工具并写入。等 `PIKOO_AGENT_REPLY`。USB 文本不会自动保存作品。 |
 
 ```text
 diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1_hold","value":1000}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K3.hold","value":1000}
 ```
 
 ## 相机与语音诊断
 
-查看 `screen_dim` 判断屏幕是否变暗。`photo_storage` 和 `photo_memory` 分别表示原图存卡和 SQLite 记忆回执。0 表示未执行，1 处理中，2 提交成功，3 失败。变暗时先唤亮，等满 600 毫秒再重新确认。
-
-在编入相机的圆板上，比较同一 `boot_id` 下两次 `status`，并在 64 条事件被覆盖前查看 `session trace`。以下是**虚构的节选**，省略了其他字段。第一行表示通话中正在复核，其余行展示本机确认后可能收到的记录。点复核页对勾时，`vision_confirm` 之前会出现 `touch_confirm`。短按 K3 时对应事件为 `K3_short`。
+在同一通话中对比两次 `status`。用 `session trace` 看首个故障和镜头事件。以下是合成片段。
 
 ```text
-PIKOO_EXTENSIONS {"boot_id":17,"session_id":3,"photo_stage":"review","confirmation_ready":true,"interaction":"chat","live_open":true,"uploading":true,"vision_stage":"idle"}
-PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"vision_confirm","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":94010,"event":"vision_queued","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":94022,"event":"vision_queue_ms","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":95110,"event":"vision_uploaded","value":0}
-PIKOO_SESSION {"boot":17,"session":3,"ms":97300,"event":"vision_result_ms","value":3300}
-PIKOO_SESSION {"boot":17,"session":3,"ms":98200,"event":"vision_offered","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":98300,"event":"vision_accepted","value":12}
-PIKOO_SESSION {"boot":17,"session":3,"ms":99500,"event":"vision_audio_ms","value":5500}
-PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value":3200}
+PIKOO_EXTENSIONS {"profile":"pikoo-k3-live-v1","boot_id":17,"session_id":3,"wake_source":"K3","interaction":"chat","uploading":true,"rtc":true,"rtc_permitted":true,"rtc_sharing":true,"rtc_frames":12}
+PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value":5}
 ```
 
-只看 `vision_accepted` 无法确认播完。`vision_drained` 的值为首次确认有效声音到排空的毫秒数，独立识图后应紧接着进入 `chat`。在同一结果页主动重新通话时，`vision_context_sent` 表示文字已入发送队列，`vision_context_failed` 表示未入队。两者都不代表服务端已收到内容。
+事件值是本机取景代次，与持久化照片编号无关。纯语音构建报告 `pikoo-k3-voice-v1`，不包含媒体连接计数。
 
 | 想确认什么 | 对照字段 | 如何判断 |
 |---|---|---|
-| 屏幕停在哪一步 | `photo_stage`、`camera_preview`、`confirmation_ready` | 依次可能是 `idle`、`preview`、`capturing`、`review`、`sending`、`answer`。取景要有新帧。等满 600 毫秒仍需人确认。 |
-| 真实声音是否上传 | `interaction`、`microphone_mode`、`uploading`、`uploaded_samples`、`photo_silence_frames` | 看采样数增量。`preparing` 阶段 Live 已连接，也可能只在传合成静音。 |
-| 拍照是否触发建连 | `session_id`、`live_attempts`、`vision_reuse`、`vision_preconnects` | 复用计数表示已连接聊天中确认识图的次数。预连接计数表示拍照触发的建连尝试。即使从待机进入，来源也标记为 `photo_resume`。 |
-| 请求有没有推进 | `vision_worker`、`vision_stage`、`camera_confirmed_requests`、`camera_http_status` | 任务标志表示创建成功。确认计数在上传前增加。状态码 0 表示尚未记录 HTTP 状态。 |
-| 多久开始播报 | `vision_result_ms`、`vision_audio_ms` | 均从确认开始。前者计到视觉任务完成，后者计到观察到首次有效语音写入。0 可能表示尚在等待。接收回执不能证明已经出声。 |
-| 为什么慢 | `active_transports`、`http_deferred`、`internal_min`、`internal_largest`、`psram_peak`、`vision_stack_free` | 统计已建立的 Live 连接和正在交换数据的 HTTP 连接，排除空闲 HTTP 客户端。延后次数反映资源压力。堆和栈以字节计。 |
-| 为什么还没道别 | `live_quiet_ms`、`live_idle_blockers` | 前者是空闲毫秒数。后者按位表示说话（1）、任务（2）、输入收尾（4）或识图（8）。输入收尾只额外宽限 3 秒。`idle_farewell` 记录发起道别时的空闲时长。 |
-| 音画是否卡顿 | `camera_first_frame_ms`、`camera_preview_fps`、`camera_display_frames`、`playback_gaps`、`playback_gap_max_us`、`audio_queue_errors` | 比较实际传屏帧数和间断计数的变化。最大间断时长以微秒计。 |
-| 旧结果有没有被拦截 | `vision_cancelled`、`vision_stale` | 取消时可能还没有回包，两项计数不必相等。 |
+| 仅在本机取景吗 | `camera_preview`、`camera_display_frames`、`display_visible` | 看增量。显示不等于共享。 |
+| 真实声音在发送吗 | `microphone_mode`、`uploading`、`uploaded_samples`、`rtc_mic`、`rtc_silence` | 区分采集包与合成静音包。 |
+| 本轮画面是否提交 | `rtc_permitted`、`rtc_sharing`、`rtc_frames` | 分别表示授权、首帧提交和计数。没有模型理解回执。 |
+| 通话是否空闲 | `live_quiet_ms`、`live_idle_blockers` | 位 1、2、4 对应可听回答、任务和近期输入。 |
+| 是否尝试招呼 | `greeting_requested`、`greeting_audio_received`、`rtc_optional_errors` | 可选招呼、开场音频和可选控制消息发送失败，仅为本机观测。 |
+| 是否卡顿 | `rtc_max_gap_ms`、`rtc_drop`、`camera_preview_fps`、`audio_queue_errors`、`playback_gaps` | 分别对照本地播放、显示和传输。 |
+| 是否收到关闭回执 | `rtc_started`、`rtc_closed` | 没有回执时远端状态无法确认。 |
 
-`vision_stage` 按 `waiting_network` → `queued` → `encoding` → `uploading` → `waiting_result` 推进，结束时为 `completed`、`failed` 或 `cancelled`。`idle` 表示当前没有任务。编码与上传交错进行，这些状态没有各自独立的时限。轮询也可能漏掉短暂变化。
-
-独立拍照时，确认可能早于新的 Live 会话编号。请在同一次启动内，按 `vision_confirm`、`vision_queued`、`vision_offered`、`vision_accepted` 的请求编号串联事件。`vision_queue_ms` 是等待 HTTP 资源的毫秒数。`vision_uploading` 表示开始写请求，上传时 `status` 的 `vision_upload_percent` 只计算本机已写出的正文比例。`vision_uploaded` 表示本机已写完请求，服务端仍可能拒绝。其他视觉 `_ms` 事件记录从确认开始的耗时。[排查结果缺失](troubleshooting.zh-CN.md#照片和语音分别排查) · [采样验收](stability.zh-CN.md#同板相机与语音验收)
+请结合[实机证据](stability.zh-CN.md)判断实际质量。
 
 ## 只读性能计数器
 
@@ -84,10 +70,10 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":102700,"event":"vision_drained","value
 | `perf status` | 全部 | 会话处理、按键派发、本地停止的 P99 微秒数，资源占用位图与延迟次数。圆板的 `key_bus_reads`、`key_bus_errors` 和 `key_bus_max_us` 分别为开机以来的按键读取次数、失败次数和最长读取耗时（微秒）。`touch_deferred` 记录切换麦克风时暂缓的触控采样次数，`touch_bus_errors` 记录实际触控读取失败次数。 |
 | `heap status` | 全部 | 内部 RAM、DMA 和外部可用字节，最大连续块、分配失败与历史低水位。 |
 | `tasks status` | 全部 | 两次采样间的任务运行计数差、栈最小余量。判断卡死前先看是否主动休眠。 |
-| `audio stats` | 有音频链路 | 缓冲毫秒数、上传帧、解码、供给间隙、本地播放间隙、队列及 I²S 错误。问候或照片讲解排空后重新缓冲的次数记在 `narration_refills`，最近一次间隔记在 `narration_refill_us`，与播放中断分开统计。软件间隙不能单独证明 DMA 欠载。 |
+| `audio stats` | 音频链路 | 缓冲毫秒数、上行帧、解码、播放间隔、队列和 I²S 错误。对比同一通话内的增量。 |
 | `network stats` | 已启用的客户端 | 最近一次观察到的 DNS、TCP、代理 TLS、CONNECT、服务 TLS、发送、首字节和解析耗时，单位微秒。复用连接时会跳过部分阶段。漫游后核对 `wifi_order_pending` 和 `wifi_save_failures`。 |
-| `storage stats` | 全部 | 请求和照片积压、草稿标记、读写最大耗时（微秒）与错误。导出前等提交完成。 |
-| `camera stats` | 圆板摄像头 | 首帧毫秒数、帧率乘 10、丢帧、识图及播报毫秒数。以微秒记录等帧 `frame_wait_us`、转换或解码 `decode_us`、渲染 `render_us`、含渲染的绘制总耗时 `transfer_us`，以及摄像头 DMA 时间戳到绘制完成的间隔 `sensor_to_lcd_us`。在同一时间段内对比采集帧数 `preview_frames` 和显示帧数 `display_frames` 的增量。 |
+| `storage stats` | 全部 | 待处理请求、自动草稿、读写耗时最大值（微秒）与错误。提交完成后再导出。 |
+| `camera stats` | 圆板摄像头 | 首帧毫秒数、帧率乘 10、丢帧。分别查看 `frame_wait_us`、`decode_us`、`render_us` 和 DMA 耗时。 |
 
 采样包含 USB 开销。P99 各取最近最多 128 个样本。按键计时截止到派发或本地停止处理。实际亮屏反馈和扬声器静音需要另行测量。
 
@@ -142,7 +128,7 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | `rgb status` · `rgb test colors` · `rgb test off` | 圆板，空闲时测试 | 查看 `PIKOO_RGB` 和灯环。[其他灯效](audio-board.zh-CN.md)。 |
 | `eyes freeze` · `eyes resume` | 双眼板 | 观察眼睛动画暂停和恢复。 |
 
-结构化动作使用 [body.py](usage.zh-CN.md) 和[工具参考](family-tools.zh-CN.md)。串口命令不能替代照片上传、作品朗读或文件删除的实体确认。
+结合[工具说明](family-tools.zh-CN.md)使用 [body.py](usage.zh-CN.md)。串口命令不能代替删除、朗读或共享镜头的实体确认。
 
 ## 三块板通用的电脑维护工具
 
@@ -179,12 +165,12 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 
 | 位值 | 含义 |
 |---|---|
-| 1、2、4、8 | Live、相机、识图、作品库 |
+| 1、2、4、8 | Live、相机、旧视觉保留位、作品库 |
 | 16、32、64、128 | 网络、音频、本地唤醒、显示 |
 | 256、512、1024 | SD 操作、SQLite 操作、后台推理 |
 | 2048、4096、8192 | USB 维护、启动、传感器 |
 
-用 `button check` 屏蔽按键动作 15 秒，1 表示按下。检查 K1.hold、K2.hold 或 K3.short，结束后松开全部按键。`session trace` 也会保留消抖后的 `K1_down`、`K1_up` 等事件。松键时的 `value` 是按下毫秒数。K1、K2 短按只记事件。用 `status` 核对 `audio_powered`、`key_guard`、`wake_listening`、`sd_retries` 和 `sd_generation`。[验收步骤](stability.zh-CN.md)
+使用 `button check` 在 15 秒内抑制按键操作。核对 K1.hold、K2.hold、K3.hold 和 K1.short，结束前松开全部按键。
 
 圆板 `status` 中的 `wifi_saved` 是保存的网络数量，`wifi_setup` 表示正在[手机配网](configuration.zh-CN.md#wifi-setup)，`wifi_radio` 表示无线电是否开启。`button check` 中的 `K1K2.hold` 只验证手势，不开热点。配网时 USB 仅接受状态查询。
 

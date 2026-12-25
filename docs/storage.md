@@ -2,7 +2,7 @@
 
 [简体中文](storage.zh-CN.md) · [Documentation](README.md) · [Privacy](../SECURITY.md)
 
-**Development branch awaiting hardware acceptance.** RAM holds recent speech fragments. Onboard Flash holds compact memories. An optional SD card holds reviewed photos and complete documents. Chat, explicit memory and continuity work independently of the card.
+**Hardware acceptance pending.** RAM holds recent speech fragments, Flash keeps compact memory, optional SD holds existing photographs and documents. Video frames are transient.
 
 ## One record per shared activity
 
@@ -14,7 +14,7 @@ The device checks playback before updating progress. It can request up to two sh
 
 ## Audio Board files
 
-See [Photos and writing](files.md) for mounting, consent, capture, review, library controls and safe removal. The SD worker owns the card and verifies signatures. Memory and files have different lifetimes. A lost card leaves the SQLite database usable, and forgetting a note leaves the document on the card.
+See [Photos and writing](files.md) for mounting, consent, local browsing, library controls and safe removal. The SD worker owns the card and verifies signatures. Memory and files have different lifetimes. A lost card leaves the SQLite database usable, and forgetting a note leaves the document on the card.
 
 ## USB and Flash
 
@@ -48,9 +48,9 @@ The [storage worker](../firmware/platform/esp32/main/flash_memory.cpp) serialize
 
 Session [queues work and consumes receipts](../firmware/core/memory/async.inc) without waiting for an SQLite semaphore. Foreground queries and explicit changes take priority over automatic work. A lost write acknowledgement can be checked against a new operation ID and the expected database header. If that check fails, inspect the record before retrying. A read error does not establish that a memory is absent.
 
-The SQLite worker coalesces automatic activity drafts in a RAM-only temporary table. The current conversation can retrieve them. An idle turn flushes one draft. Photos use a separate [receipt queue](../firmware/platform/esp32/main/photo_archive.inc) of immutable observations without JPEGs. Each queue accepts up to 32 entries within a 128 KiB content budget. File and memory receipts are independent. Forgetting a preference leaves unrelated photos queued. Targeted deletion, clearing or disabling automatic memory can invalidate pending work. Queued changes can be lost on power failure. Before backup, wait for the queues to drain in `storage stats`. Export refuses unflushed SQLite drafts.
+The SQLite worker coalesces automatic activity drafts in a RAM-only temporary table. Automatic drafts accept up to 32 entries within a 128 KiB content budget. The current conversation can retrieve drafts. An idle turn flushes one. Live frames never enter the draft table or the SD library. Existing photo IDs and file signatures survive the upgrade.
 
-In `storage stats`, `drafts_waiting` indicates any automatic drafts and `photo_backlog` counts pending photos. `drain_error` reports 0 for success, 1 for lock contention, 2 for capacity, 3 for rejection and 4 for an uncertain outcome. Only lock contention schedules retries, after 250, 1,000 and 3,000 ms at the next safe idle window. `retry_ms` is the remaining wait and `drain_retries` counts scheduled retries. If `photo_wait_ms` exceeds 15 seconds and `photo_uncertain` is 1, keep power on and monitor `worker_progress` for a late receipt. The photo stays in flight and unstarted family operations report busy. Import and restore allow 75 seconds for the final receipt. For unknown outcomes, let the device finish, reconnect, run `memory check --deep` and verify counts with `memory status` before considering another write.
+In `storage stats`, `drafts_waiting` indicates any automatic drafts. `drain_error` reports 0 for success, 1 for lock contention, 2 for capacity, 3 for rejection and 4 for an uncertain outcome. Only lock contention schedules retries, after 250, 1,000 and 3,000 ms at the next safe idle window. `retry_ms` is the remaining wait and `drain_retries` counts scheduled retries. If `photo_wait_ms` exceeds 15 seconds and `photo_uncertain` is 1, keep power on and monitor `worker_progress` for a late receipt. The photo stays in flight and unstarted family operations report busy. Import and restore allow 75 seconds for the final receipt. For unknown outcomes, let the device finish, reconnect, run `memory check --deep` and verify counts with `memory status` before considering another write.
 
 A disposable search index has a 256 KiB budget. Oversized datasets use SQLite ranking. Opening the database uses a lightweight check. The maintenance commands and native export validate records and relationships against the backup rules. The SD worker maintains a bounded directory index for each mount and writes and verifies 4 KiB blocks. During deletion a signed metadata file moves to a temporary `.DEL` name so a remount can reconcile an interrupted unlink. Opening, reading aloud and deletion still require signature verification.
 

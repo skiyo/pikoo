@@ -2,17 +2,17 @@
 
 **English** | [简体中文](SECURITY.zh-CN.md) · [Documentation](docs/README.md)
 
-> **Experimental build privacy notice** — On the Audio Board built with `--live-video`, holding K1 dials and starts the camera. Live receives video once connected. Charges may apply. Hold K3 in standby for the album. See [video controls and test limits](docs/camera.md#live-12-transport-experiment). The regular controls below apply to the default build.
+> **Camera and microphone** — On the standard Audio Board image, holding K3 for one second starts Live and requests the camera. Speech and sampled images may go to the provider and incur charges. Hold K2 in the call for audio only, or hold K3 to hang up.
 
 ## Before the first family conversation
 
-An adult chooses the providers in [device configuration](docs/configuration.md). Show everyone the microphone controls on [DualEye](docs/dualeye.md) or [Audio Board](docs/audio-board.md). Try a made-up word on a card before using [photo review](docs/camera.md).
+An adult chooses [providers](docs/configuration.md). Show everyone the controls on [DualEye](docs/dualeye.md) or [Audio Board](docs/audio-board.md). Check the room before a call.
 
 | What you do | What to keep in mind |
 |---|---|
 | Say the wake phrase | The detector recognizes a phrase. It cannot authenticate a parent or identify a child. |
 | Ask Pikoo to remember a preference | Anyone using the device may recall the record. Relevant text can enter later model requests. Avoid private details. |
-| Review a photo | Anyone holding the device can confirm. Inspect the frame. Hold K2 to discard or tap ✓ or K3 after review to send one image for analysis. |
+| Video call | K3 may share images without further confirmation. Face the camera away from private material before calling. |
 | Ask a web question | Query text goes to the selected provider. Check answers and sources together. |
 
 [Tool authorization](docs/capabilities.md) checks the latest request and the proposed action. It does not verify age or provide a separate parental account. Consider what each provider receives before enabling a service.
@@ -28,10 +28,8 @@ flowchart TD
     A -->|Voice and selected context| L["Live"]
     A -->|Tasks and optional summaries| M["LLM"]
     A -->|Query| S["Search"]
-    J["Photo under review"] -->|Confirmed JPEG and question| M
-    M -->|Observation text| A
-    A -->|Quoted result for narration| L
-    J -->|Successful analysis with storage permission| C["Card · readable files"]
+    J["Current visible preview"] -->|Permitted low-rate frames| L
+    C["Readable SD files"]
     A -->|Authorized finished work| C
     C -->|Pick one work and confirm reading| L
     D -->|USB| B["Private family export"]
@@ -44,8 +42,8 @@ flowchart TD
 | Wi-Fi names and passwords | Private Flash list. Whole-device backups may contain older values. | [Phone setup](docs/configuration.md#wifi-setup) uses local HTTP over a temporary WPA2 hotspot. Only names are listed. Saved passwords stay out of phone responses, model context and family exports. | Anyone with physical access to the buttons and display can edit networks. Protect the QR codes and remove unused networks. |
 | Role, pronunciation, profile, place, credentials | Private configuration in Flash | Regular Live and reasoning prompts include role and pronunciation. Relevant queries can include profile or location details. Credentials authenticate configured endpoints. | Change Agent fields via USB, or replace settings with complete JSON. Voice cannot rewrite them. |
 | Saved facts, progress and lists | Shared SQLite records | Selected context to Live or reasoning. A selected city or query can go to Search. | Check ID and scope before forgetting. Disabling new notes keeps existing ones. |
-| Camera image | JPEG in RAM. Successful recognition triggers an automatic save to an authorized card. | Configured `llm` receives one confirmed JPEG and relevant question over HTTPS. | Use `files off` to stop new files. Browsing cannot resubmit an image. |
-| Observations | With automatic memory on, screened detail, time and identifiers can enter SQLite and backups. Filters can miss private data. | During calls the selected observation can go to Live and relevant follow-ups to reasoning. | Use `memory auto off` to stop new automatic memories. Hold K1 to hang up. |
+| Camera view | Temporary local preview and encoder buffers | Sampled video in a K3 video call | K2 stops the lens. K3 stops the call. Already sent data cannot be recalled. |
+| Prior photos | Existing JPEGs on SD, linked descriptions in SQLite | Selected memory text may be recalled. Browsing never uploads a JPEG. | Delete files and memories separately. Check backups. |
 | Authored work | Finished file on an authorized card | The LLM creates text. Reading a selected work sends it to Live after confirmation. | Confirm reading and deletion separately. |
 | Backups | Private files on the host | Anyone with access to a copy | Protect or retire copies independently. A full restore can revive deleted records. |
 
@@ -61,10 +59,10 @@ Explicit memory, activity notes and family lists live in onboard Flash. USB loca
 
 ### Camera and microphone controls on Audio Board
 
-- **Offline review.** End an existing call. Hold K2, then tap the shutter or K3. Hold K2 again to discard the picture. The review checkmark sends the photo for analysis. It becomes active 600 ms after the entire picture appears. A fresh K3 press has the same effect.
-- **While chatting.** The mic may upload audio. Preview and review leave the 20-second farewell timer running. Hold K1 to end voice. Touch × during sending to stop analysis. Sent data cannot be recalled.
-- **Standalone analysis.** After confirmation the board may connect to vision and Live in parallel. Live receives synthetic silence until narration drains. Both services may charge. [Compare paths](docs/parallel-vision.md)
-- **After analysis.** Star and check indicate memory and file success respectively. Select one or both for removal and confirm with K3. Manage existing backups separately. [Manage files](docs/files.md)
+- **Before connecting**, choose a safe subject. The preview can appear while the mic and remote lens are still closed.
+- **During a call**, the red mic indicates live input. A red camera indicates a submitted frame for this view. K2 stops new frames. The service may retain earlier context in this call.
+- **Hanging up** stops capture and the local sender. A close receipt may be missing if the connection fails. See [media flow](docs/parallel-vision.md).
+- **Offline library** opens with K1. A fresh short K1 authorizes a displayed operation. A reading request sends the chosen text. [Manage files](docs/files.md).
 
 ### Diagnostics and backups
 
@@ -93,4 +91,4 @@ USB can read and change family memory or start network tasks in muted standby. R
 
 ## Optional files and backups
 
-Anyone with the card can read plaintext JPEG and Markdown files. Signatures check integrity. Analysis can also save an authorized copy. Browsing is local. Confirming reading sends that document to Live in chunks. Deleting a file leaves its related notes intact. Full Flash backups can contain service credentials, private keys and legacy transcripts. Keep them outside Git. [Shared activities and local files](docs/storage.md)
+Anyone with the card can read plaintext JPEG and Markdown files. Signatures check integrity only. New calls create no still image. Keep backups private.

@@ -28,7 +28,7 @@ macOS 按需将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录。Ubuntu 可安装 
 | `firmware/boards` | 纯 JSON，描述板型接线、实例、交互与默认启用值 |
 | `firmware/platform/esp32` | ESP-IDF 启动、任务、USB、传输、存储及共享总线 |
 | `sdk/plugin` | 公共 C++ 插件接口与注册 API |
-| `firmware/simulator` | 原生模拟驱动、Agent 和快门回归、双眼渲染测试 |
+| `firmware/simulator` | 原生模拟驱动、Agent 和通话回归、双眼渲染测试 |
 | `tools` | 安装、配置、打包与检查 |
 | `examples` | 公开配置模板与[可运行插件样例](../examples/README.zh-CN.md) |
 | `models/hi-pikoo` | 已审核的模型、策略及元数据 |
@@ -61,7 +61,7 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 | 验证依据 | 能验证什么 |
 |---|---|
-| [会话控制器](../firmware/tests/parallel_vision_test.cpp) | 模拟取景和复核各 30 分钟、同一通话中拍摄 100 次、取消后收到 100 次迟到结果、两种返回顺序、实体确认和挂断 |
+| [会话控制器](../firmware/tests/k3_call_test.cpp) | 500 轮通话、500 组招呼竞态、可选 Live 问候、首帧与旧帧、有限恢复 |
 | [HTTP 传输](../firmware/tests/body_http_test.cpp) | 普通推理与最大尺寸合成 JPEG 并发请求 100 轮，含 50 次取消 |
 | 核心与[采样审计测试](../tools/test_stability.py) | 按键和显示行为、样本有效性、计数器变化和异常轨迹拒绝 |
 
@@ -75,7 +75,6 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 c++ -std=c++17 -O2 -Ifirmware/plugins/display firmware/simulator/photo-screen.cpp \
   $(pkg-config --cflags --libs cairo) -o /tmp/pikoo-screen
 /tmp/pikoo-screen /tmp/pikoo-screens.png
-/tmp/pikoo-screen /tmp/pikoo-progress.png --progress
 ```
 
 ## 定向验证与真实语音
@@ -111,17 +110,17 @@ python tools/test-body-voice.py --port PORT --cases testdata/body_voice_cases.js
 
 在 `firmware/plugins/` 按能力增加实现和驱动。公开类型来自 `sdk/plugin/`。设备侧登记插件及依赖，按[插件 SDK](plugin-sdk.zh-CN.md)定义模型工具、Skill、参数校验和回执。对选配插件分别验证未编入、停用和已就绪，也要验证调用前停用或执行失败时的回执。
 
-### 无板模拟硬件配置与快门
+### 模拟板型和镜头按键
 
-从源码根目录运行：
+用模拟板检查接线映射。正式构建拒绝模拟板编号。
 
 ```sh
 python3 tools/hardware_profiles.py --board waveshare-audio-v1.1
-python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/profiles --board simulator-gpio-shutter
+python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/profiles --board simulator-gpio-camera
 bash tools/test-core.sh
 ```
 
-回归用真实圆板配置和[模拟板型](../firmware/simulator/profiles/simulator-gpio-shutter.json)运行同一套 C++ 状态机。模拟板型把直连 GPIO4 设为快门，复用 GPIO38 上的七灯 WS2812 配置，OV5640 由假驱动提供注册和就绪测试。通过时两套配置分别输出 `PASS: … shutter, ringback, greeting gate, inactivity and camera readiness`。测试覆盖回铃和问候期间零音频上传、20 秒建连上限、20 秒空闲道别、照片重拍、单次确认和迟到结果丢弃。HTTP 请求格式、识图回执和板载记忆隔离由 `tools/test-body.sh` 检查。[视觉并发测试](../firmware/tests/parallel_vision_test.cpp)用虚拟时钟和模拟输入输出运行会话控制器。`tools/test-body-http.sh` 检查并发传输，`tools/test-eyes.sh` 检查双眼渲染。
+[GPIO 模拟板](../firmware/simulator/profiles/simulator-gpio-camera.json)只核对映射。使用 [K3 通话测试](../firmware/tests/k3_call_test.cpp)验证真实取景、会话、插话与旧授权失效逻辑。
 
 要将同一思路用于新板，从出货板型 JSON 派生一个文件，修改唯一的 `id` 和 `build_name`，核对 GPIO、总线、地址和角色，再用 `python3 tools/hardware_profiles.py --board <id>` 和 `bash tools/build-device.sh --board <id>` 校验和构建。生产配置使用已支持的芯片实例，模拟的 OV5640 只放在模拟板型。台架安装预检始终显式指定 `--board` 和 `--build`。
 
@@ -131,7 +130,7 @@ bash tools/test-core.sh
 
 圆板的内存回归要使用新的空构建目录。已有构建目录里的 `sdkconfig` 会保留旧的传感器选项。核对只启用 OV5640，并查看 `pikoo.map` 中 JPEG 转换暂存区和注意力查找表的位置。[链接配置](../firmware/platform/esp32/main/round_memory.lf)仅把这两个库对象的 BSS 分配到 PSRAM。音频任务栈、Flash 任务栈和 LCD DMA 缓冲区保留在片内。SD 任务优先使用 PSRAM，挂卡时由内部栈上的 Flash 任务处理 NVS。Flash 任务不可用或外部栈申请失败时，SD 任务改用内部栈。
 
-复测时分别记录无通话取景、边说边取景、重开、识图后重拍。按相同取景窗口计算已显示帧的增量与时间之比，并单列传感器回退。比较 `heap status` 的实时采样和启动以来的历史低水位，读取 `perf status` 的最近会话循环 P99，用 `audio stats` 复核供给间隔、解码、队列和 I²S 错误。画面吞吐量提升时仍需保持 900 毫秒语音起播缓冲。
+先用本机模拟，再按[实机验收](stability.zh-CN.md)在同一块板上比较取景帧率、实际提交帧、音频间隔、停止耗时和内部 RAM。
 
 如要包含训练测试，请先[准备训练环境并设置两个上游源码路径](../training/README.zh-CN.md)，再使用该 Python 解释器运行 `PIKOO_CHECK_TRAINING=1 bash tools/check.sh`。检查是否有跳过项。语料下载和付费音频生成需要单独执行。
 
@@ -146,4 +145,4 @@ bash tools/test-core.sh
 1. 记录板型、构建提交、分区表、文件系统参数和对齐方式。用合成数据逐字节比较顺序读及跨一页或多页的非对齐读。重新挂载、重启后复测。出现差异立即保留偏移和校验值。
 2. 在真实库执行写入、检索、更新、遗忘、备份和恢复。用独立提交日志核对 ID、修订号、条数和内容。在专用测试板的 100 次写入中随机断电。已确认提交必须保留，每笔事务必须完整。发现差异即停止。
 3. 在当前 32 KiB 缓存目标下，用同组查询报告冷读和热读延迟的 p50、p95、p99。写入及移卡时记录剩余堆、音频丢帧与任务进度。更大缓存、PSRAM 搜索文本和压缩仍待评估，保留当前参数作对照。
-4. 附[实机矩阵](stability.zh-CN.md)、私有备份校验结果及[迁移预检](storage.zh-CN.md)。用无卡、满卡和换卡场景跑完[文件流程](files.zh-CN.md)。用虚构内容检查拍摄本身不写文件，两种确认方式都只发送一张图片，识图成功后才自动存卡。
+4. 附上[硬件矩阵](stability.zh-CN.md)、私有备份校验结果及[迁移预检](storage.zh-CN.md)。用无卡、满卡和换卡场景测试[作品库](files.zh-CN.md)。核对视频通话没有写入图像或另发识图请求。

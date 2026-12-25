@@ -47,7 +47,7 @@ Follow a wink through the diagram. The [DualEye profile](../firmware/boards/wave
 | Interaction presets | `firmware/plugins/interaction/` | Input handling and wearable ringback, greeting, microphone and standby timing |
 | Public plugin SDK | `sdk/plugin/` | C++ plugin readiness, tool registration, Skills and execution receipts |
 
-Audio Board samples K1 (`conversation`, EXIO9), K2 (`camera`, EXIO10) and K3 (`shutter`, EXIO11) in one TCA9555 port read. The `camera_companion` session task owns transitions. DualEye retains BOOT and its `companion` preset.
+Audio Board reads K1 (`library`, EXIO9), K2 (`camera`, EXIO10) and K3 (`call`, EXIO11) in one TCA9555 sample.
 
 The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 
@@ -59,7 +59,7 @@ The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and nativ
 | Capabilities | Compiled plugins and probes → connection snapshot, permission labels and available Skills | [Plugins and Skills](../firmware/plugins/README.md) · [Registration](../firmware/core/include/pikoo_runtime.hpp) |
 | Policy and tools | Latest user text → eligible schemas → argument and availability checks → ordered execution | [Policy](../firmware/core/include/pikoo_policy.hpp) · [Backend](../firmware/core/pikoo_backend.cpp) |
 | Memory | The session validates the change and receipt. A storage worker serializes SQLite transactions. | [Policy](../firmware/core/memory/storage.inc) · [Database](../firmware/core/pikoo_store.cpp) · [Mount and queue](../firmware/platform/esp32/main/flash_memory.cpp) |
-| Files | The file service accepts authorized work and reviewed photos, assigns IDs and verifies files before use. | [File service](../firmware/core/pikoo_files.cpp) · [Library](../firmware/platform/esp32/main/library.inc) |
+| Files | Signed legacy photos and approved documents use the SD worker. Calls do not write frames. |
 
 ## Scheduling and cancellation
 
@@ -69,37 +69,25 @@ Session owns the active conversation. The SQLite worker applies authorized chang
 
 ### What yields when memory is tight
 
-On Audio Board the input task gates local capture and silences playback on K1 hangup. The Live sender disposes of the socket and stops the radio when no client needs it. [Bounded PCM pages](../firmware/core/include/pikoo_playback.hpp) support a 900 ms startup buffer and 10 ms output slices. Audio progress travels as a counter. The decoder checks the complete message limit and processes Base64 in blocks of up to 4 KiB.
+Audio Board checks K1, K2 and K3 together. A K3 hangup closes capture and stops playback before transport teardown. Button sampling gaps require full release. The display owner waits for DMA completion or isolates the buffer. A display failure revokes the lens without silencing the voice path.
 
-The [resource governor](../firmware/core/include/pikoo_resources.hpp) reserves at most two slots across Live setup and active vision, backend and summary requests. An established Live session releases its setup slot. The first reservation needs 24 KiB free internal RAM, a 6 KiB block, 8 KiB DMA-capable memory, a 4 KiB DMA block and 384 KiB PSRAM. With another reservation the thresholds rise to 48, 12, 16, 4 and 768 KiB respectively. The DMA pool overlaps internal RAM. These are initial thresholds for board testing.
-
-During playback, new HTTP work requires at least 250 ms of audio. The microphone queue must be below a quarter full and the most recent Session step within the 20 ms budget. [Network admission](../firmware/platform/esp32/main/network_budget.hpp) releases idle connections under pressure. Summaries yield first. A confirmed photo can wait until its deadline and return to review for fresh confirmation. The vision worker can reuse its own healthy connection within the same scope.
-
-Display health tracks parking, resource waits and transfers separately. Only the display owner can reuse DMA buffers after completion. After a fault it attempts one controlled recovery. If the panel stays isolated, K2 requests a new probe. Confirmation requires a fresh complete render. Active button read retries back off up to 40 ms and a sampling fault requires all keys released.
+The [resource governor](../firmware/core/include/pikoo_resources.hpp) and [network admission](../firmware/platform/esp32/main/network_budget.hpp) protect audio and DMA capacity. Live setup and expensive HTTP jobs share a limited budget. Automatic summaries yield first. The video encoder is separate from the audio sender. Verify free internal RAM and the largest DMA block on hardware.
 
 ## Transport and memory
 
 Service connections verify TLS certificates. Direct networking is the default. Optional HTTPS CONNECT authenticates the outer connection independently and keeps the service TLS connection end-to-end. API redirects are disabled.
 
-During a text delegation the worker can reuse a fully consumed HTTP connection for the same origin and proxy settings. Cancellation, an incomplete response, `Connection: close`, a new task or 15 seconds of inactivity discard it. A transport failure before a complete inference response permits one retry within the original deadline. HTTP errors, cancellation and expiry stop the task. Tools run only after a complete response. **Photo uploads have no automatic retry.**
+During delegation the worker can reuse a fully consumed HTTP connection under the same origin and proxy policy. Never replay a partially sent action. Live video shares the peer with speech.
 
 cJSON allocations prefer PSRAM on ESP32-S3, reserving internal memory for Wi-Fi, TLS and DMA. PCM16 mono supports 16/24 kHz with a 900 ms prebuffer and bounded PSRAM queue. USB status exposes internal-heap low water, largest free block, backend stack headroom and queue peaks. These are board metrics, distinct from host RSS.
 
 ## Concurrent vision on Audio Board
 
-[Compare both call sequences](parallel-vision.md) · [Data sent to each service](../SECURITY.md) · [Measure camera and voice together](stability.md)
+[The viewfinder](../firmware/platform/esp32/main/preview_controller.inc) runs during connection. The [lens controller](../firmware/platform/esp32/main/video_lens.inc) grants a fresh generation only after the local display, conversation and mic are ready. The sender admits one sampled H.264 frame at a time. A busy slot or stale generation cannot delay the next audio packet.
 
-The [photo controller](../firmware/platform/esp32/main/photo_controller.inc) owns the preview, review and answer. Its Wi-Fi request begins at physical confirmation. The voice controller holds a separate request. Either one can release its own request without taking the network away from the other.
+K3 closes both gates. K2 only changes the camera. A load-related pause can recover once after five healthy seconds. [Backend HTTP](../firmware/platform/esp32/main/backend_worker.inc) remains available for delegated work. There is no per-frame HTTPS request or photo archive.
 
-- The [vision worker](../firmware/platform/esp32/main/vision_worker.inc) takes one immutable reviewed image at a time. A replacement can wait in a single pending slot while a cancelled transport unwinds. The worker streams Base64 in 1 KiB blocks, owns a separate HTTPS client and closes it after the response. A JPEG is never retried automatically.
-- The [reasoning worker](../firmware/platform/esp32/main/backend_worker.inc) can continue a normal task in parallel. Vision pauses background summaries. Under pressure the workers discard idle connections and defer requests. Initial concurrent admission requires 48 KiB free internal RAM, a 12 KiB contiguous block, 768 KiB free PSRAM and the upload queue below one quarter. For vision alone the limits are 24, 6 and 384 KiB and below half the queue. Calibrate these values on hardware, including both TLS layers if a proxy is used.
-- The session checks camera session, photo and request IDs before accepting an observation. It waits for a conversational gap or a ready standalone preconnection, then submits one quoted observation. A matching `session.commentary.appended` acknowledges receipt. The first voiced I²S write and playback drain are recorded separately. Live has a continuous audio timeline. During a call the next voiced block after acknowledgment is a timing estimate, not proof of the words spoken.
-
-The Audio Board keeps preview frames, review images, JPEGs, thumbnails and the camera, display, vision and reasoning stacks in PSRAM. The 12 KiB Live WebSocket stack needs contiguous internal RAM. To leave room for it and DMA, the [board defaults](../firmware/sdkconfig.audio.defaults) allow network libraries to place static data in PSRAM and trade two Wi-Fi peak throughput optimizations for internal space. Use a fresh `PIKOO_BUILD_DIR` when upgrading an existing build to avoid reusing an old `sdkconfig`.
-
-In `session trace`, `ws_stack_room` reports the largest internal block in bytes just before task creation. Check `ws_event_error` for event registration errors and `ws_start_error` for startup errors. On the first vision deferral, `vision_ram` records total free internal bytes and `vision_block` records the largest block.
-
-[Controls and consent](camera.md) · [Device acceptance](stability.md)
+[Media timing](parallel-vision.md) · [Controls](camera.md) · [Acceptance](stability.md)
 
 ## Storage boundaries
 
