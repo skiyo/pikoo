@@ -77,10 +77,18 @@ def verify(build, board, live_video=None):
             'locked_components': locked, 'offline_qualified': False, **check_image(board, ext, app)}
 
 
-if __name__ == '__main__':
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--board', required=True, choices=BOARDS)
     parser.add_argument('--build', required=True, type=Path)
-    parser.add_argument('--live-video', action='store_true', default=None)
-    args = parser.parse_args()
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument('--live-video', action='store_true')
+    profile.add_argument('--no-live-video', action='store_false', dest='live_video',
+                         help='Require a deliberately trimmed image without video')
+    parser.set_defaults(live_video=None)
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    args = parse_args()
     print(json.dumps(verify(args.build, args.board, args.live_video), indent=2))

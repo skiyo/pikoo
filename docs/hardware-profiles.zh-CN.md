@@ -31,6 +31,8 @@ bash tools/build-device.sh --board waveshare-audio-v1.1
 
 通过 `--no-wifi`、`--no-button`、`--no-volume`、`--no-display`、`--no-touch`、`--no-audio`、`--no-wake`、`--no-camera`、`--no-rgb` 或 `--no-sd` 裁剪插件。裁去显示时还会裁去触控与相机。裁去音频时还会裁去唤醒和音量。不指定 `--board` 时默认构建 DualEye。[安装指南](getting-started.zh-CN.md) · [构建脚本](../tools/build-device.sh)
 
+圆板用 `--no-display` 或 `--no-camera` 裁剪后，请在[镜像检查工具](../tools/wake_distribution.py)中加 `--no-live-video`。默认按视频版校验。此参数只指定要核对的镜像类型。
+
 Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控。未保存方向时默认使用 90° 的 320 × 172 横屏。横屏可用 `rotate 90` 或 `rotate 270`，竖屏可用 `rotate 0` 或 `rotate 180`，此前保存的方向继续生效。先按[硬件说明](hardware.zh-CN.md)核对实物。DualEye 支持 `rotate 90` 与 `rotate 270`。
 
 ## 新板接入

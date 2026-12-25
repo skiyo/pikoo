@@ -86,7 +86,15 @@ class FirmwareIdentity(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack.component_licenses(meta)
 
-    def test_live_video_build_requires_explicit_profile_and_matching_board(self):
+    def test_video_verifier_requires_an_explicit_opt_out_for_trimmed_audio(self):
+        from wake_distribution import parse_args
+
+        args = ['--board', 'waveshare-audio-v1.1', '--build', 'build-audio']
+        self.assertIsNone(parse_args(args).live_video)
+        self.assertIs(parse_args(args + ['--live-video']).live_video, True)
+        self.assertIs(parse_args(args + ['--no-live-video']).live_video, False)
+
+    def test_live_video_build_requires_matching_profile_and_board(self):
         from wake_distribution import check_profile
 
         board = 'waveshare-audio-v1.1'

@@ -31,6 +31,8 @@ Default output directories are `firmware/build-core`, `firmware/build-dualeye` a
 
 Choose `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, `--no-audio`, `--no-wake`, `--no-camera`, `--no-rgb` or `--no-sd` to omit a plugin. Removing the display also removes touch and camera. Removing audio also removes wake and volume. Without `--board` the build defaults to DualEye. [Installer](getting-started.md) · [Build script](../tools/build-device.sh)
 
+For an Audio Board build made with `--no-display` or `--no-camera`, pass `--no-live-video` to [the image verifier](../tools/wake_distribution.py). The default check expects the full video build. This option only selects which image to verify.
+
 The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106L touch. It defaults to 320 × 172 at 90° when there is no saved orientation. Use `rotate 90` or `rotate 270` for landscape and `rotate 0` or `rotate 180` for portrait. An existing orientation setting remains in effect. Check the [physical hardware](hardware.md) first. DualEye supports `rotate 90` and `rotate 270`.
 
 ## Add a board profile
