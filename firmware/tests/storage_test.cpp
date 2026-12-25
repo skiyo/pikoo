@@ -5,11 +5,7 @@
 #include <future>
 #include <thread>
 #include "pikoo_agent.hpp"
-#include "plugins/display/lcd147.hpp"
-#include "plugins/camera/ov5640.hpp"
 #include <atomic>
-#include <deque>
-#include <optional>
 #include "pikoo_backend.hpp"
 #include "pikoo_files.hpp"
 #include "pikoo_policy.hpp"
@@ -26,21 +22,6 @@
 #include <unistd.h>
 using namespace pikoo;
 using S = std::string;
-// Same two-receipt coordinator used on the board. No threads or hardware.
-static std::optional<StoreOp> transaction;
-static bool committed = false;
-namespace pikoo {
-bool queue_photo_memory(StoreOp &&op) {
-  assert(!transaction);
-  transaction = std::move(op);
-  return true;
-}
-bool poll_photo_memory(bool &ok) {
-  if (transaction) return false;
-  ok = committed;
-  return true;
-}
-} // namespace pikoo
 namespace fixture {
 void test(const S &path) {
   S backup, uid(32, '1');

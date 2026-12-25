@@ -44,9 +44,8 @@ extern Window session_us, key_dispatch_us, key_stop_us;
 #else
 inline Window session_us, key_dispatch_us, key_stop_us;
 #endif
-inline std::atomic<uint64_t> drain_at{0}, photo_started{0};
+inline std::atomic<uint64_t> drain_at{0};
 inline std::atomic<uint32_t> drain_failure{0}, drain_retries{0}, storage_progress{0};
-inline std::atomic<bool> photo_uncertain{false};
 inline Duration storage_us, read_us, write_us, decode_us, frame_us;
 inline Duration narration_refill_us;
 inline Duration button_read_us;
@@ -66,7 +65,7 @@ inline AudioGap audio_gap(uint64_t us, bool after_narration, bool restarted,
   return inside_chunk || (buffered && !restarted) ? AudioGap::Local : AudioGap::Supply;
 }
 inline std::atomic<void *> sqlite_task{nullptr};
-inline std::atomic<uint32_t> photo_backlog{0}, decode_errors{0}, retries{0};
+inline std::atomic<uint32_t> decode_errors{0}, retries{0};
 
 inline std::atomic<uint32_t> pending{0}, failed{0}, deferred{0}, local_gaps{0},
     supply_gaps{0}, audio_ms{0}, audio_active{0}, alloc_errors{0},

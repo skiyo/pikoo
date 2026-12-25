@@ -140,10 +140,7 @@ bool runtime_report(const char *cmd) {
   } else {
     put("read_max_us",read_us.peak); put("write_max_us",write_us.peak);
     put("session_backlog",pending); put("drafts_waiting",drafts);
-    put("photo_backlog",photo_backlog);
-    const auto at = now(), started = photo_started.load(), due = drain_at.load();
-    put("photo_wait_ms",started && at > started ? uint32_t(at-started) : 0);
-    put("photo_uncertain",photo_uncertain);
+    const auto at = now(), due = drain_at.load();
     put("worker_progress",storage_progress);
     put("drain_error",drain_failure);
     put("retry_ms",due>at ? uint32_t(due-at) : 0);

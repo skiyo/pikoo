@@ -233,34 +233,6 @@ bool dispatch(StoreOp &op, bool boot) {
 }
 } // namespace
 
-// One asynchronous transaction at a time. Ownership remains shared with
-// the database worker until the session consumes the durable receipt.
-static Job *photo_job = nullptr;
-bool queue_photo_memory(StoreOp &&op) {
-  if (photo_job || !healthy || !jobs)
-    return false;
-  auto job = new (std::nothrow) Job(std::move(op));
-  if (!job)
-    return false;
-  job->notify = xTaskGetCurrentTaskHandle();
-  if (!job->done || xQueueSend(jobs, &job, 0) != pdTRUE) {
-    delete job;
-    return false;
-  }
-  runtime::photo_started = esp_timer_get_time()/1000;
-  photo_job = job;
-  return true;
-}
-bool poll_photo_memory(bool &ok) {
-  if (!photo_job || xSemaphoreTake(photo_job->done, 0) != pdTRUE)
-    return false;
-  runtime::photo_started = 0;
-  ok = photo_job->ok;
-  photo_job->release();
-  photo_job = nullptr;
-  return true;
-}
-
 bool run_memory(StoreOp &op) { return dispatch(op, false); }
 
 #if PIKOO_HAS_SD
