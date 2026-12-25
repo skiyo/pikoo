@@ -34,7 +34,7 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 
 ### One button to call
 
-Point the camera at a safe subject, then **hold K3 for one second**. After the connected tone you can speak immediately. Stay quiet and Pikoo can say a short hello after about three seconds. **Hold K2** during a video-capable call to switch between voice and video. Hold K3 again to end the call. After about 20 quiet seconds Pikoo says goodbye even if the scene keeps moving.
+Point the camera at a safe subject, then **hold K3 for one second**. After the connected tone you can speak immediately. After about 1.5 seconds of silence Pikoo requests a short hello from Live. **Hold K2** during a video-capable call to switch between voice and video. Hold K3 again to end the call. After about 20 quiet seconds Pikoo says goodbye even if the scene keeps moving.
 
 **Hold K1 in standby** for [existing photos and works](docs/files.md). See [the three keys](docs/audio-board.md) and [how frames reach Live](docs/parallel-vision.md).
 

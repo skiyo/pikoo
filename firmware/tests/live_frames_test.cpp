@@ -92,22 +92,35 @@ void check_frames() {
   grant=0;
   assert(!publish(300,0) && !congested && writes==before);
   open(3);
-  for (unsigned i=0;i<3;++i) {
+  // Reproduce the board incident: 743 ms encoding plus display time.
+  for (unsigned age : {750u, 803u, 810u, 1199u}) {
     clock_ms+=2000;
     capture();
-    assert(!publish(750,0) && writes==before);
-    assert(congested==(i==2 ? 3u : 0u));
+    assert(publish(age,33) && last_sent==3 && !congested);
   }
-  assert(stats.expired==3 && stats.video_errors==1 && stats.video_fault==-6);
+  assert(stats.late==4 && stats.frame_peak_ms==1199);
+  for (unsigned i=0;i<12;++i) {
+    clock_ms+=2000;
+    capture();
+    assert(!publish(1200,0) && writes==before+4);
+    assert(!congested && last_sent==(i<2 ? 3u : 0u));
+  }
+  assert(stats.expired==12 && !stats.video_errors && stats.stale_runs==1);
+  clock_ms=e.offered_at+1500;
+  offer_preview(3,frame,ms());
+  assert(e.slot==Slot::Empty);
+  clock_ms+=500;
+  capture();
+  assert(publish(400,21) && last_sent==3 && !congested);
   open(5);
   capture();
   accepted=false;
   assert(!publish(200,4) && congested==5 && !last_sent);
-  assert(stats.video_errors==2 && stats.video_fault==-7);
+  assert(stats.video_errors==1 && stats.video_fault==-7);
   open(7);
   capture();
   revoke_during_send=true;
-  assert(!publish(320,80) && !congested && !last_sent && stats.video_errors==2);
+  assert(!publish(320,80) && !congested && !last_sent && stats.video_errors==1);
   // A new grant must ignore both the previous pacing and any queued old picture.
   open(9);
   capture();

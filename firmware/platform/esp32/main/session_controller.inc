@@ -444,8 +444,10 @@ void session_task(void *) {
           agent.receive(message, now());
 #if PIKOO_CAMERA_COMPANION
           // Deactivate the greeting marker before consuming the next PCM packet.
-          if (agent.recent_input(now()) || agent.last_addressed_at() || agent.working())
-            opening.cancel();
+          if (agent.recent_input(now()) || agent.last_addressed_at())
+            opening.cancel(pikoo::camera_companion::Opening::Skip::Input);
+          else if (agent.working())
+            opening.cancel(pikoo::camera_companion::Opening::Skip::Task);
 #endif
           receive_max_us = std::max(receive_max_us.load(),
                                     uint32_t(esp_timer_get_time() - started));
@@ -599,7 +601,11 @@ void session_task(void *) {
         const bool input = agent.recent_input(at);
         const bool available = uploading && !muted && !voice_exit && !stop_request &&
                                !net_down && voice_connected;
-        if (!available || working || input || agent.last_addressed_at()) opening.cancel();
+        using Skip=pikoo::camera_companion::Opening::Skip;
+        if (!available) opening.cancel(Skip::Unavailable);
+        else if (input || agent.last_addressed_at()) opening.cancel(Skip::Input);
+        else if (working) opening.cancel(Skip::Task);
+        else if (!opening.sent(call) && agent.recent_output_text(at)) opening.cancel(Skip::Reply);
         const bool speaking = !opening.pre_input(call, at) &&
             pikoo::camera_companion::Inactivity::audible(
                 playing, board::speaker_level(), agent.recent_output_text(at));
@@ -608,11 +614,10 @@ void session_task(void *) {
           greeting_control = true;
           const bool queued = agent.announce(false, false, true);
           greeting_control = false;
-          if (!queued) {
-            opening.cancel();
-            history.note(at, "opening_skipped");
-          }
+          if (!queued) opening.cancel(Skip::Queue);
         }
+        if (auto skip=opening.take_skip(); skip!=Skip::None)
+          history.note(at,"opening_skipped",int(skip));
         if (available && opening.yield(call, at)) {
           history.note(at, "opening_yield");
           opening_note = true;

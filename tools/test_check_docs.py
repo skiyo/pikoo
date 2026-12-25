@@ -72,6 +72,8 @@ class ManualChecks(unittest.TestCase):
         self.reject("docs/dualeye.zh-CN.md", "20 秒空闲计时", "987 秒空闲计时", "idle policy")
         self.reject("docs/dualeye.md", "after 60 seconds", "after 987 seconds", "idle policy")
         self.reject("docs/conversation-lifecycle.zh-CN.md", "计时 20 秒", "计时 987 秒", "idle policy")
+        self.reject("docs/conversation-lifecycle.zh-CN.md", "约 1.5 秒", "约 1 秒", "idle policy")
+        self.reject("docs/conversation-lifecycle.md", "About 1.5 s", "About 3 s", "idle policy")
 
     def test_typo_in_board(self):
         self.reject("docs/storage.md", "--board waveshare-audio-v1.1", "--board wave-audio", "unknown board")

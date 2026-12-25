@@ -5,7 +5,10 @@ std::atomic<uint32_t> last_sent{}, congested{};
 std::atomic<unsigned> fps{1};
 namespace {
 enum class Slot { Empty, Filling, Encode, Encoding, Ready, Sending };
-enum class VideoFault { Unavailable=-4, Encode=-5, Expired=-6, Transport=-7 };
+enum class VideoFault { Unavailable=-4, Encode=-5, Transport=-7 };
+// At one sample per second the sensor, LCD and software codec share the
+// deadline. Never let a late sample tear down a healthy preview or peer.
+constexpr unsigned FrameTargetMs=750, FrameLimitMs=1200;
 void fail_video(uint32_t ticket,VideoFault reason) {
   if (!ticket) return;
   ++stats.video_errors;
@@ -24,15 +27,22 @@ struct Encoder {
   void expired() {
     ++stats.expired;
     back_off();
-    if (++expires==3) fail_video(ticket,VideoFault::Expired);
+    if (expires<3 && ++expires==3) {
+      // Leave the grant intact, but stop claiming that the remote view is
+      // current. Only a fresh submission for this grant can relight it.
+      uint32_t active=ticket;
+      last_sent.compare_exchange_strong(active,0);
+      ++stats.stale_runs;
+    }
   }
-  void delivered(unsigned elapsed) {
+  void delivered(unsigned elapsed,unsigned age) {
     expires=0;
+    if (age>stats.frame_peak_ms) stats.frame_peak_ms=age;
     if (elapsed>stats.send_peak_ms) stats.send_peak_ms=elapsed;
-    if (elapsed>40) {
-      ++stats.slow;
-      back_off();
-    } else if (cooldown) --cooldown;
+    if (elapsed>40) ++stats.slow;
+    if (age>=FrameTargetMs) ++stats.late;
+    if (elapsed>40 || age>=FrameTargetMs) back_off();
+    else if (cooldown) --cooldown;
   }
 };
 std::mutex encoder_lock;
@@ -66,7 +76,7 @@ void run_encoder() {
     const bool good=allowed==enc->ticket && reduce_for_call(enc->codec.bars,75264) &&
                     enc->codec.compress_image(enc->stamp);
     stats.encode_us=uint32_t(esp_timer_get_time()-t);
-    if (!good || allowed!=enc->ticket || uint32_t(ms()-enc->stamp)>=750) {
+    if (!good || allowed!=enc->ticket || uint32_t(ms()-enc->stamp)>=FrameLimitMs) {
       if (allowed==enc->ticket) {
         if (!good) fail_video(enc->ticket,VideoFault::Encode);
         else enc->expired();
@@ -124,7 +134,8 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   if (encoder->ticket!=ticket) {
     encoder->expires=encoder->cooldown=0;
   } else {
-    const auto interval=encoder->cooldown ? 1500u : 1000/std::clamp(fps.load(),1u,3u);
+    const auto interval=encoder->expires>=3 ? 2000u :
+                        encoder->cooldown ? 1500u : 1000/std::clamp(fps.load(),1u,3u);
     if (uint32_t(t-encoder->offered_at)<interval) {
       encoder->slot=Slot::Empty;
       return;
@@ -150,13 +161,14 @@ bool publish_preview(void *handle,uint32_t pts,uint32_t ticket,const std::atomic
   // The sender owns the slot until it returns from enqueue. The encoder
   // cannot exit or recycle the access unit while this lease is active.
   bool sent=false;
-  if (allowed==ticket && current==ticket && out->ticket==ticket && uint32_t(ms()-out->stamp)<750) {
-    const auto t=ms();
+  const auto t=ms();
+  const auto age=uint32_t(t-out->stamp);
+  if (allowed==ticket && current==ticket && out->ticket==ticket && age<FrameLimitMs) {
     // The input task revokes the grant immediately, even before lens_tick.
     sent=current.load()==ticket && allowed.load()==ticket && send_picture(handle,out->codec.nal,out->codec.nal_size,pts);
     const auto elapsed=uint32_t(ms()-t);
     if (sent) {
-      out->delivered(elapsed);
+      out->delivered(elapsed,age);
       ++stats.frames;
       if (current==ticket && allowed==ticket) last_sent=ticket;
     } else if (current==ticket && allowed==ticket) fail_video(ticket,VideoFault::Transport);

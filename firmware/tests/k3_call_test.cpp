@@ -101,6 +101,12 @@ void calls() {
     last_sent=first;
     step(930);
     assert(video_sharing());
+    last_sent=0; // Over-age video samples must not revoke a healthy camera.
+    step(932);
+    assert(allowed==first && !video_sharing() && camera_active && voice_connected && uploading);
+    last_sent=first;
+    step(934);
+    assert(video_sharing() && allowed==first);
     auto old=share.permit();
     lens_toggle=true;
     step(940);
@@ -184,25 +190,42 @@ void openings() {
   Opening o;
   o.arm(77,100);
   assert(o.poll(77,3100,false) && !o.claim(77,3601));
-  for (unsigned onset : {0u,500u,1000u,2990u,3000u,3010u}) {
+  constexpr auto due=100+Opening::DelayMs;
+  for (unsigned onset : {0u,500u,1000u,1490u,1500u,1510u}) {
     o.arm(42,100);
-    if (onset>3000) assert(o.poll(42,3100,false));
+    if (onset>Opening::DelayMs) assert(o.poll(42,due,false));
     o.cancel(); // Speech is processed before dispatch in the same iteration.
-    assert(!o.poll(42,3100+onset,false) && !o.claim(42,3120) && !o.sent(42));
+    assert(!o.poll(42,due+onset,false) && !o.claim(42,due+20) && !o.sent(42));
   }
+  o.arm(51,100);
+  o.speech(51,140,512,true); // short transient after the local connected cue
+  o.speech(51,172,512,false);
+  assert(!o.poll(51,300,true));
+  o.speech(51,due-1,512,true);
+  assert(!o.poll(51,due,false) && o.poll(51,due+260,false));
+  assert(o.claim(51,due+270) && o.take_skip()==Opening::Skip::None);
+  o.speech(51,due+300,512,true);
+  assert(o.yield(51,due+302) && !o.valid(51));
+  o.arm(52,100);
+  for (int i=0;i<4;++i) o.speech(52,400+32*i,512,true);
+  assert(!o.poll(52,due,false) && o.take_skip()==Opening::Skip::Voice);
+  o.arm(53,100);
+  assert(o.poll(53,due,false));
+  o.speech(53,due+1,512,true);
+  assert(!o.claim(53,due+3) && o.take_skip()==Opening::Skip::Voice);
   for (unsigned i=1;i<=500;++i) {
     o.arm(i,100);
-    assert(!o.poll(i,3099,false));
-    if (i%5==0) {o.cancel();assert(!o.poll(i,3100,false));continue;}
-    if (i%5==1) {assert(!o.poll(i,3100,true));assert(!o.poll(i,3110,false));continue;}
-    if (i%5==2) {assert(!o.poll(i,3601,false));continue;}
-    assert(o.poll(i,3100,false) && !o.poll(i,3101,false));
-    assert(!o.claim(i-1,3120)); // packet left in a queue from an earlier call
-    if (i%5==3) {o.cancel();assert(!o.claim(i,3120));continue;}
-    assert(o.claim(i,3120) && !o.claim(i,3120));
-    assert(o.pre_input(i,3200) && o.first_audio() && !o.first_audio());
+    assert(!o.poll(i,due-1,false));
+    if (i%5==0) {o.cancel();assert(!o.poll(i,due,false));continue;}
+    if (i%5==1) {assert(!o.poll(i,due,true));assert(o.poll(i,due+10,false));continue;}
+    if (i%5==2) {assert(!o.poll(i,due+Opening::GraceMs+1,false));continue;}
+    assert(o.poll(i,due,false) && !o.poll(i,due+1,false));
+    assert(!o.claim(i-1,due+20)); // packet left in a queue from an earlier call
+    if (i%5==3) {o.cancel();assert(!o.claim(i,due+20));continue;}
+    assert(o.claim(i,due+20) && !o.claim(i,due+20));
+    assert(o.pre_input(i,due+100) && o.first_audio() && !o.first_audio());
     o.cancel();
-    assert(!o.pre_input(i,3210) && o.yield(i,3210) && !o.yield(i,3220));
+    assert(!o.pre_input(i,due+110) && o.yield(i,due+110) && !o.yield(i,due+120));
   }
 }
 }

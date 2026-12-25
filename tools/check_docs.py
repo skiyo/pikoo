@@ -301,13 +301,14 @@ def runtime_limits(docs, suffix, errors):
                r"Automatic drafts accept up to (\d+) entries within a (\d+) KiB")
     if re.findall(pattern, docs.get(path, "")) != [(str(count), str(kib))]:
         errors.append(f"{path} queue budget differs from firmware")
-    opening = value("plugins/interaction/camera_companion.hpp", r"due_ = mic_at \+ (\d+);") // 1000
+    delay_ms = value("plugins/interaction/camera_companion.hpp", r"uint64_t DelayMs = (\d+);")
+    opening = f"{delay_ms / 1000:g}"
     checks = [
         ("dualeye", r"DualEye 空闲 (\d+) 秒" if zh else r"DualEye sessions close after (\d+) seconds", dual),
         ("dualeye", r"的 (\d+) 秒空闲计时不受镜头开关影响" if zh else
          r"the (\d+)-second idle timer runs with the lens on or off", quiet),
-        ("conversation-lifecycle", r"实际开麦 \| 约 (\d+) 秒" if zh else
-         r"Mic ready \| About (\d+) s", opening),
+        ("conversation-lifecycle", r"实际开麦 \| 约 (\d+(?:\.\d+)?) 秒" if zh else
+         r"Mic ready \| About (\d+(?:\.\d+)?) s", opening),
         ("camera", r"通话在 (\d+) 秒无交流后道别" if zh else r"Live says goodbye after (\d+) quiet seconds", quiet),
         ("conversation-lifecycle", r"任务结束后计时 (\d+) 秒" if zh else
          r"After speech and work finish, count (\d+) quiet seconds", quiet),

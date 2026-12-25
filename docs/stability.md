@@ -34,9 +34,11 @@ python tools/stability.py audit camera-chat camera-chat.jsonl
 
 Start the 70-second watch while a K3 video call is already in chat. Keep speaking to Pikoo regularly. The audit needs at least 60 seconds with a single connection, increasing local frames, uploaded samples and actual peer submissions. It reports median local FPS. Verify recognition separately by changing a simple shape and asking an open question, without suggesting the answer.
 
+During a separate frame-age test, keep permission unchanged. Repeated 820 ms frames should still reach the peer queue. Three consecutive 1,300 ms frames should clear the sharing indicator, keep preview and microphone active and increment `rtc_stale_runs` once. Verify the next fresh submission restores sharing without a new connection. Use a different object to check the new view. Exclude the intentional outage from the continuous delivery test.
+
 Use separate runs for the following tests.
 
-1. Start speaking during the first three seconds and during the hello. Verify the first syllable, the answer and any tool receipt. In silence check at most one hello and a goodbye about 20 seconds from mic activation. Moving video should not keep a quiet call alive.
+1. Test speech in the first 1.5 seconds and during the hello. A brief click before the request should only delay it. Verify the first syllable, the answer and any tool receipt. In silence check at most one hello and a goodbye about 20 seconds from mic activation. Moving video should not keep a quiet call alive.
 2. Turn the camera off and on repeatedly. Check `rtc_permitted`, `rtc_sharing` and deltas of `rtc_frames`. Change the object while off. Expect no new submissions until a fresh visible view. Check the camera and mic indicators independently. Hang up with K3 and verify both stop.
 3. Stress the mic queue, processor and link. Reduce video before audio. Confirm only one automatic recovery after five healthy seconds following a shared view. A manually closed lens must stay closed. Compare `rtc_started`, `rtc_closed`, `rtc_mic` and `rtc_silence`. Missing close acknowledgements leave usage uncertain.
 4. Compare voice-only and video on the same hardware, subject, network and gain. Record preview median, low percentile and longest stall, frame age and audio gaps. Target 15 local FPS, zero avoidable audio underruns or allocation failures, at least 40 KiB internal free, key feedback P99 within 150 ms and local stop P99 within 100 ms. Recheck audio gaps over 163 ms. These are targets, not measured results.

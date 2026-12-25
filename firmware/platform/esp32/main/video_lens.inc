@@ -47,7 +47,8 @@ struct LensLoad {
     if (!registered[0] || !registered[1]) next=2;
     if (next!=level) {
       pikoo::camera::ease_preview(next!=0);
-      history.note(at,"rtc_load",next);
+      // Routine preview easing can otherwise evict the entire call opening.
+      if (next==2 || level==2) history.note(at,"rtc_load",next);
       level=next;
     }
     return next;
@@ -148,10 +149,15 @@ void lens_tick(uint64_t at) {
   }
   if (!share.sendable(p)) return;
   const auto ticket=rtc_lens.load();
-  if (ticket && last_sent==ticket && share.sent(p) && announced_lens!=ticket) {
+  const uint32_t submitted=last_sent;
+  if (ticket && submitted==ticket && share.sent(p) && announced_lens!=ticket) {
     announced_lens=ticket;
     history.note(at, "rtc_first_frame", ticket);
-    enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"A new camera view has started. Use only newly received frames. Wait for the user."})");
+    enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"A current camera view is available. Use only newly received frames. Do not describe them unless asked."})");
+  } else if (ticket && announced_lens==ticket && !submitted) {
+    announced_lens=0;
+    history.note(at,"rtc_stale",ticket);
+    enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"The camera view is stale. Previous frames are history only. Keep listening."})");
   }
   const auto frame=preview_frame_at.load();
   if (frame>preview_since) preview_since=frame;

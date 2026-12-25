@@ -72,9 +72,10 @@ void simulate(bool display, bool camera, Source trigger, unsigned latency, Case 
   assert(!muted_input());
   for (unsigned dt = 0; dt <= 20000; dt += 10) {
     const auto at = cue_end+dt;
-    if (dt == 1000 && mode == Case::Healthy) prompt.cancel();
+    if (dt == 1000 && mode == Case::Healthy) prompt.cancel(Opening::Skip::Input);
+    if (dt == 100 && mode != Case::Healthy) prompt.speech(1, at, 384, true);
     if (prompt.poll(1, at, false)) {
-      assert(dt == 3000 && mode != Case::Healthy);
+      assert(dt == Opening::DelayMs && mode != Case::Healthy);
       assert(live.announce(false, false, true) == (mode != Case::SendFailed));
       if (mode != Case::SendFailed) assert(prompt.claim(1,at));
     }

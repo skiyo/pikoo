@@ -547,7 +547,7 @@ void start_listening() {
   }
   round_policy.listen(ready);
   opening.arm(call_generation.load(), ready);
-  if (local_audio_at) opening.cancel();
+  history.note(ready,"opening_armed",int(pikoo::camera_companion::Opening::DelayMs));
 #endif
   history.phase(ready, "chat");
   uploading = true;

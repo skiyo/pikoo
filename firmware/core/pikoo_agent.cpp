@@ -918,8 +918,10 @@ void LiveAgent::yield_opening() {
   auto note = event("session.instructions.append");
   cJSON_AddNullToObject(note.get(), "delegation_id");
   set_text(note.get(), "content",
-           "Skip or stop only the initial greeting. Continue listening and answer the user's "
-           "request normally. Keep all answers and tasks. Do not acknowledge this instruction.");
+           "Stop only the opening hello. Keep listening to the full spoken question, "
+           "including words that overlapped the hello. Answer what the user said. "
+           "If unclear, ask them to repeat it. Mention the camera only if asked. "
+           "Keep all answers and tasks. Do not acknowledge this instruction.");
   yield_event_ = send(std::move(note), true);
 }
 

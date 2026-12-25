@@ -58,6 +58,8 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value
 | 是否尝试招呼 | `greeting_requested`、`greeting_audio_received`、`rtc_optional_errors` | 可选招呼、开场音频和可选控制消息发送失败，仅为本机观测。 |
 | 是否卡顿 | `rtc_max_gap_ms`、`rtc_drop`、`camera_preview_fps`、`audio_queue_errors`、`playback_gaps` | 分别对照本地播放、显示和传输。 |
 | 视频发得慢还是失败 | `rtc_video_slow`、`rtc_video_peak_ms`、`rtc_video_expired`、`rtc_video_errors`、`rtc_video_fault` | 本次启动以来，成功提交耗时超过 40 毫秒的次数、成功提交耗时峰值、过期帧数、视频链路故障次数和最近故障码。按通话前后差值看计数。 |
+| 画面是否及时 | `rtc_frame_peak_ms`、`rtc_frame_late`、`rtc_stale_runs` | 已提交帧的最大帧龄、已提交但帧龄达到 750 毫秒的帧数、连续至少三帧过期的段数。按通话前后差值看计数。 |
+| 为何跳过问候 | `session trace` 中的 `opening_skipped` | 1 检测到人声，2 已有输入，3 任务中，4 通话不可用，5 已有回答，6 持续忙，7 超时，8 入队失败。 |
 | 是否收到关闭回执 | `rtc_started`、`rtc_closed` | 没有回执时远端状态无法确认。 |
 
 请结合[实机证据](stability.zh-CN.md)判断实际质量。

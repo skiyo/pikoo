@@ -82,28 +82,57 @@ struct ConnectionState {
 // The permit also identifies the bounded *pre-input* PCM tail in Playback.
 class Opening {
  public:
+  static constexpr uint64_t DelayMs = 1500;
+  static constexpr uint64_t GraceMs = 1500;
+  enum class Skip { None, Voice, Input, Task, Unavailable, Reply, Busy, Late, Queue };
   void arm(uint32_t call, uint64_t mic_at) {
     permit_ = 0;
     sent_ = pending_ = 0;
+    skipped_ = Skip::None;
+    quiet_at_ = 0;
     waiting_ = true;
     yielded_ = heard_ = false;
-    due_ = mic_at + 3000;
+    due_ = mic_at + DelayMs;
     permit_ = call;
   }
-  void cancel() { permit_ = 0; }
+  void cancel(Skip reason=Skip::None) {
+    auto call=permit_.load();
+    if (call) cancel_for(call,reason);
+  }
+  Skip take_skip() { return skipped_.exchange(Skip::None); }
+  // Only the AFE task touches the run length. A single transient delays the
+  // offer. Once the offer is queued, give an onset priority immediately.
+  void speech(uint32_t call, uint64_t at, unsigned samples, bool voiced) {
+    if (!valid(call)) return;
+    if (voice_call_!=call || at>last_voice_+100 || !voiced) voice_samples_=0;
+    if (!voiced) return;
+    voice_call_=call;
+    last_voice_=at;
+    voice_samples_+=samples;
+    quiet_at_=at+260;
+    if (pending_==call || sent(call) || voice_samples_>=16*120)
+      cancel_for(call,Skip::Voice);
+  }
   bool poll(uint32_t call, uint64_t at, bool busy) {
     if (!waiting_ || !valid(call)) return false;
-    if (busy || at > due_ + 500) { cancel(); return false; }
+    if (at > due_ + GraceMs) {
+      cancel_for(call,busy || at<quiet_at_ ? Skip::Busy : Skip::Late);
+      return false;
+    }
+    if (busy || at<quiet_at_) return false;
     if (at < due_) return false;
     waiting_ = false;
     pending_ = call;
     return true;
   }
   bool claim(uint32_t call, uint64_t now) {
-    if (!valid(call) || pending_.exchange(0) != call ||
-        now < due_ || now > due_ + 500 || !valid(call)) return false;
+    if (!valid(call) || pending_!=call) return false;
+    if (now < due_ || now > due_ + GraceMs || now < quiet_at_) {
+      cancel_for(call, now < quiet_at_ ? Skip::Voice : Skip::Late);
+      return false;
+    }
     sent_ = call;
-    return valid(call);
+    return pending_.exchange(0)==call && valid(call);
   }
   bool valid(uint32_t call) const { return call && call == permit_; }
   bool sent(uint32_t call) const { return call && sent_ == call; }
@@ -121,6 +150,14 @@ class Opening {
     return true;
   }
  private:
+  void cancel_for(uint32_t call,Skip reason) {
+    if (permit_.compare_exchange_strong(call,0) && reason!=Skip::None && !sent(call))
+      skipped_=reason;
+  }
+  std::atomic<Skip> skipped_{Skip::None};
+  std::atomic<uint64_t> quiet_at_{0};
+  uint64_t last_voice_=0;
+  uint32_t voice_call_=0, voice_samples_=0;
   std::atomic<uint32_t> permit_{0}, pending_{0}, sent_{0};
   bool waiting_ = false, yielded_ = false, heard_ = false;
   std::atomic<uint64_t> due_{0};

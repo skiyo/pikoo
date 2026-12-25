@@ -45,7 +45,7 @@ void play_local_pcm(const int16_t *pcm, size_t bytes) {
         ++live_greetings;
         history.greeting(at, true);
       }
-    } else if (!opening.sent(call)) opening.cancel();
+    }
   }
 #endif
   if (!playback.append(live_stream.id, pcm, bytes / 2, prompt_call)) {
@@ -482,7 +482,8 @@ void processing_task(void *) {
     float power = 0;
     for (size_t j = 0; j < samples; j++)
       power += float(r->data[j]) * r->data[j];
-    processed_level = samples ? std::sqrt(power / samples) / 32768.f : 0;
+    const float level = samples ? std::sqrt(power / samples) / 32768.f : 0;
+    processed_level = level;
     const auto epoch = stream_epoch.load();
     if (muted) {
       used = 0;
@@ -493,10 +494,13 @@ void processing_task(void *) {
     if (uploading) {
       if (r->vad_state == VAD_SPEECH && board::microphone_level() > .001f) {
         speech_at = now();
-#if PIKOO_CAMERA_COMPANION
-        opening.cancel();
-#endif
       }
+#if PIKOO_CAMERA_COMPANION
+      // Pair the AFE decision with the energy of that same echo-cancelled
+      // frame, not a later raw capture that may still contain the cue.
+      opening.speech(call_generation.load(),now(),samples,
+                     r->vad_state == VAD_SPEECH && level > .002f);
+#endif
       if (packet_epoch != epoch) {
         used = 0;
         packet_epoch = epoch;

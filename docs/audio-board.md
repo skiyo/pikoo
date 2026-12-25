@@ -8,7 +8,7 @@
 
 ## Start a conversation
 
-Every reset leads to standby. Release all keys. The first K3 hold starts a local view and connects. After the connected tone, speak immediately. If you stay quiet for about three seconds, Pikoo may offer a short hello using the current Live voice. Speech has priority. A quiet call ends with a goodbye after about 20 seconds, even when the scene changes. Manual hangup has no goodbye.
+Every reset leads to standby. Release all keys. The first K3 hold starts a local view and connects. After the connected tone, speak immediately. After about 1.5 seconds of quiet, Pikoo requests a short hello from Live. Network response time affects when you hear it. Speech has priority. A quiet call ends with a goodbye after about 20 seconds, even when the scene changes. Manual hangup has no goodbye.
 
 ## Buttons change with the screen
 

@@ -30,7 +30,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | Dial | 20 s | Wi-Fi, clock and connection share one budget. No second dial on failure. |
 | Live ready | 3 s | Play the local connected tone. A failed cue or capture leaves the mic closed. |
-| Mic ready | About 3 s | Ask the configured Live voice for a single short hello only if the child has stayed silent. |
+| Mic ready | About 1.5 s | Ask the configured Live voice for a single short hello only if the child has stayed silent. |
 | Farewell | 10 s | Release after playback drains or on timeout. |
 
 ### When the room goes quiet
@@ -39,7 +39,7 @@ After speech and work finish, count 20 quiet seconds. With no exchange, count fr
 
 ## State guide
 
-Local speech, user text, a task or output before the greeting can suppress it. The sender checks again before dispatch. When a child interrupts, skip queued opening audio and ask Live to yield. The model still owns the continuing speech stream. A late provider packet can overlap, so verify first syllables and interruptions on hardware. No local recorded greeting or extra voice profile is needed.
+A brief sound in the echo-cancelled input postpones the request for 260 ms. Sustained speech (120 ms), user text, a task or a reply can suppress it. The offer expires three seconds after the mic opens. The sender checks again before dispatch. When a child interrupts, skip queued opening audio and ask Live to yield. The model still owns the continuing speech stream. A late provider packet can overlap, so verify first syllables and interruptions on hardware. No local recorded greeting or extra voice profile is needed.
 
 ## Reconnection and errors
 
