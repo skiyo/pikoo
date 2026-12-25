@@ -60,12 +60,15 @@ def verify(build, board, live_video=None):
 
     if live_video is None:
         live_video = board == 'waveshare-audio-v1.1'
+    ext = build_marker(build, board)['extensions']
+    suffix = '-video' if live_video else ''
+    if (not live_video and board == 'waveshare-audio-v1.1' and 'camera' not in ext
+            and {'audio', 'wake'}.issubset(ext)):
+        suffix = '-voice'
     locked = check_dependencies(
-        yaml.safe_load((ROOT / 'firmware' / 'boards' /
-                        (board + ('-video' if live_video else '') + '.lock')).read_text()),
+        yaml.safe_load((ROOT / 'firmware' / 'boards' / (board + suffix + '.lock')).read_text()),
         yaml.safe_load((build / 'pikoo-dependencies.lock').read_text()))
     files, table = build_files(build, board)
-    ext = build_marker(build, board)['extensions']
     version = json.loads((build/'project_description.json').read_text())['project_version']
     if version != (ROOT/'VERSION').read_text().strip():
         raise ValueError('Expected firmware version from VERSION')
