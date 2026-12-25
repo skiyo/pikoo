@@ -273,6 +273,7 @@ void graphics_task(void *) {
           if (camera_preview && scene.frame_id != preview_frame_at.load()) {
 #if PIKOO_LIVE_VIDEO
             if (uploading && voice_connected && !muted && !voice_exit && rtc_lens==photo.revision &&
+                !AudioPressure{}.defer_frame() &&
                 image && image->wire_order && image->width==224 && image->height==168)
               pikoo::live_media::offer_preview(photo.revision,
                   {reinterpret_cast<const uint8_t *>(image->pixels.get()),75264,448,224,168},image->at);

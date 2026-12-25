@@ -39,7 +39,11 @@ After speech and work finish, count 20 quiet seconds. With no exchange, count fr
 
 ## State guide
 
-A brief sound in the echo-cancelled input postpones the request for 260 ms. Sustained speech (120 ms), user text, a task or a reply can suppress it. The offer expires three seconds after the mic opens. The sender checks again before dispatch. When a child interrupts, skip queued opening audio and ask Live to yield. The model still owns the continuing speech stream. A late provider packet can overlap, so verify first syllables and interruptions on hardware. No local recorded greeting or extra voice profile is needed.
+A brief sound in the echo-cancelled input postpones the request for 260 ms. Sustained speech (120 ms), user text, a task or a reply can suppress it. The offer expires three seconds after the mic opens. The sender checks again before dispatch.
+
+On a K3 WebRTC call, speaking before the hello request takes the normal direct path. Once the sender issues the request it keeps a 200 ms lead-in in PSRAM. If a child interrupts, Pikoo silences the unplayed hello and asks Live to yield. The sender waits up to 3.2 seconds for the first audible hello packet. If one arrives in time, the overlap protection runs for 1.6 seconds from that packet. The buffer holds up to 76 packets of 40 ms each. A full buffer starts draining immediately, limiting the added backlog to 3 seconds.
+
+This can delay the first answer. Audio continues at its normal cadence, using silence while waiting. The sender catches up during sustained quiet, preserves speech marked by the audio front end, and discards pending audio on hangup or a change of microphone stream. Nothing is replayed, saved to disk or sent to an additional service. Test recognition separately from local audio delivery.
 
 ## Reconnection and errors
 

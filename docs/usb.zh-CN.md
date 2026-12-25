@@ -53,6 +53,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value
 |---|---|---|
 | 仅在本机取景吗 | `camera_preview`、`camera_display_frames`、`display_visible` | 看增量。显示不等于共享。 |
 | 真实声音在发送吗 | `microphone_mode`、`uploading`、`uploaded_samples`、`rtc_mic`、`rtc_silence` | 区分采集包与合成静音包。 |
+| 开场插话积压了多久 | `rtc_opening_pending_ms`、`rtc_opening_peak_ms` | 仅统计这次 WebRTC 开场暂存的麦克风音频时长和峰值。恢复实时传输或挂断后，当前值应归零。网络传输和模型处理另计。 |
 | 本轮画面是否提交 | `rtc_permitted`、`rtc_sharing`、`rtc_frames` | 分别表示授权、首帧提交和计数。没有模型理解回执。 |
 | 通话是否空闲 | `live_quiet_ms`、`live_idle_blockers` | 位 1、2、4 对应可听回答、任务和近期输入。 |
 | 是否尝试招呼 | `greeting_requested`、`greeting_audio_received`、`rtc_optional_errors` | 可选招呼、开场音频和可选控制消息发送失败，仅为本机观测。 |

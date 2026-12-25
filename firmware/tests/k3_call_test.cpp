@@ -2,8 +2,10 @@
 // Real session, viewfinder and Live policies. The clock, hardware, transport
 // and queues below are in-memory fixtures with no access to real devices.
 #include "camera_companion.hpp"
+#include "opening_audio.hpp"
 #include "pikoo_agent.hpp"
 #include "pikoo_live_media.hpp"
+#include <algorithm>
 #include <cassert>
 #include <iostream>
 #include <mutex>
@@ -29,7 +31,6 @@ unsigned heap_caps_get_largest_free_block(unsigned caps) {
 }
 unsigned upload_queue;
 unsigned uxQueueMessagesWaiting(unsigned n) { return n; }
-struct { unsigned rx_pending=0; int video_fault=-7; } stats;
 struct { void note(uint64_t,const char*,int=0) {} } history;
 struct { bool pending() const {return false;} } panel_recovery;
 void signal_display() {}
@@ -55,6 +56,7 @@ using RoundPhase=pikoo::camera_companion::Phase;
 pikoo::camera_companion::Policy round_policy;
 }
 namespace pikoo::live_media {
+struct { unsigned rx_pending=0; int video_fault=-7; } stats;
 unsigned allowed=0,last_sent=0,congested=0;
 void allow_preview(unsigned generation) {allowed=generation; last_sent=congested=0;}
 }
@@ -121,18 +123,34 @@ void calls() {
     last_sent=allowed;
     step(1100);
     assert(video_sharing());
-    upload_queue=5;
-    step(1200);
+    const auto lens=allowed;
+    upload_queue=4;
+    step(1110);
+    step(1510);
+    assert(AudioPressure{}.defer_frame() && allowed==lens && camera_active);
+    upload_queue=1;
+    step(1520);
+    assert(!AudioPressure{}.defer_frame() && allowed==lens && video_sharing());
+    upload_queue=n%4==0 ? 4 : n%4==1 ? 5 : n%4==2 ? 8 : 0;
+    stats.rx_pending=n%4==3 ? 8 : 0;
+    const auto cutoff=upload_queue==8 ? 0 : upload_queue==4 ? 750 : 200;
+    if (cutoff) {
+      step(2500-cutoff);
+      step(2499);
+      assert(AudioPressure{}.defer_frame() && allowed==lens && camera_active);
+    }
+    step(2500);
     assert(!allowed && !camera_active && share.state()==Share::State::Suspended);
     upload_queue=0;
-    step(1300);
-    step(6299);
+    stats.rx_pending=0;
+    step(2600);
+    step(7599);
     assert(!camera_active);
-    step(6300);
-    step(6400);
+    step(7600);
+    step(7700);
     assert(allowed);
     congested=allowed;
-    step(6500);
+    step(7800);
     step(12000);
     step(18000);
     assert(!camera_active && !allowed && voice_connected && uploading);
@@ -259,7 +277,77 @@ void protocol() {
   accept=false;
   assert(!agent.announce(false,false,true));
 }
+// Feed the production sender's 40 ms tick, including the gap between an
+// acoustic onset and an AFE decision. Check every sample, not just the count.
+void opening_audio() {
+  using Audio=pikoo::live_media::OpeningAudio;
+  static Audio ring;
+  int16_t in[Audio::Samples]{}, out[Audio::Samples]{};
+  constexpr unsigned period=Audio::PeriodMs;
+  static_assert(sizeof(Audio)<100*1024);
+  // A late hello used to lose most of its protection to the connection's
+  // no-reply deadline. Check both the late and missing-reply cases.
+  const uint64_t deadline=1000+Audio::TimeoutMs;
+  for (const auto reply:{deadline-1, uint64_t{0}}) {
+    ring.start(27,1000);
+    const uint64_t release=reply ? reply+Audio::ReplyMs : deadline;
+    in[0]=1234;
+    assert(!ring.next(27,deadline-200,0,true,true,in,out));
+    assert(!ring.next(27,release-1,reply,true,false,nullptr,out));
+    assert(ring.next(27,release,reply,true,false,nullptr,out));
+    assert(out[0]==1234 && !ring.pending());
+  }
+  // A continuous word stream must still advance even if the peer disappears.
+  ring.start(28,1000);
+  for (unsigned i=1;i<=Audio::Capacity;++i) {
+    in[0]=int16_t(i);
+    assert(ring.next(28,1000+i*period,0,true,true,in,out)==(i==Audio::Capacity));
+  }
+  assert(out[0]==1 && !ring.waiting() && ring.pending()==Audio::Capacity-1);
+  ring.clear();
+  for (unsigned id=1;id<=500;++id) {
+    const uint64_t t0=uint64_t(id)*100000000;
+    const unsigned start=id%66;
+    const unsigned duration=12+id%84;
+    const uint64_t reply=id%3==0 ? 0 : t0+(14+id%26)*period;
+    // A normal call before the optional greeting has no added delay.
+    in[0]=777;
+    assert(ring.next(id,t0-1,0,false,true,in,out) && out[0]==777);
+    ring.start(id,t0);
+    unsigned heard=0, last=0;
+    for (unsigned i=0;i<350;++i) {
+      const uint64_t at=t0+i*period;
+      const bool speech=i>=start && i<start+duration;
+      const bool vad=speech && i>=start+3;
+      // AFE may flag near-inaudible speech even under the silence threshold.
+      const int16_t value=!speech ? 0 : (i==start+5 ? 11 : int(512+i-start));
+      std::fill_n(in,Audio::Samples,value);
+      const bool ready=ring.next(id,at,reply && at>=reply ? reply : 0,
+                                 i>=start+3,vad,in,out);
+      assert(ring.pending()<Audio::Capacity);
+      if (at>=t0+Audio::TimeoutMs || (reply && at>=reply+Audio::ReplyMs))
+        assert(!ring.waiting());
+      if (!ready || !out[0]) continue;
+      assert(!ring.waiting());
+      if (heard) assert(i==last+1);
+      const int expected=heard==5 ? 11 : 512+int(heard);
+      for (auto v:out) assert(v==expected);
+      ++heard;
+      last=i;
+    }
+    assert(heard==duration && !ring.pending());
+    // The microphone can disappear before the reply or the next sender tick.
+    ring.start(id,t0);
+    in[0]=501;
+    assert(!ring.next(id,t0,0,true,true,in,out));
+    assert(!ring.next(id,t0+period,0,true,false,nullptr,out));
+    assert(!ring.next(id+1,t0+period*2,0,false,false,nullptr,out));
+    assert(!ring.pending() && !ring.waiting());
+  }
+}
+
 int main() {
+  opening_audio();
   fixture::calls();
   fixture::low_memory();
   fixture::openings();

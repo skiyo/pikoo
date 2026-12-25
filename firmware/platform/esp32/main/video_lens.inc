@@ -48,6 +48,11 @@ struct LensLoad {
     if (next!=level) {
       pikoo::camera::ease_preview(next!=0);
       // Routine preview easing can otherwise evict the entire call opening.
+      if (next==2) {
+        const unsigned cores=(at-cpu.last[0]>=3500 ? 1u : 0u) |
+                             (at-cpu.last[1]>=3500 ? 2u : 0u);
+        history.note(at,"rtc_idle_missed",cores);
+      }
       if (next==2 || level==2) history.note(at,"rtc_load",next);
       level=next;
     }
@@ -56,6 +61,21 @@ struct LensLoad {
 } lens_load;
 uint32_t lens_session=0, announced_lens=0;
 uint64_t preview_since=0, pressure_since=0;
+// An AFE burst or a late RTP tick can temporarily queue several packets.
+// Stop taking new encoder work and sending video immediately. Give audio
+// a bounded period to catch up before stopping the sensor and losing consent.
+struct AudioPressure {
+  unsigned mic=uxQueueMessagesWaiting(upload_queue);
+  unsigned speaker=pikoo::live_media::stats.rx_pending;
+  bool defer_frame() const { return mic>=3 || speaker>=4; }
+  bool queued() const { return mic>=3 || speaker>=8; }
+  bool severe() const { return mic>=8 || speaker>=16; }
+  bool sustained(uint64_t at) const {
+    if (!pressure_since) return false;
+    const unsigned limit_ms=mic>=5 || speaker>=8 ? 200 : 750;
+    return at>=pressure_since+limit_ms;
+  }
+};
 void release_video() {
   rtc_lens=0;
   pressure_since=0;
@@ -110,9 +130,9 @@ void lens_tick(uint64_t at) {
                       rtc_enabled && round_policy.phase()==RoundPhase::Chat &&
                       preview_ready(at) && at>=preview_since && preview_frame_at>=preview_since &&
                       board::lcd147::screen_visible();
-  const unsigned depth=uxQueueMessagesWaiting(upload_queue);
-  const bool budget=load<2 && lens_load.memory_ready(at,entering) && depth<5;
-  const bool healthy=budget && stats.rx_pending<8 && depth<3;
+  const AudioPressure audio;
+  const bool budget=load<2 && lens_load.memory_ready(at,entering);
+  const bool healthy=budget && !audio.queued();
   if (share.state()==S::Suspended) {
     if (share.recover(lens_session,at,load==0 && healthy && voice_connected && photo_screen_ready())) {
       open_viewfinder(at);
@@ -132,14 +152,22 @@ void lens_tick(uint64_t at) {
   }
   const auto p=share.permit();
   if (!voice_connected || !rtc_enabled || round_policy.phase()!=RoundPhase::Chat || !uploading) return;
+  if (healthy) pressure_since=0;
+  else if (!pressure_since) pressure_since=at;
+  const bool overloaded=!budget || audio.severe() || audio.sustained(at);
+  if (overloaded && budget) {
+    history.note(at,"rtc_mic_queue",audio.mic);
+    history.note(at,"rtc_speaker_queue",audio.speaker);
+  }
   if (entering) {
-    if (!budget) {
+    if (overloaded) {
       share.overload(p);
       release_video();
       reset_photo();
       history.note(at,"rtc_voice_only");
       return;
     }
+    if (audio.defer_frame()) return;
     if (!share.ready(p)) return;
     preview_since=at;
     const auto rev=photo_snapshot().revision;
@@ -161,11 +189,10 @@ void lens_tick(uint64_t at) {
   }
   const auto frame=preview_frame_at.load();
   if (frame>preview_since) preview_since=frame;
-  if (healthy) pressure_since=0;
-  else if (!pressure_since) pressure_since=at;
-  if (!budget || (pressure_since && at>=pressure_since+200) || (ticket && congested==ticket) ||
+  if (overloaded || (ticket && congested==ticket) ||
       at>preview_since+1800) {
-    const int cause=load==2 ? -3 : !healthy ? int(lens_load.remaining) :
+    const int cause=load==2 ? -3 : !budget ? int(lens_load.remaining) :
+                    overloaded ? (audio.mic>=3 ? -8 : -9) :
                     ticket && congested==ticket ? int(stats.video_fault) : -2;
     share.overload(p);
     release_video();

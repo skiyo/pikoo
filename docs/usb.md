@@ -53,6 +53,7 @@ The event value is a local view revision. It does not identify a stored photo. A
 |---|---|---|
 | Is the preview local? | `camera_preview`, `camera_display_frames`, `display_visible` | Check deltas. Rendering does not imply sharing. |
 | Is audio leaving? | `microphone_mode`, `uploading`, `uploaded_samples`, `rtc_mic`, `rtc_silence` | Distinguish captured packets from synthesized silence. |
+| Is the opening still buffered? | `rtc_opening_pending_ms`, `rtc_opening_peak_ms` | Current and peak duration of mic audio held for this WebRTC hello. Pending returns to zero on catch-up or hangup. Network and model latency are separate. |
 | Did this view reach the sender? | `rtc_permitted`, `rtc_sharing`, `rtc_frames` | Permission, first submitted frame and count are separate. No model acknowledgement is implied. |
 | Is the call quiet? | `live_quiet_ms`, `live_idle_blockers` | Bits 1, 2 and 4 mean audible response, work and recent input. |
 | Was an opening attempted? | `greeting_requested`, `greeting_audio_received`, `rtc_optional_errors` | Optional opening, observed early audio and rejected optional control sends. These are local observations. |

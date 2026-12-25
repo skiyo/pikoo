@@ -31,7 +31,7 @@ camera_preview_latency_ms camera_decode_us camera_preview_fps
 rtc rtc_mic rtc_silence rtc_optional_errors rtc_permitted rtc_sharing rtc_tx rtc_rx rtc_rx_full rtc_rx_pending rtc_rx_peak
 rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_drop rtc_encode_us rtc_started rtc_closed
 rtc_video_slow rtc_video_peak_ms rtc_video_expired rtc_video_errors rtc_video_fault
-rtc_frame_peak_ms rtc_frame_late rtc_stale_runs
+rtc_frame_peak_ms rtc_frame_late rtc_stale_runs rtc_opening_pending_ms rtc_opening_peak_ms
 http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
 audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
@@ -98,6 +98,20 @@ def watch(args):
             raise SystemExit("No device evidence collected.")
 
 
+def opening_progress(previous, row, up):
+    """Prove capture AND RTP progress during a K3 hello. Silence alone fails."""
+    fields = ("rtc_opening_pending_ms", "rtc_tx", "rtc_silence")
+    if row.get("greeting_requested") is not True or not all(
+            type(sample.get(k)) is int and sample[k] >= 0
+            for k in fields for sample in (previous, row)):
+        return False
+    held, packets, silence = (row[k] - previous[k] for k in fields)
+    # Up to one media tick of sampling skew at each end plus one AFE frame.
+    return (0 < held <= 3000 and row[fields[0]] <= 3000 and held % 40 == 0
+            and abs(held - up) <= 120 and packets > 0 and silence > 0
+            and abs(packets - silence) <= 1 and abs(packets * 40 - up) <= 120)
+
+
 def camera_audit(first, rows, mode):
     """Use a continuous call segment. Opening the camera alone no longer authorizes a call."""
     stable = ("boot_id", "session_id", "live_attempts", "ringback_bursts", "connected_cues",
@@ -126,7 +140,9 @@ def camera_audit(first, rows, mode):
                 problems.add("sampling_gap")
             else:
                 rates.append(frames * 1000 / up)
-            if frames <= 0 or voice <= 0 or remote < 0:
+            holding = (voice == 0 and row["uptime_ms"] - first["uptime_ms"] <= 7000
+                       and opening_progress(previous, row, up))
+            if frames <= 0 or (voice <= 0 and not holding) or remote < 0:
                 problems.add("audio_or_video_stalled")
             # Even with the freshness indicator, verify frame progress. A live
             # LCD and one initial frame cannot establish uplink continuity.

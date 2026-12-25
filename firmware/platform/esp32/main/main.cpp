@@ -8,6 +8,7 @@
 #if PIKOO_LIVE_VIDEO
 #include "live_media_check.hpp"
 #include "live_call.hpp"
+#include "opening_audio.hpp"
 #include "esp_freertos_hooks.h"
 #endif
 #if PIKOO_HAS_VOLUME
@@ -192,7 +193,11 @@ std::atomic<bool> voice_connected{false};
 std::mutex play_mutex, in_mutex, tx_mutex, tx_io_mutex;
 std::deque<std::string> incoming;
 #if PIKOO_LIVE_VIDEO
-std::deque<std::vector<int16_t>> rtc_audio;
+struct ReceivedAudio {
+  std::vector<int16_t> pcm;
+  uint32_t opening;
+};
+std::deque<ReceivedAudio> rtc_audio;
 std::atomic<bool> rtc_enabled{false};
 bool video_requested=false;
 std::atomic<bool> lens_toggle{false};
@@ -436,7 +441,10 @@ constexpr unsigned upload_slots = 80;
 static_assert(4 * ((upload_samples * 2 + 2) / 3) + 512 < 4096);
 struct Upload {
   uint32_t epoch;
-  int count;
+  uint16_t count;
+#if PIKOO_LIVE_VIDEO
+  bool speech;
+#endif
   int16_t pcm[upload_samples];
 };
 QueueHandle_t upload_queue;
@@ -972,13 +980,21 @@ extern "C" void app_main() {
   if (agent_ready) {
     // Backend only performs HTTP and posts results. Flash
     // commits remain on internal stacks in the session and storage tasks.
+#if PIKOO_LIVE_VIDEO
+    // A runnable HTTPS worker on the media core must share time with IDLE1.
+    // Even below all audio tasks it can otherwise prevent the idle pulse for
+    // an entire handshake, tripping the lens and then the task watchdog.
+    constexpr auto http_priority=tskIDLE_PRIORITY;
+#else
+    constexpr auto http_priority=3;
+#endif
 #if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
     const auto backend_started = xTaskCreatePinnedToCoreWithCaps(
-        backend_task, "backend", 12288, nullptr, 3, &backend_handle, 1,
+        backend_task, "backend", 12288, nullptr, http_priority, &backend_handle, 1,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
     const auto backend_started = xTaskCreatePinnedToCore(
-        backend_task, "backend", 12288, nullptr, 3, &backend_handle, 1);
+        backend_task, "backend", 12288, nullptr, http_priority, &backend_handle, 1);
 #endif
     if (backend_started != pdPASS) {
       backend_handle = nullptr;

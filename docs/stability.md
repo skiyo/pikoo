@@ -51,6 +51,14 @@ Include a finely textured background and change both shape and color several tim
 
 The video encoder uses a private 224 × 168 RGB565 copy, a 128 × 96 I420 input and a 32 KiB output buffer (126,464 bytes total). Audio-only sessions skip these three allocations. The encoder, network stack and camera buffers have additional costs. Inject a failure at each allocation in the host tests. Check that earlier blocks are released and that an independent microphone session can continue.
 
+### Checking an interruption
+
+Keep the camera active. Ask two questions that differ only in the first word, once during the hello and once after it. Compare the input transcript and answer independently. Check that `rtc_opening_pending_ms` returns to zero during a quiet pause. Hang up during the hold and verify a new call receives no previous speech. Compare `supply_gaps`, `local_gaps` and `i2s_errors` before and after each call.
+
+If video pauses, check `session trace`. A value of `-3` for `rtc_pressure` indicates scheduling pressure. The preceding `rtc_idle_missed` value identifies the missing idle pulses (1 for core 0, 2 for core 1, 3 for both, 0 if a hook could not be installed). Test with simultaneous background HTTPS traffic. The video build schedules that worker at idle priority on core 1.
+
+Audio queues take precedence. Three queued microphone packets or four pending speaker packets defer new video encoding and submission immediately. A brief backlog can drain with the viewfinder still running. Three or four microphone packets persisting for 750 ms, or five microphone packets or eight speaker packets after 200 ms of pressure, trigger voice-only mode. At eight microphone packets or sixteen speaker packets the fallback is immediate. Check `rtc_mic_queue`, `rtc_speaker_queue` and `rtc_pressure` (−8 for uplink, −9 for downlink). Verify that `rtc_tx` and `rtc_silence` advance while opening audio accumulates. Silence alone does not establish microphone progress.
+
 ## Power acceptance
 
 Run `button check` before enabling services. Test 100 holds per key, boot while held, simultaneous keys and missed samples. Exercise 500 standby transitions. Check backlight sleep both with and without USB and measure battery current externally.

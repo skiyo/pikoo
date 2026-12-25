@@ -168,6 +168,8 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(),"rtc_frame_peak_ms",metrics.frame_peak_ms);
   cJSON_AddNumberToObject(status.get(),"rtc_frame_late",metrics.late);
   cJSON_AddNumberToObject(status.get(),"rtc_stale_runs",metrics.stale_runs);
+  cJSON_AddNumberToObject(status.get(),"rtc_opening_pending_ms",metrics.opening_pending_ms);
+  cJSON_AddNumberToObject(status.get(),"rtc_opening_peak_ms",metrics.opening_peak_ms);
   cJSON_AddNumberToObject(status.get(),"rtc_video_errors",metrics.video_errors);
   cJSON_AddNumberToObject(status.get(),"rtc_video_fault",metrics.video_fault);
   cJSON_AddNumberToObject(status.get(),"rtc_started",metrics.opened);

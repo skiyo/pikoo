@@ -454,15 +454,17 @@ void session_task(void *) {
         });
 #if PIKOO_LIVE_VIDEO
     for (int i=0;i<6 && rtc_enabled && session.ready && !net_down;++i) {
-      std::vector<int16_t> pcm;
+      ReceivedAudio packet;
       {
         std::lock_guard<std::mutex> lock(in_mutex);
         if (rtc_audio.empty()) break;
-        pcm=std::move(rtc_audio.front());
+        packet=std::move(rtc_audio.front());
         rtc_audio.pop_front();
         pikoo::live_media::stats.rx_pending=rtc_audio.size();
       }
-      play_local_pcm(pcm.data(),pcm.size()*2);
+      if (packet.opening && !opening.valid(packet.opening))
+        std::fill(packet.pcm.begin(),packet.pcm.end(),0);
+      play_local_pcm(packet.pcm.data(),packet.pcm.size()*2,packet.opening);
     }
 #endif
     if (playback_activity.consume()) session.last_activity = now();

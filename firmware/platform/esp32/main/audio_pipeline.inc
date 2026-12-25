@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Decode output, play prompts and isolate standby wake processing from Live input.
 
-void play_local_pcm(const int16_t *pcm, size_t bytes) {
+void play_local_pcm(const int16_t *pcm, size_t bytes, uint32_t received_opening=0) {
 #if PIKOO_CAMERA_COMPANION
   const bool early = round_policy.phase() == RoundPhase::Connected;
 #endif
@@ -35,7 +35,7 @@ void play_local_pcm(const int16_t *pcm, size_t bytes) {
     return;
   }
 #endif
-  uint32_t prompt_call = 0;
+  uint32_t prompt_call = voiced ? received_opening : 0;
 #if PIKOO_CAMERA_COMPANION
   if (voiced) {
     const auto call = call_generation.load();
@@ -280,8 +280,18 @@ void play_round_prompt(uint32_t request) {
         // or invalidate a delegation because the child spoke first.
         if (chunk.opening && !opening.valid(chunk.opening)) {
           converter.reset();
-          last_block = 0;
-          break;
+#if PIKOO_LIVE_VIDEO
+          // Keep the continuous RTP clock and the normal DAC prefill.
+          // Only the unplayed suffix of this greeting becomes silence.
+          if (rtc_enabled) {
+            std::fill(chunk.pcm.begin()+pos,chunk.pcm.end(),0);
+            chunk.opening=0;
+          } else
+#endif
+          {
+            last_block = 0;
+            break;
+          }
         }
 #endif
         auto entered = esp_timer_get_time();
@@ -417,6 +427,9 @@ void processing_task(void *) {
   std::vector<int16_t> packet(upload_samples);
   size_t used = 0;
   uint32_t packet_epoch = 0;
+#if PIKOO_LIVE_VIDEO
+  bool packet_speech = false;
+#endif
   const auto process_wake = [&](uint32_t epoch) {
     const bool listening = wake_queue && local_wake_capture();
     if (listening) {
@@ -508,6 +521,11 @@ void processing_task(void *) {
       size_t pos = 0;
       while (pos < samples) {
         size_t n = std::min<size_t>(upload_samples - used, samples - pos);
+#if PIKOO_LIVE_VIDEO
+        // A packet can straddle several AFE frames. Even a quiet consonant
+        // marked by just one of them must survive pause compaction.
+        packet_speech = (used && packet_speech) || r->vad_state == VAD_SPEECH;
+#endif
         memcpy(packet.data() + used, r->data + pos, n * 2);
         used += n;
         pos += n;
@@ -515,6 +533,9 @@ void processing_task(void *) {
           Upload u{};
           u.epoch = epoch;
           u.count = upload_samples;
+#if PIKOO_LIVE_VIDEO
+          u.speech = packet_speech;
+#endif
           memcpy(u.pcm, packet.data(), upload_samples * sizeof(int16_t));
           used = 0;
           if (!xQueueSend(upload_queue, &u, 0))

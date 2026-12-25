@@ -41,6 +41,14 @@ class Stability(unittest.TestCase):
                 for t in range(0,61,2)]
         result = audit(rows, "camera-chat")
         self.assertTrue(result["passed"], result)
+        held = [dict(r, rtc_tx=i*50, rtc_silence=min(i,1)*50,
+                     greeting_requested=True, rtc_opening_pending_ms=2000 if i==1 else 0,
+                     uploaded_samples=max(0,i-1)*32000) for i,r in enumerate(rows)]
+        self.assertTrue(audit(held, "camera-chat")["passed"])
+        for change in (dict(rtc_tx=0), dict(rtc_silence=0), dict(greeting_requested=False),
+                       dict(rtc_opening_pending_ms=40), dict(rtc_opening_pending_ms=3200)):
+            stall = [held[0], dict(held[1], **change), *held[2:]]
+            self.assertIn("audio_or_video_stalled", audit(stall, "camera-chat")["errors"])
         self.assertEqual(result["median_fps"], 15)
         self.assertFalse(audit(rows[:-1], "camera-chat")["passed"])
         for change in (dict(wake_source="K1"), dict(boot_id=2), dict(live_attempts=2),

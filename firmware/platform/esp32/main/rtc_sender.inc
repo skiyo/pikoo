@@ -11,16 +11,25 @@ bool rtc_allowed(uint32_t id,uint32_t epoch) {
   return rtc_valid(id) && uploading && voice_connected && stream_epoch==epoch;
 }
 bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
-  if (!rtc_valid(id) || !uploading || lens_toggle || pikoo::live_media::stats.rx_pending>=4 ||
+  if (!rtc_valid(id) || !uploading || lens_toggle || AudioPressure{}.defer_frame() ||
       !voice_connected || !camera_preview ||
       !display_ready || !module_seen || !camera_enabled || screen_sleep ||
-      !board::lcd147::screen_visible() || uxQueueMessagesWaiting(upload_queue)>2) return false;
+      !board::lcd147::screen_visible()) return false;
   return pikoo::live_media::publish_preview(handle,pts,rtc_lens.load(),rtc_lens);
 }
 void run_call(ControlMessage first) {
   using namespace pikoo::live_media;
   // Single sender, like the upload queue. Never a DMA or ISR buffer.
   static EXT_RAM_BSS_ATTR Upload microphone{};
+  static EXT_RAM_BSS_ATTR OpeningAudio lead{};
+  static_assert(upload_samples==OpeningAudio::Samples);
+  static std::atomic<uint64_t> hello_at{};
+  static std::atomic<bool> guarding{};
+  hello_at=0;
+  guarding=false;
+  lead.clear();
+  stats.opening_peak_ms=0;
+  stats.opening_pending_ms=0;
   Call call{
       agent_config.audio_rate,first.connection,rtc_valid,
       [](uint32_t id,std::string message) {
@@ -36,8 +45,16 @@ void run_call(ControlMessage first) {
         std::lock_guard<std::mutex> lock(in_mutex);
         if (!rtc_valid(id)) return true;
         health.live_rx.beat(now());
+        uint32_t prompt=0;
+        if (guarding) {
+          if (!hello_at && std::any_of(data,data+n,[](int16_t x){return x>100 || x< -100;}))
+            hello_at=now();
+          // Tag at ingress. AFE may revoke the permit before Session drains
+          // this packet. Keep the packet's duration even in that case.
+          prompt=call_generation.load();
+        }
         if (rtc_audio.size()>=48 || n>1920) return false;
-        rtc_audio.emplace_back(data,data+n);
+        rtc_audio.push_back({std::vector<int16_t>(data,data+n),prompt});
         stats.rx_pending=rtc_audio.size();
         if (rtc_audio.size()>stats.rx_peak) stats.rx_peak=rtc_audio.size();
         signal_session();
@@ -52,6 +69,9 @@ void run_call(ControlMessage first) {
         optional=next.optional;
         if (next.greeting) {
           if (!uploading || !opening.claim(call_generation, now())) return false;
+          hello_at=0;
+          lead.start(stream_epoch.load(),now());
+          guarding=true;
           history.greeting(now(), false);
         }
         out=std::move(next.json);
@@ -59,19 +79,34 @@ void run_call(ControlMessage first) {
       },
       [](uint32_t id,int16_t *out)->uint32_t {
         health.sender.beat(now());
-        if (!rtc_valid(id) || !uploading) return 0;
-        if (xQueueReceive(upload_queue,&microphone,0)!=pdTRUE) return 0;
-        if (microphone.count!=640 || !rtc_allowed(id,microphone.epoch)) {
+        const auto epoch=stream_epoch.load();
+        if (!rtc_allowed(id,epoch)) {
+          guarding=false;
+          lead.clear();
+          stats.opening_pending_ms=0;
           return 0;
         }
-        memcpy(out,microphone.pcm,1280);
-        return microphone.epoch;
+        const bool have=xQueueReceive(upload_queue,&microphone,0)==pdTRUE &&
+                        microphone.count==upload_samples && microphone.epoch==epoch;
+        const bool ready=lead.next(epoch,now(),hello_at.load(),!opening.valid(call_generation.load()),
+                                   have && microphone.speech,have ? microphone.pcm : nullptr,out);
+        guarding=lead.waiting();
+        const unsigned buffered=lead.pending()*OpeningAudio::PeriodMs;
+        if (buffered!=stats.opening_pending_ms) {
+          stats.opening_pending_ms=buffered;
+          if (buffered>stats.opening_peak_ms) stats.opening_peak_ms=buffered;
+        }
+        return ready && rtc_allowed(id,epoch) ? epoch : 0;
       },
       rtc_allowed,[](unsigned samples){ ++upload_count; uploaded_samples+=samples; },rtc_frame
   };
   health.sender.park();
   const auto result=pikoo::live_media::connect(agent_config,std::move(first.json),call);
   health.sender.beat(now());
+  guarding=false;
+  stats.opening_pending_ms=0;
+  lead.clear();
+  mbedtls_platform_zeroize(&lead,sizeof(lead));
   mbedtls_platform_zeroize(&microphone,sizeof(microphone));
   if (rtc_valid(call.id)) {
     history.finish(now(),result);
