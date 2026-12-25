@@ -303,14 +303,23 @@ int main() {
   raster(128,96);
   {
     std::vector<uint8_t> copy(224*168*2);
-    for (unsigned i=0;i<copy.size();++i) copy[i]=uint8_t(i*31);
+    for (unsigned i=0;i<copy.size();++i) copy[i]=uint8_t((i*2654435761u)>>24);
     const auto original=copy;
     assert(!reduce_for_call(nullptr,copy.size()));
     assert(!reduce_for_call(copy.data(),copy.size()-1));
     assert(reduce_for_call(copy.data(),copy.size()));
     for (unsigned y=0;y<96;++y) for (unsigned x=0;x<128;++x) {
-      const auto src=(unsigned((y+0.5)*168/96)*224+unsigned((x+0.5)*224/128))*2;
-      for (unsigned b:{0,1}) assert(copy[(128*y+x)*2+b]==original[src+b]);
+      const auto src=(unsigned((y+0.5)*168/96-0.5)*224+unsigned((x+0.5)*224/128-0.5))*2;
+      unsigned r=0,g=0,b=0;
+      for (unsigned i:{0,2,448,450}) {
+        unsigned c=256*original[src+i]+original[src+i+1];
+        r+=c>>11;
+        g+=(c>>5)&63;
+        b+=c&31;
+      }
+      const unsigned dest=2*(128*y+x);
+      const unsigned expected=((r+2)/4<<11)|((g+2)/4<<5)|((b+2)/4);
+      assert(256u*copy[dest]+copy[dest+1]==expected);
     }
     for (unsigned i=128*96*2;i<copy.size();++i) assert(copy[i]==original[i]);
   }

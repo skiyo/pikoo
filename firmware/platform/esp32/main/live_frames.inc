@@ -5,25 +5,50 @@ std::atomic<uint32_t> last_sent{}, congested{};
 std::atomic<unsigned> fps{1};
 namespace {
 enum class Slot { Empty, Filling, Encode, Encoding, Ready, Sending };
+enum class VideoFault { Unavailable=-4, Encode=-5, Expired=-6, Transport=-7 };
+void fail_video(uint32_t ticket,VideoFault reason) {
+  if (!ticket) return;
+  ++stats.video_errors;
+  stats.video_fault=int(reason);
+  congested=ticket;
+}
 struct Encoder {
   std::atomic<Slot> slot{Slot::Empty};
-  uint32_t ticket=0, stamp=0;
-  unsigned expires=0;
+  uint32_t ticket=0, stamp=0, offered_at=0;
+  unsigned expires=0, cooldown=0;
   Media codec;
+
+  // The slot transfers ownership of the pacing state along with the image.
+  // Back off only the remote samples. The viewfinder has its own clock.
+  void back_off() { cooldown=2; }
+  void expired() {
+    ++stats.expired;
+    back_off();
+    if (++expires==3) fail_video(ticket,VideoFault::Expired);
+  }
+  void delivered(unsigned elapsed) {
+    expires=0;
+    if (elapsed>stats.send_peak_ms) stats.send_peak_ms=elapsed;
+    if (elapsed>40) {
+      ++stats.slow;
+      back_off();
+    } else if (cooldown) --cooldown;
+  }
 };
 std::mutex encoder_lock;
-std::atomic<uint32_t> allowed{}, due{};
+std::atomic<uint32_t> allowed{};
 Encoder *encoder=nullptr;  // non-owning. Owned by encoder_task.
 TaskHandle_t encoder_handle=nullptr;
 
-void encoder_task(void *) {
+void run_encoder() {
+  if (!allowed) return;
   auto mem=heap_caps_malloc(sizeof(Encoder),external);
   auto enc=mem ? new(mem) Encoder : nullptr;
   bool running=enc && enc->codec.start_video(128,96);
   {
     std::lock_guard<std::mutex> lock(encoder_lock);
     if (running) encoder=enc;
-    else congested=allowed.load();
+    else fail_video(allowed.load(),VideoFault::Unavailable);
   }
   while (running) {
     ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(250));
@@ -42,7 +67,10 @@ void encoder_task(void *) {
                     enc->codec.compress_image(enc->stamp);
     stats.encode_us=uint32_t(esp_timer_get_time()-t);
     if (!good || allowed!=enc->ticket || uint32_t(ms()-enc->stamp)>=750) {
-      if (allowed==enc->ticket && (!good || ++enc->expires>=3)) congested=enc->ticket;
+      if (allowed==enc->ticket) {
+        if (!good) fail_video(enc->ticket,VideoFault::Encode);
+        else enc->expired();
+      }
       ++stats.dropped;
       s=Slot::Empty;
     } else s=Slot::Ready;
@@ -52,10 +80,16 @@ void encoder_task(void *) {
     mbedtls_platform_zeroize(enc,sizeof(Encoder));
     heap_caps_free(enc);
   }
-  {
+}
+void encoder_task(void *) {
+  for (;;) {
+    run_encoder();
     std::lock_guard<std::mutex> lock(encoder_lock);
+    // K2 may have granted a fresh lens while the previous codec was being
+    // destroyed. Reuse this worker instead of failing the new generation.
+    if (allowed && congested!=allowed) continue;
     encoder_handle=nullptr;
-    if (allowed && running) congested=allowed.load();
+    break;
   }
   vTaskDeleteWithCaps(nullptr);
 }
@@ -64,7 +98,6 @@ void allow_preview(uint32_t ticket) {
   std::lock_guard<std::mutex> lock(encoder_lock);
   allowed=ticket;
   last_sent=0;
-  due=0;
   if (!ticket) {
     if (encoder_handle) xTaskNotifyGive(encoder_handle);
     return;
@@ -75,25 +108,33 @@ void allow_preview(uint32_t ticket) {
       xTaskCreatePinnedToCoreWithCaps(encoder_task,"live-h264",16384,nullptr,2,
           &encoder_handle,0,external)!=pdPASS) {
     encoder_handle=nullptr;
-    congested=ticket;
+    fail_video(ticket,VideoFault::Unavailable);
   }
 }
 void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   ++stats.offered;
   const auto t=ms();
-  const auto next=due.load();
-  if (!ticket || allowed!=ticket || (next && int32_t(t-next)<0) ||
+  if (!ticket || allowed!=ticket ||
       uint32_t(t-capture_ms)>500 || !p.pixels || p.width!=224 || p.height!=168 ||
       p.stride!=448 || p.bytes!=75264) return;
   std::unique_lock<std::mutex> lock(encoder_lock,std::try_to_lock);
   if (!lock || !encoder || !encoder_handle || allowed!=ticket) return;
   Slot expected=Slot::Empty;
   if (!encoder->slot.compare_exchange_strong(expected,Slot::Filling)) return;
+  if (encoder->ticket!=ticket) {
+    encoder->expires=encoder->cooldown=0;
+  } else {
+    const auto interval=encoder->cooldown ? 1500u : 1000/std::clamp(fps.load(),1u,3u);
+    if (uint32_t(t-encoder->offered_at)<interval) {
+      encoder->slot=Slot::Empty;
+      return;
+    }
+  }
   ++stats.captured;
   encoder->ticket=ticket;
+  encoder->offered_at=t;
   encoder->stamp=uint32_t(capture_ms);
   memcpy(encoder->codec.bars,p.pixels,p.bytes);
-  due=t+1000/std::clamp(fps.load(),1u,3u);
   encoder->slot=Slot::Encode;
   xTaskNotifyGive(encoder_handle);
 }
@@ -109,13 +150,17 @@ bool publish_preview(void *handle,uint32_t pts,uint32_t ticket,const std::atomic
   // The sender owns the slot until it returns from enqueue. The encoder
   // cannot exit or recycle the access unit while this lease is active.
   bool sent=false;
-  if (allowed==ticket && out->ticket==ticket && uint32_t(ms()-out->stamp)<750) {
+  if (allowed==ticket && current==ticket && out->ticket==ticket && uint32_t(ms()-out->stamp)<750) {
     const auto t=ms();
     // The input task revokes the grant immediately, even before lens_tick.
     sent=current.load()==ticket && allowed.load()==ticket && send_picture(handle,out->codec.nal,out->codec.nal_size,pts);
-    if (sent) { out->expires=0; ++stats.frames; last_sent=ticket; }
-    if (!sent || ms()-t>40) { ++stats.slow; congested=ticket; }
-  } else if (allowed==ticket && out->ticket==ticket && ++out->expires>=3) congested=ticket;
+    const auto elapsed=uint32_t(ms()-t);
+    if (sent) {
+      out->delivered(elapsed);
+      ++stats.frames;
+      if (current==ticket && allowed==ticket) last_sent=ticket;
+    } else if (current==ticket && allowed==ticket) fail_video(ticket,VideoFault::Transport);
+  } else if (allowed==ticket && current==ticket && out->ticket==ticket) out->expired();
   if (!sent) ++stats.dropped;
   out->slot=Slot::Empty;
   return sent;

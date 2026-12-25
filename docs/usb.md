@@ -57,6 +57,7 @@ The event value is a local view revision. It does not identify a stored photo. A
 | Is the call quiet? | `live_quiet_ms`, `live_idle_blockers` | Bits 1, 2 and 4 mean audible response, work and recent input. |
 | Was an opening attempted? | `greeting_requested`, `greeting_audio_received`, `rtc_optional_errors` | Optional opening, observed early audio and rejected optional control sends. These are local observations. |
 | Was there a stall? | `rtc_max_gap_ms`, `rtc_drop`, `camera_preview_fps`, `audio_queue_errors`, `playback_gaps` | Compare local playback, rendering and transport separately. |
+| Did video slow down or fail? | `rtc_video_slow`, `rtc_video_peak_ms`, `rtc_video_expired`, `rtc_video_errors`, `rtc_video_fault` | Successful submissions over 40 ms, peak successful submission time, expired frames, video pipeline errors and last fault code since boot. Compare counts before and after a call. |
 | Was shutdown observed? | `rtc_started`, `rtc_closed` | Missing close receipts leave the remote state uncertain. |
 
 Check [hardware evidence](stability.md) before interpreting a counter as a quality measure.

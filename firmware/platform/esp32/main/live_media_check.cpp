@@ -168,7 +168,11 @@ struct Media : VideoWorkspace<VideoStorage> {
     cfg.gop=1;
     cfg.fps=1;
     cfg.res={w,h};
-    cfg.rc={96000,20,40};
+    // A 128x96 call picture shares the peer with 40 ms microphone packets.
+    // Aim for ~2.5 KiB per independent picture at 1 Hz. Rate control is a
+    // target, so the sender still handles over-budget submissions.
+    if (w==128 && h==96) cfg.rc={20000,30,40};
+    else cfg.rc={96000,20,40};
     width=w; height=h;
     if (esp_h264_enc_sw_new(&cfg,&video) || esp_h264_enc_open(video)) return false;
     opened=true;

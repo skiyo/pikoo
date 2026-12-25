@@ -51,6 +51,12 @@ class Stability(unittest.TestCase):
             bad[5] = dict(rows[5], **change)
             self.assertFalse(audit(bad, "camera-chat")["passed"], change)
         self.assertFalse(audit([dict(r, rtc_frames=1) for r in rows], "camera-chat")["passed"])
+        frozen = [dict(r, rtc_frames=min(r["rtc_frames"], 36)) for r in rows]
+        self.assertIn("remote_video_stalled", audit(frozen, "camera-chat")["errors"])
+        paced = [dict(r, rtc_video_errors=0, rtc_video_slow=i, rtc_frames=i) for i, r in enumerate(rows)]
+        self.assertTrue(audit(paced, "camera-chat")["passed"])
+        paced[-1]["rtc_video_errors"] = 1
+        self.assertIn("restart_or_media_error", audit(paced, "camera-chat")["errors"])
 
     def test_matrix_unique_boot_and_session(self):
         rows = []

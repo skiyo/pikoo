@@ -45,6 +45,8 @@ Use separate runs for the following tests.
 
 Measure the camera, LCD and outgoing video separately. For each uninterrupted sharing interval, divide changes in `camera_preview_frames`, `camera_display_frames` and `rtc_frames` by elapsed device time. Report any automatic pause and its duration, even if sharing resumes. A 15 FPS viewfinder uses a separate, lower-rate video stream.
 
+Include a finely textured background and change both shape and color several times during a call. Match the replies to each change. The 128 × 96 encoder targets 20 kbit/s at one sample per second. Actual frame sizes vary. Check `rtc_video_slow` separately from `rtc_video_errors`. The `camera-chat` audit flags five seconds of unchanged submission counts even if the LCD is still updating. Sample every one to two seconds.
+
 The video encoder uses a private 224 × 168 RGB565 copy, a 128 × 96 I420 input and a 32 KiB output buffer (126,464 bytes total). Audio-only sessions skip these three allocations. The encoder, network stack and camera buffers have additional costs. Inject a failure at each allocation in the host tests. Check that earlier blocks are released and that an independent microphone session can continue.
 
 ## Power acceptance

@@ -29,7 +29,7 @@ unsigned heap_caps_get_largest_free_block(unsigned caps) {
 }
 unsigned upload_queue;
 unsigned uxQueueMessagesWaiting(unsigned n) { return n; }
-struct { unsigned rx_pending=0; } stats;
+struct { unsigned rx_pending=0; int video_fault=-7; } stats;
 struct { void note(uint64_t,const char*,int=0) {} } history;
 struct { bool pending() const {return false;} } panel_recovery;
 void signal_display() {}

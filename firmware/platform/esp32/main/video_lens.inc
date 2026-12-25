@@ -159,7 +159,8 @@ void lens_tick(uint64_t at) {
   else if (!pressure_since) pressure_since=at;
   if (!budget || (pressure_since && at>=pressure_since+200) || (ticket && congested==ticket) ||
       at>preview_since+1800) {
-    const int cause=load==2 ? -3 : !healthy ? int(lens_load.remaining) : (congested==ticket ? -1 : -2);
+    const int cause=load==2 ? -3 : !healthy ? int(lens_load.remaining) :
+                    ticket && congested==ticket ? int(stats.video_fault) : -2;
     share.overload(p);
     release_video();
     reset_photo();

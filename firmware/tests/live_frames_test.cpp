@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+// Exercise the actual one-slot sender. No RTOS, camera, microphone or network.
+#include "live_call.hpp"
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+
+namespace pikoo::live_media {
+using TaskHandle_t = void *;
+constexpr unsigned external=1, pdTRUE=1, pdPASS=1;
+uint32_t clock_ms=0, latency=0;
+unsigned writes=0;
+bool accepted=true, revoke_during_send=false;
+std::atomic<uint32_t> grant{};
+uint32_t ms() { return clock_ms; }
+int64_t esp_timer_get_time() { return int64_t(ms())*1000; }
+void *heap_caps_malloc(size_t n,unsigned) { return std::malloc(n); }
+void heap_caps_free(void *p) { std::free(p); }
+unsigned heap_caps_get_free_size(unsigned) { return 3000000; }
+void mbedtls_platform_zeroize(void *p,size_t n) { std::memset(p,0,n); }
+void vTaskDeleteWithCaps(void *) {}
+void xTaskNotifyGive(void *) {}
+unsigned pdMS_TO_TICKS(unsigned t) { return t; }
+void ulTaskNotifyTake(unsigned,unsigned) { std::abort(); }
+int xTaskCreatePinnedToCoreWithCaps(void(*)(void *),const char *,unsigned,void *,int,
+                                   TaskHandle_t *,int,unsigned) { std::abort(); }
+struct Media {
+  uint8_t bars[75264]{}, nal[1]{};
+  unsigned nal_size=1;
+  bool start_video(unsigned,unsigned) { return true; }
+  bool compress_image(uint32_t) { return true; }
+};
+bool send_picture(void *,uint8_t *,unsigned,uint32_t) {
+  ++writes;
+  clock_ms+=latency;
+  if (revoke_during_send) grant=0;
+  return accepted;
+}
+#include "live_frames.inc"
+
+void check_frames() {
+  Encoder e;
+  encoder=&e;
+  encoder_handle=&e;
+  clock_ms=414863;
+  uint8_t raster[75264]{};
+  const Preview frame{raster,sizeof(raster),448,224,168};
+  auto open=[](unsigned id) { grant=id; allow_preview(id); };
+  auto capture=[&] {
+    offer_preview(grant,frame,ms());
+    assert(e.slot==Slot::Encode);
+    e.slot=Slot::Ready;
+  };
+  auto publish=[&](unsigned age,unsigned delay) {
+    clock_ms+=age;
+    latency=delay;
+    const bool sent=publish_preview(&e,ms(),e.ticket,grant);
+    assert(e.slot==Slot::Empty);
+    return sent;
+  };
+  open(1);
+  capture();
+  // A successfully submitted first frame took 718 ms end to end. A slow
+  // write must not make the next session tick turn off the camera.
+  assert(publish(669,49));
+  assert(last_sent==1 && !congested && stats.frames==1 && stats.slow==1 && !stats.video_errors);
+  clock_ms+=300;
+  offer_preview(1,frame,ms());
+  assert(e.slot==Slot::Empty); // ease off, even though the normal period passed
+  clock_ms=e.offered_at+1500;
+  capture();
+  assert(publish(570,40));
+  clock_ms=e.offered_at+1500;
+  capture();
+  assert(publish(503,31));
+  clock_ms=e.offered_at+1000;
+  capture(); // two on-time submissions restore the normal cadence
+  assert(publish(490,13) && stats.slow==1);
+  for (unsigned i=0;i<100;++i) {
+    clock_ms+=2000;
+    capture();
+    assert(publish(601,i%5==0 ? 65 : 8));
+    assert(!congested && last_sent==1);
+  }
+  assert(stats.send_peak_ms==65 && stats.slow==21 && !stats.video_errors);
+  const auto before=writes;
+  clock_ms+=2000;
+  capture();
+  grant=0;
+  assert(!publish(300,0) && !congested && writes==before);
+  open(3);
+  for (unsigned i=0;i<3;++i) {
+    clock_ms+=2000;
+    capture();
+    assert(!publish(750,0) && writes==before);
+    assert(congested==(i==2 ? 3u : 0u));
+  }
+  assert(stats.expired==3 && stats.video_errors==1 && stats.video_fault==-6);
+  open(5);
+  capture();
+  accepted=false;
+  assert(!publish(200,4) && congested==5 && !last_sent);
+  assert(stats.video_errors==2 && stats.video_fault==-7);
+  open(7);
+  capture();
+  revoke_during_send=true;
+  assert(!publish(320,80) && !congested && !last_sent && stats.video_errors==2);
+  // A new grant must ignore both the previous pacing and any queued old picture.
+  open(9);
+  capture();
+  open(11);
+  accepted=true;
+  revoke_during_send=false;
+  assert(!publish_preview(&e,ms(),11,grant) && !last_sent && !congested);
+  clock_ms=UINT32_MAX-90;
+  capture();
+  assert(publish(400,40) && last_sent==11);
+  clock_ms=e.offered_at+1000;
+  capture();
+  assert(publish(749,3) && !congested);
+  open(0);
+  encoder=nullptr;
+  encoder_handle=nullptr;
+}
+} // namespace pikoo::live_media
+int main() {
+  pikoo::live_media::check_frames();
+  puts("Live frames: slow success, pacing, stale frames, revocation and failures passed");
+}

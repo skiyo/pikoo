@@ -33,6 +33,7 @@ Compare two [read-only USB snapshots](usb.md#camera-and-voice-diagnostics) in th
 | Local preview only | `rtc`, `rtc_permitted`, `rtc_sharing`, `rtc_frames` | Wait for the connected cue, a fresh displayed frame and a new submission. |
 | The model describes the old scene | Was the lens closed and reopened? | Hold the subject still. Check for frame increments and ask a neutral question. |
 | Audio continues after video pauses | `rtc_pressure`, `rtc_voice_only` or `rtc_retry` in the trace | One retry is allowed after five healthy seconds for a previously shared view. Check load and screen visibility. |
+| The lens closed with `rtc_pressure` | Correlate the event time with `rtc_video_errors` and `rtc_video_fault` for the same call | −2 means no fresh preview, −3 sustained CPU starvation, −4 encoder unavailable, −5 encode failure, −6 three consecutive expired frames, −7 transport rejection. A nonnegative value records free internal bytes under resource pressure. Check audio queues too. |
 | Both stop | `last_disconnect_reason`, `live_quiet_ms` and audio errors | Separate a manual hangup, idle goodbye and failure. There is no automatic redial. |
 | An old photo has no star | Verify the card, signature and SQLite | The local [album](files.md) never submits another image. A video call creates no photo receipt. |
 

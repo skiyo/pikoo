@@ -43,4 +43,5 @@ sequenceDiagram
 - [取景](../firmware/platform/esp32/main/preview_controller.inc)在本地启动。[镜头控制](../firmware/platform/esp32/main/video_lens.inc)在条件满足后才批准本次画面。
 - [编码队列](../firmware/platform/esp32/main/live_frames.inc)只有一个槽位，输入来自 224 × 168 的显示画面。跳过超过 500 毫秒的输入。提交时画面必须仍有授权，帧龄小于 750 毫秒。槽位忙就跳过，每帧都能独立解码。
 - [发送端](../firmware/platform/esp32/main/rtc_sender.inc)优先按 40 毫秒节奏提供音频，只在有余量时提交视频。画面不经过拍照任务、SD 归档或视觉摘要。
+- 编码任务对私有副本做 2 × 2 像素平均，缩成 128 × 96，减少细碎纹理带来的编码和发包开销。本机屏幕仍显示原始取景。一次成功提交超过 40 毫秒或一帧过期时，远端抽帧间隔暂时延长到 1.5 秒，连续两帧按时提交后恢复。慢帧本身不会关镜或用掉自动恢复机会。
 - [诊断](stability.zh-CN.md)分别看本机显示、提交给传输层和模型理解。网络送达与服务回答需要实机验证。
