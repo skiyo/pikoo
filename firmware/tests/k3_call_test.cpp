@@ -280,6 +280,12 @@ void protocol() {
 // Feed the production sender's 40 ms tick, including the gap between an
 // acoustic onset and an AFE decision. Check every sample, not just the count.
 void opening_audio() {
+  pikoo::live_media::FrontEndPrimer primer;
+  primer.arm(512);
+  assert(primer.skip(512)==512);
+  primer.arm(256); // A new call replaces an interrupted priming run.
+  assert(primer.skip(640)==640);
+  assert(primer.skip(512)==384 && primer.skip(512)==0);
   using Audio=pikoo::live_media::OpeningAudio;
   static Audio ring;
   int16_t in[Audio::Samples]{}, out[Audio::Samples]{};

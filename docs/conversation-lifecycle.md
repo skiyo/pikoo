@@ -45,6 +45,8 @@ On a K3 WebRTC call, speaking before the hello request takes the normal direct p
 
 This can delay the first answer. Audio continues at its normal cadence, using silence while waiting. The sender catches up during sustained quiet, preserves speech marked by the audio front end, and discards pending audio on hangup or a change of microphone stream. Nothing is replayed, saved to disk or sent to an additional service. Test recognition separately from local audio delivery.
 
+On each new microphone stream the audio front end first processes four pairs of silent input blocks (mic and reference). The first captured frame stays intact. The processing task removes only the matching synthetic sample count before voice detection or transmission. Check this by hanging up mid-word, reconnecting in silence, then speaking immediately on a fresh connection.
+
 ## Reconnection and errors
 
 Check [the trace](stability.md). A missing optional hello is compatible with a healthy call. A transport loss ends this session. A library reading needs a separate selection and short K1 confirmation and uses no microphone. Wake testing stays local. The other boards keep their own policies.

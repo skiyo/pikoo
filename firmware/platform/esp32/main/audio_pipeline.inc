@@ -373,6 +373,10 @@ std::atomic<uint32_t> afe_epoch{UINT32_MAX};
 void capture_task(void *) {
   int count = afe->get_feed_chunksize(afe_data);
   std::vector<int16_t> pcm(count * 2);
+#if PIKOO_LIVE_VIDEO
+  static EXT_RAM_BSS_ATTR int16_t zero_pair[2*512]{};
+  uint32_t primed=UINT32_MAX;
+#endif
   LocalWakeAudio local{};
   uint32_t sequence = 0;
   unsigned failures = 0;
@@ -393,8 +397,19 @@ void capture_task(void *) {
       if (PIKOO_CAMERA_COMPANION && (epoch != stream_epoch ||
           wake_only != local_wake_capture()))
         continue;
-      if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading && epoch == afe_epoch))
+      if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading && epoch == afe_epoch)) {
+#if PIKOO_LIVE_VIDEO
+        if (primed!=epoch) {
+          // Only the capture task feeds the AFE. Keep the first mic frame
+          // intact while advancing the old filter state with silence.
+          for (unsigned i=0;i<pikoo::live_media::FrontEndPrimer::Blocks;++i)
+            afe->feed(afe_data,zero_pair);
+          primed=epoch;
+          if (!uploading || epoch!=stream_epoch) continue;
+        }
+#endif
         afe->feed(afe_data, pcm.data());
+      }
       if (wake_queue && wake_only) {
         local.epoch = epoch;
         local.sequence = ++sequence;
@@ -429,6 +444,7 @@ void processing_task(void *) {
   uint32_t packet_epoch = 0;
 #if PIKOO_LIVE_VIDEO
   bool packet_speech = false;
+  pikoo::live_media::FrontEndPrimer primer;
 #endif
   const auto process_wake = [&](uint32_t epoch) {
     const bool listening = wake_queue && local_wake_capture();
@@ -473,6 +489,10 @@ void processing_task(void *) {
     if (uploading && afe_epoch != fetch_epoch) {
       // The capture worker cannot feed a new generation until this reset.
       if (afe->reset_buffer) afe->reset_buffer(afe_data);
+#if PIKOO_LIVE_VIDEO
+      if (afe->reset_vad) afe->reset_vad(afe_data);
+      primer.arm(afe->get_feed_chunksize(afe_data));
+#endif
       afe_epoch = fetch_epoch;
       used = 0;
     }
@@ -491,10 +511,17 @@ void processing_task(void *) {
       continue;
 #endif
     size_t samples = r->data_size / 2;
+    const int16_t *processed=r->data;
+#if PIKOO_LIVE_VIDEO
+    const unsigned skip=primer.skip(samples);
+    if (skip==samples) continue;
+    processed+=skip;
+    samples-=skip;
+#endif
     processed_samples += samples;
     float power = 0;
     for (size_t j = 0; j < samples; j++)
-      power += float(r->data[j]) * r->data[j];
+      power += float(processed[j]) * processed[j];
     const float level = samples ? std::sqrt(power / samples) / 32768.f : 0;
     processed_level = level;
     const auto epoch = stream_epoch.load();
@@ -526,7 +553,7 @@ void processing_task(void *) {
         // marked by just one of them must survive pause compaction.
         packet_speech = (used && packet_speech) || r->vad_state == VAD_SPEECH;
 #endif
-        memcpy(packet.data() + used, r->data + pos, n * 2);
+        memcpy(packet.data() + used, processed + pos, n * 2);
         used += n;
         pos += n;
         if (used == upload_samples) {

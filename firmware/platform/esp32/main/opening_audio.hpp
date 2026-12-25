@@ -4,6 +4,20 @@
 #include <cstring>
 
 namespace pikoo::live_media {
+// ESP-SR's buffer reset does not necessarily flush the overlap inside the
+// echo canceller. Feed synthetic zeroes ahead of the first *real* frame and
+// quarantine only that many output samples, independent of fetch boundaries.
+struct FrontEndPrimer {
+  static constexpr unsigned Blocks = 4;
+  unsigned remaining = 0;
+  void arm(unsigned feed_samples) { remaining=Blocks*feed_samples; }
+  unsigned skip(unsigned samples) {
+    const unsigned n=samples<remaining ? samples : remaining;
+    remaining-=n;
+    return n;
+  }
+};
+
 // The RTC sender exclusively owns this ring. Incoming audio and input
 // detection are observations, never producers. One put per 40 ms media tick,
 // at most one output, no waiting, allocation, replay or RTP timestamp change.
