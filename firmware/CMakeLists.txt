@@ -3,13 +3,14 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" PIKOO_VERSION LIMIT_COUNT 1)
 set(PROJECT_VER "${PIKOO_VERSION}" CACHE STRING "Firmware version")
 include(platform/esp32/hardware.cmake)
-option(PIKOO_LIVE_VIDEO "Audio Board Live 1.2 candidate" OFF)
+# Derive from capabilities on every configure, including reused build trees.
+set(PIKOO_LIVE_VIDEO OFF)
+if(PIKOO_BOARD STREQUAL "waveshare-audio-v1.1" AND PIKOO_CAMERA AND
+   PIKOO_DISPLAY AND PIKOO_WIFI AND PIKOO_AUDIO AND PIKOO_BUTTON)
+  set(PIKOO_LIVE_VIDEO ON)
+endif()
 set(ENV{PIKOO_DEP_VIDEO} 0)
 if(PIKOO_LIVE_VIDEO)
-  if(NOT PIKOO_BOARD STREQUAL "waveshare-audio-v1.1" OR NOT PIKOO_CAMERA OR
-      NOT PIKOO_DISPLAY OR NOT PIKOO_WIFI OR NOT PIKOO_AUDIO OR NOT PIKOO_BUTTON)
-    message(FATAL_ERROR "Live video requires the round Audio Board with Wi-Fi, audio, camera and display")
-  endif()
   set(ENV{PIKOO_DEP_VIDEO} 1)
 endif()
 if(PIKOO_BOARD STREQUAL "waveshare-audio-v1.1")
@@ -106,3 +107,12 @@ file(WRITE "${CMAKE_BINARY_DIR}/pikoo-board.json"
 # diagnoses strncpy even for these terminated copies. Keep the warning local.
 idf_component_get_property(sqlite_target chunlinboss__esp_sqlite3 COMPONENT_LIB)
 target_compile_options(${sqlite_target} PRIVATE -Wno-error=stringop-truncation)
+
+if(PIKOO_BOARD STREQUAL "waveshare-audio-v1.1")
+  add_custom_target(k3_identity ALL
+    COMMAND "${CMAKE_COMMAND}" "-DAPP=${CMAKE_BINARY_DIR}/pikoo.bin"
+            "-DVIDEO=${PIKOO_LIVE_VIDEO}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/platform/esp32/k3_identity.cmake"
+    DEPENDS gen_project_binary
+    VERBATIM)
+endif()

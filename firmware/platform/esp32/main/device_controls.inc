@@ -12,6 +12,8 @@ void report_extensions() {
   cJSON_AddBoolToObject(status.get(), "session_progress",
                         session_started && !health.session.late(now(), 5000));
 #if PIKOO_CAMERA_COMPANION
+  cJSON_AddStringToObject(status.get(), "profile",
+      PIKOO_LIVE_VIDEO ? "pikoo-k3-live-v1" : "pikoo-k3-voice-v1");
   cJSON_AddBoolToObject(status.get(), "auto_sleep", power.enabled());
   cJSON_AddNumberToObject(status.get(), "power_blockers", power.reasons());
   cJSON_AddBoolToObject(status.get(), "audio_powered", board::audio_powered());

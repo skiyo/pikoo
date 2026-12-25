@@ -61,6 +61,23 @@ def build_marker(build, board):
     return marker
 
 
+ROUND_BOARD = 'waveshare-audio-v1.1'
+
+
+def verify_round_image(build, app, extensions):
+    video = {'camera', 'display', 'audio', 'button', 'wifi'}.issubset(extensions)
+    profile = b'pikoo-k3-live-v1' if video else b'pikoo-k3-voice-v1'
+    image = app.read_bytes()
+    identity = build / 'pikoo.bin.identity'
+    if profile + b'\0' not in image or not identity.is_file():
+        raise ValueError('Expected a K3 Audio Board image. Rebuild the selected board.')
+    expected = ['ON' if video else 'OFF', hashlib.sha256(image).hexdigest()]
+    for name in ('pikoo-board.json', 'pikoo-dependencies.lock'):
+        expected.append(hashlib.sha256((build/name).read_bytes()).hexdigest())
+    if identity.read_text().split() != expected:
+        raise ValueError('Build identity mismatch. Do not mix build directories.')
+
+
 def build_files(build, board=DEFAULT_BOARD):
     build = build.resolve()
     description = json.loads((build/'project_description.json').read_text())
@@ -92,6 +109,8 @@ def build_files(build, board=DEFAULT_BOARD):
     apps = [p for start, p in files if start == table['factory']['offset']]
     if len(apps) != 1 or not 0 < apps[0].stat().st_size <= table['factory']['size']:
         raise ValueError('Missing or oversized factory application')
+    if board == ROUND_BOARD:
+        verify_round_image(build, apps[0], marker['extensions'])
     return files, table
 
 
@@ -254,6 +273,7 @@ def main():
         p.error('--agent-file requires configure or install/upgrade with --config')
     private_args = ['--agent-file',str(a.agent_file)] if a.agent_file else []
     a.command = diagnose_command(p, a.command)
+    default_build = a.build is None
     if a.build is None:
         folder = dict(zip(BOARDS, ('build-dualeye', 'build-audio', 'build-core')))
         a.build = ROOT/'firmware'/folder[a.board]
@@ -312,6 +332,9 @@ def main():
         subprocess.run([sys.executable,str(ROOT/'tools/local-agent-usb.py'),'--port',a.port,'reboot'],check=True)
         return
     files,table=build_files(a.build, a.board)
+    if default_build and a.board == ROUND_BOARD:
+        if set(build_marker(a.build, a.board)['extensions']) != set(load_profile(a.board)['extensions']):
+            raise ValueError('Default upgrade requires the full K3 Live profile')
     if a.action=='migrate-layout':
         validate_layout(table)
         if not a.backup or a.backup.exists() or a.config:

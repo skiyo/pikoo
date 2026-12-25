@@ -81,9 +81,12 @@ class PrivateBuildSafety(unittest.TestCase):
                 self.assertIn(f'-DPIKOO_WAKE_POLICY={policy}', args)
                 self.assertFalse(any(arg.startswith('-DPIKOO_LIVE=') for arg in args))
 
-    def test_live_video_is_explicit_and_round_board_only(self):
+    def test_live_video_is_default_and_round_board_only(self):
         for board, flags, expected in (
-                ('waveshare-audio-v1.1', (), 'OFF'),
+                ('waveshare-audio-v1.1', (), 'ON'),
+                ('waveshare-audio-v1.1', ('--no-camera',), 'OFF'),
+                ('waveshare-audio-v1.1', ('--no-display',), 'OFF'),
+                ('waveshare-audio-v1.1', ('--no-touch', '--no-sd'), 'ON'),
                 ('waveshare-audio-v1.1', ('--live-video',), 'ON'),
                 ('waveshare-audio-v1.1', ('--live-video', '--no-camera'), None),
                 ('waveshare-audio-v1.1', ('--no-button', '--live-video'), None),

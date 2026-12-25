@@ -55,9 +55,11 @@ def check_profile(board, app, live_video):
         raise ValueError('Unexpected video profile in application')
 
 
-def verify(build, board, live_video=False):
+def verify(build, board, live_video=None):
     import yaml  # Provided by the ESP-IDF component manager.
 
+    if live_video is None:
+        live_video = board == 'waveshare-audio-v1.1'
     locked = check_dependencies(
         yaml.safe_load((ROOT / 'firmware' / 'boards' /
                         (board + ('-video' if live_video else '') + '.lock')).read_text()),
@@ -79,6 +81,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--board', required=True, choices=BOARDS)
     parser.add_argument('--build', required=True, type=Path)
-    parser.add_argument('--live-video', action='store_true')
+    parser.add_argument('--live-video', action='store_true', default=None)
     args = parser.parse_args()
     print(json.dumps(verify(args.build, args.board, args.live_video), indent=2))

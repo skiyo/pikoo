@@ -13,7 +13,7 @@ button=
 volume=
 wake=
 benchmark=OFF
-video=OFF
+video=AUTO
 camera=
 while [[ ${1:-} == --* ]]; do
   case "$1" in
@@ -42,13 +42,23 @@ for feature in wifi button audio volume wake display touch rgb sd camera; do
 done
 resolved="$(python3 "$root/tools/hardware_profiles.py" --board "$board" ${settings[@]+"${settings[@]}"})"
 read -r build_name default_model wifi button audio volume wake display touch rgb sd camera <<< "$resolved"
+if [[ "$video" == AUTO ]]; then
+  video=OFF
+  if [[ "$board" == waveshare-audio-v1.1 && "$audio" == ON && "$display" == ON &&
+        "$camera" == ON && "$button" == ON && "$wifi" == ON ]]; then
+    video=ON
+  fi
+fi
 if [[ "$video" == ON ]]; then
   if [[ "$board" != waveshare-audio-v1.1 || "$audio" != ON || "$display" != ON ||
         "$camera" != ON || "$button" != ON || "$wifi" != ON ]]; then
-    echo 'Live video testing requires Audio Board v1.1 with camera, display, audio, buttons and Wi-Fi.' >&2
+    echo 'Live video requires Audio Board v1.1 with camera, display, audio, buttons and Wi-Fi.' >&2
     exit 1
   fi
-  build_name="$build_name-live-video"
+fi
+# A reduced profile must never replace the ordinary upgrade input.
+if [[ "$board" == waveshare-audio-v1.1 && ${#settings[@]} -gt 0 ]]; then
+  build_name="$build_name-custom"
 fi
 if [[ $# -gt 1 || ( "$wake" == OFF && $# != 0 ) ]]; then
   echo 'A positional model path is supported only for wake builds.' >&2

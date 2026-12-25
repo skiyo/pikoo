@@ -16,6 +16,30 @@ def entry(label,offset,size,kind=1):
     return struct.pack('<HBBII16sI',0x50aa,kind,0,offset,size,label.encode(),0)
 
 class DeviceSafetyTests(unittest.TestCase):
+    def test_k3_image_binding(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            app = root / 'pikoo.bin'
+            app.write_bytes(b'pic:pikoo-k3-live-v1\0')
+            extensions = ['camera','display','audio','button','wifi']
+            board = root / 'pikoo-board.json'
+            lock = root / 'pikoo-dependencies.lock'
+            board.write_text('{}')
+            lock.write_text('live')
+            with self.assertRaises(ValueError):
+                device.verify_round_image(root,app,extensions)
+            (root/'pikoo.bin.identity').write_text('ON ' + ' '.join(
+                hashlib.sha256(p.read_bytes()).hexdigest() for p in (app,board,lock)))
+            device.verify_round_image(root,app,extensions)
+            with self.assertRaises(ValueError):
+                device.verify_round_image(root,app,extensions[1:])
+            for p in (app,board,lock):
+                original=p.read_bytes()
+                p.write_bytes(original+b'other')
+                with self.assertRaises(ValueError):
+                    device.verify_round_image(root,app,extensions)
+                p.write_bytes(original)
+
     def test_usb_receipts(self):
         lines = [tag+'{}' for tag in monitor_control.RECEIPTS]
         with patch.object(device, 'serial_response', return_value=lines+[
