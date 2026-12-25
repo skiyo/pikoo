@@ -208,11 +208,11 @@ pikoo::PlaybackActivity playback_activity;
 struct ControlMessage {
   uint32_t connection;
   std::string json;
-  bool greeting = false, start = false;
+  bool greeting = false, start = false, optional = false;
 };
 std::deque<ControlMessage> control_queue;
 bool start_control = false; // session task only
-bool greeting_control = false; // session task only
+bool opening_note = false, greeting_control = false; // session task only
 std::atomic<bool> tx_enabled{false}, ws_established{false};
 // Published by the WebSocket callback, consumed once by the session task.
 std::atomic<uint64_t> net_open_at{0};
@@ -872,7 +872,7 @@ extern "C" void app_main() {
 #if PIKOO_HAS_BUTTON
   button_ready = board::user_button_init() == ESP_OK;
 #if PIKOO_CAMERA_COMPANION
-  camera_key_ready = button_ready && pikoo::hardware::ShutterButton;
+  camera_key_ready = button_ready && pikoo::hardware::CameraButton;
   library_key_ready = board::user_button_init(board::Key::Library) == ESP_OK;
   call_key_ready = board::user_button_init(board::Key::Call) == ESP_OK;
   button_ready = button_ready || library_key_ready || call_key_ready;

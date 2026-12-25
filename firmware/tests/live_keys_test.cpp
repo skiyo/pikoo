@@ -9,7 +9,7 @@ using namespace pikoo::live_media;
 static Action gesture(unsigned mask,unsigned duration,View initial,View after,bool gap=false) {
   Controls control;
   Action result=Action::None;
-  for (unsigned n=0;n<=duration+200;n+=5) {
+  for (unsigned n=0;n<=duration+200;n+=1) {
     if (gap && n>=120 && n<250) continue;
     auto key=n>=100 && n<100+duration ? mask : 0;
     auto action=control.update(n>=145 ? after : initial,key&1,key&2,key&4,n);
@@ -27,6 +27,15 @@ int main() {
   call.video = true;
   library.revision = 7;
   library.confirm = true;
+  for (unsigned i=0;i<100;++i) {
+    for (unsigned duration : {999u,1000u,1001u,10000u}) {
+      bool hold=duration>=1000;
+      assert(gesture(1,duration,idle,idle)==(hold?Action::OpenLibrary:Action::None));
+      assert(gesture(2,duration,call,call)==(hold?Action::ToggleLens:Action::None));
+      assert(gesture(4,duration,idle,idle)==(hold?Action::Dial:Action::None));
+      assert(gesture(4,duration,call,call)==(hold?Action::End:Action::None));
+    }
+  }
   for (auto view : {idle, dialing, call, ending, library, blocked}) {
     for (unsigned ms : {20u, 50u, 995u}) {
       assert(gesture(4,ms,view,view) == Action::None);
@@ -47,6 +56,7 @@ int main() {
   assert(gesture(4,4500,idle,idle)==Action::Dial);
   assert(gesture(1,1200,idle,idle)==Action::OpenLibrary);
   assert(gesture(2,1200,idle,idle)==Action::None);
+  assert(gesture(3,2995,idle,idle)==Action::None);
   assert(gesture(3,3005,idle,idle)==Action::Setup);
   assert(gesture(2,1200,call,call)==Action::ToggleLens);
   assert(gesture(2,1200,dialing,call)==Action::None);

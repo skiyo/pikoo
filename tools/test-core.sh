@@ -22,10 +22,10 @@ run_native_test websocket-frame-test -Ifirmware/core/include firmware/tests/webs
 run_native_test wake-decision-test -Ifirmware/plugins/wake/include firmware/tests/wake_decision_test.cpp
 run_native_test rgb-ring-test -Ifirmware/plugins/rgb firmware/tests/rgb_ring_test.cpp
 
-for profile in waveshare-audio-v1.1 simulator-gpio-shutter; do
+for profile in waveshare-audio-v1.1 simulator-gpio-camera; do
   generated="firmware/build-host/$profile"
   profile_args=()
-  if [[ "$profile" == simulator-gpio-shutter ]]; then
+  if [[ "$profile" == simulator-gpio-camera ]]; then
     profile_args=(--simulate --profiles firmware/simulator/profiles)
   fi
   python3 tools/hardware_profiles.py --board "$profile" --output "$generated" ${profile_args[@]+"${profile_args[@]}"}

@@ -13,21 +13,21 @@ struct Call {
   bool (*valid)(uint32_t);
   bool (*event)(uint32_t,std::string);
   bool (*speaker)(uint32_t,const int16_t*,unsigned);
-  bool (*control)(uint32_t,std::string&);
+  bool (*control)(uint32_t,std::string&,bool&);
   uint32_t (*microphone)(uint32_t,int16_t*);
   bool (*allowed)(uint32_t,uint32_t);
   void (*uploaded)(unsigned);
   bool (*video)(uint32_t,void*,uint32_t);
 };
 struct Metrics {
-  std::atomic<unsigned> up{}, down{}, frames{}, dropped{}, encode_us{}, slow{}, offered{}, captured{}, rx_full{}, rx_pending{}, rx_peak{}, opened{}, closed{}, peak_gap{};
+  std::atomic<unsigned> mic{}, silence{}, optional_errors{}, up{}, down{}, frames{}, dropped{}, encode_us{}, slow{}, offered{}, captured{}, rx_full{}, rx_pending{}, rx_peak{}, opened{}, closed{}, peak_gap{};
 };
 inline Metrics stats;
 void arm();
 // ticket is the published preview revision, zero revokes pending work.
 void allow_preview(uint32_t ticket);
 void offer_preview(uint32_t ticket,const Preview&,uint64_t capture_ms);
-bool publish_preview(void *handle,uint32_t pts,uint32_t ticket);
+bool publish_preview(void *handle,uint32_t pts,uint32_t ticket,const std::atomic<uint32_t> &current);
 extern std::atomic<uint32_t> last_sent, congested;
 extern std::atomic<unsigned> fps;
 const char *connect(const AgentConfig&,std::string,Call&);

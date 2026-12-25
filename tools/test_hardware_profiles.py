@@ -66,7 +66,7 @@ class HardwareProfilesTest(unittest.TestCase):
 
     def test_camera_fixture_cannot_enter_a_production_build(self):
         fixtures = PROFILES.parent / 'simulator' / 'profiles'
-        fixture = load_profile('simulator-gpio-shutter', fixtures, simulation=True)
+        fixture = load_profile('simulator-gpio-camera', fixtures, simulation=True)
         self.assertEqual(fixture['devices']['camera']['model'], 'ov5640')
         with self.assertRaisesRegex(ValueError, 'simulator fixture'):
-            load_profile('simulator-gpio-shutter', fixtures)
+            load_profile('simulator-gpio-camera', fixtures)

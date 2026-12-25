@@ -244,7 +244,7 @@ struct TouchBackoff {
   uint64_t next = 0, next_idle = 0;
   unsigned misses = 0;
   // Only slow down after a verified UP. A contact, a physical key edge
-  // (including K3 release) or a disarmed gesture needs fresh evidence.
+  // (including K1 release) or a disarmed gesture needs fresh evidence.
   bool skip_idle(uint64_t at, bool urgent) const {
     return !urgent && !misses && at < next_idle;
   }

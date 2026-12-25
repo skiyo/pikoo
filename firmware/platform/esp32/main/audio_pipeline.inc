@@ -116,16 +116,15 @@ void play_round_prompt(uint32_t request) {
   if (index < std::size(clips)) {
     played = play_round_clip(clips[index], request, generation);
   } else {
-    const bool shutter = index == unsigned(RoundPrompt::Shutter);
     const bool failure = index == unsigned(RoundPrompt::Failure);
     int16_t samples[160];
-    const int blocks = failure ? 32 : shutter ? 6 : 15;
+    const int blocks = failure ? 32 : 15;
     played = true;
     for (int block = 0; block < blocks && played; ++block) {
       for (int i = 0; i < 160; ++i) {
         const float t = (block * 160 + i) / 16000.f;
         const float phase = failure ? (block < 16 ? 440.f : 290.f) * t :
-                            shutter ? 1450*t - 7100*t*t : 620*t - 960*t*t;
+                            620*t - 960*t*t;
         if (failure && block >= 13 && block < 18) {
           samples[i] = 0;
           continue;

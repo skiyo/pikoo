@@ -11,12 +11,12 @@ import time
 
 PREFIX = b"PIKOO_EXTENSIONS "
 SETUPS = ("both", "screen", "camera", "neither")
-SOURCES = ("USB", "K1", "keyword")
+SOURCES = ("K3",)
 FIELDS = set("""
 boot_id reset_reason uptime_ms session_id wake_source wake_score_at_trigger
 wake_audio_rms button_duration_ms last_session_phase last_disconnect_reason
 ws_close_code greeting_requested greeting_audio_received audio_rx_errors
-audio_tx_errors interaction camera_confirmed_requests microphone_mode
+audio_tx_errors interaction microphone_mode
 display_present camera_present wifi_radio live_open ringback_bursts
 connected_cues uploaded_samples live_attempts session_progress wake_test
 wake_inferences wake_hits wake_errors muted uploading task_failures
@@ -27,20 +27,17 @@ wake_inferences wake_hits wake_errors muted uploading task_failures
 CAMERA_COUNTERS = set("""
 camera_preview camera_preview_frames camera_display_frames camera_first_frame_ms
 camera_preview_drops camera_preview_resets shelf_open
-camera_preview_latency_ms camera_decode_us camera_preview_fps camera_photos
-review_version review_rendered confirmation_ready camera_http_status photo_silence_frames vision_worker
-vision_stack_free vision_result_ms vision_audio_ms vision_reuse vision_preconnects
-vision_cancelled vision_stale http_deferred active_transports internal_min
+camera_preview_latency_ms camera_decode_us camera_preview_fps
+rtc rtc_mic rtc_silence rtc_optional_errors rtc_permitted rtc_sharing rtc_tx rtc_rx rtc_rx_full rtc_rx_pending rtc_rx_peak
+rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_drop rtc_encode_us rtc_started rtc_closed
+http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
 audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
-screen_dim photo_storage photo_memory screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
+screen_dim screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
 """.split())
-CAMERA_STATES = {
-    "photo_stage": {"idle", "preview", "capturing", "review", "sending", "answer"},
-    "vision_stage": {"idle", "waiting_network", "queued", "encoding", "uploading",
-                     "waiting_result", "completed", "failed", "cancelled"},
-}
-CAMERA_MODES = ("preview", "review", "camera-chat")
+CAMERA_STATES = {"photo_stage": {"idle", "preview"},
+                 "profile": {"pikoo-k3-live-v1", "pikoo-k3-voice-v1"}}
+CAMERA_MODES = ("camera-chat",)
 
 
 def extract(line, setup):
@@ -100,76 +97,42 @@ def watch(args):
 
 
 def camera_audit(first, rows, mode):
-    """Check sampled continuity. Physical controls, spoken content and panel
-    brightness still require a human observer."""
-    problems = set()
-    rates = []
-    previous = first
-    samples = 0
-    live = mode == "camera-chat"
-    saw_dim = False
-    stable = ("boot_id", "session_id", "live_attempts", "ringback_bursts",
-              "connected_cues", "audio_rx_errors", "audio_tx_errors",
-              "playback_gaps", "audio_queue_errors", "vision_preconnects")
-    if not live:
-        stable += ("uploaded_samples", "camera_photos", "camera_confirmed_requests")
-    required = set(stable) | {"camera_photos", "camera_display_frames", "photo_stage"}
-    for row in chain((first,), rows):
-        if not required.issubset(row):
-            return {"passed": False, "errors": ["incomplete_camera_evidence"]}
-        if row["setup"] != "both" or not row["boot_id"] or row["display_present"] is not True:
-            problems.add("check_hardware")
-        if not row["session_progress"] or row["task_failures"]:
-            problems.add("task_health")
-        if any(row[k] != first[k] for k in stable):
-            problems.add("unexpected_activity_or_error")
-        if live:
-            if (row["interaction"] != "chat" or not row["live_open"] or
-                    row["microphone_mode"] != "live" or not row["uploading"]):
-                problems.add("lost_voice")
-        else:
-            if row["photo_stage"] != mode or row["wifi_radio"] or row["live_open"] or row["uploading"]:
-                problems.add("lost_local_mode")
-            if mode == "review":
-                version = row.get("review_version")
-                dim = row.get("screen_dim")
-                if (type(version) is not int or version <= 0 or
-                        version != first.get("review_version") or
-                        row.get("review_rendered") is not True or
-                        type(dim) is not bool or type(row.get("confirmation_ready")) is not bool):
-                    problems.add("incomplete_review_evidence")
-                elif dim:
-                    saw_dim = True
-                    if row["confirmation_ready"]:
-                        problems.add("dim_confirmation_enabled")
-                elif saw_dim or not row["confirmation_ready"]:
-                    problems.add("lost_review")
-                elif row["uptime_ms"] - first["uptime_ms"] > 40000:
-                    problems.add("review_not_dimmed")
-        if samples:
-            gap = row["uptime_ms"] - previous["uptime_ms"]
-            if not (0 < gap <= 10000 and 0 < row["elapsed_ms"] - previous["elapsed_ms"] <= 10000):
+    """Use a continuous call segment. Opening the camera alone no longer authorizes a call."""
+    stable = ("boot_id", "session_id", "live_attempts", "ringback_bursts", "connected_cues",
+              "audio_rx_errors", "audio_tx_errors", "audio_queue_errors", "playback_gaps",
+              "rtc_started", "rtc_closed", "rtc_rx_full")
+    counts = ("elapsed_ms", "uptime_ms", "camera_display_frames", "rtc_frames", "uploaded_samples")
+    previous, rates, problems = first, [], set()
+    for index, row in enumerate(chain((first,), rows)):
+        if not all(type(row.get(k)) is int and row[k] >= 0 for k in (*stable, *counts)):
+            return dict(passed=False, errors=["incomplete_camera_evidence"])
+        if not all(row[k] == first[k] for k in stable):
+            problems.add("restart_or_media_error")
+        if (not row["session_id"] or not row["boot_id"] or row["setup"] != "both" or
+                row["wake_source"] != "K3" or row["interaction"] != "chat" or row["task_failures"] or
+                row["microphone_mode"] != "live" or row.get("profile") != "pikoo-k3-live-v1" or
+                row["muted"] or row["wake_test"] or not all(row.get(k) is True for k in
+                ("display_present", "display_visible", "live_open", "uploading", "session_progress",
+                 "camera_preview", "rtc", "rtc_permitted", "rtc_sharing"))):
+            problems.add("missing_live_video")
+        if index:
+            elapsed, up, frames, remote, voice = [row[k] - previous[k] for k in counts]
+            if not 0 < elapsed <= 10000 or not 0 < up <= 10000:
                 problems.add("sampling_gap")
-            if live and row["uploaded_samples"] <= previous["uploaded_samples"]:
-                problems.add("mic_stalled")
-            if mode == "preview":
-                frames = row["camera_display_frames"] - previous["camera_display_frames"]
-                if frames <= 0 or not row.get("camera_preview"):
-                    problems.add("preview_stalled")
-                elif gap > 0:
-                    rates.append(1000 * frames / gap)
-        samples += 1
+            else:
+                rates.append(frames * 1000 / up)
+            if frames <= 0 or voice <= 0 or remote < 0:
+                problems.add("audio_or_video_stalled")
         previous = row
-    duration = min(previous[k] - first[k] for k in ("elapsed_ms", "uptime_ms"))
-    shots = previous["camera_photos"] - first["camera_photos"]
-    if mode == "review" and (not saw_dim or first.get("confirmation_ready") is not True):
-        problems.add("missing_review_transition")
-    if live and shots < 100:
-        problems.add("under_100_shots")
-    if not live and duration < 1800000:
-        problems.add("under_30min")
-    return dict(passed=not problems, errors=sorted(problems), samples=samples,
-                duration_ms=duration, shots=shots, median_fps=median(rates) if rates else None)
+    duration = min(previous[k] - first[k] for k in counts[:2])
+    if duration < 60000:
+        problems.add("short_call")
+    sent = previous["rtc_frames"] - first["rtc_frames"]
+    if sent <= 0:
+        problems.add("no_shared_frames")
+    return dict(passed=not problems, errors=sorted(problems), samples=len(rates)+1,
+                median_fps=median(rates) if rates else 0, shared_frames=sent,
+                max_audio_gap_ms=previous.get("rtc_max_gap_ms"))
 
 
 def audit(rows, mode):
@@ -184,7 +147,7 @@ def audit(rows, mode):
     samples = 0
     initial = first["boot_id"], first["session_id"]
     baseline = ("boot_id", "session_id", "live_attempts", "ringback_bursts",
-                "connected_cues", "uploaded_samples", "camera_confirmed_requests")
+                "connected_cues", "uploaded_samples")
     previous = first
     last_progress = first
     boots = {}
@@ -198,8 +161,8 @@ def audit(rows, mode):
         if row["setup"] in ("both", "screen") and row["display_present"] is not True:
             problems.add("display_unconfirmed")
         if row["setup"] in ("camera", "neither") and (
-                row["display_present"] is not False or row["camera_confirmed_requests"]):
-            problems.add("headless_photo_guard")
+                row["display_present"] is not False or row.get("rtc_sharing") or row.get("rtc_permitted")):
+            problems.add("headless_video_guard")
         if row["boot_id"] in boots and boots[row["boot_id"]] != row["setup"]:
             problems.add("setup_changed_without_power_cycle")
         boots[row["boot_id"]] = row["setup"]
@@ -228,7 +191,7 @@ def audit(rows, mode):
                         problems.add("missing_or_invalid_" + field)
             if mode == "quiet" and (row.get("audio_powered") or row.get("camera_preview")
                                     or row.get("photo_stage", "idle") != "idle"
-                                    or row.get("active_transports")):
+                                    or row.get("active_transports") or row.get("rtc_sharing") or row.get("rtc_permitted")):
                 problems.add("unexpected_standby_activity")
             # The old manual screen_sleep flag alone did not describe standby.
             if mode == "quiet" and row["display_present"] and "backlight_held_low" in row:
@@ -249,7 +212,7 @@ def audit(rows, mode):
         # A continuous cycle run can start in standby after an earlier call.
         preexisting = mode == "cycles" and first["interaction"] == "standby" and key == initial
         if mode in ("cycles", "matrix") and row["session_id"] and not preexisting:
-            if row["last_disconnect_reason"] not in ("none", "standby", "K1_exit", "muted"):
+            if row["last_disconnect_reason"] not in ("none", "standby", "manual_exit", "muted"):
                 failed.add(key)
             if row["wake_source"] == "power_on":
                 problems.add("unexpected_auto_dial")
@@ -259,7 +222,7 @@ def audit(rows, mode):
                 problems.add("missing_chat_evidence")
         if mode == "cycles" and not 0 <= row["session_id"] - previous["session_id"] <= 1:
             problems.add("missed_session")
-        if row["interaction"] == "chat" and row["greeting_audio_received"] and row["uploading"]:
+        if row["interaction"] == "chat" and row["uploading"]:
             if preexisting or not row["session_id"]:
                 problems.add("invalid_session")
             if row["microphone_mode"] != "live" or not row["live_open"]:

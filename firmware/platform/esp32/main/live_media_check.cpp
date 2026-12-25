@@ -611,14 +611,18 @@ struct Link {
         const auto ts=esp_timer_get_time();
         if (!e.send_tone(pts+1000)) return "rtp_input";
         network+=esp_timer_get_time()-ts;
-        if (epoch) call.uploaded(640);
+        if (epoch) { call.uploaded(640); ++stats.mic; }
+        else ++stats.silence;
         ++stats.up;
         if (elapsed-last>stats.peak_gap) stats.peak_gap=elapsed-last;
         last=elapsed;
         pts+=40;
       }
-      if (call.control(call.id,command) && permission && call.valid(call.id)) {
-        if (!e.command(command.c_str())) return "control";
+      bool optional=false;
+      if (call.control(call.id,command,optional) && permission && call.valid(call.id) &&
+          !e.command(command.c_str())) {
+        if (!optional) return "control";
+        ++stats.optional_errors;
       }
       if (ms()-started+5<pts && permission && call.valid(call.id))
         call.video(call.id,e.handle,elapsed+1000);
@@ -648,6 +652,7 @@ struct Link {
       while (!e.closed && !e.bad && !pipe.failed && ms()-closing<15000) {
         if (ms()-started>=pts) {
           if (!e.send_tone(pts+1000)) break;
+          ++stats.silence;
           pts+=40;
         }
         pump();
@@ -715,7 +720,8 @@ struct Link {
           picture=elapsed+1000/fps.load()+5;
         }
       }
-      if (elapsed<9400 && publish_preview(e.handle,1000+elapsed,1)) {
+      const std::atomic<uint32_t> synthetic_grant{1};
+      if (elapsed<9400 && publish_preview(e.handle,1000+elapsed,1,synthetic_grant)) {
         share.sent(permit);
         ++video_tx;
         ++buckets[fps-1];

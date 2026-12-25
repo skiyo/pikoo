@@ -64,7 +64,7 @@
       }
 #endif
       send_wire(message.json, message.connection, UINT32_MAX, 0, false,
-                message.greeting, message.start);
+                message.greeting, message.start, message.optional);
     }
 #if PIKOO_CAMERA_COMPANION
 #if PIKOO_LIVE_VIDEO

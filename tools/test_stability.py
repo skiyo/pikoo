@@ -8,14 +8,14 @@ def standby(**extra):
     row = dict.fromkeys(FIELDS, 0)
     row.update(boot_id=1, board_id="waveshare-audio-v1.1", setup="both", display_present=True,
                interaction="standby", microphone_mode="local_wake", session_progress=True,
-               last_disconnect_reason="none", wake_source="keyword", elapsed_ms=0,
+               last_disconnect_reason="none", wake_source="K3", elapsed_ms=0,
                wake_test=False)
     row.update(extra)
     return row
 
 
 def chat(**extra):
-    return standby(interaction="chat", greeting_audio_received=True, uploading=True,
+    return standby(interaction="chat", greeting_audio_received=False, uploading=True,
                    live_open=True, microphone_mode="live", **extra)
 
 
@@ -29,41 +29,28 @@ class Stability(unittest.TestCase):
         self.assertIsNone(extract(PREFIX + b"{", "both"))
 
     def test_camera_evidence_and_privacy(self):
-        raw = standby(photo_stage="preview", vision_stage="idle", question="private",
-                      vision_audio_ms="private", vision_result_ms=120, observation="private")
+        raw = standby(photo_stage="preview", rtc_frames=10, rtc_tx="private", observation="private")
         entry = extract(PREFIX + json.dumps(raw).encode(), "both")
         self.assertNotIn("private", str(entry))
-        self.assertEqual(entry["vision_result_ms"], 120)
-        rows = [standby(photo_stage="preview", camera_preview=True, camera_photos=1,
-                        camera_display_frames=t * 12, uptime_ms=t * 1000, elapsed_ms=t * 1000,
-                        audio_queue_errors=0, playback_gaps=0, vision_preconnects=0)
-                for t in range(0, 1801, 5)]
-        result = audit(rows, "preview")
+        self.assertEqual(entry["rtc_frames"], 10)
+        rows = [chat(session_id=1, profile="pikoo-k3-live-v1", rtc=True,
+                     rtc_permitted=True, rtc_sharing=True, rtc_frames=t, rtc_rx_full=0,
+                     rtc_started=1, rtc_closed=0, display_visible=True, camera_preview=True,
+                     camera_display_frames=t*15, uptime_ms=t*1000, elapsed_ms=t*1000,
+                     audio_queue_errors=0, playback_gaps=0, uploaded_samples=t*16000)
+                for t in range(0,61,2)]
+        result = audit(rows, "camera-chat")
         self.assertTrue(result["passed"], result)
-        self.assertEqual(result["median_fps"], 12)
-        self.assertFalse(audit(rows[:-1], "preview")["passed"])
-        review = [dict(r, photo_stage="review", confirmation_ready=r["uptime_ms"] < 30000,
-                       review_version=7, screen_dim=r["uptime_ms"] >= 30000,
-                       review_rendered=True, camera_display_frames=2) for r in rows]
-        self.assertTrue(audit(review, "review")["passed"])
-        for change in (dict(confirmation_ready=True), dict(review_version=8),
-                       dict(review_rendered=False), dict(screen_dim=None)):
-            bad = review.copy()
-            bad[10] = dict(review[10], **change)
-            self.assertFalse(audit(bad, "review")["passed"], change)
-        bright = [dict(r, screen_dim=False, confirmation_ready=True) for r in review]
-        self.assertIn("review_not_dimmed", audit(bright, "review")["errors"])
-        review[4]["camera_photos"] = 2
-        self.assertFalse(audit(review, "review")["passed"])
-        rows[4]["wifi_radio"] = True
-        self.assertFalse(audit(rows, "preview")["passed"])
-        live = [dict(r, camera_photos=i, interaction="chat", camera_confirmed_requests=i,
-                     microphone_mode="live", live_open=True, uploading=True,
-                     session_id=1, uploaded_samples=i*80000) for i,r in enumerate(rows[:101])]
-        self.assertTrue(audit(live, "camera-chat")["passed"])
-        self.assertFalse(audit(live[:-1], "camera-chat")["passed"])
-        live[4]["live_attempts"] = 2
-        self.assertFalse(audit(live, "camera-chat")["passed"])
+        self.assertEqual(result["median_fps"], 15)
+        self.assertFalse(audit(rows[:-1], "camera-chat")["passed"])
+        for change in (dict(wake_source="K1"), dict(boot_id=2), dict(live_attempts=2),
+                       dict(rtc_permitted=False), dict(camera_preview=False), dict(muted=True),
+                       dict(uploaded_samples=0), dict(rtc_sharing=False), dict(rtc_closed=1),
+                       dict(playback_gaps=1), dict(rtc_frames=None), dict(rtc_rx_full=1)):
+            bad = rows.copy()
+            bad[5] = dict(rows[5], **change)
+            self.assertFalse(audit(bad, "camera-chat")["passed"], change)
+        self.assertFalse(audit([dict(r, rtc_frames=1) for r in rows], "camera-chat")["passed"])
 
     def test_matrix_unique_boot_and_session(self):
         rows = []
@@ -74,16 +61,16 @@ class Stability(unittest.TestCase):
                                      setup=setup, display_present=setup in ("both", "screen")))
         self.assertTrue(audit(rows, "matrix")["passed"])
         self.assertFalse(audit(rows[:-1] + [rows[0]], "matrix")["passed"])
-        rows[-1]["camera_confirmed_requests"] = 1
+        rows[-1]["rtc_permitted"] = True
         self.assertFalse(audit(rows, "matrix")["passed"])
 
     def test_cycles_require_return_to_standby(self):
         rows = [entry for i in range(1, 201) for entry in (
-            chat(session_id=i), standby(session_id=i, last_disconnect_reason="K1_exit"))]
+            chat(session_id=i), standby(session_id=i, last_disconnect_reason="manual_exit"))]
         self.assertTrue(audit(rows, "cycles")["passed"])
         self.assertFalse(audit(rows[:-1], "cycles")["passed"])
         self.assertFalse(audit(rows[:198] + rows[200:], "cycles")["passed"])
-        prior = standby(session_id=1, last_disconnect_reason="K1_exit")
+        prior = standby(session_id=1, last_disconnect_reason="manual_exit")
         self.assertTrue(audit([prior] + [dict(row, session_id=row["session_id"]+1)
                                         for row in rows], "cycles")["passed"])
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Optional host-only contact sheet. Synthetic scenes are the only images.
-// Pass the output PNG path and optionally --progress. No hardware or services.
+// Pass the output PNG path. No hardware or services.
+#define PIKOO_LIVE_VIDEO 1
 #include "lcd147_render.hpp"
 
 #include "lcd147.hpp"
@@ -172,41 +173,27 @@ void fixtures() {
     cairo_surface_destroy(surface);
   }
 }
-void pass(int i, Transfer stage = Transfer::Uploading) {
+void pass(int i) {
   using namespace board::lcd147::render;
   const auto size = panel(90);
-  const Screen stages[] = {Screen::Preview, Screen::Review,  Screen::Sending,
-                           Screen::Answer,  Screen::Grid,    Screen::Picture,
+  const Screen stages[] = {Screen::Preview, Screen::Preview, Screen::Preview,
+                           Screen::Status,  Screen::Grid,    Screen::Picture,
                            Screen::Delete,  Screen::Confirm, Screen::Status,
                            Screen::Status,  Screen::Status,  Screen::Status};
   View v{90, stages[i], {}, {}, i >= 2, true, false};
   const char *status[] = {"LISTENING", "THINKING", "SPEAKING", "OFFLINE"};
+  if (i==3) std::snprintf(v.title.data(), v.title.size(), "LISTENING");
   if (i >= 8)
     std::snprintf(v.title.data(), v.title.size(), "%s", status[i - 8]);
-#if PIKOO_LIVE_VIDEO
-  v.microphone = i==0 || i==8;
-  v.ui.talking = i==0 || i==3;
-#else
-  v.microphone = i == 5 || i == 8;
-  v.ui.talking = i == 3;
-#endif
-  if (i == 2) {
-    v.ui.transfer = stage;
-    v.ui.percent = 43;
-  }
-  v.ui.stored = i == 3 ? Mark::Good : Mark::None;
+  v.microphone = i==2 || i==3 || i==8;
+  v.ui.connected = i==1 || i==2;
+  v.ui.talking = i==2;
   v.ui.remembered = Mark::Good;
   v.ui.stars = 5;
   v.ui.tiles = 15;
   v.ui.target = 'f';
-  const char *keys = i == 4   ? "cw<>"
-                     : i == 5 ? "mid"
-                     : i == 6 ? "dfzx"
-                     : i == 7 ? "x"
-                              : "";
-#if PIKOO_LIVE_VIDEO
-  if (i==4) keys="xw<>";
-#endif
+  const char *keys = i == 4 ? "xw<>" : i == 5 ? "m d" :
+                     i == 6 ? "dfzx" : i == 7 ? "x" : "";
   std::snprintf(v.buttons.data(), v.buttons.size(), "%s", keys);
   VoiceWave wave;
   wave.update(v, .84f, 600000);
@@ -232,48 +219,36 @@ void pass(int i, Transfer stage = Transfer::Uploading) {
   cairo_surface_destroy(screen);
 }
 int main(int argc, char **argv) {
-  const bool progress = argc == 3 && std::string_view(argv[2]) == "--progress";
-  assert(argc == 2 || progress);
+  assert(argc == 2);
   fixtures();
-  const int W = 1060, H = progress ? 235 : 940;
+  const int W = 1060, H = 940;
   auto paper = cairo_image_surface_create(CAIRO_FORMAT_RGB24, W * 2, H * 2);
   g = cairo_create(paper);
   cairo_scale(g, 2, 2);
   cairo_set_line_join(g, CAIRO_LINE_JOIN_ROUND);
   cairo_set_line_cap(g, CAIRO_LINE_CAP_ROUND);
   box(0, 0, W, H, 0, 0xf2f4f6);
-  const char *s[] = {"01   取景  /  点白圈或按 K3",
-                     "02   复核  /  点对勾或按 K3 识图",
-                     "03   上传中  /  可取消",
-                     "04   已保存并记住  /  语音讲解",
-                     "05   相册  /  点选一张照片",
-                     "06   看图聊天  /  长按 K1 开启或结束",
+  const char *s[] = {"01   长按 K3  /  本地取景，正在拨号",
+                     "02   接通提示音  /  镜头尚未共享",
+                     "03   通话  /  收音和视频共享",
+                     "04   长按 K2  /  只保留语音",
+                     "05   待机长按 K1  /  本机相册",
+                     "06   浏览已有照片",
                      "07   分开管理原图和记忆",
-                     "08   确认页  /  新按一次 K3",
+                     "08   确认页  /  短按 K1",
                      "09   正在听",
                      "10   思考中",
                      "11   正在说",
                      "12   网络异常"};
-#if PIKOO_LIVE_VIDEO
-  s[0]="01   通话取景  /  白圈或 K3 存卡";
-  s[1]="02   相册复核  /  对勾或 K3 识图";
-  s[3]="04   记忆回执  /  点喇叭听讲解";
-  s[4]="05   待机长按 K3 进入作品库";
-  s[5]="06   查看原图  /  点眼睛复核";
-#endif
-  const char *steps[] = {"01   连接服务", "02   上传照片", "03   等待识别"};
-  for (int j = 0; j < (progress ? 3 : 12); j++) {
+  for (int j = 0; j < 12; j++) {
     int x = 23 + 347 * (j % 3), y = 45 + 232 * (j / 3);
-    label(x, y - 17, 14, progress ? steps[j] : s[j], ink, true);
+    label(x, y - 17, 14, s[j], ink, true);
     box(x - 4, y - 4, 328, 180, 12, 0x080e18);
     cairo_save(g);
     cairo_translate(g, x, y);
     cairo_rectangle(g, 0, 0, 320, 172);
     cairo_clip(g);
-    if (progress)
-      pass(2, static_cast<Transfer>(j));
-    else
-      pass(j);
+    pass(j);
     cairo_restore(g);
   }
   assert(cairo_status(g) == CAIRO_STATUS_SUCCESS);

@@ -15,7 +15,7 @@ bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
       !voice_connected || !camera_preview ||
       !display_ready || !module_seen || !camera_enabled || screen_sleep ||
       !board::lcd147::screen_visible() || uxQueueMessagesWaiting(upload_queue)>2) return false;
-  return pikoo::live_media::publish_preview(handle,pts,rtc_lens.load());
+  return pikoo::live_media::publish_preview(handle,pts,rtc_lens.load(),rtc_lens);
 }
 void run_call(ControlMessage first) {
   using namespace pikoo::live_media;
@@ -42,14 +42,15 @@ void run_call(ControlMessage first) {
         signal_session();
         return true;
       },
-      [](uint32_t id,std::string &out) {
+      [](uint32_t id,std::string &out,bool &optional) {
         std::lock_guard<std::mutex> lock(tx_mutex);
         if (control_queue.empty() || !rtc_valid(id)) return false;
         auto next=std::move(control_queue.front());
         control_queue.pop_front();
         if (next.connection != id || next.start) return false;
+        optional=next.optional;
         if (next.greeting) {
-          if (!uploading || !opening.claim(call_generation)) return false;
+          if (!uploading || !opening.claim(call_generation, now())) return false;
           history.greeting(now(), false);
         }
         out=std::move(next.json);

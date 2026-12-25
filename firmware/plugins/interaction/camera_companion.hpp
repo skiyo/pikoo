@@ -5,7 +5,7 @@
 
 namespace pikoo::camera_companion {
 enum class Phase { Boot, Connecting, Connected, Chat, Reading, Farewell, Offline, Standby };
-enum class Prompt { None, Ringback, Connected, Shutter, Failure, End };
+enum class Prompt { None, Ringback, Connected, Failure, End };
 constexpr unsigned PromptMask = 7;
 constexpr uint64_t RingbackPeriodMs = 5000;
 enum class Microphone { Off, LocalWake, Live };
@@ -99,8 +99,9 @@ class Opening {
     pending_ = call;
     return true;
   }
-  bool claim(uint32_t call) {
-    if (!valid(call) || pending_.exchange(0) != call) return false;
+  bool claim(uint32_t call, uint64_t now) {
+    if (!valid(call) || pending_.exchange(0) != call ||
+        now < due_ || now > due_ + 500 || !valid(call)) return false;
     sent_ = call;
     return valid(call);
   }
@@ -122,7 +123,7 @@ class Opening {
  private:
   std::atomic<uint32_t> permit_{0}, pending_{0}, sent_{0};
   bool waiting_ = false, yielded_ = false, heard_ = false;
-  uint64_t due_ = 0;
+  std::atomic<uint64_t> due_{0};
 };
 
 class Policy {

@@ -442,6 +442,11 @@ void session_task(void *) {
         [&] {
           auto started = esp_timer_get_time();
           agent.receive(message, now());
+#if PIKOO_CAMERA_COMPANION
+          // Deactivate the greeting marker before consuming the next PCM packet.
+          if (agent.recent_input(now()) || agent.last_addressed_at() || agent.working())
+            opening.cancel();
+#endif
           receive_max_us = std::max(receive_max_us.load(),
                                     uint32_t(esp_timer_get_time() - started));
         });
@@ -610,7 +615,9 @@ void session_task(void *) {
         }
         if (available && opening.yield(call, at)) {
           history.note(at, "opening_yield");
+          opening_note = true;
           agent.yield_opening();
+          opening_note = false;
         }
         live_idle_blockers = unsigned(speaking) | (unsigned(working) << 1) |
                              (unsigned(input) << 2);

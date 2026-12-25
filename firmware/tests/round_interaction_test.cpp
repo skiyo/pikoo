@@ -263,7 +263,7 @@ void simulate_preview() {
 void simulate_call() {
   const auto *button_driver = find_driver("button");
   const auto *rgb_driver = find_driver("rgb");
-  assert(button_driver && rgb_driver && pikoo::hardware::ShutterButton);
+  assert(button_driver && rgb_driver && pikoo::hardware::CameraButton);
   const bool fixture = pikoo::hardware::ButtonPin.gpio >= 0;
   assert(std::string_view(button_driver->driver) == (fixture ? "gpio" : "tca9555"));
   assert(std::string_view(rgb_driver->driver) == "ws2812");
@@ -282,7 +282,7 @@ void simulate_call() {
   policy.standby();
   const auto mic = [&](bool live) { return microphone(policy.phase(), false, true, live); };
   assert(mic(false) == Microphone::LocalWake);
-  pikoo::Button button(pikoo::hardware::ShutterButton);
+  pikoo::Button button(pikoo::hardware::CameraButton);
   assert(button.update(true, 100) == pikoo::Button::None);
   assert(button.update(true, 126) == pikoo::Button::None);
   assert(button.update(false, 160) == pikoo::Button::None);

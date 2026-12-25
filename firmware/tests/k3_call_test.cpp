@@ -140,6 +140,14 @@ void calls() {
 }
 void openings() {
   Opening o;
+  o.arm(77,100);
+  assert(o.poll(77,3100,false) && !o.claim(77,3601));
+  for (unsigned onset : {0u,500u,1000u,2990u,3000u,3010u}) {
+    o.arm(42,100);
+    if (onset>3000) assert(o.poll(42,3100,false));
+    o.cancel(); // Speech is processed before dispatch in the same iteration.
+    assert(!o.poll(42,3100+onset,false) && !o.claim(42,3120) && !o.sent(42));
+  }
   for (unsigned i=1;i<=500;++i) {
     o.arm(i,100);
     assert(!o.poll(i,3099,false));
@@ -147,9 +155,9 @@ void openings() {
     if (i%5==1) {assert(!o.poll(i,3100,true));assert(!o.poll(i,3110,false));continue;}
     if (i%5==2) {assert(!o.poll(i,3601,false));continue;}
     assert(o.poll(i,3100,false) && !o.poll(i,3101,false));
-    assert(!o.claim(i-1)); // packet left in a queue from an earlier call
-    if (i%5==3) {o.cancel();assert(!o.claim(i));continue;}
-    assert(o.claim(i) && !o.claim(i));
+    assert(!o.claim(i-1,3120)); // packet left in a queue from an earlier call
+    if (i%5==3) {o.cancel();assert(!o.claim(i,3120));continue;}
+    assert(o.claim(i,3120) && !o.claim(i,3120));
     assert(o.pre_input(i,3200) && o.first_audio() && !o.first_audio());
     o.cancel();
     assert(!o.pre_input(i,3210) && o.yield(i,3210) && !o.yield(i,3220));

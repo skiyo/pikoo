@@ -6,11 +6,12 @@ bool enqueue_control(std::string s) {
     return false;
   std::lock_guard<std::mutex> lock(tx_mutex);
   if (control_queue.size() >= 64) {
-    if (greeting_control) return false;
+    if (greeting_control || opening_note) return false;
     fail_queue(9);
     return false;
   }
-  ControlMessage control{connection_epoch.load(), std::move(s), greeting_control, start_control};
+  ControlMessage control{connection_epoch.load(), std::move(s), greeting_control, start_control,
+                         greeting_control || opening_note};
   control_queue.push_back(std::move(control));
   if (sender_handle) xTaskNotifyGive(sender_handle);
   return true; // Accepted by the bounded TX queue, not a delivery receipt.
@@ -18,13 +19,13 @@ bool enqueue_control(std::string s) {
 bool send_wire(const std::string &s, uint32_t connection,
                uint32_t audio_epoch = UINT32_MAX, int samples = 0,
                bool synthetic_silence = false, bool greeting = false,
-               bool start = false) {
+               bool start = false, bool optional = false) {
   std::lock_guard<std::mutex> lock(tx_io_mutex);
   if (!tx_enabled || connection != connection_epoch || net_down || overflow)
     return false;
 #if PIKOO_CAMERA_COMPANION
   if (voice_exit || (greeting && (!uploading || muted || stop_request ||
-                                  !opening.claim(call_generation)))) return false;
+                                  !opening.claim(call_generation, now())))) return false;
 #endif
   if (samples && (!uploading || muted || !voice_connected || stop_request || local_wake_test() || audio_epoch != stream_epoch))
     return false;
@@ -53,9 +54,12 @@ bool send_wire(const std::string &s, uint32_t connection,
       return true;
     }
   }
+  if (optional && tx_enabled && connection == connection_epoch) {
+    history.note(now(), "opening_send_failed");
+    return false;
+  }
   if (tx_enabled && connection == connection_epoch) {
-    history.finish(now(), start ? "start_send_failed" :
-                 greeting ? "greeting_send_failed" : "websocket_send");
+    history.finish(now(), start ? "start_send_failed" : "websocket_send");
     net_down = true;
   }
   return false;

@@ -97,7 +97,7 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   encoder->slot=Slot::Encode;
   xTaskNotifyGive(encoder_handle);
 }
-bool publish_preview(void *handle,uint32_t pts,uint32_t ticket) {
+bool publish_preview(void *handle,uint32_t pts,uint32_t ticket,const std::atomic<uint32_t> &current) {
   if (!ticket || allowed!=ticket) return false;
   Encoder *out;
   {
@@ -111,7 +111,8 @@ bool publish_preview(void *handle,uint32_t pts,uint32_t ticket) {
   bool sent=false;
   if (allowed==ticket && out->ticket==ticket && uint32_t(ms()-out->stamp)<750) {
     const auto t=ms();
-    sent=send_picture(handle,out->codec.nal,out->codec.nal_size,pts);
+    // The input task revokes the grant immediately, even before lens_tick.
+    sent=current.load()==ticket && allowed.load()==ticket && send_picture(handle,out->codec.nal,out->codec.nal_size,pts);
     if (sent) { out->expires=0; ++stats.frames; last_sent=ticket; }
     if (!sent || ms()-t>40) { ++stats.slow; congested=ticket; }
   } else if (allowed==ticket && out->ticket==ticket && ++out->expires>=3) congested=ticket;

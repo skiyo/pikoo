@@ -120,8 +120,6 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "playback_gap_max_us", playback_gap_max_us);
   cJSON_AddNumberToObject(status.get(), "audio_queue_errors", audio_queue_errors);
   cJSON_AddStringToObject(status.get(), "camera_error", pikoo::camera::error());
-#else
-  cJSON_AddNumberToObject(status.get(), "camera_confirmed_requests", 0);
 #endif
   cJSON_AddStringToObject(status.get(), "interaction_preset", pikoo::hardware::Interaction);
   cJSON_AddStringToObject(status.get(), "display_view", pikoo::hardware::DisplayView);
@@ -151,6 +149,9 @@ void report_extensions() {
   cJSON_AddBoolToObject(status.get(),"rtc_permitted",rtc_lens.load()!=0);
   cJSON_AddBoolToObject(status.get(),"rtc_sharing",video_sharing());
   cJSON_AddNumberToObject(status.get(),"rtc_tx",metrics.up);
+  cJSON_AddNumberToObject(status.get(),"rtc_mic",metrics.mic);
+  cJSON_AddNumberToObject(status.get(),"rtc_silence",metrics.silence);
+  cJSON_AddNumberToObject(status.get(),"rtc_optional_errors",metrics.optional_errors);
   cJSON_AddNumberToObject(status.get(),"rtc_rx",metrics.down);
   cJSON_AddNumberToObject(status.get(),"rtc_rx_full",metrics.rx_full);
   cJSON_AddNumberToObject(status.get(),"rtc_rx_pending",metrics.rx_pending);
@@ -267,7 +268,7 @@ void input_task(void *) {
   uint64_t retry_keys = 0;
   unsigned key_failures = 0, last_mask = 8;
 #elif PIKOO_HAS_BUTTON
-  pikoo::Button button(pikoo::hardware::ShutterButton);
+  pikoo::Button button(pikoo::hardware::CameraButton);
   bool suppress_button = false, have_button_level = false, watched_down = false;
   esp_err_t watched_error = ESP_OK;
 #endif
@@ -445,7 +446,7 @@ void input_task(void *) {
     }
 #else
     if (reset_watch.exchange(false)) {
-      button = pikoo::Button(pikoo::hardware::ShutterButton);
+      button = pikoo::Button(pikoo::hardware::CameraButton);
       suppress_button = true;
       have_button_level = false;
       watched_error = ESP_OK;
@@ -475,12 +476,12 @@ void input_task(void *) {
           const auto action = button.update(down, at);
           control_action(action);
         } else if (!down) {
-          button = pikoo::Button(pikoo::hardware::ShutterButton);
+          button = pikoo::Button(pikoo::hardware::CameraButton);
           suppress_button = false;
         }
       }
     } else
-      button = pikoo::Button(pikoo::hardware::ShutterButton);
+      button = pikoo::Button(pikoo::hardware::CameraButton);
 #endif
 #endif
 #if PIKOO_HAS_TOUCH && PIKOO_DRIVER_JD9853

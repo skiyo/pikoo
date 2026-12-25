@@ -137,9 +137,9 @@ def validate(profile, *, simulation=False):
         if name == 'speaker':
             wire(spec['enable'], 'speaker.enable')
         if name in ('button', 'library_button', 'call_button'):
-            roles = (name[:-7],) if name.endswith('_button') else ('primary', 'camera', 'shutter')
+            roles = (name[:-7],) if name.endswith('_button') else ('primary', 'camera')
             if (spec.get('role') not in roles or not isinstance(spec.get('pin'), dict)
-                    or (spec['role'] == 'shutter' and profile['interaction'] != 'camera_companion')
+                    or (spec['role'] == 'camera' and profile['interaction'] != 'camera_companion')
                     or (
                     (spec['driver'] == 'gpio') != ('gpio' in spec['pin']))):
                 raise ValueError('Invalid button role or driver binding')
@@ -209,7 +209,7 @@ def resolve(profile, overrides=None):
     if features['camera'] and (not features['display'] or
                                devices['display']['driver'] != 'jd9853' or
                                profile['interaction'] != 'camera_companion'):
-        raise ValueError('Camera requires the JD9853 review display and camera_companion interaction')
+        raise ValueError('Camera requires the JD9853 viewfinder and camera_companion interaction')
     if features['audio']:
         mic, speaker = devices['microphone'], devices['speaker']
         if mic['pcm'] != speaker['pcm'] or mic['control'] != speaker['control']:
@@ -284,7 +284,7 @@ def generate(profile, features, directory):
             f'inline constexpr Wire SpeakerEnable{wire(spk["enable"])};',
         ]
     button = devices.get('button', {})
-    lines.append(f'inline constexpr bool ShutterButton = {str(button.get("role") in ("camera", "shutter")).lower()};')
+    lines.append(f'inline constexpr bool CameraButton = {str(button.get("role") == "camera").lower()};')
     if features['button']:
         for symbol, name in (('ButtonPin', 'button'), ('LibraryPin', 'library_button'), ('CallPin', 'call_button')):
             pin = wire(devices[name]['pin']) if name in devices else '{-1, -1, false}'
