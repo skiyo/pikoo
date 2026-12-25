@@ -81,6 +81,14 @@ bool runtime_report(const char *cmd) {
     put("last_failure_bytes",failure.bytes); put("last_failure_caps",failure.caps);
     put("allocation_failures",alloc_errors);
   } else if (!strcmp(cmd,"audio stats")) {
+    {
+      std::unique_lock<std::mutex> guard(play_mutex, std::try_to_lock);
+      if (guard) {
+        const auto bytes = playback.resident_bytes();
+        guard.unlock();
+        put("pcm_pool_bytes", bytes);
+      }
+    }
     put("decode_errors",decode_errors);
     put("buffer_ms",s.audio_buffer_ms); put("upload_frames",s.microphone_queue_depth);
     put("decode_max_us",decode_us.peak); put("queue_errors",audio_queue_errors);

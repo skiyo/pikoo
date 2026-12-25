@@ -41,6 +41,11 @@ Use separate runs for the following tests.
 3. Stress the mic queue, processor and link. Reduce video before audio. Confirm only one automatic recovery after five healthy seconds following a shared view. A manually closed lens must stay closed. Compare `rtc_started`, `rtc_closed`, `rtc_mic` and `rtc_silence`. Missing close acknowledgements leave usage uncertain.
 4. Compare voice-only and video on the same hardware, subject, network and gain. Record preview median, low percentile and longest stall, frame age and audio gaps. Target 15 local FPS, zero avoidable audio underruns or allocation failures, at least 40 KiB internal free, key feedback P99 within 150 ms and local stop P99 within 100 ms. Recheck audio gaps over 163 ms. These are targets, not measured results.
 5. Check the old album offline with K1. Reopen, swap cards, cancel and confirm on new pages. No fresh call should add a photo or photo observation. Use disposable copies for deletion tests.
+6. With a steady backlog, sample `audio stats` across several 30-second ring wraps. The PCM pool should settle near the peak backlog. Compare `heap status` before, during and after K2 toggle cycles. Record the boot low water separately from the lowest sample during a call. Check both the size of the largest free DMA block and the allocation failure counters.
+
+Measure the camera, LCD and outgoing video separately. For each uninterrupted sharing interval, divide changes in `camera_preview_frames`, `camera_display_frames` and `rtc_frames` by elapsed device time. Report any automatic pause and its duration, even if sharing resumes. A 15 FPS viewfinder uses a separate, lower-rate video stream.
+
+The video encoder uses a private 224 × 168 RGB565 copy, a 128 × 96 I420 input and a 32 KiB output buffer (126,464 bytes total). Audio-only sessions skip these three allocations. The encoder, network stack and camera buffers have additional costs. Inject a failure at each allocation in the host tests. Check that earlier blocks are released and that an independent microphone session can continue.
 
 ## Power acceptance
 

@@ -11,11 +11,29 @@ struct LensLoad {
   pikoo::live_media::IdlePressure cpu;
   bool registered[2]{};
   unsigned level=0;
+  uint64_t sampled=0;
+  uint32_t remaining=0;
+  bool room=false;
+  bool memory_ready(uint64_t at, bool entering) {
+    // No heap walk on every audio/session tick. Always recheck before
+    // starting a new encoder and keep queue pressure checks instantaneous.
+    if (entering || !sampled || at-sampled>=100) {
+      sampled=at;
+      remaining=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+      constexpr auto psram=MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT;
+      room=remaining>=32*1024 &&
+           heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA)>=8192 &&
+           heap_caps_get_free_size(psram)>2200000 &&
+           (!entering || heap_caps_get_largest_free_block(psram)>=224*168*2+64);
+    }
+    return room;
+  }
   void stop() {
     if (registered[0]) esp_deregister_freertos_idle_hook_for_cpu(pulse0,0);
     if (registered[1]) esp_deregister_freertos_idle_hook_for_cpu(pulse1,1);
     registered[0]=registered[1]=false;
     level=0;
+    sampled=0;
     pikoo::camera::ease_preview(false);
   }
   void start(uint64_t at) {
@@ -85,13 +103,15 @@ void lens_tick(uint64_t at) {
   }
   // DMA is persistent while preview is active. Check both the free and
   // contiguous internal budgets before spending any time on a video frame.
-  const auto remaining=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
   const auto load=lens_load.sample(at);
-  const bool budget=load<2 && remaining>=32*1024 &&
-      heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA)>=8192 &&
-      heap_caps_get_free_size(MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)>2200000 &&
-      uxQueueMessagesWaiting(upload_queue)<5;
-  const bool healthy=budget && stats.rx_pending<8 && uxQueueMessagesWaiting(upload_queue)<3;
+  if (share.state()==S::Off) return;
+  const bool entering=share.state()==S::Starting && uploading && voice_connected &&
+                      rtc_enabled && round_policy.phase()==RoundPhase::Chat &&
+                      preview_ready(at) && at>=preview_since && preview_frame_at>=preview_since &&
+                      board::lcd147::screen_visible();
+  const unsigned depth=uxQueueMessagesWaiting(upload_queue);
+  const bool budget=load<2 && lens_load.memory_ready(at,entering) && depth<5;
+  const bool healthy=budget && stats.rx_pending<8 && depth<3;
   if (share.state()==S::Suspended) {
     if (share.recover(lens_session,at,load==0 && healthy && voice_connected && photo_screen_ready())) {
       open_viewfinder(at);
@@ -100,7 +120,6 @@ void lens_tick(uint64_t at) {
     }
     return;
   }
-  if (share.state()==S::Off) return;
   if (!camera_active ||
       panel_recovery.pending() || !photo_screen_ready()) {
     const bool was_live = rtc_lens && voice_connected;
@@ -112,8 +131,14 @@ void lens_tick(uint64_t at) {
   }
   const auto p=share.permit();
   if (!voice_connected || !rtc_enabled || round_policy.phase()!=RoundPhase::Chat || !uploading) return;
-  if (share.state()==S::Starting && preview_ready(at) && at>=preview_since &&
-      preview_frame_at>=preview_since && board::lcd147::screen_visible()) {
+  if (entering) {
+    if (!budget) {
+      share.overload(p);
+      release_video();
+      reset_photo();
+      history.note(at,"rtc_voice_only");
+      return;
+    }
     if (!share.ready(p)) return;
     preview_since=at;
     const auto rev=photo_snapshot().revision;
@@ -134,7 +159,7 @@ void lens_tick(uint64_t at) {
   else if (!pressure_since) pressure_since=at;
   if (!budget || (pressure_since && at>=pressure_since+200) || (ticket && congested==ticket) ||
       at>preview_since+1800) {
-    const int cause=load==2 ? -3 : !healthy ? int(remaining) : (congested==ticket ? -1 : -2);
+    const int cause=load==2 ? -3 : !healthy ? int(lens_load.remaining) : (congested==ticket ? -1 : -2);
     share.overload(p);
     release_video();
     reset_photo();

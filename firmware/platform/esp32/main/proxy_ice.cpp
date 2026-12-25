@@ -118,7 +118,7 @@ int tcp_connections_recv_from(tcp_connections_handle_t h,esp_peer_addr_t *addr,
   int n=p->reader.next(data,len,[&](uint8_t *buf,int room) {
     ++p->reads;
     int r=esp_transport_read(p->tunnel,reinterpret_cast<char *>(buf),room,
-                             nowait ? 0 : int(p->wait_ms.load()));
+                             (nowait || p->reader.sliced()) ? 0 : int(p->wait_ms.load()));
     if (r<0) p->error=r;
     if (r>0) p->input_bytes+=unsigned(r);
     return r;

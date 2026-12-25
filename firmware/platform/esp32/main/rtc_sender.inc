@@ -19,7 +19,8 @@ bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
 }
 void run_call(ControlMessage first) {
   using namespace pikoo::live_media;
-  static Upload microphone{};
+  // Single sender, like the upload queue. Never a DMA or ISR buffer.
+  static EXT_RAM_BSS_ATTR Upload microphone{};
   Call call{
       agent_config.audio_rate,first.connection,rtc_valid,
       [](uint32_t id,std::string message) {

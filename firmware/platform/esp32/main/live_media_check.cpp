@@ -4,6 +4,7 @@
 #include "live_media_check.hpp"
 #include "proxy_ice.hpp"
 #include "pikoo_live_media.hpp"
+#include "pikoo_video_workspace.hpp"
 #include "pikoo_live_sdp.hpp"
 #include "agent_http.hpp"
 #include "agent_tunnel.hpp"
@@ -67,7 +68,16 @@ constexpr unsigned internal = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
 constexpr unsigned external = MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM;
 uint32_t ms() { return esp_timer_get_time()/1000; }
 
-struct Media {
+struct VideoStorage {
+  static uint8_t *allocate(size_t bytes) {
+    return static_cast<uint8_t *>(heap_caps_aligned_alloc(16, bytes, external));
+  }
+  static void release(uint8_t *data, size_t bytes) {
+    mbedtls_platform_zeroize(data, bytes);
+    heap_caps_free(data);
+  }
+};
+struct Media : VideoWorkspace<VideoStorage> {
   esp_h264_enc_handle_t video = nullptr;
   esp_h264_dec_handle_t verifier = nullptr;
   bool verifier_open=false;
@@ -77,8 +87,6 @@ struct Media {
   int16_t tone[640]{}, pcm[1920]{};
   uint8_t payload[320]{};
   int payload_size = 0;
-  static constexpr unsigned pixels = 320*240;
-  uint8_t bars[pixels*2], yuv[pixels*3/2], nal[pixels*3/2];
   unsigned nal_size=0, width=0, height=0, peak_us=0;
   void release_video() {
     if (opened) esp_h264_enc_close(video);
@@ -154,6 +162,7 @@ struct Media {
   }
   bool start_video(uint16_t w, uint16_t h) {
     release_video();
+    if (!prepare(w,h)) return false;
     esp_h264_enc_cfg_sw_t cfg{};
     cfg.pic_type=ESP_H264_RAW_FMT_I420;
     cfg.gop=1;
@@ -178,17 +187,17 @@ struct Media {
   bool compress_image(unsigned pts) {
     const auto n=width*height;
     auto t=esp_timer_get_time();
-    if (!i420({bars,n*2,width*2,width,height},yuv,sizeof(yuv))) return false;
+    if (!i420({bars,n*2,width*2,width,height},yuv,capacity.yuv)) return false;
     esp_h264_enc_in_frame_t in{};
     in.raw_data.buffer=yuv;
     in.raw_data.len=n*3/2;
     in.pts=pts;
     esp_h264_enc_out_frame_t out{};
     out.raw_data.buffer=nal;
-    out.raw_data.len=sizeof(nal);
+    out.raw_data.len=capacity.nal;
     int result=esp_h264_enc_process(video,&in,&out);
     peak_us=std::max(peak_us,unsigned(esp_timer_get_time()-t));
-    if (result || !out.length || out.length>sizeof(nal)) return false;
+    if (result || !out.length || out.length>capacity.nal) return false;
     nal_size=out.length;
     return independent(nal,nal_size);
   }
@@ -587,7 +596,7 @@ struct Link {
     memset(m.tone,0,sizeof(m.tone));
     if (!m.compress()) return "pcmu_silence";
     const auto quiet_bytes=m.payload_size;
-    uint8_t *quiet=m.bars;
+    uint8_t quiet[sizeof(m.payload)];
     memcpy(quiet,m.payload,quiet_bytes);
     uint64_t compression=0,network=0,loop=0;
     unsigned last_report=0;
@@ -624,10 +633,15 @@ struct Link {
         if (!optional) return "control";
         ++stats.optional_errors;
       }
-      if (ms()-started+5<pts && permission && call.valid(call.id))
+      // A keyframe can span multiple packets. Start it in the first
+      // half of a 40 ms audio period or keep it for the following one.
+      if (ms()-started+20<pts && permission && call.valid(call.id))
         call.video(call.id,e.handle,elapsed+1000);
       const auto tp=esp_timer_get_time();
+      pipe.reader.begin_slice();
       pump();
+      const bool burst=pipe.reader.exhausted();
+      pipe.reader.end_slice();
       loop+=esp_timer_get_time()-tp;
       ++loops;
       if (elapsed-last_report>=2500) {
@@ -640,7 +654,11 @@ struct Link {
         e.decoder_us=0;
         compression=network=loop=0;
       }
-      vTaskDelay(ms()-started+10<pts && !stats.rx_pending ? pdMS_TO_TICKS(5) : 1);
+      // Pending PCM has already been received. Let Session drain it rather
+      // than polling the socket harder when that queue grows. Never sleep
+      // past a microphone deadline.
+      const auto until = int32_t(pts - (ms() - started));
+      vTaskDelay(!burst && until > 12 ? pdMS_TO_TICKS(7) : 1);
     }
     // Keep the sender alive to receive final usage, never the user's microphone.
     memset(m.tone,0,sizeof(m.tone));

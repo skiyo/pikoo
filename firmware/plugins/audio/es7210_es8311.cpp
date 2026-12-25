@@ -4,6 +4,7 @@
 #include "hardware_profile.hpp"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_codec_dev_defaults.h"
 #include "esp_log.h"
@@ -183,7 +184,13 @@ bool capture(int16_t *mr, size_t frames) {
     return false;
   // Full-duplex AFE consumes 512 frames (VC used 256). Keep its larger
   // interleaved capture block off the audio task's stack.
+#if PIKOO_LIVE_VIDEO
+  // IDF copies into this task-only scratch block. The RX DMA descriptors
+  // and the driver's actual ring stay in internal RAM.
+  static EXT_RAM_BSS_ATTR std::array<int32_t, 1024> raw{};
+#else
   static std::array<int32_t, 1024> raw{};
+#endif
   if (frames > raw.size() / 2)
     return false;
   size_t bytes = 0;

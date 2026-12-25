@@ -362,7 +362,8 @@ void rgb_task(void *) {
     }
 #endif
     // Leave more scheduling room for preview while keeping ring feedback.
-    const unsigned period = state.preview ? 2 * board::rgb::RefreshMs : board::rgb::RefreshMs;
+    const unsigned period = state.preview ? (PIKOO_LIVE_VIDEO ? 32 : 2 * board::rgb::RefreshMs)
+                                          : board::rgb::RefreshMs;
     vTaskDelayUntil(&next, pdMS_TO_TICKS(period));
   }
 }

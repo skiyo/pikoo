@@ -109,6 +109,51 @@ static void audio_limits() {
   assert(!bytes("AAAA") && !bytes("AAAAA"));
 }
 int main() {
+  // Two minutes of full-duplex PCM should cost the current jitter backlog,
+  // not a full 30-second ring. Exercise wrap on the non-page-aligned tail.
+  for (unsigned rate : {16000u,24000u}) {
+    pikoo::Playback audio;
+    assert(audio.set_sample_rate(rate));
+    pikoo::Playback::Chunk c;
+    std::vector<int16_t> packet(rate/50);
+    size_t sent=0,received=0;
+    for(unsigned i=0;i<6000;i++) {
+      for(auto &v:packet) v=int16_t(sent++ % 32767);
+      assert(audio.append("call",packet.data(),packet.size(),i+1));
+      if(i<45) continue;
+      assert(audio.take(c) && c.opening==i-44);
+      for(auto v:c.pcm) assert(v==int16_t(received++ % 32767));
+      audio.drained(c);
+      assert(audio.resident_bytes()<=7*8192);
+    }
+    while(audio.take(c)) {
+      for(auto v:c.pcm) assert(v==int16_t(received++ % 32767));
+      audio.drained(c);
+    }
+    assert(received==sent);
+    audio.reset();
+    assert(!audio.resident_bytes());
+  }
+  // A tail sharing the head page after wrap must not overwrite queued PCM.
+  for (size_t limit : {4091u,4096u,4123u,12347u,32768u}) {
+    pikoo::Playback audio(limit);
+    pikoo::Playback::Chunk c;
+    size_t sent=0,received=0;
+    for (size_t i=1;i<=700;i++) {
+      const auto n=std::min(limit,1+(i*1777)%5100);
+      while(audio.queued()+n>limit) {
+        assert(audio.take(c));
+        for(auto v:c.pcm) assert(v==int16_t(received++ % 32767));
+        audio.drained(c);
+      }
+      std::vector<int16_t> packet(n);
+      for(auto &v:packet) v=int16_t(sent++ % 32767);
+      assert(audio.append("test",packet.data(),n));
+    }
+    while (audio.take(c))
+      for(auto v:c.pcm) assert(v==int16_t(received++ % 32767));
+    assert(received==sent);
+  }
   wire_pcm();
   audio_limits();
   block_bounds();

@@ -76,7 +76,21 @@ public:
     }
     size_t pos = (head_+queued_)%limit_;
     for(size_t left=count; left;) {
-      auto &block = blocks_[pos/BlockSamples];
+      const size_t index = pos/BlockSamples;
+      auto &block = blocks_[index];
+      // The tail advances through the whole ring even for a shallow
+      // continuous stream. Reuse a fully drained page ahead of it before
+      // allocating. Never take the head page, including a partial wrap.
+      // This bounded scan runs only on entry to an unbacked page.
+      if (!block) {
+        const size_t stop = head_/BlockSamples;
+        for (size_t i = (index+1)%blocks_.size(); i != stop; i = (i+1)%blocks_.size()) {
+          if (blocks_[i]) {
+            block = std::move(blocks_[i]);
+            break;
+          }
+        }
+      }
       if (!block) block.reset(new(std::nothrow) int16_t[BlockSamples]);
       if (!block) { append_error_ = AppendError::Capacity; return false; }
       auto n = std::min({left,BlockSamples-pos%BlockSamples,limit_-pos});
@@ -183,6 +197,11 @@ public:
   bool rejected(const std::string &id) const { return rejected_.count(id); }
   bool exhausted() const { return rejected_.size() >= 1024; }
   size_t queued() const { return queued_; }
+  size_t resident_bytes() const {
+    return std::count_if(blocks_.begin(),blocks_.end(),
+                         [](const auto &p) { return bool(p); }) *
+           BlockSamples * sizeof(int16_t);
+  }
   size_t in_flight() const { size_t n=0;for(const auto &p:responses_)n+=p.second.remaining;return n; }
   AppendError append_error() const { return append_error_; }
 

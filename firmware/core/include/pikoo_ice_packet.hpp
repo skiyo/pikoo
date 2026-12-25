@@ -11,9 +11,17 @@ namespace pikoo::live_media {
 class PacketReader {
  public:
   static constexpr int limit = 4096;
+  // The peer can drain many coalesced packets in a single poll. During
+  // full-duplex audio bound that work and leave the rest in order for the
+  // next poll. Setup and shutdown use the original unbounded reader.
+  void begin_slice() { remaining_ = 3; }
+  bool sliced() const { return remaining_ >= 0; }
+  bool exhausted() const { return remaining_ == 0; }
+  void end_slice() { remaining_ = -1; }
   template<typename Read>
   int next(uint8_t *out, int room, Read read) {
     if (failed_ || !out || room<=0) return -1;
+    if (exhausted()) return 0;
     for (int n=0;n<4;n++) {
       if (used_-head_>=2) {
         auto start=bytes_+head_;
@@ -22,6 +30,7 @@ class PacketReader {
         if (used_-head_>=length+2) {
           head_+=length+2;
           if (!length) continue;
+          if (sliced()) --remaining_;
           memcpy(out,start+2,length);
           return length;
         }
@@ -43,7 +52,7 @@ class PacketReader {
   }
  private:
   int fail() { failed_=true; return -1; }
-  int head_=0,used_=0;
+  int head_=0,used_=0,remaining_=-1;
   uint8_t bytes_[limit+2];
   bool failed_=false;
 };

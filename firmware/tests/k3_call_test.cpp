@@ -18,8 +18,15 @@ namespace fixture {
 enum { ESP_OK=0, MALLOC_CAP_INTERNAL=1, MALLOC_CAP_8BIT=2, MALLOC_CAP_DMA=4, MALLOC_CAP_SPIRAM=8 };
 unsigned esp_register_freertos_idle_hook_for_cpu(bool(*)(),int) { return ESP_OK; }
 void esp_deregister_freertos_idle_hook_for_cpu(bool(*)(),int) {}
-unsigned heap_caps_get_free_size(unsigned) { return 4000000; }
-unsigned heap_caps_get_largest_free_block(unsigned) { return 16000; }
+struct Heap {
+  unsigned internal=64000, dma_block=16000, external=4000000, external_block=1000000;
+} heap;
+unsigned heap_caps_get_free_size(unsigned caps) {
+  return caps&MALLOC_CAP_SPIRAM ? heap.external : heap.internal;
+}
+unsigned heap_caps_get_largest_free_block(unsigned caps) {
+  return caps&MALLOC_CAP_SPIRAM ? heap.external_block : heap.dma_block;
+}
 unsigned upload_queue;
 unsigned uxQueueMessagesWaiting(unsigned n) { return n; }
 struct { unsigned rx_pending=0; } stats;
@@ -138,6 +145,41 @@ void calls() {
     round_policy.standby();
   }
 }
+void low_memory() {
+  // A healthy sample at 910 ms must not authorize a new encoder after
+  // the heap fragments. Voice survives and K2 can try a fresh generation.
+  for (int i=0;i<4;++i) {
+    heap={};
+    module_seen=video_requested=voice_connected=true;
+    uploading=muted=voice_exit=stop_request=net_down=false;
+    round_policy.connect(1,Prompt::Ringback);
+    start_lens(1);
+    assert(round_policy.live_ready(200)==Action::PlayConnected);
+    round_policy.listen(900);
+    step(910);
+    if (i==0) heap.external_block=64000;
+    if (i==1) heap.external=2100000;
+    if (i==2) heap.dma_block=4096;
+    if (i==3) heap.internal=30000;
+    uploading=true;
+    step(920);
+    assert(!allowed && !camera_active && voice_connected && uploading);
+    heap={};
+    lens_toggle=true;
+    step(950);
+    step(990);
+    assert(allowed && !video_sharing());
+    last_sent=allowed;
+    step(1020);
+    assert(video_sharing());
+    heap.dma_block=4096;
+    step(1110);
+    assert(!allowed && !camera_active && voice_connected && uploading);
+    finish_lens();
+    round_policy.standby();
+  }
+  heap={};
+}
 void openings() {
   Opening o;
   o.arm(77,100);
@@ -196,6 +238,7 @@ void protocol() {
 }
 int main() {
   fixture::calls();
+  fixture::low_memory();
   fixture::openings();
   protocol();
   std::cout<<"PASS: 500 K3 sessions, 500 opening races, live-only hello, stale video and one recovery\n";

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_live_media.hpp"
+#include "pikoo_video_workspace.hpp"
 #include "pikoo_sctp_receipts.hpp"
 #include "pikoo_live_sdp.hpp"
 #include "pikoo_ice_packet.hpp"
@@ -11,6 +12,39 @@
 #include <vector>
 
 using namespace pikoo::live_media;
+
+struct FaultStorage {
+  inline static int fail, requests, live;
+  static uint8_t *allocate(size_t n) {
+    if (++requests == fail) return nullptr;
+    ++live;
+    return new uint8_t[n];
+  }
+  static void release(uint8_t *p, size_t n) {
+    assert(n && live > 0);
+    --live;
+    delete[] p;
+  }
+};
+static void workspace() {
+  static_assert(VideoLayout::for_size(128,96).bytes() == 126464);
+  static_assert(VideoLayout::for_size(320,240).bytes() == 384000);
+  for (int fail : {1,2,3}) {
+    VideoWorkspace<FaultStorage> w;
+    FaultStorage::requests = 0;
+    FaultStorage::fail = fail;
+    assert(!w.prepare(0xffffffffu,96) && !w.prepare(128,240));
+    assert(!FaultStorage::requests && !w.prepare(128,96));
+    assert(!w.bars && !w.yuv && !w.nal && !FaultStorage::live);
+    assert(w.prepare(128,96) && w.capacity.rgb == 75264);
+    std::fill_n(w.bars, w.capacity.rgb, 0xff);
+    assert(reduce_for_call(w.bars, w.capacity.rgb));
+    assert(i420({w.bars,128*96*2,256,128,96},w.yuv,w.capacity.yuv));
+    assert(w.prepare(224,168) && FaultStorage::live == 3);
+    assert(w.prepare(320,240) && FaultStorage::live == 3);
+  }
+  assert(!FaultStorage::live);
+}
 
 static void raster(unsigned w, unsigned h) {
   const auto stride=w*2+8;
@@ -113,6 +147,7 @@ static void receipts() {
 }
 
 int main() {
+  workspace();
   receipts();
   IdlePressure cpu;
   cpu.start(100);
@@ -151,6 +186,29 @@ int main() {
   }
   assert(inspect("m=audio 9 UDP/TLS/RTP/SAVPF 0\na=rtpmap:0 PCMU/8000",true).pcmu);
   assert(!inspect("m=audio 0 UDP/TLS/RTP/SAVPF 0\na=rtpmap:0 PCMU/8000",true).pcmu);
+  {
+    PacketReader reader;
+    uint8_t out[1];
+    int reads=0;
+    auto coalesced=[&](uint8_t *buf,int room){
+      assert(++reads==1 && room>=21);
+      for(int i=0;i<7;++i) {
+        buf[3*i]=0;
+        buf[3*i+1]=1;
+        buf[3*i+2]=i;
+      }
+      return 21;
+    };
+    for(int poll=0;poll<2;++poll) {
+      reader.begin_slice();
+      for(int n=0;n<3;++n)
+        assert(reader.next(out,1,coalesced)==1 && out[0]==3*poll+n);
+      assert(reader.exhausted() && reader.next(out,1,coalesced)==0);
+      reader.end_slice();
+    }
+    assert(!reader.sliced() && reader.next(out,1,coalesced)==1 && out[0]==6);
+    assert(reads==1);
+  }
   for (int chunk=1;chunk<=8;++chunk) {
     const uint8_t stream[]={0,0,0,3,1,2,3,0,1,4,255,255};
     int pos=0, polls=0;

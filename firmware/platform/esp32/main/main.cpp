@@ -403,7 +403,14 @@ std::atomic<uint32_t> resample_max_us{0}, receive_max_us{0};
 std::atomic<uint32_t> playback_gaps{0}, playback_gap_max_us{0};
 using pikoo::diagnostic::Source;
 using pikoo::diagnostic::Wake;
-pikoo::diagnostic::Trace history;
+// These task-only objects are never DMA targets or accessed by an ISR.
+// Preserve internal memory for codec and bus buffers on the video board.
+#if PIKOO_LIVE_VIDEO
+#define PIKOO_AGENT_BSS EXT_RAM_BSS_ATTR
+#else
+#define PIKOO_AGENT_BSS
+#endif
+PIKOO_AGENT_BSS pikoo::diagnostic::Trace history;
 pikoo::diagnostic::Inbox wakes;
 uint64_t now();
 std::atomic<uint32_t> audio_queue_errors{0};
@@ -547,7 +554,7 @@ void start_listening() {
   signal_audio();
   session.state = State::Listening;
 }
-pikoo::LiveAgent
+PIKOO_AGENT_BSS pikoo::LiveAgent
     agent(family, {enqueue_control,
                    [](unsigned rate) {
                      {
@@ -650,7 +657,7 @@ std::optional<pikoo::HttpResult> summary_completed;
 void cancel_summary();
 std::atomic<size_t> playback_peak_samples{0};
 std::atomic<size_t> upload_peak_frames{0};
-pikoo::BackendAgent backend(
+PIKOO_AGENT_BSS pikoo::BackendAgent backend(
     family,
     [](pikoo::HttpRequest request) {
       cancel_summary();
@@ -676,6 +683,7 @@ pikoo::BackendAgent backend(
     [](const std::string &, const std::string &result) {
       agent.body_progress(result);
     });
+#undef PIKOO_AGENT_BSS
 void gate_off();
 void mute_capture() {
   [[maybe_unused]] const bool changed = !muted.exchange(true);
@@ -895,10 +903,9 @@ extern "C" void app_main() {
                  PIKOO_DRIVER_JD9853 ? Health::Unprobed : Health::Ready;
 #endif
   if (display_ready) {
-    // Vision and backend TLS run on core 1 at priority 3. Give the panel
-    // a slice between their handshake steps, below session/sender (5) and
-    // audio (6+). The panel blocks on each bounded DMA strip.
-    constexpr int display_priority = PIKOO_DRIVER_JD9853 ? 4 : 2;
+    // On video builds share a time slice with the transport between DMA
+    // completions. Audio (6+) and emergency controls (9) still preempt it.
+    constexpr int display_priority = PIKOO_LIVE_VIDEO ? 5 : (PIKOO_DRIVER_JD9853 ? 4 : 2);
     if (!display_enabled)
       board::display_enable(false);
     nvs_handle_t nvs;
