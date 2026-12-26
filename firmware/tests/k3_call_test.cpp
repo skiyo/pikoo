@@ -502,6 +502,22 @@ void duplex_signal() {
       cross+=pair[2*i]*std::cos(6.283185307179586*3000*i/16000);
     }
     assert(std::hypot(dot,cross)>n*85 && std::hypot(dot,cross)<n*170);
+    // An actual overlapping syllable still had a DAC reference three
+    // capture frames *after* the trigger. The fourth frame contained the
+    // vowel. Letting it enter ordinary far-end suppression punched a hole
+    // in the middle of the syllable. A fifth frame must not extend this
+    // isolation indefinitely, even if the far end never goes quiet.
+    for (auto ref : {914,649,367}) {
+      assert(voice(23,250,360,ref,true));
+      assert(detector.isolated());
+      for (unsigned i=0;i<n;++i) {
+        out[i]=pair[2*i];
+        assert(pair[2*i+1]==0);
+      }
+      assert(rms(out)>900);
+    }
+    assert(voice(23,250,360,200,true) && !detector.isolated());
+    for (unsigned i=0;i<n;++i) assert(pair[2*i+1]==200);
     assert(!voice(24,250,900,0));
     assert(!detector.isolated());
     for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);

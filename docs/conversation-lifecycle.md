@@ -67,7 +67,9 @@ The greeting marker expires 160 ms after the last tagged playback block. Microph
 
 Ordinary replies use a wider playback band, approximately 608–3,290 Hz while the microphone is active. This leaves the microphone a low band up to 488 Hz and an upper band for consonants. When the loudspeaker reference is present, one strong signal or two consecutive weaker signals in these bands can briefly lower local playback. The gain eases back if the user stops speaking. No extra audio is queued. This local decision cannot send a stop command, operate a tool or hang up.
 
-The first interruption starts a 224 ms window. The microphone can extend it for up to 16 more blocks of 32 ms each, so a continuous noise cannot renew it indefinitely. In a quiet gap, if the input is dominated by a high-frequency consonant such as the start of 四, the device mixes a small shifted component into the original signal before reducing the sample rate. That step alone never lowers playback.
+The first interruption starts a 224 ms window. Audio already queued for playback may still reach the microphone. While the speaker reference remains audible, the device isolates the start of the word for the triggering block and up to three more 32 ms blocks. This keeps echo suppression from cutting into the first vowel. The microphone can extend the volume reduction for up to 16 more blocks of 32 ms each, so a continuous noise cannot renew it indefinitely.
+
+In a quiet gap, if the input is dominated by a high-frequency consonant such as the start of 四, the device mixes a small shifted component into the original signal before reducing the sample rate. That step alone never lowers playback.
 
 The capture task passes the reference level and separation flag for each 512-sample block to the audio processor. The processor accounts for the front end's one-block delay. A missing block, unexpected size or new call invalidates the old alignment. The normal echo path stays available. Test both quiet and interrupted playback using the [hardware checklist](stability.md#checking-an-interruption).
 

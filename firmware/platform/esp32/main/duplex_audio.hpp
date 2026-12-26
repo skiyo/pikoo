@@ -260,7 +260,11 @@ class ReplyOverlap {
     // the hello scratch area, no additional buffered mic or delayed audio.
     // Keep the first candidate even when we require a second block to
     // confirm it. Only a confirmed overlap may lower the local reply.
-    if (reference > 7 && !lower && candidate) tail_ = overlap ? 3 : 1;
+    // The triggering capture already used one block. The DAC and ADC
+    // pipelines can still carry the old level for three *more* 32 ms
+    // blocks. Count all four, but stop isolating as soon as the reference
+    // falls quiet. Never rearm this counter while ducking the same reply.
+    if (reference > 7 && !lower && candidate) tail_ = overlap ? 4 : 1;
     isolated_ = tail_ && reference >= 8;
     if (tail_) {
       --tail_;
