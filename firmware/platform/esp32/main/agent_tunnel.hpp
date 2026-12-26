@@ -5,8 +5,11 @@
 #include "esp_transport.h"
 #include "pikoo_config.hpp"
 namespace pikoo {
-// Verified TLS to the requested endpoint, optionally inside HTTPS CONNECT.
-esp_transport_handle_t service_transport(const NetworkConfig &network);
+// Exclusive is only for an HttpClient whose worker owns *all* TLS access
+// from setup through destruction. WebSocket and ICE keep the shared lock.
+enum class TransportAccess { Shared, Exclusive };
+esp_transport_handle_t service_transport(
+    const NetworkConfig &network, TransportAccess access = TransportAccess::Shared);
 void measure_transport(esp_transport_handle_t, runtime::Network &);
 // Absolute monotonic time in ms, or zero for the ordinary per-I/O limits.
 void set_setup_deadline(esp_transport_handle_t transport, uint64_t deadline_ms);

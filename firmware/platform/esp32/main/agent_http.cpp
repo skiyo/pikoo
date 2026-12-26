@@ -50,7 +50,8 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
     connection.reset();
   const bool reused = connection.transport;
   ESP_LOGI("pikoo", "backend connection reused=%d", int(reused));
-  auto transport = reused ? connection.transport : service_transport(network);
+  auto transport = reused ? connection.transport
+                          : service_transport(network, TransportAccess::Exclusive);
   if (!transport)
     return result;
   auto &metrics = image.data ? runtime::image_net : runtime::backend_net;

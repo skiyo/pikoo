@@ -82,6 +82,15 @@ struct Tunnel {
                                int64_t(std::clamp(timeout, minimum, MaxWaitMs)) * 1000;
   }
   std::mutex io;
+  const TransportAccess access;
+  // FreeRTOS keeps an inherited priority until the last held mutex is
+  // released. A single-owner HTTP worker must not keep a borrowed priority
+  // for a whole TLS operation. Socket abort still uses socket_mutex.
+  std::unique_lock<std::mutex> lock_io() {
+    std::unique_lock<std::mutex> lock(io, std::defer_lock);
+    if (access == TransportAccess::Shared) lock.lock();
+    return lock;
+  }
   std::mutex socket_mutex;
   Layer proxy, upstream;
   ConnectionFault fault{};
@@ -96,8 +105,9 @@ struct Tunnel {
   bool check_upgrade = false;
   bool ice = false;
 #endif
-  Tunnel(const NetworkConfig &network)
-      : basic(network.proxy_basic), port(443),
+  Tunnel(const NetworkConfig &network,
+         TransportAccess use = TransportAccess::Shared)
+      : basic(network.proxy_basic), port(443), access(use),
         proxied(!network.proxy_url.empty()) {
     if (proxied) {
       auto e = endpoint(network.proxy_url, "https");
@@ -186,7 +196,7 @@ struct Tunnel {
     while (!aborted) {
       int result;
       {
-        std::lock_guard<std::mutex> lock(io);
+        auto lock = lock_io();
         result = op();
       }
       if (result != MBEDTLS_ERR_SSL_WANT_READ &&
@@ -348,7 +358,7 @@ struct Tunnel {
 
   int poll(int timeout) {
     {
-      std::lock_guard<std::mutex> lock(io);
+      auto lock = lock_io();
       if (mbedtls_ssl_check_pending(&upstream.ssl) ||
           mbedtls_ssl_check_pending(&proxy.ssl))
         return 1;
@@ -392,12 +402,13 @@ void measure_transport(esp_transport_handle_t t, runtime::Network &metrics) {
   context(t).metrics = &metrics;
 }
 
-esp_transport_handle_t service_transport(const NetworkConfig &network) {
+esp_transport_handle_t service_transport(const NetworkConfig &network,
+                                         TransportAccess access) {
   if ((!network.proxy_url.empty() &&
        !endpoint(network.proxy_url, "https").valid) ||
       (!network.proxy_basic.empty() && !safe_header(network.proxy_basic)))
     return nullptr;
-  auto state = new (std::nothrow) Tunnel(network);
+  auto state = new (std::nothrow) Tunnel(network, access);
   if (!state)
     return nullptr;
   auto t = esp_transport_init();

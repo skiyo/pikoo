@@ -102,7 +102,8 @@ int esp_transport_read(esp_transport_handle_t t, char *p, int n, int) {
   return std::strlen(response);
 }
 namespace pikoo {
-esp_transport_handle_t service_transport(const NetworkConfig &) {
+esp_transport_handle_t service_transport(const NetworkConfig &, TransportAccess access) {
+  assert(access == TransportAccess::Exclusive);
   std::lock_guard<std::mutex> lock(mock_mutex);
   wires.emplace_back();
   return new MockTransport{++attempts};
