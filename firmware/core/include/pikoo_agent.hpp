@@ -244,7 +244,7 @@ public:
   void result(const std::string &id, const std::string &content);
   std::string task_history() const;
   std::string recent_visual_question(uint64_t now) const;
-  bool announce(bool farewell, bool wake_available = false, bool k3_call = false);
+  bool announce(bool farewell, bool wake_available = false, bool brief_opening = false);
   void yield_opening();
   void interrupt(uint64_t now, bool button = true);
   void body_progress(const std::string &receipt);

@@ -13,12 +13,12 @@ void report_extensions() {
                         session_started && !health.session.late(now(), 5000));
 #if PIKOO_CAMERA_COMPANION
   cJSON_AddStringToObject(status.get(), "profile",
-      PIKOO_LIVE_VIDEO ? "pikoo-k3-live-v1" : "pikoo-k3-voice-v1");
+      PIKOO_LIVE_VIDEO ? "pikoo-k1-live-v2" : "pikoo-k1-voice-v2");
   cJSON_AddBoolToObject(status.get(), "auto_sleep", power.enabled());
   cJSON_AddNumberToObject(status.get(), "power_blockers", power.reasons());
   cJSON_AddBoolToObject(status.get(), "audio_powered", board::audio_powered());
   cJSON_AddBoolToObject(status.get(), "wake_listening", local_wake_capture());
-  cJSON_AddStringToObject(status.get(), "keys", "K1_library K2_lens K3_live");
+  cJSON_AddStringToObject(status.get(), "keys", "K1_call K2_photo K3_library");
   cJSON_AddBoolToObject(status.get(), "call_key_ready", call_key_ready);
   cJSON_AddBoolToObject(status.get(), "key_guard", keys_block_send);
 #endif
@@ -344,11 +344,14 @@ void input_task(void *) {
       else if (phase == RoundPhase::Farewell)
         view.page = KeyPage::Farewell;
 #if PIKOO_LIVE_VIDEO
-      view.video = rtc_enabled && voice_connected;
+      view.lens = rtc_lens.load();
+      view.video = view.lens && rtc_enabled && voice_connected &&
+                   phase == RoundPhase::Chat && uploading && !voice_exit && !stop_request;
 #endif
 #if PIKOO_LIBRARY
       if (shelf_open) {
         view.page = KeyPage::Library;
+        view.reading = phase == RoundPhase::Reading || phase == RoundPhase::Connecting;
         view.revision = shelf_shown;
         const auto stamp = shelf_at.load();
         view.confirm = view.revision && view.revision == shelf_revision &&
@@ -376,9 +379,9 @@ void input_task(void *) {
         const unsigned mask = unsigned(k1) | unsigned(camera) << 1 | unsigned(k3) << 2;
         if (ok && (mask != last_mask || ev.event != Event::None)) {
           printf("PIKOO_BUTTON K1=%d K2=%d K3=%d action=%s duration_ms=%u blocked=%d\n",
-                 k1, camera, k3, ev.event == Event::Library ? "K1.hold" :
-                 ev.event == Event::Camera ? "K2.hold" :
-                 ev.event == Event::Call ? "K3.hold" :
+                 k1, camera, k3, ev.event == Event::Library ? "K3.short" :
+                 ev.event == Event::Shutter ? "K2.short" :
+                 ev.event == Event::Call ? "K1.hold" :
                  ev.event == Event::Confirm ? "K1.short" :
                  ev.event == Event::Setup ? "K1K2.hold" : "none",
                  unsigned(ev.duration), ev.blocked);
@@ -386,11 +389,11 @@ void input_task(void *) {
         }
 #if PIKOO_WIFI_SETUP
       } else if (wifi_setup || setup_request || ev.event == Event::Setup) {
-        if (wifi_setup && ev.event == Event::Camera) {
+        if (wifi_setup && ev.event == Event::Setup) {
           setup_exit = true;
           signal_session();
         } else if (!wifi_setup && action == KeyAction::Setup &&
-                   library_key_ready && camera_key_ready &&
+                   call_key_ready && camera_key_ready &&
                    round_policy.phase() == RoundPhase::Standby) {
           setup_request = true;
           signal_session();
@@ -403,9 +406,9 @@ void input_task(void *) {
           if (wake_display(at)) confirm_latch.reject();
         }
 #endif
-        if (ev.event == Event::Library || ev.event == Event::Call || ev.event == Event::Camera) {
-          last_key_action = ev.event == Event::Call ? "K3.hold" :
-                            ev.event == Event::Library ? "K1.hold" : "K2.hold";
+        if (ev.event == Event::Library || ev.event == Event::Call || ev.event == Event::Shutter) {
+          last_key_action = ev.event == Event::Call ? "K1.hold" :
+                            ev.event == Event::Library ? "K3.short" : "K2.short";
           history.note(at, last_key_action.load(), ev.duration);
         }
         if (action == KeyAction::End && call_key_ready) {
@@ -421,35 +424,25 @@ void input_task(void *) {
           (void)sync_capture();
           pikoo::runtime::key_stop_us.record(esp_timer_get_time() - key_started);
         } else if (action == KeyAction::Dial && call_key_ready) {
-          post_wake({Source::K3, stream_epoch, at, 0, 0, ev.duration});
+          post_wake({Source::K1, stream_epoch, at, 0, 0, ev.duration});
 #if PIKOO_LIBRARY
         } else if (action == KeyAction::OpenLibrary && library_key_ready) {
           shelf_request = true;
           signal_session();
-        } else if (action == KeyAction::CloseLibrary) {
+        } else if (action == KeyAction::CloseLibrary || action == KeyAction::StopReading) {
           shelf_exit = true;
           if (phase == RoundPhase::Reading || phase == RoundPhase::Connecting) {
             voice_exit = true;
             board::silence();
           }
           signal_session();
-        } else if (action == KeyAction::Confirm && library_key_ready && !keys_block_send) {
+        } else if (action == KeyAction::Confirm && call_key_ready && !keys_block_send) {
           shelf_held = view.revision;
           last_key_action = "K1.short";
           accept_key = true;
 #endif
-#if PIKOO_LIVE_VIDEO
-        } else if (action == KeyAction::ToggleLens && camera_key_ready && !voice_exit) {
-          rtc_lens = 0;
-          lens_toggle = true;
-          signal_session();
-#endif
-        } else if (action == KeyAction::VoiceOnly && camera_key_ready) {
-          history.note(at, "voice_only");
-          camera_button_feedback_until = at + 2000;
-          signal_session();
         }
-        if (ev.event == Event::Library || ev.event == Event::Call || ev.event == Event::Camera) {
+        if (ev.event == Event::Library || ev.event == Event::Call || ev.event == Event::Shutter) {
           const auto overdue=ev.duration>1000 ? ev.duration-1000 : 0;
           pikoo::runtime::key_dispatch_us.record(overdue*1000+
               uint32_t(esp_timer_get_time()-int64_t(at*1000)));
@@ -998,7 +991,7 @@ void controls_task(void *) {
           wake_capture_start();
         else if (!strcmp(command, "wake"))
 #if PIKOO_CAMERA_COMPANION
-          printf("PIKOO_WAKE physical_K3_required\n");
+          printf("PIKOO_WAKE physical_K1_required\n");
 #else
           post_wake({Source::USB, stream_epoch, now()});
 #endif

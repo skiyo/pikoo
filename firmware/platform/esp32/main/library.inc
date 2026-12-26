@@ -162,7 +162,7 @@ void home() {
     show_page(Page::Notice, "请通过 USB 启用 SD 插件", "x");
   else if (!files_allowed)
     show_page(Page::Consent,
-              "SD 卡文件可由持卡人读取。\n允许保存作品？\n短按 "
+              "SD 卡文件可由持卡人读取。\n允许保存手拍照片和作品？\n短按 "
               "K1 同意，点 "
               "× 返回",
               "x");
@@ -172,7 +172,7 @@ void home() {
 #if PIKOO_HAS_CAMERA
     request_item(MediaJob::Album);
 #else
-    show_page(Page::Home, "本机文件\n\n  相册       我的作品\n长按 K1 退出",
+    show_page(Page::Home, "本机文件\n\n  相册       我的作品\n短按 K3 退出",
               "awx");
 #endif
 }

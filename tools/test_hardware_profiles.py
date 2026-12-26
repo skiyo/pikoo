@@ -15,13 +15,19 @@ class HardwareProfilesTest(unittest.TestCase):
                 profile = load_profile(name)
                 resolve(profile)
         self.assertEqual({k['id']: k['pin']['line'] for k in self.audio['devices']['buttons']},
-                         {'library': 9, 'camera': 10, 'call': 11})
+                         {'call': 9, 'camera': 10, 'library': 11})
         self.assertTrue(resolve(self.audio)['wake'])
         self.assertFalse(self.audio['extensions']['wake'])
         self.assertTrue(resolve(self.audio)['sd'])
         self.assertFalse(self.audio['extensions']['sd'])
         self.assertFalse(resolve(load_profile('esp32s3-core'))['wifi'])
         self.assertTrue(resolve(load_profile('esp32s3-core'), {'wifi': True})['wifi'])
+
+    def test_cap_order_cannot_be_reversed(self):
+        keys = self.audio['devices']['buttons']
+        keys[1]['pin'], keys[2]['pin'] = keys[2]['pin'], keys[1]['pin']
+        with self.assertRaisesRegex(ValueError, 'K1 call'):
+            validate(self.audio)
 
     def test_camera_orientation_is_an_explicit_board_choice(self):
         camera = self.audio['devices']['camera']
@@ -35,7 +41,7 @@ class HardwareProfilesTest(unittest.TestCase):
 
     def test_rejects_unknown_chip_and_conflicting_wiring(self):
         mutations = (
-            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='call')),
+            ('Duplicate button', lambda p: p['devices']['buttons'][1].update(id='library')),
             ('Invalid button id', lambda p: p['devices']['buttons'][1].update(id='agent')),
             ('Expander line 10 conflict', lambda p: p['devices']['buttons'][1]['pin'].update(line=10)),
             ('Invalid button role', lambda p: p['devices']['buttons'][1].update(driver='gpio')),

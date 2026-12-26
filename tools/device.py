@@ -66,11 +66,11 @@ ROUND_BOARD = 'waveshare-audio-v1.1'
 
 def verify_round_image(build, app, extensions):
     video = {'camera', 'display', 'audio', 'button', 'wifi'}.issubset(extensions)
-    profile = b'pikoo-k3-live-v1' if video else b'pikoo-k3-voice-v1'
+    profile = b'pikoo-k1-live-v2' if video else b'pikoo-k1-voice-v2'
     image = app.read_bytes()
     identity = build / 'pikoo.bin.identity'
     if profile + b'\0' not in image or not identity.is_file():
-        raise ValueError('Expected a K3 Audio Board image. Rebuild the selected board.')
+        raise ValueError('Expected a K1 Audio Board image. Rebuild the selected board.')
     expected = ['ON' if video else 'OFF', hashlib.sha256(image).hexdigest()]
     for name in ('pikoo-board.json', 'pikoo-dependencies.lock'):
         expected.append(hashlib.sha256((build/name).read_bytes()).hexdigest())
@@ -334,7 +334,7 @@ def main():
     files,table=build_files(a.build, a.board)
     if default_build and a.board == ROUND_BOARD:
         if set(build_marker(a.build, a.board)['extensions']) != set(load_profile(a.board)['extensions']):
-            raise ValueError('Default upgrade requires the full K3 Live profile')
+            raise ValueError('Default upgrade requires the full K1 Live profile')
     if a.action=='migrate-layout':
         validate_layout(table)
         if not a.backup or a.backup.exists() or a.config:

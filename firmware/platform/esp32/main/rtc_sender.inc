@@ -11,7 +11,7 @@ bool rtc_allowed(uint32_t id,uint32_t epoch) {
   return rtc_valid(id) && uploading && voice_connected && stream_epoch==epoch;
 }
 bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
-  if (!rtc_valid(id) || !uploading || lens_toggle || AudioPressure{}.defer_frame() ||
+  if (!rtc_valid(id) || !uploading || AudioPressure{}.defer_frame() ||
       !voice_connected || !camera_preview ||
       !display_ready || !module_seen || !camera_enabled || screen_sleep ||
       !board::lcd147::screen_visible()) return false;

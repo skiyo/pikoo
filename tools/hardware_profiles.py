@@ -189,6 +189,13 @@ def validate(profile, *, simulation=False):
             for name in ('power_down', 'select'):
                 wire(spec[name], f'camera.{name}')
 
+    if profile['id'] == 'waveshare-audio-v1.1':
+        # Keep cap order independent of the order in the JSON array.
+        for role, line in (('call_button', 9), ('button', 10), ('library_button', 11)):
+            key = devices.get(role, {}).get('pin', {})
+            if key.get('line') != line or key.get('active_low') is not True:
+                raise ValueError('Expected K1 call, K2 camera, K3 library on EXIO9/10/11')
+
 
 def resolve(profile, overrides=None):
     devices = device_map(profile)

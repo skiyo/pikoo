@@ -228,13 +228,13 @@ int main(int argc, char **argv) {
   cairo_set_line_join(g, CAIRO_LINE_JOIN_ROUND);
   cairo_set_line_cap(g, CAIRO_LINE_CAP_ROUND);
   box(0, 0, W, H, 0, 0xf2f4f6);
-  const char *s[] = {"01   长按 K3  /  本地取景，正在拨号",
+  const char *s[] = {"01   长按 K1  /  本地取景，正在拨号",
                      "02   接通提示音  /  镜头尚未共享",
                      "03   通话  /  收音和视频共享",
-                     "04   长按 K2  /  只保留语音",
-                     "05   待机长按 K1  /  本机相册",
+                     "04   视频故障  /  语音优先",
+                     "05   待机短按 K3  /  本机相册",
                      "06   浏览已有照片",
-                     "07   分开管理原图和记忆",
+                     "07   原图与经历关联",
                      "08   确认页  /  短按 K1",
                      "09   正在听",
                      "10   思考中",

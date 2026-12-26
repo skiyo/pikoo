@@ -5,11 +5,12 @@
 namespace pikoo::live_media {
 enum class Page { Blocked, Idle, Dialing, Call, Farewell, Library };
 enum class Action { None, Dial, End, Setup, OpenLibrary, CloseLibrary,
-                    Confirm, ToggleLens, VoiceOnly };
+                    Confirm, Shutter, StopReading };
 struct View {
   Page page = Page::Blocked;
   uint32_t revision = 0, call = 0;
-  bool muted = false, video = false, confirm = false;
+  bool muted = false, video = false, confirm = false, reading = false;
+  uint32_t lens = 0;
 };
 
 // Bind intent on the first raw down edge. In particular a held hangup
@@ -29,7 +30,8 @@ class Controls {
     const bool library = same && v.page == Page::Library;
     switch (edge.event) {
     case Event::Call:
-      if (library) return Action::CloseLibrary;
+      if (library && start_.reading && v.reading && v.revision == start_.revision)
+        return Action::StopReading;
       if (idle && !v.muted && !start_.muted) return Action::Dial;
       if (calling(start_.page) && calling(v.page)) return Action::End;
       break;
@@ -40,9 +42,10 @@ class Controls {
     case Event::Setup:
       if (idle) return Action::Setup;
       break;
-    case Event::Camera:
-      if (same && v.page == Page::Call && !v.muted && !start_.muted)
-        return v.video && start_.video ? Action::ToggleLens : Action::VoiceOnly;
+    case Event::Shutter:
+      if (same && v.page == Page::Call && !v.muted && !start_.muted &&
+          v.video && start_.video && v.lens && v.lens == start_.lens)
+        return Action::Shutter;
       break;
     case Event::Confirm:
       if (library && v.revision && v.revision == start_.revision &&

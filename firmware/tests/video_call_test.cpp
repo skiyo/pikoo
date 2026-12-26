@@ -60,7 +60,6 @@ bool camera_enabled=true,display_enabled=true,display_ready=true,module_seen=tru
 uint64_t camera_hint_until=0, camera_button_feedback_until=0;
 bool video_requested=false,voice_connected=false,rtc_enabled=true,uploading=false;
 bool muted=false,voice_exit=false,stop_request=false,net_down=false;
-std::atomic<bool> lens_toggle{};
 std::atomic<uint32_t> rtc_lens{};
 using RoundPhase=pikoo::camera_companion::Phase;
 pikoo::camera_companion::Policy round_policy;
@@ -153,19 +152,10 @@ void calls() {
     step(934);
     assert(video_sharing() && allowed==first);
     auto old=share.permit();
-    lens_toggle=true;
     step(940);
-    assert(!allowed && !camera_active && !share.sendable(old));
-    last_sent=first; // an old encode callback must never light the camera indicator
-    lens_toggle=true;
-    step(960);
     step(970,false);
-    assert(!allowed);
-    step(1000);
-    assert(allowed && allowed!=first && !video_sharing());
-    last_sent=allowed;
     step(1100);
-    assert(video_sharing());
+    assert(share.sendable(old) && allowed==first && video_sharing());
     const auto lens=allowed;
     upload_queue=4;
     step(1110);
@@ -209,16 +199,21 @@ void calls() {
     assert(!camera_active);
     step(7600);
     step(7700);
-    assert(allowed);
+    assert(allowed && allowed!=first && !share.sendable(old));
+    last_sent=first;
+    step(7750);
+    assert(!video_sharing()); // late completion of the old encoder
+    last_sent=allowed;
+    step(7760);
+    assert(video_sharing());
     congested=allowed;
     step(7800);
     step(12000);
     step(18000);
     assert(!camera_active && !allowed && voice_connected && uploading);
-    lens_toggle=true;
     step(18100);
     step(18200);
-    assert(allowed);
+    assert(!camera_active && !allowed && uploading);
     if (n%3==0) muted=true;
     else if (n%3==1) voice_exit=true;
     else module_seen=false;
@@ -232,7 +227,7 @@ void calls() {
 }
 void low_memory() {
   // A healthy sample at 910 ms must not authorize a new encoder after
-  // the heap fragments. Voice survives and K2 can try a fresh generation.
+  // the heap fragments. Voice survives. Failed first share must not start retrying.
   for (int i=0;i<4;++i) {
     heap={};
     module_seen=video_requested=voice_connected=true;
@@ -250,15 +245,9 @@ void low_memory() {
     step(920);
     assert(!allowed && !camera_active && voice_connected && uploading);
     heap={};
-    lens_toggle=true;
     step(950);
-    step(990);
-    assert(allowed && !video_sharing());
-    last_sent=allowed;
-    step(1020);
-    assert(video_sharing());
-    heap.dma_block=4096;
-    step(1110);
+    step(6000);
+    step(12100);
     assert(!allowed && !camera_active && voice_connected && uploading);
     finish_lens();
     round_policy.standby();
@@ -329,7 +318,7 @@ void protocol() {
   cfg.language="zh-CN";
   agent.configure(cfg);
   agent.start(1,false,16000,true);
-  assert(!packets.empty() && packets.front().find("long-press K3")!=std::string::npos);
+  assert(!packets.empty() && packets.front().find("long-press K1")!=std::string::npos);
   assert(packets.front().find("先听完整句")!=std::string::npos);
   assert(packets.front().find("日常口头问答")!=std::string::npos);
   assert(packets.front().find("按原顺序说出算式和结果")!=std::string::npos);
@@ -347,7 +336,7 @@ void protocol() {
   assert(packets.size()==2 && packets.back().find("session.instructions.append")!=std::string::npos);
   agent.receive("{\"type\":\"error\",\"error\":{\"client_event_id\":\""+id+"\"}}",4);
   assert(agent.announce(true,false,true));
-  assert(packets.back().find("第三")!=std::string::npos);
+  assert(packets.back().find("第一个按钮")!=std::string::npos);
   accept=false;
   assert(!agent.announce(false,false,true));
   accept=true;
@@ -705,5 +694,5 @@ int main() {
   fixture::low_memory();
   fixture::openings();
   protocol();
-  std::cout<<"PASS: 500 K3 sessions, 500 opening races, live-only hello, stale video and one recovery\n";
+  std::cout<<"PASS: 500 K1 sessions, 500 opening races, live-only hello, stale video and one recovery\n";
 }

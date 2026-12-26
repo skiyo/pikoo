@@ -108,7 +108,6 @@ void release_video() {
 void finish_lens() {
   if (!video_requested) return;
   video_requested=false;
-  lens_toggle=false;
   release_video();
   lens_load.stop();
   share.end();
@@ -125,25 +124,9 @@ void start_lens(uint64_t at) {
 void lens_tick(uint64_t at) {
   using S=LiveShare::State;
   using namespace pikoo::live_media;
-  if (!video_requested) {
-    lens_toggle=false;
-    return;
-  }
+  if (!video_requested) return;
   if (muted || voice_exit || stop_request || local_wake_test() || net_down) {
     finish_lens();
-    return;
-  }
-  if (lens_toggle.exchange(false) && rtc_enabled && voice_connected) {
-    release_video();
-    if (!share.toggle(lens_session,true)) return;
-    if (share.state()==S::Off) {
-      if (camera_active) reset_photo();
-      history.note(at,"rtc_camera_off");
-      enqueue_control(R"({"type":"session.thinking.append","delegation_id":null,"content":"The camera is off. Previous video is history only."})");
-    } else {
-      open_viewfinder(at);
-      preview_since=at;
-    }
     return;
   }
   // DMA is persistent while preview is active. Check both the free and

@@ -657,12 +657,12 @@ static void deferred_test(const S &path) {
     int16_t block[160]{};
     assert(play.append("current", block, 160));
     for (unsigned tick=0; tick<=1000; tick+=5)
-      assert(keys.update(false, false, tick>=100, tick).event == ThreeKeys::Event::None);
+      assert(keys.update(tick>=100, false, false, tick).event == ThreeKeys::Event::None);
     int stops=0;
     for (int tick=0; tick<ms; tick+=5) {
       store.pump();
       assert(store.busy() && !replied);
-      if (keys.update(false, false, true, tick+1005).event == ThreeKeys::Event::Call) {
+      if (keys.update(true, false, false, tick+1005).event == ThreeKeys::Event::Call) {
         play.cancel();
         ++stops;
       }
@@ -728,7 +728,7 @@ static void deferred_test(const S &path) {
   step();
   assert(db.pending() && store.erase_episode(row.id) && !db.pending());
   assert(store.episodes().empty());
-  puts("Concurrent SQLite worker: simulated 300/1000/3000 ms, K3 cancellation, read failures, merged revisions, forget and idle flush passed");
+  puts("Concurrent SQLite worker: simulated 300/1000/3000 ms, K1 cancellation, read failures, merged revisions, forget and idle flush passed");
 }
 static void forget_exact_title(const S &path) {
   SqlMemory db;

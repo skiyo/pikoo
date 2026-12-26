@@ -534,7 +534,7 @@ inline uint16_t artwork(Point p, Panel size, const View &v, Frame f, Rect image,
       return line("CONNECTED", 42) || line("SAVED", 70) ? Accent : Background;
     }
     if (line(v.ui.target ? "2  WEB" : "1  WIFI", 0)) return Accent;
-    if (line("HOLD K2 EXIT", 119, 1)) return White;
+    if (line("HOLD K1+K2 EXIT", 119, 1)) return White;
     if (v.ui.target) {
       if (line("192.168.4.1", 48)) return White;
     } else {

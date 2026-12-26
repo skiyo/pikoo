@@ -201,7 +201,6 @@ struct ReceivedAudio {
 std::deque<ReceivedAudio> rtc_audio;
 std::atomic<bool> rtc_enabled{false};
 bool video_requested=false;
-std::atomic<bool> lens_toggle{false};
 void finish_lens();
 void start_lens(uint64_t);
 void lens_tick(uint64_t);

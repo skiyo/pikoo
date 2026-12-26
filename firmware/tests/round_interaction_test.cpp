@@ -218,7 +218,7 @@ void simulate_preview() {
       assert(!sample(key).first);
       for (int n = 3; n < 200; ++n) assert(sample(key).event == Event::None);
       auto hold = sample(key);
-      assert(hold.event == (key == 1 ? Event::Library : key == 2 ? Event::Camera : Event::Call));
+      assert(hold.event == (key == 1 ? Event::Call : Event::None));
       assert(sample(key, 50).event == Event::None);
       auto release = up();
       assert(release.released == key && release.event == Event::None && release.duration >= 1000);
@@ -226,7 +226,7 @@ void simulate_preview() {
       assert(sample(key, 30).pressed == key);
       auto short_press = up();
       assert(short_press.released == key && short_press.duration == 35);
-      assert(short_press.event == (key == 1 ? Event::Confirm : Event::None));
+      assert(short_press.event == (key == 1 ? Event::Confirm : key == 2 ? Event::Shutter : Event::Library));
       sample(key);
       sample(key, 30);
       sample(key | (key == 4 ? 1 : 4));
@@ -288,8 +288,8 @@ void simulate_call() {
   assert(button.update(false, 160) == pikoo::Button::None);
   assert(button.update(false, 186) == pikoo::Button::Press);
   assert(pikoo::hardware::ButtonPin.line == (fixture ? -1 : 10));
-  assert(pikoo::hardware::LibraryPin.line == (fixture ? -1 : 9));
-  assert(pikoo::hardware::CallPin.line == (fixture ? -1 : 11));
+  assert(pikoo::hardware::LibraryPin.line == (fixture ? -1 : 11));
+  assert(pikoo::hardware::CallPin.line == (fixture ? -1 : 9));
   assert(bool(find_driver("library_button")) == !fixture);
 
   policy.connect(186, Prompt::Ringback);
@@ -428,7 +428,7 @@ void simulate_call() {
   assert(std::string_view(camera_state(camera, true, true)) == "disabled");
 
   std::cout << "PASS: " << pikoo::hardware::Name
-            << " K3, ringback, mic gate, inactivity and camera readiness\n";
+            << " K1, ringback, mic gate, inactivity and camera readiness\n";
 }
 
 void test_display_progress() {

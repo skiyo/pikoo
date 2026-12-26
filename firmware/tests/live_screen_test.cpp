@@ -45,5 +45,5 @@ int main() {
     v.ui.talking=true;
     assert(controls(camera,p,v)==Coral);
   }
-  puts("K3 video: four orientations, inert viewfinder and camera badge passed");
+  puts("K1 video: four orientations, inert viewfinder and camera badge passed");
 }

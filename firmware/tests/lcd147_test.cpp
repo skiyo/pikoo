@@ -98,7 +98,7 @@ int main() {
     press.reject();
     assert(!tick(true, 's') && !tick(false, 0) && !press.release());
     assert(!tick(true, 's') && tick(false, 0) == 's');
-    press.press(false); // first K3 wakes the screen
+    press.press(false); // first K1 wakes the screen
     assert(!press.release());
     press.press(true);
     press.reject(); // overlapping touch, even if released first

@@ -40,7 +40,7 @@ public:
   void post(Wake w) {
     std::lock_guard<std::mutex> guard(lock_);
     if (!next_ || int32_t(w.epoch - next_.epoch) > 0 ||
-        (w.epoch == next_.epoch && (w.source == Source::K3 ||
+        (w.epoch == next_.epoch && (w.source == Source::K1 ||
          (next_.source == Source::Keyword && w.source == Source::USB))))
       next_ = w;
   }

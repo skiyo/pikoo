@@ -8,7 +8,7 @@ def standby(**extra):
     row = dict.fromkeys(FIELDS, 0)
     row.update(boot_id=1, board_id="waveshare-audio-v1.1", setup="both", display_present=True,
                interaction="standby", microphone_mode="local_wake", session_progress=True,
-               last_disconnect_reason="none", wake_source="K3", elapsed_ms=0,
+               last_disconnect_reason="none", wake_source="K1", elapsed_ms=0,
                wake_test=False)
     row.update(extra)
     return row
@@ -33,7 +33,7 @@ class Stability(unittest.TestCase):
         entry = extract(PREFIX + json.dumps(raw).encode(), "both")
         self.assertNotIn("private", str(entry))
         self.assertEqual(entry["rtc_frames"], 10)
-        rows = [chat(session_id=1, profile="pikoo-k3-live-v1", rtc=True,
+        rows = [chat(session_id=1, profile="pikoo-k1-live-v2", rtc=True,
                      rtc_permitted=True, rtc_sharing=True, rtc_frames=t, rtc_rx_full=0,
                      rtc_started=1, rtc_closed=0, display_visible=True, camera_preview=True,
                      camera_display_frames=t*15, uptime_ms=t*1000, elapsed_ms=t*1000,
@@ -58,7 +58,7 @@ class Stability(unittest.TestCase):
             self.assertIn("audio_or_video_stalled", audit(stall, "camera-chat")["errors"])
         self.assertEqual(result["median_fps"], 15)
         self.assertFalse(audit(rows[:-1], "camera-chat")["passed"])
-        for change in (dict(wake_source="K1"), dict(boot_id=2), dict(live_attempts=2),
+        for change in (dict(wake_source="K3"), dict(boot_id=2), dict(live_attempts=2),
                        dict(rtc_permitted=False), dict(camera_preview=False), dict(muted=True),
                        dict(uploaded_samples=0), dict(rtc_sharing=False), dict(rtc_closed=1),
                        dict(playback_gaps=1), dict(rtc_frames=None), dict(rtc_rx_full=1)):

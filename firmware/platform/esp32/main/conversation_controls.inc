@@ -11,7 +11,7 @@ void manual_hangup(uint64_t at) {
 }
 
 void conversation_press(uint64_t at, Wake cause) {
-  if (cause.source != Source::K3 || round_policy.phase() != RoundPhase::Standby)
+  if (cause.source != Source::K1 || round_policy.phase() != RoundPhase::Standby)
     return;
   if (!muted && audio_enabled && agent_ready)
     round_connect(RoundPrompt::Ringback, at, cause);

@@ -113,7 +113,7 @@ void repeated_sessions() {
   for (uint32_t epoch = 1; epoch <= 200; ++epoch) {
     t += 10000;
     inbox.post({Source::Keyword, epoch - 1, t});
-    inbox.post({Source::K3, epoch, t});
+    inbox.post({Source::K1, epoch, t});
     auto wake = inbox.take(epoch, t + 1, false);
     assert(wake && !inbox.pending());
     trace.begin(wake);
@@ -151,10 +151,10 @@ int main() {
   for (unsigned mask = 0; mask < 4; ++mask)
     for (auto latency : {4000u, 14990u, 19999u}) {
       for (unsigned i = 0; i < 10; ++i)
-        simulate(mask & 1, mask & 2, Source::K3, latency,
+        simulate(mask & 1, mask & 2, Source::K1, latency,
                  i < 5 ? Case::Healthy : Case::Slow);
       for (auto mode : {Case::Missing, Case::SendFailed, Case::CueFailed, Case::RemoteClose})
-        simulate(mask & 1, mask & 2, Source::K3, latency, mode);
+        simulate(mask & 1, mask & 2, Source::K1, latency, mode);
     }
-  std::cout << "PASS: 120 simulated K3 connections, 48 cue, prompt and disconnect cases\n";
+  std::cout << "PASS: 120 simulated K1 connections, 48 cue, prompt and disconnect cases\n";
 }

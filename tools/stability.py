@@ -11,7 +11,7 @@ import time
 
 PREFIX = b"PIKOO_EXTENSIONS "
 SETUPS = ("both", "screen", "camera", "neither")
-SOURCES = ("K3",)
+SOURCES = ("K1",)
 FIELDS = set("""
 boot_id reset_reason uptime_ms session_id wake_source wake_score_at_trigger
 wake_audio_rms button_duration_ms last_session_phase last_disconnect_reason
@@ -39,7 +39,7 @@ audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_ret
 screen_dim screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
 """.split())
 CAMERA_STATES = {"photo_stage": {"idle", "preview"},
-                 "profile": {"pikoo-k3-live-v1", "pikoo-k3-voice-v1"}}
+                 "profile": {"pikoo-k1-live-v2", "pikoo-k1-voice-v2"}}
 CAMERA_MODES = ("camera-chat",)
 
 
@@ -100,7 +100,7 @@ def watch(args):
 
 
 def opening_progress(previous, row, up):
-    """Prove capture AND RTP progress during a K3 hello. Silence alone fails."""
+    """Prove capture AND RTP progress during a K1 hello. Silence alone fails."""
     fields = ("rtc_opening_pending_ms", "rtc_tx", "rtc_silence")
     if row.get("greeting_requested") is not True or not all(
             type(sample.get(k)) is int and sample[k] >= 0
@@ -129,8 +129,8 @@ def camera_audit(first, rows, mode):
         if not all(row[k] == first[k] for k in stable):
             problems.add("restart_or_media_error")
         if (not row["session_id"] or not row["boot_id"] or row["setup"] != "both" or
-                row["wake_source"] != "K3" or row["interaction"] != "chat" or row["task_failures"] or
-                row["microphone_mode"] != "live" or row.get("profile") != "pikoo-k3-live-v1" or
+                row["wake_source"] != "K1" or row["interaction"] != "chat" or row["task_failures"] or
+                row["microphone_mode"] != "live" or row.get("profile") != "pikoo-k1-live-v2" or
                 row["muted"] or row["wake_test"] or not all(row.get(k) is True for k in
                 ("display_present", "display_visible", "live_open", "uploading", "session_progress",
                  "camera_preview", "rtc", "rtc_permitted", "rtc_sharing"))):

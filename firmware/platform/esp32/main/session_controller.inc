@@ -314,7 +314,7 @@ void session_task(void *) {
       voice_exit = false;
     } else if (const auto wake = wakes.take(stream_epoch, now(), stopping || muted || stop_request ||
                                             local_wake_test())) {
-      if (wake.source == Source::K3 && round_policy.phase() == RoundPhase::Standby
+      if (wake.source == Source::K1 && round_policy.phase() == RoundPhase::Standby
 #if PIKOO_LIBRARY
           && !shelf_open && !shelf_request
 #endif

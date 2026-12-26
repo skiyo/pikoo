@@ -53,7 +53,7 @@ class Button {
 // the first raw edge so bounce cannot move K1 into a later confirmation.
 class ThreeKeys {
  public:
-  enum class Event { None, Library, Camera, Call, Confirm, Setup };
+  enum class Event { None, Library, Shutter, Call, Confirm, Setup };
   struct Result {
     Event event = Event::None;
     bool first = false, blocked = true;
@@ -100,9 +100,8 @@ class ThreeKeys {
         r.duration = uint32_t(edge_ - start_);
       }
       if (r.released && !fired_) {
-        if (key_ == 1 && r.duration < 1000) r.event = Event::Confirm;
-        if (r.duration >= 1000)
-          r.event = hold();
+        if (r.duration >= 1000) r.event = hold();
+        else r.event = key_ == 1 ? Event::Confirm : key_ == 2 ? Event::Shutter : Event::Library;
       }
       key_ = 0;
       fired_ = valid_ = false;
@@ -128,7 +127,7 @@ class ThreeKeys {
     return r;
   }
  private:
-  Event hold() const { return key_ == 1 ? Event::Library : key_ == 2 ? Event::Camera : Event::Call; }
+  Event hold() const { return key_ == 1 ? Event::Call : Event::None; }
   uint64_t sample_ = 0, edge_ = 0, start_ = 0;
   unsigned raw_ = 0, key_ = 0;
   bool sampled_ = false, armed_ = false, fired_ = false, valid_ = false;

@@ -16,11 +16,11 @@ def entry(label,offset,size,kind=1):
     return struct.pack('<HBBII16sI',0x50aa,kind,0,offset,size,label.encode(),0)
 
 class DeviceSafetyTests(unittest.TestCase):
-    def test_k3_image_binding(self):
+    def test_k1_image_binding(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             app = root / 'pikoo.bin'
-            app.write_bytes(b'pic:pikoo-k3-live-v1\0')
+            app.write_bytes(b'pic:pikoo-k1-live-v2\0')
             extensions = ['camera','display','audio','button','wifi']
             board = root / 'pikoo-board.json'
             lock = root / 'pikoo-dependencies.lock'

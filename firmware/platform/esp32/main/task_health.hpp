@@ -44,7 +44,7 @@ private:
   uint64_t retry_at_ = 0;
 };
 
-// Only the renderer may leave quarantine. A watchdog or K2 requests a
+// Only the renderer may leave quarantine. A watchdog or a new call requests a
 // probe, but can never release an in-flight DMA strip or create a second task.
 struct PanelRecovery {
   enum Phase { Running, Sleeping, Waiting, Dma, Requested, Recovering, Restored, Fault };

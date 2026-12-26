@@ -95,7 +95,7 @@ void encoder_task(void *) {
   for (;;) {
     run_encoder();
     std::lock_guard<std::mutex> lock(encoder_lock);
-    // K2 may have granted a fresh lens while the previous codec was being
+    // Recovery may have granted a fresh lens while the previous codec was being
     // destroyed. Reuse this worker instead of failing the new generation.
     if (allowed && congested!=allowed) continue;
     encoder_handle=nullptr;
