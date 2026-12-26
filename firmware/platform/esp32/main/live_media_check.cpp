@@ -623,8 +623,8 @@ struct Link {
     std::string command;
     while (permission && call.valid(call.id) && !e.bad && !pipe.failed && !e.closed) {
       const unsigned elapsed=ms()-started;
-      if (elapsed>=pts) {
-        auto epoch=call.microphone(call.id,m.tone);
+      uint32_t epoch=0;
+      if (elapsed>=pts && call.microphone(call.id,m.tone,elapsed-pts,epoch)) {
         if (!epoch) memset(m.tone,0,sizeof(m.tone));
         const auto tc=esp_timer_get_time();
         if (epoch) {
@@ -681,7 +681,12 @@ struct Link {
       // than polling the socket harder when that queue grows. Never sleep
       // past a microphone deadline.
       const auto until = int32_t(pts - (ms() - started));
-      vTaskDelay(!burst && until > 12 ? pdMS_TO_TICKS(7) : 1);
+      // A stream of coalesced packets can keep core 1 runnable almost
+      // continuously. Make room for idle and playback between bursts only
+      // when we have mic headroom. Audio always keeps its original deadline.
+      const auto rest = !burst && until > 12 ? 7 :
+                        media_pressure.busy_core && until > 8 ? 4 : 1;
+      vTaskDelay(std::max<TickType_t>(1,pdMS_TO_TICKS(rest)));
     }
     // Keep the sender alive to receive final usage, never the user's microphone.
     memset(m.tone,0,sizeof(m.tone));
@@ -689,11 +694,15 @@ struct Link {
     m.payload_size=quiet_bytes;
     if (!e.closed && !e.bad && !pipe.failed && e.command(R"({"type":"session.close"})")) {
       const unsigned closing=ms();
-      pts=closing-started+40;
+      // session.close can block for a fraction of a media tick. Schedule
+      // trailing silence on wall time but continue the same RTP sample
+      // clock, so the final receiver report won't see an artificial jump.
+      unsigned next_quiet=40;
       while (!e.closed && !e.bad && !pipe.failed && ms()-closing<15000) {
-        if (ms()-started>=pts) {
+        if (ms()-closing>=next_quiet) {
           if (!send_voice(pts+1000)) break;
           ++stats.silence;
+          next_quiet+=40;
           pts+=40;
         }
         pump();
@@ -1006,6 +1015,7 @@ const char *connect(const AgentConfig &config,std::string request,Call &call) {
   stats.rx_peak=0;
   stats.rx_pending=0;
   stats.peak_gap=0;
+  media_pressure.lag_at=0;
   stats.reports=stats.loss=stats.peak_loss=stats.peak_behind=stats.peak_jitter_ms=0;
   const auto result=probe(config,request,true,&call);
   mbedtls_platform_zeroize(request.data(),request.size());

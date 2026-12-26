@@ -270,6 +270,7 @@ void protocol() {
   agent.configure(cfg);
   agent.start(1,false,16000,true);
   assert(!packets.empty() && packets.front().find("long-press K3")!=std::string::npos);
+  assert(packets.front().find("先听完整句")!=std::string::npos);
   agent.receive(R"({"type":"session.started","session":{"audio":{"format":{"type":"audio/pcm","rate":16000}}}})",2);
   for (auto &s:packets) assert(s.find("session.commentary.append")==std::string::npos);
   packets.clear();
@@ -284,6 +285,15 @@ void protocol() {
   assert(packets.back().find("第三")!=std::string::npos);
   accept=false;
   assert(!agent.announce(false,false,true));
+  accept=true;
+  packets.clear();
+  agent.start(5,false,16000,true,true);
+  assert(!packets.empty() && packets.front().find("先听完整句")==std::string::npos);
+  packets.clear();
+  cfg.language="en-US";
+  agent.configure(cfg);
+  agent.start(6,false,16000,true);
+  assert(!packets.empty() && packets.front().find("先听完整句")==std::string::npos);
 }
 void duplex_signal() {
   using namespace pikoo::live_media;
@@ -350,6 +360,48 @@ void duplex_signal() {
   for (unsigned i=0;i<n;++i) in[i]=tone(i,250,20);
   assert(!level.apply(4,in,out,n,false,0,false));
   assert(rms(out)<20);
+  // The softest syllables need spectral balance, not extra VAD votes.
+  // Equal-amplitude tones test the response independently of the AGC.
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,340,80);
+  assert(!level.apply(5,in,out,n,true,0,false));
+  assert(rms(out,80)<110);
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,340,450)+tone(i,1800,450);
+  assert(level.apply(6,in,out,n,true,0,false));
+  auto amplitude=[&](unsigned hz) {
+    double c=0,s=0;
+    for (unsigned i=112;i<n;++i) {
+      const double phase=6.283185307179586*hz*i/16000;
+      c+=out[i]*std::cos(phase);
+      s+=out[i]*std::sin(phase);
+    }
+    return std::hypot(c,s);
+  };
+  const auto ratio=amplitude(340)/amplitude(1800);
+  assert(ratio>1.55 && ratio<1.85);
+  std::fill_n(in,n,0);
+  assert(!level.apply(7,in,out,n,false,0,false));
+  assert(!rms(out)); // No filter tail from the preceding microphone.
+
+  pikoo::camera_companion::Opening opening;
+  opening.arm(8,100);
+  assert(opening.poll(8,1600,false) && opening.claim(8,1600));
+  // A weak high-band sound after dispatch must not cancel a pending
+  // greeting, even if the AFE's speech indicator stays high for 192 ms.
+  for (unsigned block=0;block<6;++block) {
+    for (unsigned i=0;i<n;++i) in[i]=tone(i,2800,240);
+    const bool speech=level.apply(8,in,out,n,true,0,false,true);
+    assert(!speech && rms(out,80)>100 && rms(out,80)<850);
+    opening.speech(8,1700+32*block,n,speech);
+  }
+  assert(opening.valid(8));
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,250,185);
+  const bool vowel=level.apply(8,in,out,n,true,0,false,true);
+  assert(vowel && rms(out,80)>3000);
+  opening.speech(8,1892,n,vowel);
+  assert(!opening.valid(8));
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,2800,240);
+  assert(level.apply(9,in,out,n,true,0,false,false));
+  assert(rms(out,80)>3200);
 }
 
 // A 512-sample AFE fetch does not coincide with each 640-sample upload.
@@ -380,6 +432,13 @@ void capture_cadence() {
   }
   // Resume a starved stream immediately. A new generation cannot inherit
   // readiness or introduce a second fill delay when already backlogged.
+  for (unsigned lag=0;lag<40;++lag) {
+    assert(pace.retry(stream,0,false,lag)==(lag<20));
+    assert(!pace.retry(stream,0,true,lag));
+    assert(!pace.retry(stream,1,false,lag));
+    assert(!pace.retry(stream+1,0,false,lag));
+  }
+  assert(!CaptureCadence{}.retry(stream,0,false,0));
   assert(!pace.read(stream,0) && pace.started());
   assert(pace.read(stream,1));
   assert(!pace.read(stream+1,1) && pace.read(stream+1,1));

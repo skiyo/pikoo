@@ -251,13 +251,25 @@ int main() {
   voice_packets();
   workspace();
   receipts();
+  MediaPressure pressure;
+  pressure.feedback(20,39);
+  assert(!pressure.space_frames(40));
+  pressure.feedback(UINT32_MAX-249,40);
+  pressure.feedback(20,5); // transient recovery cannot restart a burst
+  assert(pressure.space_frames(1849) && !pressure.space_frames(1850));
+  pressure.busy_core=true;
+  assert(pressure.space_frames(3000));
+  pressure.busy_core=false;
+  assert(!pressure.space_frames(3000));
   IdlePressure cpu;
   cpu.start(100);
+  assert(!cpu.sender_busy(1199) && cpu.sender_busy(1200));
   assert(!cpu.sample(699,true,false));
   assert(cpu.sample(700,true,false)==1);
   assert(cpu.sample(800,true,true)==1);
   assert(!cpu.sample(951,true,true));
   assert(cpu.sample(4451,false,true)==2);
+  assert(!cpu.sender_busy(4451)); // core 0 stalled, sender core is healthy
   assert(cpu.sample(4452,true,true)==1);
   assert(!cpu.sample(4800,true,true));
   assert(Pcmu::encode(0)==0xff && Pcmu::decode(0x7f)==0);

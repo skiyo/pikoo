@@ -607,7 +607,7 @@ void processing_task(void *) {
       if (rtc_enabled && samples <= std::size(adjusted)) {
         near_end = uplink.apply(epoch, processed, adjusted, samples,
                                  r->vad_state == VAD_SPEECH, board::reference_level()*32768,
-                                 hello_clock.recent(call, now()));
+                                 hello_clock.recent(call, now()), opening.valid(call));
         processed = adjusted;
       }
 #endif

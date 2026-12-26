@@ -14,7 +14,9 @@ struct Call {
   bool (*event)(uint32_t,std::string);
   bool (*speaker)(uint32_t,const int16_t*,unsigned);
   bool (*control)(uint32_t,std::string&,bool&);
-  uint32_t (*microphone)(uint32_t,int16_t*);
+  // false requests another pump before this tick. A ready tick with
+  // epoch zero transmits silence and never consumes old microphone data.
+  bool (*microphone)(uint32_t,int16_t*,uint32_t late_ms,uint32_t &epoch);
   bool (*allowed)(uint32_t,uint32_t);
   void (*uploaded)(unsigned);
   bool (*video)(uint32_t,void*,uint32_t);

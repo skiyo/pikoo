@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -87,6 +88,23 @@ inline bool independent(const uint8_t *p, size_t n) {
   return false;
 }
 
+// The peer reports progress in 20 ms packets. A large sequence distance
+// includes the return trip. It warrants pacing pictures, never changing
+// microphone timing or revoking the user's camera grant.
+struct MediaPressure {
+  static constexpr unsigned SlowPackets = 40, RecoveryMs = 2100;
+  std::atomic<uint32_t> lag_at{};
+  std::atomic<bool> busy_core{};
+  void feedback(uint32_t now, unsigned behind) {
+    if (behind >= SlowPackets) lag_at = now ? now : UINT32_MAX;
+  }
+  bool space_frames(uint32_t now) const {
+    const auto last = lag_at.load();
+    return busy_core || (last && now - last < RecoveryMs);
+  }
+};
+inline MediaPressure media_pressure;
+
 // The session samples independent idle pulses. Missing one scheduling
 // window only slows preview. Prolonged starvation revokes video ahead of
 // the 10 second task watchdog, without changing its configuration.
@@ -94,6 +112,7 @@ struct IdlePressure {
   uint64_t last[2]{};
   uint64_t ease_until=0;
   void start(uint64_t t) { last[0]=last[1]=t; ease_until=0; }
+  bool sender_busy(uint64_t now) const { return now>=last[1] && now-last[1]>=1100; }
   unsigned sample(uint64_t now,bool core0,bool core1) {
     if (core0 || now<last[0]) last[0]=now;
     if (core1 || now<last[1]) last[1]=now;

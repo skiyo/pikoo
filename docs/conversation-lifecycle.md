@@ -49,6 +49,12 @@ The Audio Board warms the converter and audio front end during the connected cue
 
 ### When two voices overlap
 
+Once capture is running, a missing block gets up to 20 ms of the current 40 ms tick. The sender keeps servicing incoming audio and controls during that time. This allowance covers a late microphone fetch. It does not extend the next deadline or postpone playback of buffered speech.
+
+On the round board, Mandarin Live calls ask for a short clarification when a key word is unclear, including a softly spoken name, number or negation. Audio delivery, the input transcript and the answer are three distinct checks.
+
+Before resampling, the sender gently boosts the voice band around 340 Hz. The interruption detector measures the original level. While the greeting is pending, a weak high-frequency sound alone has limited gain and cannot cancel the greeting locally. The consonant still travels with the rest of the utterance. Test both a quiet room and a short question that begins during the hello.
+
 On a K3 WebRTC call the speaker rolls off low frequencies for the brief Live hello. The hello can sound lighter than a normal reply. While the matching playback reference is present, capture reserves a low band for the nearby voice. The marker expires 160 ms after the last tagged playback block. A silent reference, a new call or unrelated playback leaves the usual echo canceller in control. The device checks speech before applying bounded microphone gain and limits peaks even when a loud sound follows a quiet syllable. It does not change the user's volume setting.
 
 Live can deliver the beginning of a sentence after a later syllable. For local context, Pikoo orders fragments by their media times within the same turn. Equal or missing timestamps preserve arrival order. A decision still covers only its original prefix. This improves local recall and tool input. It cannot change what the remote voice model already heard.

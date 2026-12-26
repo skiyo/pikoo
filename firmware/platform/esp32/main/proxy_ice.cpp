@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "proxy_ice.hpp"
 #include "live_call.hpp"
+#include "esp_timer.h"
 #include "tcp.h"
 #include "lwip/sockets.h"
 #include <algorithm>
@@ -85,6 +86,7 @@ extern "C" int __wrap_dtls_srtp_decrypt_rtcp_packet(void *context,uint8_t *p,int
       stats.loss=report.loss;
       if (report.loss>stats.peak_loss) stats.peak_loss=report.loss;
       if (report.behind>stats.peak_behind) stats.peak_behind=report.behind;
+      media_pressure.feedback(uint32_t(esp_timer_get_time()/1000),report.behind);
       const auto jitter_ms=report.jitter/8; // PCMU has an 8 kHz RTP clock.
       if (jitter_ms>stats.peak_jitter_ms) stats.peak_jitter_ms=jitter_ms;
       ++stats.reports;

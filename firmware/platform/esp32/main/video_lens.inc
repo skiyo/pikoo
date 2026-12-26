@@ -34,6 +34,7 @@ struct LensLoad {
     registered[0]=registered[1]=false;
     level=0;
     sampled=0;
+    pikoo::live_media::media_pressure.busy_core=false;
     pikoo::camera::ease_preview(false);
   }
   void start(uint64_t at) {
@@ -44,6 +45,7 @@ struct LensLoad {
   }
   unsigned sample(uint64_t at) {
     auto next=cpu.sample(at,idle_pulse[0].exchange(0),idle_pulse[1].exchange(0));
+    pikoo::live_media::media_pressure.busy_core=cpu.sender_busy(at);
     if (!registered[0] || !registered[1]) next=2;
     if (next!=level) {
       pikoo::camera::ease_preview(next!=0);

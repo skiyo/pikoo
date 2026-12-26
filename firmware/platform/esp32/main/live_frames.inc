@@ -134,7 +134,7 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   if (encoder->ticket!=ticket) {
     encoder->expires=encoder->cooldown=0;
   } else {
-    const auto interval=encoder->expires>=3 ? 2000u :
+    const auto interval=encoder->expires>=3 || media_pressure.space_frames(t) ? 2000u :
                         encoder->cooldown ? 1500u : 1000/std::clamp(fps.load(),1u,3u);
     if (uint32_t(t-encoder->offered_at)<interval) {
       encoder->slot=Slot::Empty;

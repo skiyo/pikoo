@@ -65,6 +65,12 @@ If video pauses, check `session trace`. A value of `-3` for `rtc_pressure` indic
 
 Audio queues take precedence. Three queued microphone packets or four pending speaker packets defer new video encoding and submission immediately. A brief backlog can drain with the viewfinder still running. Three or four microphone packets persisting for 750 ms, or five microphone packets or eight speaker packets after 200 ms of pressure, trigger voice-only mode. At eight microphone packets or sixteen speaker packets the fallback is immediate. Check `rtc_mic_queue`, `rtc_speaker_queue` and `rtc_pressure` (−8 for uplink, −9 for downlink). Verify that `rtc_tx` and `rtc_silence` advance while opening audio accumulates. Silence alone does not establish microphone progress.
 
+### Checking video under audio pressure
+
+Compare the highest received audio sequence with the last sent sequence. A difference of 40 packets spans 800 ms of microphone audio. The report itself spends time in transit, so that difference alone cannot tell you the one-way delay. At this threshold the sender spaces new video samples two seconds apart for 2.1 seconds after the last high reading. Check that the normal interval returns without a new call. An individual missing report does not trigger this policy.
+
+When core 1 misses idle pulses for 1.1 seconds, video sampling also slows and display work yields briefly. Check that the speaker drains and microphone timestamps still advance by 160 samples per packet. A prolonged stall retains the existing protective fallback. Test ordinary speech again after recovery, including a manual K2 stop. No recovery may turn a disabled lens back on.
+
 ## Power acceptance
 
 Run `button check` before enabling services. Test 100 holds per key, boot while held, simultaneous keys and missed samples. Exercise 500 standby transitions. Check backlight sleep both with and without USB and measure battery current externally.

@@ -314,6 +314,12 @@ void graphics_task(void *) {
     if (!display_ready || !display_enabled)
       camera_preview = false;
     if (camera_preview) {
+#if PIKOO_LIVE_VIDEO
+      // Notifications from voice activity can arrive faster than camera
+      // frames. A bounded pause here leaves core 1 slack under sustained
+      // pressure. The next paint still consumes only the newest image.
+      if (pikoo::live_media::media_pressure.busy_core) vTaskDelay(pdMS_TO_TICKS(22));
+#endif
       // Consume the newest frame as soon as it is published. A bounded wait
       // keeps cancellation and screen changes responsive if the sensor stalls.
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(50));

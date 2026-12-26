@@ -120,33 +120,49 @@ class NearVoice {
 class SpeechLevel {
  public:
   bool apply(uint32_t stream, const int16_t *src, int16_t *dst, unsigned n,
-             bool voiced, float reference, bool hello) {
+             bool voiced, float reference, bool hello, bool opening = false) {
     if (stream != stream_) {
       *this = {};
       stream_ = stream;
     }
     if (!n) return false;
-    float sum = 0, peak = 0;
-    for (unsigned i = 0; i < n; ++i) {
-      const float x = src[i];
-      y_ = .978f*(y_ + x - x_);
-      x_ = x;
-      peak = std::max(peak, std::abs(y_));
-      sum += y_*y_;
-      dst[i] = sample(y_);
-    }
-    const float rms = std::sqrt(sum/n);
     if (reference > 18.f) far_ = 16*128;
     const bool far = far_ > 0;
     far_ = far_ > n ? far_ - n : 0;
+    float sum = 0, shaped = 0, peak = 0, changes = 0;
+    for (unsigned i = 0; i < n; ++i) {
+      const float x = src[i];
+      const float previous = y_;
+      y_ = .978f*(y_ + x - x_);
+      x_ = x;
+      sum += y_*y_;
+      changes += (y_-previous)*(y_-previous);
+      // 16 kHz peaking EQ, 340 Hz, Q=.86, +5 dB. Preserve the first
+      // formant of a soft vowel without raising the overall target level.
+      // VAD and the room-noise floor still see the unboosted signal.
+      const float body = 1.04269265f*y_ + u_;
+      u_ = 1.87346560f*(body-y_) + v_;
+      v_ = .84759700f*y_ - .89028965f*body;
+      const float z = (far && !hello) ? y_ : body;
+      peak = std::max(peak, std::abs(z));
+      shaped += z*z;
+      dst[i] = sample(z);
+    }
+    const float rms = std::sqrt(sum/n);
     if (!far && !voiced && rms > 3 && rms < 2*noise_)
       noise_ += .05f*(rms-noise_);
-    const bool near = voiced && (far ? rms > std::max(440.f, 6*reference) :
+    // The AFE can hold its speech flag across a quiet rustle. In the
+    // opening only, require more than a weak high-frequency transient to
+    // retire a queued greeting. Preserve consonants in the outgoing stream
+    // at moderate gain, with no gate or additional delay on a soft vowel.
+    const bool uncertain = opening && !far && rms < 256.f && changes > .35f*sum;
+    const bool near = voiced && !uncertain && (far ? rms > std::max(440.f, 6*reference) :
         rms > std::max(55.f, 2*noise_));
-    if (!far || hello) envelope_ = std::max(rms, envelope_*.961f);
+    if (!far || hello) envelope_ = std::max(std::sqrt(shaped/n), envelope_*.961f);
     float target = std::clamp(4500.f/(envelope_+4), 1.f, 32.f);
     if (far && !hello) target = 1.f;
     else if (rms < std::max(55.f, noise_*1.7f) && !near) target = 1.f;
+    else if (uncertain) target = std::min(target, 4.f);
     // A loud consonant may immediately follow a weak vowel. Limiting only
     // the final gain would still clip the first 5 ms of the transition.
     const float ceiling = peak > 0 ? 27300.f/peak : 32.f;
@@ -162,6 +178,7 @@ class SpeechLevel {
  private:
   uint32_t stream_ = 0;
   unsigned far_ = 0;
+  float u_ = 0, v_ = 0;
   float x_ = 0, y_ = 0, gain_ = 1, envelope_ = 0, noise_ = 43;
 };
 } // namespace duplex

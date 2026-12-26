@@ -79,17 +79,20 @@ void run_call(ControlMessage first) {
         out=std::move(next.json);
         return true;
       },
-      [](uint32_t id,int16_t *out)->uint32_t {
+      [](uint32_t id,int16_t *out,uint32_t late_ms,uint32_t &capture) {
         health.sender.beat(now());
+        capture=0;
         const auto epoch=stream_epoch.load();
         if (!rtc_allowed(id,epoch)) {
           guarding=false;
           lead.clear();
           cadence={};
           stats.opening_pending_ms=0;
-          return 0;
+          return true;
         }
         const auto queued=uxQueueMessagesWaiting(upload_queue);
+        if (cadence.retry(epoch,queued,lead.pending() || lead.waiting(),late_ms))
+          return false;
         const bool have=cadence.read(epoch,queued) &&
                         xQueueReceive(upload_queue,&microphone,0)==pdTRUE &&
                         microphone.count==upload_samples && microphone.epoch==epoch;
@@ -103,7 +106,8 @@ void run_call(ControlMessage first) {
           stats.opening_pending_ms=buffered;
           if (buffered>stats.opening_peak_ms) stats.opening_peak_ms=buffered;
         }
-        return ready && rtc_allowed(id,epoch) ? epoch : 0;
+        if (ready && rtc_allowed(id,epoch)) capture=epoch;
+        return true;
       },
       rtc_allowed,[](unsigned samples){ ++upload_count; uploaded_samples+=samples; },rtc_frame
   };

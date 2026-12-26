@@ -23,6 +23,14 @@ struct FrontEndPrimer {
 // pause again during the same capture generation, even after starvation.
 class CaptureCadence {
  public:
+  // A busy core can delay a 32 ms fetch beyond the usual 8 ms phase step.
+  // Spend at most half the 40 ms tick on other peer work before filling
+  // with silence. Do not defer buffered audio or a different generation.
+  static constexpr unsigned GraceMs = 20;
+  bool retry(uint32_t epoch, unsigned queued, bool buffered, uint32_t late_ms) const {
+    return epoch && epoch==stream_ && primed_ && !queued && !buffered &&
+           late_ms<GraceMs;
+  }
   bool read(uint32_t epoch, unsigned queued) {
     if (epoch!=stream_) {
       stream_=epoch;

@@ -437,6 +437,7 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
   auto session = cJSON_AddObjectToObject(message.get(), "session");
   set_text(session, "model", config_.live.model);
   cJSON_AddBoolToObject(session, "store", false);
+  const bool mandarin_call = button_call && config_.language.compare(0, 2, "zh") == 0;
   set_text(
       session, "instructions",
       reader
@@ -446,6 +447,11 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
                 ". Reply in " + config_.language + ". " + config_.instructions +
                 config_.pronunciation_guide() +
                 (capabilities_ ? capabilities_() : "") +
+                (mandarin_call
+                     ? " 孩子插话时，先听完整句再回答。短问句开头轻读的字也可能是数字、"
+                       "名字或否定词，别当作语气词略过。结合整句辨别同音词。"
+                       "如果关键字没听清，只简短确认那个词，不要猜答案或执行操作。"
+                     : "") +
                 (button_call
                      ? " Wait for speech. Only greet on explicit opening commentary. "
                        "On this board long-press K3 to call or hang up. K2 toggles "
