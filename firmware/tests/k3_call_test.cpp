@@ -6,6 +6,7 @@
 #include "opening_audio.hpp"
 #include "pikoo_agent.hpp"
 #include "pikoo_live_media.hpp"
+#include "pikoo_pcmu.hpp"
 #include <algorithm>
 #include <cassert>
 #include <iostream>
@@ -368,7 +369,7 @@ void duplex_signal() {
   };
   duplex::Hello filter;
   unsigned call=0;
-  for (unsigned rate : {16000u,24000u}) for (unsigned hz : {250u,1800u}) {
+  for (unsigned rate : {16000u,24000u}) for (unsigned hz : {250u,1800u,6600u}) {
     for (unsigned i=0;i<n;++i) in[i]=out[i]=tone(i,hz,12000,rate);
     filter.render(0,rate,out,n);
     filter.render(1,8000,out,n);
@@ -377,7 +378,7 @@ void duplex_signal() {
     filter.render(call,rate,out,n/2);
     filter.render(call,rate,out+n/2,n/2);
     const double ratio=rms(out,128)/rms(in,128);
-    assert(hz==250 ? ratio<.08 : ratio>.36 && ratio<.42);
+    assert(hz==1800 ? ratio>.36 && ratio<.42 : ratio<.08);
   }
   duplex::NearVoice near;
   for (unsigned i=0;i<n;++i) {
@@ -401,6 +402,31 @@ void duplex_signal() {
     xx+=x*x; yy+=y*y; dot+=x*y;
   }
   assert(dot>.94*std::sqrt(xx*yy));
+  // A 6.6 kHz component on the mic would otherwise be lost twice:
+  // first to echo separation, then at the 8 kHz PCMU sampling boundary.
+  // Keep a bounded 2.6 kHz component without a greeting cancellation.
+  for (int amplitude : {0,55,9000}) {
+    for (unsigned i=0;i<n;++i) {
+      pair[2*i]=tone(i,1800,1500)+tone(i,6600,amplitude);
+      pair[2*i+1]=tone(i,1800,180);
+    }
+    assert(!near.separate(++call,pair,n,scratch,amplitude>100 ? 6450 : 1060,125));
+    for (unsigned i=0;i<n;++i) in[i]=pair[2*i];
+    duplex::SpeechLevel onset;
+    assert(!onset.apply(1,in,out,n,true,125,true,true));
+    Pcmu codec;
+    uint8_t payload[n/2];
+    assert(codec.pack(out,n,payload,n/2));
+    double re=0,im=0;
+    for (unsigned i=56;i<n/2;++i) {
+      const auto x=Pcmu::decode(payload[i]);
+      const double phase=6.283185307179586*2600*i/8000;
+      re+=x*std::cos(phase);
+      im+=x*std::sin(phase);
+    }
+    const double voice=std::hypot(re,im)/100;
+    assert(amplitude ? (voice>120 && voice<800) : voice<10);
+  }
   duplex::SpeechLevel level;
   for (unsigned i=0;i<n;++i) in[i]=tone(i,250,240);
   assert(level.apply(1,in,out,n,true,0,false));

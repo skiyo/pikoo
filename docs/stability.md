@@ -55,7 +55,9 @@ The video encoder uses a private 224 × 168 RGB565 copy, a 128 × 96 I420 input 
 
 Keep the camera active. Ask two questions that differ only in the first word, once during the hello and once after it. Compare the input transcript and answer independently. Check that `rtc_opening_pending_ms` returns to zero during a quiet pause. Hang up during the hold and verify a new call receives no previous speech. Compare `supply_gaps`, `local_gaps` and `i2s_errors` before and after each call.
 
-Use the same short, synthetic questions at a fixed distance and speaker level. Test just after the microphone opens, across the first audible syllable of the greeting, and on a later turn. Repeat with a different voice and a question whose missing first word changes the answer. Include a silent control to catch the device interrupting itself. Do not use real family conversations as fixtures.
+Use the same short, synthetic questions at a fixed distance and speaker level. Test just after the microphone opens, across the first audible syllable of the greeting, and on a later turn. Repeat with another voice. Contrast an initial fricative with a soft vowel, such as “三加二” and “五加二”. Check both the first word and the result. Do not use real family conversations as fixtures.
+
+Run a silent control through the hello and automatic farewell. In another call speak before the hello, then leave the microphone active during the first regular answer. Check whether the answer returns as a new user turn. Test an actual interruption separately so suppressing all input during playback cannot pass.
 
 1. Check the changes in `rx_overruns` and `mic_starvations` in `audio stats`. These measure lost capture buffers and missed active sender ticks. Startup alignment and intentional holds are excluded from the latter.
 2. Sample `network stats` during the call. Align the peer's audio reports with the **transmitted** question, allowing for any opening hold and the return trip. Missing feedback leaves packet loss unknown. A clean report still cannot rule out late playout or damaged speech before encoding.

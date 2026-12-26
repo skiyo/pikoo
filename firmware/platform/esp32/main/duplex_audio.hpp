@@ -67,20 +67,27 @@ class Hello {
     if (call != call_ || rate != rate_) {
       call_ = call;
       rate_ = rate;
-      // High-pass at 1380 Hz, after the remote codec and before the DAC.
+      // Limit only the hello to 1380–3050 Hz. Reject interpolation
+      // images of the narrowband decoder before they reach the mic.
       if (rate == 16000) {
         a_ = {0.628746121f, -1.160451843f, 0.354532641f};
         b_ = {0.775323333f, -1.430983605f, 0.670309726f};
+        c_ = {0.17081092f, -0.39183416f, 0.07507784f};
+        d_ = {0.23427750f, -0.53742422f, 0.47453421f};
       } else {
         a_ = {0.729492863f, -1.410321836f, 0.507649618f};
         b_ = {0.852416515f, -1.647968998f, 0.761697060f};
+        c_ = {0.09092965f, -0.83981254f, 0.20353113f};
+        d_ = {0.11859569f, -1.09533194f, 0.56971470f};
       }
     }
-    for (unsigned i = 0; i < n; ++i)
-      pcm[i] = sample(0.4f*b_.step<-1>(a_.step<-1>(pcm[i])));
+    for (unsigned i = 0; i < n; ++i) {
+      const float high = b_.step<-1>(a_.step<-1>(pcm[i]));
+      pcm[i] = sample(0.4f*d_.step<1>(c_.step<1>(high)));
+    }
   }
  private:
-  Biquad a_{}, b_{};
+  Biquad a_{}, b_{}, c_{}, d_{};
   uint32_t call_ = 0;
   unsigned rate_ = 0;
 };
@@ -117,14 +124,36 @@ class NearVoice {
     const float level = std::sqrt(sum/n);
     const float floor = 26.f + .08f*reference + .035f*mic;
     const float keep = std::clamp((level - .72f*floor)/50.f, .025f, 1.f);
+    const float upper = consonants(mr, n, mic, reference);
     for (unsigned i = 0; i < n; ++i) {
-      mr[2*i] = int16_t(keep*scratch[i]);
+      mr[2*i] = sample(keep*scratch[i] + upper*mr[2*i]);
       // Do not subtract the broadband speaker twice from this narrow band.
       mr[2*i+1] = 0;
     }
     return level > floor+55;
   }
  private:
+  // The low band keeps vowels, but discards the soft hiss in e.g. "三".
+  // During echo overlap only, translate the upper edge of the *actual*
+  // 16 kHz input into the PCMU passband. Its energy can never trigger
+  // overlap on its own. Reuse the input after extracting the vowel.
+  static float consonants(int16_t *mr, unsigned n, float mic, float reference) {
+    // Sixth-order Butterworth high-pass at 5700 Hz. Start from zero
+    // for each independent block. Skip the first millisecond of settling.
+    Biquad a{0.108300685f, 0.704092765f, 0.137295504f};
+    Biquad b{0.122453975f, 0.796107226f, 0.285923125f};
+    Biquad c{0.158281519f, 1.029032018f, 0.662158093f};
+    float sum = 0;
+    for (unsigned i = 0; i < n; ++i) {
+      const float v = c.step<-1>(b.step<-1>(a.step<-1>(mr[2*i])));
+      if (i>=16) sum += v*v;
+      // A 4 kHz cosine is exactly {1,0,-1,0} at this sample rate.
+      mr[2*i] = (i<16 || (i&1)) ? 0 : sample((i&2) ? -v : v);
+    }
+    const float rms = std::sqrt(sum/n);
+    const float floor = 8.f + .006f*mic + .012f*reference;
+    return std::min(6.f, 220.f/(rms+1.f))*std::clamp((rms-floor)/12.f,0.f,1.f);
+  }
   uint32_t call_ = 0;
   float x_ = 0, y_ = 0;
 };
@@ -187,7 +216,8 @@ class SpeechLevel {
     float target = std::clamp(4500.f/(envelope_+4), .45f, 32.f);
     if (far && !hello) target = 1.f;
     else if (rms < std::max(55.f, noise_*1.7f) && !near) target = 1.f;
-    else if (uncertain) target = std::min(target, 4.f);
+    else if (uncertain || (hello && rms < 260 && changes > .4f*sum))
+      target = std::min(target, 4.f);
     // A loud consonant may immediately follow a weak vowel. Limiting only
     // the final gain would still clip the first 5 ms of the transition.
     const float ceiling = peak > 0 ? 27300.f/peak : 32.f;

@@ -24,7 +24,7 @@ void start_audio() {
   afe_config->aec_mode = AEC_MODE_FD_LOW_COST;
 #if PIKOO_LIVE_VIDEO
   afe_config->aec_filter_length = 2;
-  afe_config->aec_nlp_level = AEC_NLP_LEVEL_NORMAL;
+  afe_config->aec_nlp_level = AEC_NLP_LEVEL_AGGR;
 #endif
   afe_config->vad_mute_playback = false;
   // FD already performs nonlinear echo suppression. An additional WebRTC NS
