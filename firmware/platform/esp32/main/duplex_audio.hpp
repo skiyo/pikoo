@@ -327,7 +327,10 @@ class ReplyOverlap {
     }
     const float level=std::sqrt(power/n);
     if (level < std::max(10.f, .3f*mic)) return;
-    const float gain=std::min(5.5f, 150.f/(level+1));
+    // This path adds to the original microphone, unlike the isolated
+    // speaker-overlap path. A louder copy exaggerates a short /s/
+    // relative to the following vowel after AFE gain and PCMU encoding.
+    const float gain=std::min(1.85f, 50.f/(level+1));
     for (unsigned i=16; i<n; i+=2) {
       const auto value = (i&2) ? -int(scratch[i]) : int(scratch[i]);
       mr[2*i]=sample(mr[2*i]+gain*value);

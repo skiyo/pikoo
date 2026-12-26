@@ -69,7 +69,7 @@ Ordinary replies use a wider playback band, approximately 608–3,290 Hz while t
 
 The first interruption starts a 224 ms window. Audio already queued for playback may still reach the microphone. While the speaker reference remains audible, the device isolates the start of the word for the triggering block and up to three more 32 ms blocks. This keeps echo suppression from cutting into the first vowel. The microphone can extend the volume reduction for up to 16 more blocks of 32 ms each, so a continuous noise cannot renew it indefinitely.
 
-In a quiet gap, if the input is dominated by a high-frequency consonant such as the start of 四, the device mixes a small shifted component into the original signal before reducing the sample rate. That step alone never lowers playback.
+In a quiet gap, if the input is dominated by a high-frequency consonant such as the start of 四, the device mixes a small shifted component into the original signal before reducing the sample rate. The added component has a gain limit of 1.85 and a level target of 50 PCM units before mixing. This keeps the consonant audible without overpowering the vowel. The limit leaves the original signal and the separate overlap detector unchanged.
 
 The capture task passes the reference level and separation flag for each 512-sample block to the audio processor. The processor accounts for the front end's one-block delay. A missing block, unexpected size or new call invalidates the old alignment. The normal echo path stays available. Test both quiet and interrupted playback using the [hardware checklist](stability.md#checking-an-interruption).
 

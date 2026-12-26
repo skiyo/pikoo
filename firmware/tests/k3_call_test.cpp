@@ -540,8 +540,28 @@ void duplex_signal() {
       }
       if (high) {
         const double magnitude=std::hypot(in_band,quadrature);
-        assert(magnitude>n*40 && magnitude<n*60);
+        assert(magnitude>n*15 && magnitude<n*19);
       }
+    }
+    // Verify the actual telephone-band signal. A louder fricative must
+    // not become a full-volume second onset after downsampling. Keep
+    // weak but genuine consonants audible above the quantization floor.
+    for (int amplitude : {12,24,80,320,1800}) {
+      assert(!voice(30,7000,amplitude,0) && !detector.isolated());
+      for (unsigned i=0;i<n;++i) out[i]=pair[2*i];
+      Pcmu codec;
+      uint8_t payload[n/2];
+      assert(codec.pack(out,n,payload,n/2));
+      double power=0;
+      constexpr unsigned skip=56; // Let both filters settle.
+      for (unsigned i=skip;i<n/2;++i) {
+        const double x=Pcmu::decode(payload[i]);
+        power+=x*x;
+      }
+      const double decoded=std::sqrt(power/(n/2-skip));
+      if (amplitude==12) assert(decoded<2);
+      else if (amplitude==24) assert(decoded>6 && decoded<14);
+      else assert(decoded>15 && decoded<25);
     }
     assert(!voice(30,7000,12,0));
     for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
