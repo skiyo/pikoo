@@ -31,7 +31,20 @@ bool IcePipe::allows(const esp_peer_addr_t *addr) const {
 }
 void IcePipe::select() { selected=this; }
 int IcePipe::write(uint8_t *data,int len) {
-  const int n=esp_transport_write(tunnel,reinterpret_cast<char *>(data),len,100);
+  const auto clock=[] { return uint32_t(esp_timer_get_time()/1000); };
+  const auto start=clock();
+  unsigned waits=0;
+  const int n=write_stream(data,len,start,clock,[this] { return !permit || permit->load(); },
+      [this](uint8_t *bytes,int count,unsigned slice) {
+        return esp_transport_write(tunnel,reinterpret_cast<char *>(bytes),count,slice);
+      },waits);
+  const auto end=clock(), duration=end-start;
+  if (waits) {
+    write_waits+=waits;
+    if (n==len) ++write_recovered;
+  }
+  if (duration>write_peak_ms) write_peak_ms=duration;
+  if (duration>=40) media_pressure.lag_at=end ? end : UINT32_MAX;
   if (n<=0 || n>len) { error=n; failed=true; }
   return n;
 }

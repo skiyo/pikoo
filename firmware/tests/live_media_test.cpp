@@ -246,7 +246,56 @@ static void voice_packets() {
   }
 }
 
+static void blocked_proxy() {
+  uint8_t frame[184]{};
+  uint32_t clock=0;
+  auto now=[&]{return clock;};
+  bool allowed=true;
+  auto permit=[&]{return allowed;};
+  unsigned waits=0;
+  for (unsigned stalls : {0,1,2,4,5,7,8}) {
+    const auto start=clock=UINT32_MAX-80;
+    unsigned calls=0;
+    int consumed=0;
+    const int n=write_stream(frame,sizeof frame,start,now,permit,
+        [&](uint8_t *p,int size,unsigned slice) {
+          assert(p==frame+consumed && size==int(sizeof frame)-consumed);
+          assert(slice>0 && slice<=25);
+          if (!calls++) {
+            consumed+=11;
+            return 11;
+          }
+          if (calls<=stalls+1) {
+            clock+=slice;
+            return 0;
+          }
+          consumed+=size;
+          return size;
+        },waits);
+    assert(waits==stalls && clock-start==25*stalls);
+    if (stalls==8) assert(n==-ETIMEDOUT && consumed==11);
+    else assert(n==int(sizeof frame) && consumed==n);
+  }
+  for (int error : {-3,201}) {
+    unsigned calls=0;
+    assert(write_stream(frame,sizeof frame,clock,now,permit,
+        [&](uint8_t*,int,unsigned) {++calls;return error;},waits)==(error<0?error:-EIO));
+    assert(calls==1 && !waits);
+  }
+  assert(write_stream(frame,sizeof frame,clock,now,permit,
+      [](uint8_t*,int,unsigned){return 0;},waits)==-ETIMEDOUT && waits==8);
+  assert(write_stream(frame,sizeof frame,clock,now,permit,
+      [&](uint8_t*,int,unsigned slice) {
+        assert(slice==(waits ? 2u : 25u));
+        clock+=waits ? 2 : 198;
+        return 0;
+      },waits)==-ETIMEDOUT && waits==2);
+  assert(write_stream(frame,sizeof frame,clock,now,permit,
+      [&](uint8_t*,int,unsigned) {allowed=false;return 0;},waits)==-ECANCELED && waits==1);
+}
+
 int main() {
+  blocked_proxy();
   reception();
   voice_packets();
   workspace();

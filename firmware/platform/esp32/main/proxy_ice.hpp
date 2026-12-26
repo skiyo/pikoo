@@ -21,6 +21,8 @@ struct IcePipe {
   std::atomic<unsigned> wait_ms{1}, sent{0}, received{0}, refused{0};
   std::atomic<unsigned> connects{0}, attempts{0}, reads{0}, input_bytes{0};
   std::atomic<int> error{0};
+  const std::atomic<uint64_t> *permit=nullptr;
+  std::atomic<unsigned> write_waits{}, write_recovered{}, write_peak_ms{};
   std::atomic<unsigned> dtls_tx{0},dtls_rx{0},stun_tx{0},stun_rx{0};
   PacketWriter writer;
   AudioReports feedback;

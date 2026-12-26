@@ -813,6 +813,7 @@ struct Link {
   const char *run(esp_transport_handle_t tunnel,std::string &sdp,Target target) {
     auto filtered=selected_answer(sdp,target);
     if (filtered.empty() || !pipe.pin(tunnel,target)) return "pin";
+    pipe.permit=&permission;
     printf("PIKOO_VIDEO setup_actpass=%d response_active=%d passive=%d lite=%d\n",
            int(endpoint.local_offer.find("a=setup:actpass")!=std::string::npos),
            int(sdp.find("a=setup:active")!=std::string::npos),
@@ -825,6 +826,8 @@ struct Link {
            int(endpoint.local_offer.find("tcptype passive")!=std::string::npos),
            pipe.connects.load(),pipe.attempts.load(),pipe.reads.load(),pipe.input_bytes.load(),
            pipe.error.load());
+    printf("PIKOO_VIDEO write_waits=%u write_recovered=%u write_peak_ms=%u\n",
+           pipe.write_waits.load(),pipe.write_recovered.load(),pipe.write_peak_ms.load());
     printf("PIKOO_VIDEO chunks=%u invalid=%u receipts=%u\n",pipe.receipts.data,pipe.receipts.invalid,pipe.receipts.sent_count);
     printf("PIKOO_VIDEO duplicate_events=%u dtls=%u/%u stun=%u/%u rx_fail=%u\n",endpoint.duplicates,
            pipe.dtls_tx.load(),pipe.dtls_rx.load(),pipe.stun_tx.load(),pipe.stun_rx.load(),stats.rx_full.load());

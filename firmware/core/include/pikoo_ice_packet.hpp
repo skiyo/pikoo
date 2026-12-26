@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cerrno>
 #include <cstring>
 
 namespace pikoo::live_media {
@@ -61,6 +62,30 @@ class PacketReader {
   uint8_t bytes_[limit+2];
   bool failed_=false;
 };
+
+// Our nonblocking proxy transport reports zero on a readiness timeout.
+// Keep the writer lock and the exact TLS input span across WANT_WRITE.
+// Only positive progress may advance it. A short stall should reduce the
+// video cadence, not discard a prefix or create a second copy of the RTP.
+template<typename Clock, typename Allowed, typename Send>
+int write_stream(uint8_t *data, int len, uint32_t start, Clock now,
+                 Allowed allowed, Send send, unsigned &timeouts) {
+  constexpr uint32_t budget = 200, slice = 25;
+  int pos = 0;
+  timeouts = 0;
+  while (pos < len) {
+    const uint32_t elapsed = now() - start;
+    if (elapsed >= budget || timeouts >= budget/slice) return -ETIMEDOUT;
+    if (timeouts && !allowed()) return -ECANCELED;
+    const uint32_t left = budget - elapsed;
+    const int n = send(data+pos, len-pos, left < slice ? left : slice);
+    if (n < 0) return n;
+    if (n > len-pos) return -EIO;
+    if (!n) ++timeouts;
+    pos += n;
+  }
+  return pos;
+}
 
 // RFC 4571 framing happens after SRTP. Keep the peer's datagrams intact,
 // but let two consecutive audio packets share one proxy write. A lone
