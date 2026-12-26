@@ -403,8 +403,14 @@ class NearVoice {
       mr[2*i] = (i<16 || (i&1)) ? 0 : sample((i&2) ? -v : v);
     }
     const float rms = std::sqrt(sum/n);
-    const float floor = 8.f + .006f*mic + .012f*reference;
-    return std::min(6.f, 220.f/(rms+1.f))*std::clamp((rms-floor)/12.f,0.f,1.f);
+    // A loud hello occupies a different band. Its overall mic level
+    // can be two orders of magnitude above an overlapping /s/. Use the
+    // measured upper band with a modest leakage allowance, increasing
+    // the margin again for hot (potentially distorted) speaker returns.
+    // Even a strong hiss remains bounded and has no vote in barge-in.
+    const float floor = 5.f + .00125f*mic + .004f*reference +
+                        .006f*std::max(0.f, mic-3600.f);
+    return std::min(12.f, 220.f/(rms+1.f))*std::clamp((rms-floor)/5.f,0.f,1.f);
   }
   uint32_t call_ = 0;
   float x_ = 0, y_ = 0;

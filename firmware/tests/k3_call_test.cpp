@@ -584,12 +584,15 @@ void duplex_signal() {
   // A 6.6 kHz component on the mic would otherwise be lost twice:
   // first to echo separation, then at the 8 kHz PCMU sampling boundary.
   // Keep a bounded 2.6 kHz component without a greeting cancellation.
-  for (int amplitude : {0,55,9000}) {
+  // The same board measured <3 RMS above 5700 Hz playing its hello
+  // alone, but 13–20 RMS for a soft overlapping /s/. The total mic
+  // signal can exceed 2300 RMS in both cases. Test at the codec output.
+  for (int amplitude : {0,4,20,28,55,9000}) {
     for (unsigned i=0;i<n;++i) {
-      pair[2*i]=tone(i,1800,1500)+tone(i,6600,amplitude);
+      pair[2*i]=tone(i,1800,3300)+tone(i,6600,amplitude);
       pair[2*i+1]=tone(i,1800,180);
     }
-    assert(!near.separate(++call,pair,n,scratch,amplitude>100 ? 6450 : 1060,125));
+    assert(!near.separate(++call,pair,n,scratch,amplitude>100 ? 6780 : 2330,125));
     for (unsigned i=0;i<n;++i) in[i]=pair[2*i];
     duplex::SpeechLevel onset;
     assert(!onset.apply(1,in,out,n,true,125,true,true));
@@ -604,7 +607,7 @@ void duplex_signal() {
       im+=x*std::sin(phase);
     }
     const double voice=std::hypot(re,im)/100;
-    assert(amplitude ? (voice>120 && voice<800) : voice<10);
+    assert(amplitude>=20 ? (voice>120 && voice<800) : voice<10);
   }
   {
     duplex::SpeechLevel protection;
