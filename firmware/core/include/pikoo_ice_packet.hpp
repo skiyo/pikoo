@@ -70,13 +70,15 @@ class PacketReader {
 template<typename Clock, typename Allowed, typename Send>
 int write_stream(uint8_t *data, int len, uint32_t start, Clock now,
                  Allowed allowed, Send send, unsigned &timeouts) {
-  constexpr uint32_t budget = 200, slice = 25;
+  // The 80-slot mic ring has 3.2 s of capacity. Bound a single blocked
+  // record to 15 slots, including partial progress. Keep short cancel polls.
+  constexpr uint32_t budget = 600, slice = 25;
   int pos = 0;
   timeouts = 0;
   while (pos < len) {
     const uint32_t elapsed = now() - start;
     if (elapsed >= budget || timeouts >= budget/slice) return -ETIMEDOUT;
-    if (timeouts && !allowed()) return -ECANCELED;
+    if ((timeouts || pos) && !allowed()) return -ECANCELED;
     const uint32_t left = budget - elapsed;
     const int n = send(data+pos, len-pos, left < slice ? left : slice);
     if (n < 0) return n;

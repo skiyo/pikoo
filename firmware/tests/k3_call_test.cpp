@@ -174,6 +174,24 @@ void calls() {
     upload_queue=1;
     step(1520);
     assert(!AudioPressure{}.defer_frame() && allowed==lens && video_sharing());
+    // Reproduce a blocked socket at 8 x 25 ms, then a ninth mic block.
+    // Camera stays on. No new frame is allowed onto this stream.
+    media_pressure.write_at=1521;
+    upload_queue=3;
+    step(1522);
+    upload_queue=9;
+    step(1750);
+    assert(AudioPressure{}.defer_frame() && allowed==lens && camera_active);
+    assert(!AudioPressure{}.overloaded(2161) && AudioPressure{}.overloaded(2162));
+    stats.rx_pending=8;
+    assert(AudioPressure{}.overloaded(1750));
+    stats.rx_pending=0;
+    upload_queue=16;
+    assert(AudioPressure{}.overloaded(1750));
+    upload_queue=0;
+    step(1751);
+    assert(allowed==lens && !AudioPressure{}.defer_frame());
+    media_pressure.write_at=0;
     upload_queue=n%4==0 ? 4 : n%4==1 ? 5 : n%4==2 ? 8 : 0;
     stats.rx_pending=n%4==3 ? 8 : 0;
     const auto cutoff=upload_queue==8 ? 0 : upload_queue==4 ? 750 : 200;

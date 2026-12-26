@@ -88,10 +88,15 @@ struct AudioPressure {
   unsigned speaker=pikoo::live_media::stats.rx_pending;
   bool defer_frame() const { return mic>=3 || speaker>=4; }
   bool queued() const { return mic>=3 || speaker>=8; }
-  bool severe() const { return mic>=8 || speaker>=16; }
-  bool sustained(uint64_t at) const {
+  bool overloaded(uint64_t at) const {
+    // Stop publishing immediately at defer_frame(). A proxy wait grows
+    // the input queue even with a healthy encoder. Avoid powering down
+    // the camera while that short burst drains. Keep all other limits.
+    const bool draining=mic>=5 && speaker<8 &&
+        pikoo::live_media::media_pressure.draining_write(uint32_t(at));
+    if (mic>=(draining ? 16u : 8u) || speaker>=16) return true;
     if (!pressure_since) return false;
-    const unsigned limit_ms=mic>=5 || speaker>=8 ? 200 : 750;
+    const unsigned limit_ms=draining ? 640 : (mic>=5 || speaker>=8 ? 200 : 750);
     return at>=pressure_since+limit_ms;
   }
 };
@@ -173,7 +178,7 @@ void lens_tick(uint64_t at) {
   if (!voice_connected || !rtc_enabled || round_policy.phase()!=RoundPhase::Chat || !uploading) return;
   if (healthy) pressure_since=0;
   else if (!pressure_since) pressure_since=at;
-  const bool overloaded=!budget || audio.severe() || audio.sustained(at);
+  const bool overloaded=!budget || audio.overloaded(at);
   if (overloaded && budget) {
     history.note(at,"rtc_mic_queue",audio.mic);
     history.note(at,"rtc_speaker_queue",audio.speaker);

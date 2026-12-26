@@ -253,7 +253,7 @@ static void blocked_proxy() {
   bool allowed=true;
   auto permit=[&]{return allowed;};
   unsigned waits=0;
-  for (unsigned stalls : {0,1,2,4,5,7,8}) {
+  for (unsigned stalls : {0,1,2,4,5,7,8,13,23,24}) {
     const auto start=clock=UINT32_MAX-80;
     unsigned calls=0;
     int consumed=0;
@@ -273,7 +273,7 @@ static void blocked_proxy() {
           return size;
         },waits);
     assert(waits==stalls && clock-start==25*stalls);
-    if (stalls==8) assert(n==-ETIMEDOUT && consumed==11);
+    if (stalls==24) assert(n==-ETIMEDOUT && consumed==11);
     else assert(n==int(sizeof frame) && consumed==n);
   }
   for (int error : {-3,201}) {
@@ -283,15 +283,18 @@ static void blocked_proxy() {
     assert(calls==1 && !waits);
   }
   assert(write_stream(frame,sizeof frame,clock,now,permit,
-      [](uint8_t*,int,unsigned){return 0;},waits)==-ETIMEDOUT && waits==8);
+      [](uint8_t*,int,unsigned){return 0;},waits)==-ETIMEDOUT && waits==24);
   assert(write_stream(frame,sizeof frame,clock,now,permit,
       [&](uint8_t*,int,unsigned slice) {
         assert(slice==(waits ? 2u : 25u));
-        clock+=waits ? 2 : 198;
+        clock+=waits ? 2 : 598;
         return 0;
       },waits)==-ETIMEDOUT && waits==2);
   assert(write_stream(frame,sizeof frame,clock,now,permit,
       [&](uint8_t*,int,unsigned) {allowed=false;return 0;},waits)==-ECANCELED && waits==1);
+  allowed=true;
+  assert(write_stream(frame,sizeof frame,clock,now,permit,
+      [&](uint8_t*,int,unsigned) {assert(allowed);allowed=false;return 5;},waits)==-ECANCELED && !waits);
 }
 
 int main() {
@@ -301,6 +304,9 @@ int main() {
   workspace();
   receipts();
   MediaPressure pressure;
+  assert(!pressure.draining_write(17));
+  pressure.write_at=UINT32_MAX-249;
+  assert(pressure.draining_write(509) && !pressure.draining_write(510));
   pressure.feedback(20,39);
   assert(!pressure.space_frames(40));
   pressure.feedback(UINT32_MAX-249,40);

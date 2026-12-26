@@ -35,7 +35,11 @@ int IcePipe::write(uint8_t *data,int len) {
   const auto start=clock();
   unsigned waits=0;
   const int n=write_stream(data,len,start,clock,[this] { return !permit || permit->load(); },
-      [this](uint8_t *bytes,int count,unsigned slice) {
+      [this,&waits,&clock](uint8_t *bytes,int count,unsigned slice) {
+        if (waits) {
+          const auto now=clock();
+          media_pressure.write_at=now ? now : UINT32_MAX;
+        }
         return esp_transport_write(tunnel,reinterpret_cast<char *>(bytes),count,slice);
       },waits);
   const auto end=clock(), duration=end-start;

@@ -1018,6 +1018,7 @@ const char *connect(const AgentConfig &config,std::string request,Call &call) {
   stats.rx_pending=0;
   stats.peak_gap=0;
   media_pressure.lag_at=0;
+  media_pressure.write_at=0;
   stats.reports=stats.loss=stats.peak_loss=stats.peak_behind=stats.peak_jitter_ms=0;
   const auto result=probe(config,request,true,&call);
   mbedtls_platform_zeroize(request.data(),request.size());

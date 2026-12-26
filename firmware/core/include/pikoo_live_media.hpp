@@ -94,6 +94,7 @@ inline bool independent(const uint8_t *p, size_t n) {
 struct MediaPressure {
   static constexpr unsigned SlowPackets = 40, RecoveryMs = 2100;
   std::atomic<uint32_t> lag_at{};
+  std::atomic<uint32_t> write_at{};
   std::atomic<bool> busy_core{};
   std::atomic<bool> background_http{};
   void feedback(uint32_t now, unsigned behind) {
@@ -102,6 +103,12 @@ struct MediaPressure {
   bool space_frames(uint32_t now) const {
     const auto last = lag_at.load();
     return busy_core || background_http || (last && now - last < RecoveryMs);
+  }
+  // Only a measured blocked proxy write, not RTCP jitter or CPU pressure,
+  // warrants a little longer to drain the mic ring with the encoder paused.
+  bool draining_write(uint32_t now) const {
+    const auto last = write_at.load();
+    return last && now - last < 760;
   }
   // Only stretch a non-burst poll with room for another pass before
   // the next capture deadline. Never add a wait to a late capture.
