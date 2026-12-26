@@ -363,6 +363,34 @@ void protocol() {
 void duplex_signal() {
   using namespace pikoo::live_media;
   {
+    duplex::EchoFrames history;
+    const auto check = [&](uint32_t stream, unsigned n, int ref, bool protected_band) {
+      const auto b=history.fetch(stream,n,{901,false});
+      assert(b.reference==ref && b.separated==protected_band);
+    };
+    // First result belongs to the silence primer. Future reference values
+    // must never suppress the start of a word already inside the AFE.
+    history.publish(1,512,{33,true});
+    history.publish(1,512,{1023,false});
+    check(1,512,901,false);
+    check(1,512,33,true);
+    check(1,512,1023,false);
+    for (unsigned i=0;i<12;++i) history.publish(1,512,{420,true});
+    check(1,512,901,false);
+    check(1,512,901,false);
+    history.publish(2,256,{50,true});
+    check(2,512,901,false);
+    check(2,512,901,false);
+    history.publish(3,512,{222,true});
+    check(3,256,901,false);
+    check(3,512,901,false);
+    check(4,512,901,false);
+    for (unsigned i=0;i<65536;++i) {
+      history.publish(4,512,{float(i%32769),bool(i%2)});
+      check(4,512,i%32769,i%2);
+    }
+  }
+  {
     int16_t pair[]{-13,45,13300,-32768};
     duplex::reserve_headroom(pair,2);
     assert(pair[0]==-13 && pair[1]==45 && pair[2]==13300 && pair[3]==-32768);
@@ -373,8 +401,11 @@ void duplex_signal() {
   }
   GreetingClock clock;
   assert(!clock.recent(0,0) && !clock.recent(1,0));
-  clock.played(7,UINT32_MAX-49);
+  clock.mark(7,UINT32_MAX-49);
   assert(clock.recent(7,110) && !clock.recent(7,111) && !clock.recent(8,5));
+  ReplyClock duck;
+  duck.mark(9,UINT32_MAX-80);
+  assert(duck.recent(9,143) && !duck.recent(9,144) && !duck.recent(10,10));
   auto tone=[](unsigned i,unsigned hz,float amplitude,unsigned rate=16000) {
     return int16_t(amplitude*std::sin(6.283185307179586*hz*i/rate));
   };
@@ -385,6 +416,136 @@ void duplex_signal() {
     for (unsigned i=first;i<n;++i) power+=float(s[i])*s[i];
     return std::sqrt(power/(n-first));
   };
+  {
+    duplex::ReplyLevel speaker;
+    duplex::ReplyOverlap detector;
+    // Synthesize a changing far-end signal, with power supply hum on
+    // the microphone. No local interjection, no duck or mic replacement.
+    for (unsigned frame=0;frame<500;++frame) {
+      for (unsigned i=0;i<n;++i) {
+        const auto j=frame*n+i;
+        out[i]=tone(j,250,9000)+tone(j,1250,3700)+tone(j,2600,1700)+tone(j,6850,4000);
+      }
+      speaker.render(4,out,n,false);
+      for (unsigned i=0;i<n;++i) {
+        pair[2*i]=in[i]=out[i]+tone(frame*n+i,50,1000);
+        pair[2*i+1]=out[i]/5;
+      }
+      assert(!detector.detect(4,pair,n,scratch,rms(in),rms(out)/5,false));
+      assert(!detector.isolated());
+      for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i] && pair[2*i+1]==out[i]/5);
+    }
+    // A brief warm-up allows for the filters' own impulse response.
+    for (unsigned i=0;i<n;++i) in[i]=tone(i,1250,7000);
+    auto render=[&](unsigned id,bool attenuate) {
+      std::copy_n(in,n,out);
+      speaker.render(id,out,n,attenuate);
+      return rms(out,128);
+    };
+    const auto body=render(11,false);
+    // Allow the specified 0.32 dB passband ripple plus quantization.
+    assert(body>0.95*rms(in) && body<1.01*rms(in));
+    assert(render(11,true)<25);
+    const auto fade=render(11,false);
+    assert(fade>200 && fade<1500);
+    for (int i=0;i<4;++i) render(11,false);
+    assert(std::abs(render(11,false)-body)<20);
+    assert(render(11,true)<25 && std::abs(render(12,false)-body)<20);
+    for (auto f : {250,450,480,700,1000,1600,2450,6600}) {
+      // Carry the phase through block boundaries. Resetting it every
+      // 512 samples introduces an impulse with energy in every band.
+      double energy=0;
+      for (unsigned block=0;block<4;++block) {
+        for (unsigned i=0;i<n;++i) in[i]=tone(block*n+i,f,7000);
+        energy=render(f,false);
+      }
+      if (f<500 || f>6000) assert(energy<35);
+      else assert(energy>0.94*rms(in) && energy<1.02*rms(in));
+    }
+
+    // A loud reply produced a 15k RMS speaker return with about 190 RMS
+    // of high-band distortion. Do not treat that as a second talker.
+    for (unsigned frame=0;frame<4;++frame) {
+      for (unsigned i=0;i<n;++i) {
+        pair[2*i]=in[i]=tone(i,1250,21300)+tone(i,7000,275);
+        pair[2*i+1]=tone(i,1250,2300);
+      }
+      assert(!detector.detect(17,pair,n,scratch,rms(in),1630,false));
+      assert(!detector.isolated());
+      for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
+    }
+
+    // Keep a weak first candidate without muting the reply. Only a
+    // confirmed second block in this same call may lower the speaker.
+    auto voice=[&](unsigned id,unsigned hz,float amplitude,float ref,bool lower=false) {
+      for (unsigned i=0;i<n;++i) {
+        pair[2*i]=in[i]=tone(i,hz,amplitude);
+        pair[2*i+1]=int16_t(ref);
+      }
+      return detector.detect(id,pair,n,scratch,rms(in),ref,lower);
+    };
+    assert(!voice(21,250,230,180) && detector.isolated());
+    assert(!voice(22,250,230,180) && detector.isolated());
+    assert(voice(22,250,230,180) && detector.isolated());
+    for (unsigned i=0;i<n;++i) {
+      assert(!pair[2*i+1]);
+      out[i]=pair[2*i];
+    }
+    assert(rms(out)>900);
+    // Fast fricative. Check that the energy moved inside the codec's
+    // passband before decimation, without waiting for the next block.
+    assert(voice(23,7000,150,530) && detector.isolated());
+    double dot=0,cross=0;
+    for (unsigned i=0;i<n;++i) {
+      assert(!pair[2*i+1]);
+      dot+=pair[2*i]*std::sin(6.283185307179586*3000*i/16000);
+      cross+=pair[2*i]*std::cos(6.283185307179586*3000*i/16000);
+    }
+    assert(std::hypot(dot,cross)>n*85 && std::hypot(dot,cross)<n*170);
+    assert(!voice(24,250,900,0));
+    assert(!detector.isolated());
+    for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
+    // Once the speaker is quiet, a soft final consonant can still be
+    // entirely above the telephone codec's Nyquist limit. Keep the
+    // original input and add a small translated component. A weak
+    // electronic hiss cannot do the same or request attenuation.
+    for (auto hz : {300,1800,3450,7000}) {
+      const bool high=hz==7000;
+      assert(!voice(30,hz,80,0) && !detector.isolated());
+      // The high-pass filter rotates phase. Measure both quadratures
+      // so a phase change cannot be mistaken for a missing component.
+      double in_band=0, quadrature=0;
+      for (unsigned i=0;i<n;++i) {
+        assert(pair[2*i+1]==0);
+        if (!high || (i&1)) assert(pair[2*i]==in[i]);
+        const double phase=6.283185307179586*3000*i/16000;
+        in_band+=(pair[2*i]-in[i])*std::sin(phase);
+        quadrature+=(pair[2*i]-in[i])*std::cos(phase);
+      }
+      if (high) {
+        const double magnitude=std::hypot(in_band,quadrature);
+        assert(magnitude>n*40 && magnitude<n*60);
+      }
+    }
+    assert(!voice(30,7000,12,0));
+    for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
+    for (int i=0; i<16; ++i) assert(voice(24,250,12000,0,true));
+    assert(!voice(24,250,12000,0,true));
+    for (unsigned i=0;i<n;++i) assert(std::abs(int(pair[2*i]))<=13300);
+    // A sustained mechanical tone or clipped return can still register
+    // as overlap after the gain drops. Do not restart the budget for it.
+    assert(voice(31,250,1200,90));
+    for (int i=0;i<16;++i) assert(voice(31,250,1200,90,true));
+    for (int i=0;i<64;++i) assert(!voice(31,250,1200,90,true));
+    assert(voice(32,250,1200,90));
+    assert(!detector.detect(25,pair,n+1,scratch,500,500,false));
+    assert(!detector.detect(25,pair,0,scratch,500,500,false));
+    // A low-level far-end hiss for two blocks must not drop the reply.
+    for (int i=0; i<4; ++i) {
+      assert(!voice(26,7000,48,35));
+      assert(!detector.isolated());
+    }
+  }
   duplex::Hello filter;
   unsigned call=0;
   for (unsigned rate : {16000u,24000u}) for (unsigned hz : {250u,1800u,6600u}) {
@@ -444,6 +605,27 @@ void duplex_signal() {
     }
     const double voice=std::hypot(re,im)/100;
     assert(amplitude ? (voice>120 && voice<800) : voice<10);
+  }
+  {
+    duplex::SpeechLevel protection;
+    // A measured 16-count start of far speech used to inherit 26x
+    // near-voice gain. Check the initial 5 ms as well as the body.
+    for (unsigned i=0;i<n;++i) in[i]=tone(i,250,220);
+    assert(protection.apply(2,in,out,n,true,0,false));
+    assert(rms(out,80)>3500);
+    for (unsigned i=0;i<n;++i) in[i]=tone(i,1860,225);
+    assert(!protection.apply(2,in,out,n,true,16,false));
+    assert(rms(out)<50);
+    for (unsigned i=0;i<80;++i) assert(std::abs(int(out[i]))<=80);
+    // A quiet tail does not earn an extra vote for speech. Hold at a
+    // bounded gain, then return to the ordinary noise floor.
+    for (unsigned i=0;i<n;++i) in[i]=tone(i,250,220);
+    assert(protection.apply(3,in,out,n,true,1,false));
+    for (unsigned i=0;i<n;++i) in[i]=tone(i,250,50);
+    assert(!protection.apply(3,in,out,n,false,1,false));
+    assert(rms(out,80)>220 && rms(out,80)<840);
+    for (int i=0;i<5;++i) assert(!protection.apply(3,in,out,n,false,1,false));
+    assert(rms(out,80)<70);
   }
   duplex::SpeechLevel level;
   for (unsigned i=0;i<n;++i) in[i]=tone(i,250,240);

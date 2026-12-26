@@ -163,10 +163,13 @@ void play_round_prompt(uint32_t request) {
 #endif
 #if PIKOO_LIVE_VIDEO
 static pikoo::live_media::GreetingClock hello_clock;
+static pikoo::live_media::ReplyClock reply_clock;
+static pikoo::live_media::duplex::EchoFrames echo_frames;
 #endif
 [[maybe_unused]] void playback_task(void *) {
 #if PIKOO_LIVE_VIDEO
   pikoo::live_media::duplex::Hello greeting;
+  pikoo::live_media::duplex::ReplyLevel answering;
 #endif
   pikoo::Resampler converter;
   uint32_t current = UINT32_MAX;
@@ -336,14 +339,22 @@ static pikoo::live_media::GreetingClock hello_clock;
 #if PIKOO_LIVE_VIDEO
         if (rtc_enabled && chunk.opening && opening.sent(chunk.opening)) {
           greeting.render(chunk.opening, chunk.sample_rate, chunk.pcm.data()+pos, count);
-          hello_clock.played(chunk.opening, now());
+          hello_clock.mark(chunk.opening, now());
         }
+        const auto reply = rtc_enabled && uploading && !chunk.opening
+            ? call_generation.load() : 0;
 #endif
         bool written;
         if (chunk.sample_rate == 16000) {
+#if PIKOO_LIVE_VIDEO
+          if (reply) answering.render(reply, chunk.pcm.data()+pos, count, reply_clock.recent(reply, now()));
+#endif
           written = board::play(chunk.pcm.data() + pos, count, generation);
         } else {
           converter.process(chunk.pcm.data() + pos, count, output);
+#if PIKOO_LIVE_VIDEO
+          if (reply) answering.render(reply, output.data(), output.size(), reply_clock.recent(reply, now()));
+#endif
           resample_max_us =
               std::max(resample_max_us.load(),
                        uint32_t(esp_timer_get_time() - conversion_started));
@@ -410,6 +421,7 @@ void capture_task(void *) {
   uint32_t primed=UINT32_MAX;
   static EXT_RAM_BSS_ATTR int16_t low_band[512];
   pikoo::live_media::duplex::NearVoice near_voice;
+  pikoo::live_media::duplex::ReplyOverlap overlap;
 #endif
   LocalWakeAudio local{};
   uint32_t sequence = 0;
@@ -453,11 +465,23 @@ void capture_task(void *) {
       if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading && epoch == afe_epoch)) {
 #if PIKOO_LIVE_VIDEO
         const auto call = call_generation.load();
-        if (rtc_enabled && hello_clock.recent(call, now()) &&
-            near_voice.separate(call, pcm.data(), count, low_band,
-                                board::microphone_level()*32768, board::reference_level()*32768))
-          opening.overlap(call);
-        if (rtc_enabled) pikoo::live_media::duplex::reserve_headroom(pcm.data(),count);
+        if (rtc_enabled) {
+          const float reference = board::reference_level()*32768;
+          const float mic = board::microphone_level()*32768;
+          const auto at = now();
+          bool separated = hello_clock.recent(call, at);
+          if (separated) {
+            if (near_voice.separate(call, pcm.data(), count, low_band, mic, reference))
+              opening.overlap(call);
+          } else {
+            const bool lower = reply_clock.recent(call, at);
+            if (overlap.detect(call, pcm.data(), count, low_band, mic, reference, lower))
+              reply_clock.mark(call, at);
+            separated = overlap.isolated() || (lower && reference < 8);
+          }
+          echo_frames.publish(epoch, count, {reference, separated});
+          pikoo::live_media::duplex::reserve_headroom(pcm.data(),count);
+        }
 #endif
         afe->feed(afe_data, pcm.data());
       }
@@ -606,9 +630,11 @@ void processing_task(void *) {
       bool near_end = r->vad_state == VAD_SPEECH && level > .002f;
 #if PIKOO_LIVE_VIDEO
       if (rtc_enabled && samples <= std::size(adjusted)) {
+        const auto echo = echo_frames.fetch(epoch, samples,
+            {board::reference_level()*32768, hello_clock.recent(call, now())});
         near_end = uplink.apply(epoch, processed, adjusted, samples,
-                                 r->vad_state == VAD_SPEECH, board::reference_level()*32768,
-                                 hello_clock.recent(call, now()), opening.valid(call));
+                                r->vad_state == VAD_SPEECH, echo.reference,
+                                echo.separated, opening.valid(call));
         processed = adjusted;
       }
 #endif

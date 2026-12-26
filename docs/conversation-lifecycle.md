@@ -59,11 +59,17 @@ In Mandarin calls, Live can answer a clear, everyday spoken question directly. P
 
 Before resampling, the sender gently boosts the voice band around 340 Hz. The interruption detector measures the original level. While the greeting is pending, a weak high-frequency sound alone has limited gain and cannot cancel the greeting locally. The consonant still travels with the rest of the utterance. Test both a quiet room and a short question that begins during the hello.
 
-For loud input, the device scales both microphone and echo reference by the same factor before echo cancellation. This leaves headroom for vowel peaks. Quieter blocks reach the front end unchanged.
+For loud input, the device scales both microphone and echo reference by the same factor before echo cancellation. This leaves headroom for vowel peaks. The peak limiter leaves quieter blocks unchanged.
 
-On a K3 WebRTC call, only the brief Live hello is band-limited to approximately 1,380–3,050 Hz. It can sound lighter than a regular reply. During that specific speaker overlap the microphone path keeps low frequencies for vowels. To preserve the soft hiss at the start of words such as 三, it shifts a limited amount of energy above 5,700 Hz down by 4,000 Hz before PCMU encoding. This component alone cannot cancel the hello. The device limits peaks and leaves the user's playback volume unchanged.
+On a K3 WebRTC call, the brief Live hello uses a band of approximately 1,380–3,050 Hz. It can sound lighter than a regular reply. During that specific speaker overlap the microphone path keeps low frequencies for vowels. To preserve the soft hiss at the start of words such as 三, it shifts a limited amount of energy above 5,700 Hz down by 4,000 Hz before PCMU encoding. This component alone cannot cancel the hello. The device limits peaks and leaves the user's volume setting unchanged.
 
-The greeting marker expires 160 ms after the last tagged playback block. A silent reference, a new call or unrelated playback bypasses the special separation. Microphone gain follows an overlapping word through the remaining echo window (up to 128 ms including the last reference block). Ordinary replies use the full-duplex echo canceller without the greeting filter.
+The greeting marker expires 160 ms after the last tagged playback block. Microphone gain follows an overlapping word through the remaining echo window (up to 128 ms including the last reference block).
+
+Ordinary replies use a wider playback band, approximately 608–3,290 Hz while the microphone is active. This leaves the microphone a low band up to 488 Hz and an upper band for consonants. When the loudspeaker reference is present, one strong signal or two consecutive weaker signals in these bands can briefly lower local playback. The gain eases back if the user stops speaking. No extra audio is queued. This local decision cannot send a stop command, operate a tool or hang up.
+
+The first interruption starts a 224 ms window. The microphone can extend it for up to 16 more blocks of 32 ms each, so a continuous noise cannot renew it indefinitely. In a quiet gap, if the input is dominated by a high-frequency consonant such as the start of 四, the device mixes a small shifted component into the original signal before reducing the sample rate. That step alone never lowers playback.
+
+The capture task passes the reference level and separation flag for each 512-sample block to the audio processor. The processor accounts for the front end's one-block delay. A missing block, unexpected size or new call invalidates the old alignment. The normal echo path stays available. Test both quiet and interrupted playback using the [hardware checklist](stability.md#checking-an-interruption).
 
 Live can deliver the beginning of a sentence after a later syllable. For local context, Pikoo orders fragments by their media times within the same turn. Equal or missing timestamps preserve arrival order. A decision still covers only its original prefix. This improves local recall and tool input. It cannot change what the remote voice model already heard.
 

@@ -59,6 +59,10 @@ Use the same short, synthetic questions at a fixed distance and speaker level. T
 
 Run a silent control through the hello and automatic farewell. In another call speak before the hello, then leave the microphone active during the first regular answer. Check whether the answer returns as a new user turn. Test an actual interruption separately so suppressing all input during playback cannot pass.
 
+Start a short question about a quarter of a second into an ordinary reply. Repeat the same recording after the speaker has gone quiet. Include a louder reply with **no** interruption to check for accidental volume dips from speaker distortion. Compare both with a known digital input at the encoder in a local test build. Keep the codec, proxy, service and relative start time the same. This control bypasses the microphone, room and echo processing. It does not isolate the model from network timing.
+
+Use a separate prompt where the answer to one question also occurs in a wrong question. For example, the word “five” can be present in a misheard “five minus four” even when the original was “nine minus four”. Check the operands, operation and final answer together. Report the number of questions tested, any interrupted turns and the handling of ambiguous replies.
+
 1. Check the changes in `rx_overruns` and `mic_starvations` in `audio stats`. These measure lost capture buffers and missed active sender ticks. Startup alignment and intentional holds are excluded from the latter.
 2. Sample `network stats` during the call. Align the peer's audio reports with the **transmitted** question, allowing for any opening hold and the return trip. Missing feedback leaves packet loss unknown. A clean report still cannot rule out late playout or damaged speech before encoding.
 3. If the first word alone changes, compare the identical test input with and without the device speaker in the signal path. Score the recognized first word, answer, playback continuity and video continuity separately. A correct answer alone can come from context.
