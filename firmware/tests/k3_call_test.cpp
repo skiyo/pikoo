@@ -406,6 +406,19 @@ void duplex_signal() {
   assert(rms(out,80)<200);
   assert(!level.apply(3,in,out,n,true,100,true));
   assert(rms(out,80)>3800);
+  // A soft spoken vowel overlaps the end of the greeting. The clock
+  // expires before the far-end detector. Do not punch a hole in the word.
+  for (unsigned block=0;block<6;++block) {
+    for (unsigned i=0;i<n;++i) in[i]=tone(i+block*n,340,1150);
+    level.apply(11,in,out,n,true,block==0 ? 90 : 0,block==0);
+    assert(rms(out,80)>3400);
+  }
+  level.apply(11,in,out,n,true,90,false);
+  assert(rms(out,80)<1100);
+  level.apply(11,in,out,n,true,90,true);
+  assert(rms(out,80)>3400);
+  level.apply(12,in,out,n,true,90,false);
+  assert(rms(out,80)<1100);
   for (unsigned i=0;i<n;++i) in[i]=tone(i+16,250,31000);
   level.apply(3,in,out,n,true,0,false);
   for (const auto x:out) assert(std::abs(int(x))<=27301);

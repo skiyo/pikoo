@@ -141,7 +141,15 @@ class SpeechLevel {
       stream_ = stream;
     }
     if (!n) return false;
-    if (reference > 18.f) far_ = 16*128;
+    // Keep the same uplink response through the last 128 ms of greeting
+    // echo. Otherwise the greeting clock can expire in the middle of an
+    // overlapping syllable, dropping both the EQ and the gain to unity.
+    // A new, normal far-end block immediately restores echo protection.
+    if (reference > 18.f) {
+      far_ = 16*128;
+      from_hello_ = hello;
+    }
+    if (far_ && from_hello_) hello = true;
     const bool far = far_ > 0;
     far_ = far_ > n ? far_ - n : 0;
     float sum = 0, shaped = 0, peak = 0, changes = 0;
@@ -195,6 +203,7 @@ class SpeechLevel {
  private:
   uint32_t stream_ = 0;
   unsigned far_ = 0;
+  bool from_hello_ = false;
   float u_ = 0, v_ = 0;
   float x_ = 0, y_ = 0, gain_ = 1, envelope_ = 0, noise_ = 43;
 };
