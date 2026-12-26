@@ -91,6 +91,32 @@ int main() {
   assert(es7210_first_word(0x63500000,0)==0x63500000);
   assert(es7210_first_word(edge,0x60005000)==edge);
   assert(es7210_first_word(0x00070007,0)==0x00070007);
+  {
+    // A busy driver can advance to a new DMA descriptor between every
+    // pair of reads. Both mic and reference must remain contiguous.
+    MicrophoneBlocks input;
+    int32_t source=1, expected=1;
+    auto receive=[&](int32_t *to, size_t bytes) {
+      assert(bytes && bytes%(2*sizeof(*to)*MicrophoneBlocks::DmaFrames)==0);
+      for (size_t j=0;j<bytes/sizeof(*to);++j) to[j]=source++;
+      return true;
+    };
+    auto check=[&](size_t frames) {
+      assert(input.read(frames,receive));
+      for (size_t j=0;j<frames*2;++j) assert(input.data()[j]==expected++);
+      assert(source>=expected && source-expected<int(2*MicrophoneBlocks::DmaFrames));
+    };
+    for (int i=0;i<4000;++i) check(512);
+    for (size_t frames=1;frames<=512;++frames) check(frames);
+    assert(!input.read(513,receive));
+    assert(!input.read(512,[](int32_t *,size_t){return false;}));
+    expected=source;
+    check(512);
+    input.reset(); // Disabling RX invalidates the previous call's tail.
+    expected=source;
+    check(256);
+    check(512);
+  }
   assert(dac_slot(-32768)==INT32_MIN&&dac_slot(32767)==int32_t(0x7fff0000));
   // Start with 120 ms of speech queued, but do not wait forever for a short
   // answer or a stalled upstream. Cancellation must discard a waiting start.

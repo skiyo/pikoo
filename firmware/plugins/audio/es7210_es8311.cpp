@@ -52,6 +52,7 @@ static bool adc_on = false, rx_on = false, dac_on = false;
 static bool adc_ready = false; // RX mutex. Independent of the I2S RX gate.
 #if PIKOO_LIVE_VIDEO
 static bool first_rx = false;
+static EXT_RAM_BSS_ATTR pikoo::MicrophoneBlocks raw;
 #endif
 bool audio_powered() { return tx_on; }
 uint32_t resume_errors() { return resume_failures; }
@@ -70,14 +71,10 @@ esp_err_t audio_init(bool idle_capture) {
                       "audio initialization");
   i2s_chan_config_t ch = I2S_CHANNEL_DEFAULT_CONFIG(
       static_cast<i2s_port_t>(AudioPcm.port), I2S_ROLE_MASTER);
-#if PIKOO_LIVE_VIDEO
-  // The queue holds one descriptor less than the ring. Four completed
-  // 10 ms buffers cover a whole 32 ms AFE block when video delays RX.
-  ch.dma_desc_num = 5;
-#else
-  ch.dma_desc_num = 4;
-#endif
-  ch.dma_frame_num = 160;
+  // In video calls keep one spare after a four-descriptor AFE read.
+  // The queue holds one descriptor less than the ring.
+  ch.dma_desc_num = AudioDmaBlocks;
+  ch.dma_frame_num = pikoo::MicrophoneBlocks::DmaFrames;
   ch.auto_clear = true;
   ESP_RETURN_ON_ERROR(i2s_new_channel(&ch, &tx, &rx), "audio",
                       "audio initialization");
@@ -205,6 +202,7 @@ bool capture_enabled(bool enabled) {
       if (rx_on) {
 #if PIKOO_LIVE_VIDEO
         first_rx = true;
+        raw.reset();
 #endif
         collecting = true;
         return true;
@@ -231,10 +229,17 @@ bool capture(int16_t *mr, size_t frames) {
 #if PIKOO_LIVE_VIDEO
   // IDF copies into this task-only scratch block. The RX DMA descriptors
   // and the driver's actual ring stay in internal RAM.
-  static EXT_RAM_BSS_ATTR std::array<int32_t, 1024> raw{};
+  if (!raw.read(frames, [](int32_t *dst, size_t need) {
+        size_t bytes = 0;
+        return i2s_channel_read(rx, dst, need, &bytes, 100) == ESP_OK && bytes == need;
+      })) {
+    ++read_errors;
+    return false;
+  }
+  if (first_rx && frames>=2) raw.data()[0] = pikoo::es7210_first_word(raw.data()[0],raw.data()[2]);
+  first_rx = false;
 #else
   static std::array<int32_t, 1024> raw{};
-#endif
   if (frames > raw.size() / 2)
     return false;
   size_t bytes = 0;
@@ -243,13 +248,10 @@ bool capture(int16_t *mr, size_t frames) {
     ++read_errors;
     return false;
   }
-#if PIKOO_LIVE_VIDEO
-  if (first_rx && frames>=2) raw[0] = pikoo::es7210_first_word(raw[0],raw[2]);
-  first_rx = false;
 #endif
   float m = 0, r = 0;
   for (size_t i = 0; i < frames; i++) {
-    pikoo::es7210_mr(raw[2 * i], mr[2 * i], mr[2 * i + 1]);
+    pikoo::es7210_mr(raw.data()[2 * i], mr[2 * i], mr[2 * i + 1]);
     m += float(mr[2 * i]) * mr[2 * i];
     r += float(mr[2 * i + 1]) * mr[2 * i + 1];
   }
@@ -266,7 +268,7 @@ void silence() {
   out_level = 0;
 }
 uint32_t generation() { return epoch.load(); }
-void drain() { vTaskDelay(pdMS_TO_TICKS(50)); }
+void drain() { vTaskDelay(pdMS_TO_TICKS(PlaybackDrainMs)); }
 void playback_idle(bool keep_ready) {
   std::lock_guard<std::recursive_mutex> output(tx_mutex);
   if (esp_timer_get_time() - last_write > 60000) {

@@ -365,7 +365,7 @@ static pikoo::live_media::GreetingClock hello_clock;
       }
       if (played) {
         pending.push_back(
-            {chunk.id, chunk.pcm.size(), chunk.epoch, now() + 50});
+            {chunk.id, chunk.pcm.size(), chunk.epoch, now() + board::PlaybackDrainMs});
       } else {
         std::lock_guard<std::mutex> lock(play_mutex);
         if (chunk.epoch == playback.epoch()) {

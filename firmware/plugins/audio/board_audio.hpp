@@ -4,6 +4,14 @@
 #include <cstddef>
 #include <cstdint>
 namespace board {
+// The duplex channel shares its descriptor count across input and output.
+// Budget for both the queued 10 ms blocks and the one being played.
+#if PIKOO_LIVE_VIDEO
+constexpr unsigned AudioDmaBlocks = 6;
+#else
+constexpr unsigned AudioDmaBlocks = 4;
+#endif
+constexpr unsigned PlaybackDrainMs = AudioDmaBlocks > 5 ? 10*AudioDmaBlocks : 50;
 esp_err_t audio_init(bool idle_capture = true);
 // Interleaved physical microphone / DAC reference, two 16-bit channels.
 bool capture(int16_t *mr, size_t frames);

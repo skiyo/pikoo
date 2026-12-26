@@ -47,6 +47,8 @@ This can delay the first answer. Audio continues at its normal cadence, using si
 
 The Audio Board warms the converter and audio front end during the connected cue. Live capture and real microphone uploads stay off during that cue. Four synthetic blocks of silence on both channels prime the echo canceller. The processor discards the corresponding number of output samples. If only one complete capture block is ready at startup, the sender allows up to one 40 ms tick to absorb the 32 ms capture cadence. A later gap resumes on the next available block. Test by hanging up mid-word, calling again in silence, then speaking immediately on a fresh call.
 
+On the video build each I²S descriptor holds 160 stereo frames. The front end takes 512 at a time. The [capture adapter](../firmware/plugins/audio/include/pikoo_audio_slots.hpp) reads whole descriptors and carries the remaining frames into the next block. This keeps the driver from discarding a partially read descriptor when its queue gets busy. A fresh microphone start or failed read invalidates the remainder.
+
 ### When two voices overlap
 
 Once capture is running, the sender can use up to 24 ms of the current 40 ms tick for a late microphone block. It continues to service incoming audio and controls in the meantime. Buffered speech goes out on schedule and the next deadline stays fixed.
