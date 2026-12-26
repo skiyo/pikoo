@@ -982,19 +982,21 @@ extern "C" void app_main() {
     // Backend only performs HTTP and posts results. Flash
     // commits remain on internal stacks in the session and storage tasks.
 #if PIKOO_LIVE_VIDEO
-    // LensLoad can lend a running HTTP request one priority level while
-    // the media core is reporting idle time. Always start at idle priority.
+    // Let the scheduler use either core. LensLoad requires fresh idle
+    // pulses on both before lending a request one priority level.
     constexpr auto http_priority=tskIDLE_PRIORITY;
+    constexpr auto http_core=tskNO_AFFINITY;
 #else
     constexpr auto http_priority=3;
+    constexpr auto http_core=1;
 #endif
 #if PIKOO_CAMERA_COMPANION && CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
     const auto backend_started = xTaskCreatePinnedToCoreWithCaps(
-        backend_task, "backend", 12288, nullptr, http_priority, &backend_handle, 1,
+        backend_task, "backend", 12288, nullptr, http_priority, &backend_handle, http_core,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
     const auto backend_started = xTaskCreatePinnedToCore(
-        backend_task, "backend", 12288, nullptr, http_priority, &backend_handle, 1);
+        backend_task, "backend", 12288, nullptr, http_priority, &backend_handle, http_core);
 #endif
     if (backend_started != pdPASS) {
       backend_handle = nullptr;

@@ -80,7 +80,7 @@ namespace fixture {
 using namespace pikoo::live_media;
 using namespace pikoo::camera_companion;
 void backend_pressure() {
-  // A busy HTTPS handshake must yield to IDLE1 before the video guard trips.
+  // A busy HTTPS handshake must yield to either idle task before the video guard trips.
   lens_load.start(100);
   pulse0(); pulse1();
   assert(!lens_load.sample(110) && !http_rank);
@@ -91,8 +91,8 @@ void backend_pressure() {
   const auto writes=priority_writes;
   assert(!lens_load.sample(130) && priority_writes==writes);
   pulse0();
-  assert(!lens_load.sample(629) && http_rank);
-  assert(!lens_load.sample(630) && !http_rank);
+  assert(!lens_load.sample(589) && http_rank);
+  assert(!lens_load.sample(590) && !http_rank);
   assert(media_pressure.space_frames(630));
   assert(lens_load.sample(710)==1 && !http_rank);
   assert(lens_load.sample(3610)==2 && !http_rank);

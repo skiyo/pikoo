@@ -103,6 +103,13 @@ struct MediaPressure {
     const auto last = lag_at.load();
     return busy_core || background_http || (last && now - last < RecoveryMs);
   }
+  // Only stretch a non-burst poll with room for another pass before
+  // the next capture deadline. Never add a wait to a late capture.
+  unsigned poll_rest_ms(int32_t until, bool burst) const {
+    if (!burst && until > 18 && background_http) return 12;
+    if (!burst && until > 12) return 7;
+    return busy_core && until > 8 ? 4 : 1;
+  }
 };
 inline MediaPressure media_pressure;
 
@@ -113,9 +120,11 @@ struct IdlePressure {
   uint64_t last[2]{};
   uint64_t ease_until=0;
   void start(uint64_t t) { last[0]=last[1]=t; ease_until=0; }
-  // Core 1 also runs the media sender. Leave headroom before the 600 ms
-  // preview guard, then require a new idle pulse before lending time again.
-  bool http_room(uint64_t now) const { return now>=last[1] && now-last[1]<520; }
+  // Either core can run a cold request. Keep 120 ms of headroom before
+  // the preview guard. One stale pulse withdraws the loan on both cores.
+  bool http_room(uint64_t now) const {
+    return now>=last[0] && now-last[0]<480 && now>=last[1] && now-last[1]<480;
+  }
   bool sender_busy(uint64_t now) const { return now>=last[1] && now-last[1]>=1100; }
   unsigned sample(uint64_t now,bool core0,bool core1) {
     if (core0 || now<last[0]) last[0]=now;

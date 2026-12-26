@@ -261,7 +261,21 @@ int main() {
   assert(pressure.space_frames(3000));
   pressure.busy_core=false;
   assert(!pressure.space_frames(3000));
+  assert(pressure.poll_rest_ms(19,false)==7);
+  pressure.background_http=true;
+  assert(pressure.space_frames(3000));
+  assert(pressure.poll_rest_ms(19,false)==12);
+  assert(pressure.poll_rest_ms(18,false)==7);
+  assert(pressure.poll_rest_ms(19,true)==1);
+  for (int left=-40; left<=12; ++left)
+    assert(pressure.poll_rest_ms(left,false)==1);
   IdlePressure cpu;
+  for (bool first : {false,true}) {
+    cpu.start(100);
+    assert(!cpu.http_room(99) && cpu.http_room(579));
+    assert(!cpu.sample(580,first,!first) && !cpu.http_room(580));
+    assert(!cpu.sample(581,!first,first) && cpu.http_room(581));
+  }
   cpu.start(100);
   assert(!cpu.sender_busy(1199) && cpu.sender_busy(1200));
   assert(!cpu.sample(699,true,false));

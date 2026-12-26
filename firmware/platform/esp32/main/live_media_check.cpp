@@ -684,8 +684,7 @@ struct Link {
       // A stream of coalesced packets can keep core 1 runnable almost
       // continuously. Make room for idle and playback between bursts only
       // when we have mic headroom. Audio always keeps its original deadline.
-      const auto rest = !burst && until > 12 ? 7 :
-                        media_pressure.busy_core && until > 8 ? 4 : 1;
+      const auto rest=media_pressure.poll_rest_ms(until,burst);
       vTaskDelay(std::max<TickType_t>(1,pdMS_TO_TICKS(rest)));
     }
     // Keep the sender alive to receive final usage, never the user's microphone.
