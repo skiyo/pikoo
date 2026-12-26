@@ -168,7 +168,7 @@ struct Media : VideoWorkspace<VideoStorage> {
     cfg.gop=1;
     cfg.fps=1;
     cfg.res={w,h};
-    // A 128x96 call picture shares the peer with 40 ms microphone packets.
+    // A 128x96 call picture shares the peer with 40 ms microphone batches.
     // Aim for ~2.5 KiB per independent picture at 1 Hz. Rate control is a
     // target, so the sender still handles over-budget submissions.
     if (w==128 && h==96) cfg.rc={20000,30,40};
@@ -592,6 +592,22 @@ struct Link {
     }
     return endpoint.offer && pipe.attached && !endpoint.bad;
   }
+  bool send_voice(uint32_t pts,uint32_t epoch=0) {
+    // One low-pass filter, two independent 20 ms RTP timestamps. Batch
+    // the protected packets only inside this call, never across media ticks.
+    auto &m=*endpoint.media;
+    pipe.pair_audio=true;
+    const bool both=Pcmu::send_pair(pts,m.payload,m.payload_size,
+        [&](uint32_t at,uint8_t *data,int bytes) {
+          // Mute or hang-up can arrive while esp_peer prepares the first
+          // half. Discard the held packet instead of sending its suffix.
+          if (epoch && (!permission || !endpoint.call->allowed(endpoint.call->id,epoch)))
+            return false;
+          esp_peer_audio_frame_t frame{at,data,bytes};
+          return !esp_peer_send_audio(endpoint.handle,&frame);
+        });
+    return pipe.finish_pair(both);
+  }
   const char *conversation(uint32_t started) {
     auto &e=endpoint;
     auto &call=*e.call;
@@ -622,7 +638,10 @@ struct Link {
         if (!permission || !call.valid(call.id)) break;
         if (epoch && !call.allowed(call.id,epoch)) continue;
         const auto ts=esp_timer_get_time();
-        if (!e.send_tone(pts+1000)) return "rtp_input";
+        if (!send_voice(pts+1000,epoch)) {
+          if (epoch && (!permission || !call.allowed(call.id,epoch))) continue;
+          return "rtp_input";
+        }
         network+=esp_timer_get_time()-ts;
         if (epoch) { call.uploaded(640); ++stats.mic; }
         else ++stats.silence;
@@ -642,7 +661,7 @@ struct Link {
       if (ms()-started+20<pts && permission && call.valid(call.id))
         call.video(call.id,e.handle,elapsed+1000);
       const auto tp=esp_timer_get_time();
-      pipe.reader.begin_slice();
+      pipe.reader.begin_slice(int32_t(pts - (ms() - started)));
       pump();
       const bool burst=pipe.reader.exhausted();
       pipe.reader.end_slice();
@@ -673,7 +692,7 @@ struct Link {
       pts=closing-started+40;
       while (!e.closed && !e.bad && !pipe.failed && ms()-closing<15000) {
         if (ms()-started>=pts) {
-          if (!e.send_tone(pts+1000)) break;
+          if (!send_voice(pts+1000)) break;
           ++stats.silence;
           pts+=40;
         }
@@ -987,6 +1006,7 @@ const char *connect(const AgentConfig &config,std::string request,Call &call) {
   stats.rx_peak=0;
   stats.rx_pending=0;
   stats.peak_gap=0;
+  stats.reports=stats.loss=stats.peak_loss=stats.peak_behind=stats.peak_jitter_ms=0;
   const auto result=probe(config,request,true,&call);
   mbedtls_platform_zeroize(request.data(),request.size());
   return result;

@@ -5,6 +5,7 @@
 #include "pikoo_live_sdp.hpp"
 #include "pikoo_ice_packet.hpp"
 #include "pikoo_pcmu.hpp"
+#include "pikoo_rtcp_reports.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -146,7 +147,108 @@ static void receipts() {
   assert(!rx.ack(ack)); // native peer took over
 }
 
+static void reception() {
+  AudioReports reports;
+  const uint8_t sent[]={128,0,0,2,0,0,0,0,1,2,3,4};
+  uint8_t packet[]={128,202,0,0, 130,201,0,13,0,0,0,1,
+      5,6,7,8,0,0,0,99,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+      1,2,3,4,247,0,0,236,0,0,255,254,0,0,0,160,0,0,0,0,0,0,0,0};
+  std::vector<AudioReports::Sample> rows;
+  auto accept=[&](AudioReports::Sample s){rows.push_back(s);};
+  reports.read(packet,sizeof packet,accept);
+  reports.sent(sent,11);
+  reports.read(packet,sizeof packet,accept);
+  reports.sent(sent,sizeof sent);
+  for (size_t n=0;n<sizeof packet;++n) reports.read(packet,n,accept);
+  assert(rows.empty());
+  reports.read(packet,sizeof packet,accept);
+  assert(rows.size()==1 && rows[0].loss==236 && rows[0].fraction==247);
+  assert(rows[0].behind==4 && rows[0].jitter==160);
+  packet[4]=131;
+  reports.read(packet,sizeof packet,accept); // impossible block count
+  packet[4]=162;
+  reports.read(packet,sizeof packet,accept); // invalid padding
+  assert(rows.size()==1);
+  packet[4]=129;
+  packet[5]=200;
+  packet[32]=1;packet[33]=2;packet[34]=3;packet[35]=4; // SR, 28 byte header
+  packet[37]=255;
+  reports.read(packet,sizeof packet,accept);
+  assert(rows.size()==2 && !rows[1].loss);
+}
+
+static void voice_packets() {
+  PacketWriter writer;
+  Pcmu encoder, reference;
+  std::array<uint8_t,320> bytes{}, expected{};
+  std::array<int16_t,640> pcm{};
+  std::vector<uint8_t> sent;
+  unsigned calls=0;
+  auto save=[&](uint8_t *p,int n) {
+    sent.insert(sent.end(),p,p+n);
+    ++calls;
+    return n;
+  };
+  for (uint32_t i=0;i<500;++i) {
+    sent.clear();
+    const auto start=UINT32_MAX-49+40*i;
+    for (unsigned j=0;j<pcm.size();++j)
+      pcm[j]=i%4 ? int16_t((i+j*997)%61440-30720) : 0;
+    assert(encoder.pack(pcm.data(),640,bytes.data(),320));
+    unsigned packet=0;
+    auto send=[&](uint32_t pts,uint8_t *data,int n) {
+      assert(n==160 && pts==start+20*packet);
+      assert(reference.pack(pcm.data()+packet*320,320,expected.data(),160));
+      assert(!memcmp(data,expected.data(),160));
+      uint8_t mock[182]={0x80,0};
+      memcpy(mock+12,data,160);
+      ++packet;
+      return writer.frame(mock,sizeof mock,true,save);
+    };
+    assert(Pcmu::send_pair(start,bytes.data(),320,send));
+    assert(writer.flush(save) && packet==2 && calls==i+1 && sent.size()==368);
+    for (unsigned j=0;j<2;++j) {
+      auto *wire=sent.data()+j*184;
+      assert(!wire[0] && wire[1]==182 && !memcmp(wire+14,bytes.data()+j*160,160));
+    }
+  }
+  auto stop=[&](uint32_t,uint8_t *,int) { ++calls;return false; };
+  assert(!Pcmu::send_pair(0,nullptr,320,stop));
+  assert(!Pcmu::send_pair(0,bytes.data(),319,stop));
+  assert(!Pcmu::send_pair(0,bytes.data(),320,stop) && calls==501);
+  // A cancelled first half cannot become part of the next tick. Non-audio
+  // traffic stays in order and never waits for a second packet.
+  uint8_t voice[182]={0x80,0x80};
+  uint8_t control[16]={0x80,201};
+  sent.clear();
+  assert(writer.frame(voice,sizeof voice,true,save) && sent.empty());
+  writer.discard();
+  assert(writer.frame(control,sizeof control,true,save) && sent.size()==18);
+  assert(writer.frame(voice,sizeof voice,true,save) && sent.size()==18);
+  assert(writer.frame(control,sizeof control,true,save) && sent.size()==220);
+  sent.clear();
+  assert(writer.frame(voice,sizeof voice,true,save));
+  std::array<uint8_t,PacketReader::limit> big{};
+  assert(writer.frame(big.data(),big.size(),false,save));
+  assert(sent.size()==184+2+big.size());
+  sent.clear();
+  assert(writer.frame(voice,sizeof voice,true,save));
+  assert(writer.flush([&](uint8_t *p,int n) {return save(p,std::min(n,7));}));
+  assert(sent.size()==184 && !memcmp(sent.data()+2,voice,sizeof voice));
+  for (int bad : {-1,0,400}) {
+    PacketWriter broken;
+    unsigned tries=0;
+    assert(broken.frame(voice,sizeof voice,true,save));
+    assert(!broken.frame(voice,sizeof voice,true,
+        [&](uint8_t *,int){return ++tries==1 ? 11 : bad;}));
+    assert(tries==2 && !broken.flush(save));
+    assert(!broken.frame(voice,sizeof voice,false,save));
+  }
+}
+
 int main() {
+  reception();
+  voice_packets();
   workspace();
   receipts();
   IdlePressure cpu;
@@ -199,10 +301,13 @@ int main() {
       }
       return 21;
     };
-    for(int poll=0;poll<2;++poll) {
-      reader.begin_slice();
-      for(int n=0;n<3;++n)
-        assert(reader.next(out,1,coalesced)==1 && out[0]==3*poll+n);
+    int next=0;
+    for(int slack : {12, -2800, 0, 13}) {
+      reader.begin_slice(slack);
+      for(int n=0;n<(slack==13 ? 3 : 1);++n) {
+        assert(reader.next(out,1,coalesced)==1 && out[0]==next);
+        ++next;
+      }
       assert(reader.exhausted() && reader.next(out,1,coalesced)==0);
       reader.end_slice();
     }

@@ -97,6 +97,7 @@ if(PIKOO_LIVE_VIDEO)
   target_include_directories(${COMPONENT_LIB} PRIVATE "${peer_dir}/src/transport")
   target_link_options(${COMPONENT_LIB} INTERFACE
       "-Wl,--wrap=dtls_srtp_read" "-Wl,--wrap=dtls_srtp_write"
+      "-Wl,--wrap=dtls_srtp_decrypt_rtcp_packet"
       "-Wl,--wrap=udp_get_local_address" "-Wl,--wrap=udp_socket_sendto"
       "-Wl,--wrap=esp_netif_get_default_netif")
 endif()

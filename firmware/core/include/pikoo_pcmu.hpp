@@ -8,6 +8,15 @@ namespace pikoo::live_media {
 // G.711 µ-law, static RTP payload type 0. All resampling state is per call.
 class Pcmu {
  public:
+  // Keep the capture/AFE queue at 40 ms. The receiver consumes 20 ms
+  // speech packets, including during silence, from the first RTP tick.
+  static constexpr int packet_ms=20, packet_bytes=8*packet_ms;
+  template<typename Send>
+  static bool send_pair(uint32_t pts,uint8_t *data,int size,Send send) {
+    return data && size==2*packet_bytes &&
+           send(pts,data,packet_bytes) &&
+           send(pts+packet_ms,data+packet_bytes,packet_bytes);
+  }
   static uint8_t encode(int16_t sample) {
     const int sign=sample<0 ? 0x80 : 0;
     int m=std::min(32635,sample<0 ? -int(sample) : int(sample))+132;

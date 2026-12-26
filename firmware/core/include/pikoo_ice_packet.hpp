@@ -14,7 +14,12 @@ class PacketReader {
   // The peer can drain many coalesced packets in a single poll. During
   // full-duplex audio bound that work and leave the rest in order for the
   // next poll. Setup and shutdown use the original unbounded reader.
-  void begin_slice() { remaining_ = 3; }
+  // A burst of inbound frames can cost more than one 40 ms mic tick.
+  // Near (or past) its deadline, yield after one packet. Retain any
+  // coalesced bytes and keep servicing both directions even under load.
+  void begin_slice(int32_t until_audio_ms = 40) {
+    remaining_ = until_audio_ms <= 12 ? 1 : 3;
+  }
   bool sliced() const { return remaining_ >= 0; }
   bool exhausted() const { return remaining_ == 0; }
   void end_slice() { remaining_ = -1; }
@@ -54,6 +59,42 @@ class PacketReader {
   int fail() { failed_=true; return -1; }
   int head_=0,used_=0,remaining_=-1;
   uint8_t bytes_[limit+2];
+  bool failed_=false;
+};
+
+// RFC 4571 framing happens after SRTP. Keep the peer's datagrams intact,
+// but let two consecutive audio packets share one proxy write. A lone
+// packet must be flushed or cancelled before leaving the same sender tick.
+class PacketWriter {
+ public:
+  template<typename Write>
+  bool frame(const uint8_t *data, int len, bool first_audio, Write write) {
+    if (failed_ || !data || len<1 || len>PacketReader::limit) return fail();
+    if (used_+len+2>int(sizeof(bytes_)) && !flush(write)) return false;
+    const bool hold=first_audio && !used_ && len>=12 &&
+                    (data[0]&0xc0)==0x80 && (data[1]&0x7f)==0;
+    bytes_[used_++]=uint8_t(len>>8);
+    bytes_[used_++]=uint8_t(len);
+    std::memcpy(bytes_+used_,data,len);
+    used_+=len;
+    return hold || flush(write);
+  }
+  template<typename Write>
+  bool flush(Write write) {
+    if (failed_) return false;
+    for (int pos=0;pos<used_;) {
+      const int n=write(bytes_+pos,used_-pos);
+      if (n<=0 || n>used_-pos) return fail();
+      pos+=n;
+    }
+    used_=0;
+    return true;
+  }
+  void discard() { used_=0; }
+ private:
+  bool fail() { failed_=true; discard(); return false; }
+  uint8_t bytes_[PacketReader::limit+2];
+  int used_=0;
   bool failed_=false;
 };
 

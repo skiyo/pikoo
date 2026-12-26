@@ -24,6 +24,8 @@ struct Metrics {
   std::atomic<unsigned> send_peak_ms{}, expired{}, video_errors{};
   std::atomic<unsigned> frame_peak_ms{}, late{}, stale_runs{};
   std::atomic<unsigned> opening_pending_ms{}, opening_peak_ms{};
+  std::atomic<unsigned> mic_starvations{};
+  std::atomic<unsigned> reports{}, loss{}, peak_loss{}, peak_behind{}, peak_jitter_ms{};
   std::atomic<int> video_fault{};
 };
 inline Metrics stats;

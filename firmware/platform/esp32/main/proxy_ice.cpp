@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "proxy_ice.hpp"
+#include "live_call.hpp"
 #include "tcp.h"
 #include "lwip/sockets.h"
 #include <algorithm>
@@ -28,6 +29,20 @@ bool IcePipe::allows(const esp_peer_addr_t *addr) const {
          addr->port==remote.port && !memcmp(addr->ipv4,remote.ipv4,4);
 }
 void IcePipe::select() { selected=this; }
+int IcePipe::write(uint8_t *data,int len) {
+  const int n=esp_transport_write(tunnel,reinterpret_cast<char *>(data),len,100);
+  if (n<=0 || n>len) { error=n; failed=true; }
+  return n;
+}
+bool IcePipe::finish_pair(bool sent_both) {
+  pair_audio=false;
+  std::lock_guard<std::mutex> lock(sending);
+  if (!sent_both || failed) {
+    writer.discard();
+    return false;
+  }
+  return writer.flush([this](uint8_t *data,int n) { return write(data,n); });
+}
 IcePipe::~IcePipe() {
   if (selected==this) selected=nullptr;
 }
@@ -55,6 +70,27 @@ void IcePipe::flush_receipt() {
   uint8_t ack[SctpReceipts::size]{};
   if (association && !failed && receipts.ack(ack) &&
       __real_dtls_srtp_write(association,ack,sizeof(ack))!=int(sizeof(ack))) failed=true;
+}
+
+// esp_peer 1.5.8 exposes no structured reception report callback. Observe
+// successfully authenticated control packets only. Leave bytes, errors and
+// all peer processing unchanged, including during USB loopback.
+extern "C" int __real_dtls_srtp_decrypt_rtcp_packet(void *,uint8_t *,int *);
+extern "C" int __wrap_dtls_srtp_decrypt_rtcp_packet(void *context,uint8_t *p,int *n) {
+  const int size=n ? *n : 0;
+  const int result=__real_dtls_srtp_decrypt_rtcp_packet(context,p,n);
+  if (!result && selected && n && *n>=4 && *n<=size) {
+    using namespace pikoo::live_media;
+    selected->feedback.read(p,*n,[](AudioReports::Sample report) {
+      stats.loss=report.loss;
+      if (report.loss>stats.peak_loss) stats.peak_loss=report.loss;
+      if (report.behind>stats.peak_behind) stats.peak_behind=report.behind;
+      const auto jitter_ms=report.jitter/8; // PCMU has an 8 kHz RTP clock.
+      if (jitter_ms>stats.peak_jitter_ms) stats.peak_jitter_ms=jitter_ms;
+      ++stats.reports;
+    });
+  }
+  return result;
 }
 
 // esp_peer 1.5.8 defines these as weak transport hooks. Never listen, look up
@@ -97,14 +133,10 @@ int tcp_connections_send_to(tcp_connections_handle_t h,esp_peer_addr_t *addr,
   if (!p->allows(addr)) { ++p->refused; return -1; }
   std::lock_guard<std::mutex> lock(p->sending);
   if (p->failed) return -1;
-  p->packet[0]=len>>8;
-  p->packet[1]=uint8_t(len);
-  memcpy(p->packet+2,data,len);
-  for (int pos=0;pos<len+2;) {
-    int n=esp_transport_write(p->tunnel,reinterpret_cast<char *>(p->packet)+pos,len+2-pos,100);
-    if (n<=0) { p->error=n; p->failed=true; return -1; }
-    pos+=n;
-  }
+  if (!p->writer.frame(data,len,p==selected && p->pair_audio,
+                       [p](uint8_t *bytes,int n) { return p->write(bytes,n); }))
+    return -1;
+  if (p==selected && p->pair_audio) p->feedback.sent(data,len);
   if (data[0]<4) ++p->stun_tx;
   else if (data[0]>=20 && data[0]<=63) ++p->dtls_tx;
   ++p->sent;

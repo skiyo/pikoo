@@ -4,6 +4,7 @@
 #include "esp_peer_types.h"
 #include "pikoo_live_sdp.hpp"
 #include "pikoo_ice_packet.hpp"
+#include "pikoo_rtcp_reports.hpp"
 #include "pikoo_sctp_receipts.hpp"
 #include <atomic>
 #include <mutex>
@@ -21,7 +22,12 @@ struct IcePipe {
   std::atomic<unsigned> connects{0}, attempts{0}, reads{0}, input_bytes{0};
   std::atomic<int> error{0};
   std::atomic<unsigned> dtls_tx{0},dtls_rx{0},stun_tx{0},stun_rx{0};
-  uint8_t packet[PacketReader::limit+2];
+  PacketWriter writer;
+  AudioReports feedback;
+  // Only the thread owning this peer may request a paired audio write.
+  bool pair_audio=false;
+  int write(uint8_t *data,int len);
+  bool finish_pair(bool sent_both);
   bool pin(esp_transport_handle_t link,Target t);
   bool allows(const esp_peer_addr_t *addr) const;
   void select();
