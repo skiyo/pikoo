@@ -24,6 +24,9 @@ bool preview_ready(uint64_t at) {
 }
 void set_preview(bool on) {
   std::lock_guard<std::mutex> lock(photo_mutex);
+#if PIKOO_MOMENTS
+  snapshots.publish(0, nullptr);
+#endif
   camera_preview = false;
   preview_frame_at = 0;
   if (!++photo_display.revision) ++photo_display.revision;

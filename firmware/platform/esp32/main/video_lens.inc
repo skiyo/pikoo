@@ -32,7 +32,7 @@ struct LensLoad {
       room=remaining>=32*1024 &&
            heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA)>=8192 &&
            heap_caps_get_free_size(psram)>2200000 &&
-           (!entering || heap_caps_get_largest_free_block(psram)>=224*168*2+64);
+           (!entering || heap_caps_get_largest_free_block(psram)>=(PIKOO_PREVIEW_QVGA ? 320*240*2 : 224*168*2)+64);
     }
     return room;
   }

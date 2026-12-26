@@ -16,6 +16,7 @@
 namespace fixture {
 #define PIKOO_HAS_CAMERA 1
 #define PIKOO_LIVE_VIDEO 1
+#define PIKOO_PREVIEW_QVGA 0
 #define PIKOO_HAS_TOUCH 0
 #define IRAM_ATTR
 #define DRAM_ATTR

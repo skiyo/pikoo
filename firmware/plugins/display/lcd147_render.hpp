@@ -458,9 +458,14 @@ inline uint16_t controls(Point p, Panel size, const View &view) {
     // Static connection ring and camera indicator. Mic lives in the header.
     const int dx = p.x - (wide ? 274 : 44), dy = p.y - (wide ? 58 : 270);
     const int radius = dx * dx + dy * dy;
+    const auto saved = view.ui.stored;
     if (radius >= 169 && radius <= 289)
-      return view.ui.connected ? Accent : Blue;
-    if (view.ui.connected && mark('y', dx, dy)) return Accent;
+      return saved == Mark::Failed ? Coral : saved == Mark::Busy ? Gold :
+             view.ui.connected ? Accent : Blue;
+    if (saved == Mark::Busy && mag(dx) <= 7 && mag(dy) <= 2) return Gold;
+    if (saved == Mark::Failed && mark('!', dx, dy)) return Coral;
+    if (saved == Mark::Good && mark('y', dx, dy)) return Accent;
+    if (saved == Mark::None && view.ui.connected && dx*dx+dy*dy <= 16) return Accent;
     const int u = p.x - (wide ? 274 : 128), v = p.y - (wide ? 121 : 270);
     if ((mag(u + 4) <= 12 && mag(v) <= 10) ||
         (u >= 11 && u <= 19 && mag(v) <= u - 10))

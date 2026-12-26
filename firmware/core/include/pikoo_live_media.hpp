@@ -18,8 +18,12 @@ struct Preview {
 // Compact the private encoder copy in place. Average the nearest 2x2 footprint
 // at each 7:4 sample centre. This removes sensor noise and aliasing *before*
 // the software H.264 encoder spends its time and RTP packets on them.
-inline bool reduce_for_call(uint8_t *p,size_t bytes) {
-  if (!p || bytes!=224*168*2) return false;
+template<unsigned Width>
+inline void reduce_rgb565(const uint8_t *p, uint8_t *out) {
+  static_assert(Width==224 || Width==320);
+  constexpr unsigned stride=Width*2;
+  // The first pixel of the 2x2 footprint centered at (x+.5)*Width/128.
+  const auto start=[](unsigned i){ return ((2*i+1)*Width-128)/256; };
   // Four RGB565 samples fit in separate lanes B[0:6], R[11:17], G[21:28].
   constexpr uint32_t lanes=0x07e0f81f;
   auto unpack=[](const uint8_t *src) {
@@ -27,18 +31,29 @@ inline bool reduce_for_call(uint8_t *p,size_t bytes) {
     return ((rgb<<16)|rgb)&lanes;
   };
   for (unsigned y=0;y<96;++y) {
-    auto row=p+((14*y+3)/8)*448;
-    auto dst=p+y*256;
+    auto row=p+start(y)*stride;
+    auto dst=out+y*256;
     for (unsigned x=0;x<128;++x) {
-      auto src=row+((14*x+3)/8)*2;
-      const auto sum=unpack(src)+unpack(src+2)+unpack(src+448)+unpack(src+450);
+      auto src=row+start(x)*2;
+      const auto sum=unpack(src)+unpack(src+2)+unpack(src+stride)+unpack(src+stride+2);
       const auto rounded=((sum+2u*((1u<<21)|(1u<<11)|1u))>>2)&lanes;
       const uint16_t rgb=uint16_t(rounded|(rounded>>16));
       dst[2*x]=uint8_t(rgb>>8);
       dst[2*x+1]=uint8_t(rgb);
     }
   }
+}
+
+inline bool reduce_for_call(uint8_t *p,size_t bytes) {
+  if (!p || bytes!=224*168*2) return false;
+  reduce_rgb565<224>(p,p);
   return true;
+}
+
+inline bool valid_preview(const Preview &v) {
+  return v.pixels && ((v.width==224 && v.height==168) ||
+                       (v.width==320 && v.height==240)) &&
+         v.stride==v.width*2 && v.bytes==v.stride*v.height;
 }
 
 inline bool i420(const Preview &in, uint8_t *out, size_t capacity) {

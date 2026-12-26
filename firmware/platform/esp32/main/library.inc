@@ -436,6 +436,13 @@ void library_result(MediaJob &job) {
   paginate();
 }
 void library_tick(uint64_t at) {
+  if (shelf_stop.exchange(false) && reader_pending() && !shelf_exit) {
+    round_standby(true);
+    library.body.clear();
+    library.pages.clear();
+    request_item(MediaJob::Works);
+    return;
+  }
   if (shelf_exit.exchange(false) && shelf_open) {
     const bool reading = reader_pending();
     close_library();
@@ -642,6 +649,27 @@ void media_tick() {
   for (auto &job : results) {
     if (job.generation != current_card())
       job.ok = false;
+#if PIKOO_MOMENTS
+    if (job.kind == MediaJob::Photo) {
+      if (job.token != job.capture.serial || !snapshots.complete(job.capture.serial)) continue;
+      const auto at = now();
+      snapshot_stats.latency = uint32_t(at - job.capture.down);
+      snapshot_stats.write_ms = job.write_ms;
+      job.ok = job.ok && files_allowed;
+      if (job.ok) ++snapshot_stats.saved;
+      else ++snapshot_stats.failed;
+      using board::lcd147::Mark;
+      snapshot_stats.show(job.capture.lens, job.ok ? Mark::Good : Mark::Failed, at,
+                          job.ok ? "none" : job.generation != current_card() ? "card" : job.failure);
+      history.note(at, job.ok ? "snapshot_saved" : "snapshot_failed", job.capture.serial);
+      signal_display();
+#if PIKOO_LIBRARY
+      if (job.ok && library.card == job.generation && library.page == Page::Grid)
+        request_item(MediaJob::Album);
+#endif
+      continue;
+    }
+#endif
     if (job.kind == MediaJob::Work) {
       backend.work_saved(job.token, job.ok);
     } else if (job.kind == MediaJob::Usb) {

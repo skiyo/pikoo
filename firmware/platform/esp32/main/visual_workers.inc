@@ -248,6 +248,12 @@ void graphics_task(void *) {
 #if PIKOO_LIVE_VIDEO
         scene.ui.connected = voice_connected;
         scene.ui.talking = video_sharing();
+#if PIKOO_MOMENTS
+        if (snapshot_stats.lens == photo.revision &&
+            (started < snapshot_stats.until ||
+             (snapshots.pending() && snapshot_stats.mark == board::lcd147::Mark::Busy)))
+          scene.ui.stored = snapshot_stats.mark;
+#endif
 #endif
         image = pikoo::camera::latest(started);
         if (image)
@@ -270,13 +276,18 @@ void graphics_task(void *) {
         if (photo_display.revision == photo.revision) {
           camera_preview =
               visible && scene.screen == board::lcd147::Screen::Preview;
+#if PIKOO_MOMENTS
+          snapshots.publish(photo.revision, camera_preview ? image.get() : nullptr);
+#endif
           if (camera_preview && scene.frame_id != preview_frame_at.load()) {
 #if PIKOO_LIVE_VIDEO
             if (uploading && voice_connected && !muted && !voice_exit && rtc_lens==photo.revision &&
                 !AudioPressure{}.defer_frame() &&
-                image && image->wire_order && image->width==224 && image->height==168)
+                image && image->wire_order)
               pikoo::live_media::offer_preview(photo.revision,
-                  {reinterpret_cast<const uint8_t *>(image->pixels.get()),75264,448,224,168},image->at);
+                  {reinterpret_cast<const uint8_t *>(image->pixels.get()),
+                   size_t(image->width)*image->height*2, size_t(image->width)*2,
+                   image->width, image->height}, image->at);
 #endif
             ++preview_displayed;
             static uint64_t start = 0;

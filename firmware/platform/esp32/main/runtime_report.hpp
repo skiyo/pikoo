@@ -136,6 +136,16 @@ bool runtime_report(const char *cmd) {
     put("frame_wait_us",pikoo::camera::preview_wait_us());
     put("preview_frames",pikoo::camera::preview_frames());
     put("display_frames",preview_displayed);
+#if PIKOO_MOMENTS
+    put("snapshot_frame",snapshot_stats.frame);
+    put("snapshot_pending",snapshots.pending());
+    put("snapshot_queued",snapshot_stats.queued);
+    put("snapshot_saved",snapshot_stats.saved);
+    put("snapshot_failed",snapshot_stats.failed);
+    put("snapshot_ms",snapshot_stats.latency);
+    put("snapshot_write_ms",snapshot_stats.write_ms);
+    cJSON_AddStringToObject(o.get(),"snapshot_error",snapshot_stats.error.load());
+#endif
     put("sensor_to_lcd_us",preview_age_us);
     put("render_us",board::display_render_us());
     put("drops",pikoo::camera::preview_drops());

@@ -36,7 +36,7 @@ class Controls {
       if (calling(start_.page) && calling(v.page)) return Action::End;
       break;
     case Event::Library:
-      if (library) return Action::CloseLibrary;
+      if (library && v.revision == start_.revision) return Action::CloseLibrary;
       if (idle) return Action::OpenLibrary;
       break;
     case Event::Setup:

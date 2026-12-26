@@ -20,7 +20,8 @@
 
 namespace pikoo::camera {
 #if PIKOO_LIVE_VIDEO
-static std::atomic<bool> ease{};
+static std::atomic<bool> ease{}, retain{};
+void retain_preview(bool enabled) { retain = enabled; }
 void ease_preview(bool enabled) { ease=enabled; }
 #endif
 namespace {
@@ -59,8 +60,7 @@ template<class T> std::shared_ptr<T> allocate(size_t count) {
 
 // Owned exclusively by the camera worker, never shared with album decodes.
 jpeg_dec_handle_t stream_decoder = nullptr;
-// A single compressed frame, owned only during preview by the camera task.
-std::shared_ptr<uint8_t> preview_input;
+JpegPool preview_input;
 void release_decoder() {
   if (stream_decoder) jpeg_dec_close(stream_decoder);
   stream_decoder = nullptr;
@@ -68,7 +68,7 @@ void release_decoder() {
 
 void close() {
   release_decoder();
-  preview_input.reset();
+  preview_input.clear();
   if (mode != Mode::Off)
     esp_camera_deinit();
   mode = Mode::Off;
@@ -114,7 +114,7 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
   config.xclk_freq_hz = Camera.xclk_hz;
   config.ledc_timer = LEDC_TIMER_1;
   config.ledc_channel = LEDC_CHANNEL_1;
-  const bool fast_preview = requested == Mode::Preview && !fallback && Camera.xclk_hz == 12000000;
+  const bool fast_preview = requested == Mode::Preview && !PIKOO_PREVIEW_QVGA && !fallback && Camera.xclk_hz == 12000000;
   // Keep the DVP bus in JPEG mode during preview. A shifted RGB565 stream
   // could still have the expected byte count and paint whole bands in false colors.
   config.pixel_format = PIXFORMAT_JPEG;
@@ -186,8 +186,18 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
     constexpr uint32_t SensorSettleMs = 94; // One 15 fps frame plus latch margin.
     vTaskDelay(pdMS_TO_TICKS(SensorSettleMs));
   }
-  if (fast_preview)
-    preview_input = allocate<uint8_t>(PreviewJpegBytes);
+  if (requested == Mode::Preview) {
+    bool photos = false;
+#if PIKOO_LIVE_VIDEO && PIKOO_HAS_SD
+    constexpr auto caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    // Preserve the Live headroom and two decoded viewfinder frames.
+    const size_t pixels = fast_preview ? PreviewBytes : 320 * 240 * 2;
+    photos = retain && heap_caps_get_free_size(caps) >
+        2200000 + JpegPool::Slots * PreviewJpegBytes + 2 * pixels &&
+        heap_caps_get_largest_free_block(caps) >= pixels + 64;
+#endif
+    preview_input.open(photos, allocate<uint8_t>);
+  }
   if (requested == Mode::Preview && !preview_ring_bytes) ++direct_opens;
   orientation_ready_us = esp_timer_get_time();
   sensor_ok = true;
@@ -196,13 +206,13 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
 
 class Frame {
 public:
-  Frame() : value(next()) {
+  Frame() : value(next()), input_(preview_input.acquire()) {
     // Give the driver's two receive slots back before decoding. Otherwise
     // a single preemption across VSYNC can cost the next sensor period.
     // Without scratch space retain the original, slower ownership path.
-    if (preview_input && value && value->buf && value->len && value->len <= PreviewJpegBytes) {
+    if (input_ && value && value->buf && value->len && value->len <= PreviewJpegBytes) {
       copy_ = *value;
-      copy_.buf = preview_input.get();
+      copy_.buf = input_.get();
       std::memcpy(copy_.buf, value->buf, copy_.len);
       esp_camera_fb_return(value);
       value = &copy_;
@@ -212,8 +222,17 @@ public:
   Frame(const Frame &) = delete;
   Frame &operator=(const Frame &) = delete;
   camera_fb_t *value;
+  void attach(Image &image) const {
+    if (!preview_input.retaining() || value!=&copy_) return;
+    image.jpeg = input_;
+    image.bytes = copy_.len;
+    // Decoded dimensions have already passed SOF and decoder validation.
+    image.jpeg_width = image.width;
+    image.jpeg_height = image.height;
+  }
 
 private:
+  std::shared_ptr<uint8_t> input_;
   camera_fb_t copy_{};
   static camera_fb_t *next() {
     // esp_camera_init starts DMA before the sensor can be configured.
@@ -303,9 +322,7 @@ std::shared_ptr<Image> decode(const camera_fb_t *raw, bool retain,
     return image;
   }
   auto image = std::make_shared<Image>();
-  const int divisor = small ? (raw->width >= 864 && raw->height >= 648 ? 8 :
-                               raw->width >= 432 && raw->height >= 324 ? 4 : 2)
-                            : retain ? 2 : 1;
+  const int divisor = album_divisor(raw->width, raw->height, small);
   const auto scale = divisor==8 ? JPG_SCALE_8X : divisor==4 ? JPG_SCALE_4X :
                      divisor==2 ? JPG_SCALE_2X : JPG_SCALE_NONE;
   image->width = raw->width / divisor;
@@ -368,6 +385,7 @@ void run(void *) {
           const auto started = esp_timer_get_time();
           wait_us = uint32_t(started - wait);
           image = decode(frame.value, false, std::move(spare), &rejected_frame);
+          if (image) frame.attach(*image);
           if (image)
             image->sensor_start_us = uint64_t(frame.value->timestamp.tv_sec) * 1000000
                                    + frame.value->timestamp.tv_usec;
@@ -387,7 +405,7 @@ void run(void *) {
             close();
           }
         } else {
-          preview_timing.decoded(at, image->width == PreviewWidth);
+          preview_timing.decoded(at, image->width == PreviewWidth || (PIKOO_PREVIEW_QVGA && !fallback));
           std::lock_guard<std::mutex> lock(frames);
           if (preview_requested && request == preview_generation) {
             last_error = "none";

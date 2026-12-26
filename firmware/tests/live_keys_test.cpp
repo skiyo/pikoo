@@ -79,6 +79,7 @@ int main() {
   assert(gesture(1,150,library,library)==Action::Confirm);
   auto other=library;
   ++other.revision;
+  assert(gesture(4,150,library,other)==Action::None);
   assert(gesture(1,150,library,other)==Action::None);
   other=library;
   other.confirm=false;

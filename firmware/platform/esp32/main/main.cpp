@@ -108,6 +108,10 @@
 #include <string>
 #include <vector>
 
+#define PIKOO_MOMENTS (PIKOO_LIVE_VIDEO && PIKOO_HAS_SD && PIKOO_HAS_CAMERA && PIKOO_CAMERA_COMPANION)
+#if PIKOO_MOMENTS
+#include "live_snapshot.hpp"
+#endif
 #define PIKOO_LIBRARY                                                          \
   (PIKOO_HAS_SD && PIKOO_DRIVER_JD9853 && PIKOO_HAS_TOUCH &&                   \
    PIKOO_CAMERA_COMPANION)
@@ -257,6 +261,22 @@ std::atomic<char> pressed_control{0};
 void page_changed();
 void signal_display();
 #endif
+#if PIKOO_MOMENTS
+pikoo::camera::Snapshots snapshots;
+struct SnapshotStats {
+  std::atomic<unsigned> queued{}, saved{}, failed{}, frame{}, latency{}, write_ms{};
+  std::atomic<uint32_t> lens{};
+  std::atomic<uint64_t> until{};
+  std::atomic<board::lcd147::Mark> mark{board::lcd147::Mark::None};
+  std::atomic<const char *> error{"none"};
+  void show(uint32_t current, board::lcd147::Mark next, uint64_t at, const char *why) {
+    lens = current;
+    mark = next;
+    error = why;
+    until = at + 1400;
+  }
+} snapshot_stats;
+#endif
 std::atomic<uint32_t> call_generation{0};
 std::atomic<bool> voice_exit{false}, keys_block_send{false};
 std::atomic<const char *> last_key_action{"none"};
@@ -267,6 +287,7 @@ enum class Narration { None, Farewell, Reading };
 #if PIKOO_LIBRARY
 std::atomic<bool> album_open{false};
 std::atomic<bool> shelf_open{false}, shelf_exit{false}, shelf_request{false};
+std::atomic<bool> shelf_stop{false};
 bool reader_pending();
 bool start_reader();
 void close_library();

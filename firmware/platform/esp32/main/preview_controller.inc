@@ -36,6 +36,9 @@ void open_viewfinder(uint64_t at) {
   board::lcd147::show_demo(board::lcd147::Screen::Status);
   preview_opened_at = at;
   preview_first_ms = 0;
+#if PIKOO_MOMENTS
+  pikoo::camera::retain_preview(files_allowed && current_card());
+#endif
   set_preview(true);
   history.note(at, "camera_preview");
   signal_display();

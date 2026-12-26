@@ -61,8 +61,36 @@ void check_frames() {
     assert(e.slot==Slot::Empty);
     return sent;
   };
+  // A fallback source must still reach Live. An enlarged copy would overwrite
+  // the surface or guard bytes. Solid quadrants verify stride and byte order.
+  open(22);
+  static uint8_t large[320*240*2];
+  for (unsigned y=0;y<240;++y) for (unsigned x=0;x<320;++x) {
+    large[2*(y*320+x)] = y>=120 ? 0xf8 : 0x07;
+    large[2*(y*320+x)+1] = x>=160 ? 0x1f : 0xe0;
+  }
+  const Preview q{large,sizeof large,640,320,240};
+  auto bad=q;
+  bad.bytes--; offer_preview(22,bad,ms());
+  bad=q; bad.stride=448; offer_preview(22,bad,ms());
+  bad=q; bad.height=168; offer_preview(22,bad,ms());
+  offer_preview(21,q,ms());
+  offer_preview(22,q,ms()-501);
+  assert(e.slot==Slot::Empty);
+  memset(e.codec.bars,0xa5,sizeof e.codec.bars);
+  offer_preview(22,q,ms());
+  assert(e.slot==Slot::Encode && e.reduced);
+  for (unsigned y=0;y<96;++y) for (unsigned x=0;x<128;++x) {
+    assert(e.codec.bars[2*(y*128+x)]==(y>=48 ? 0xf8 : 0x07));
+    assert(e.codec.bars[2*(y*128+x)+1]==(x>=64 ? 0x1f : 0xe0));
+  }
+  for (size_t n=128*96*2;n<sizeof e.codec.bars;++n) assert(e.codec.bars[n]==0xa5);
+  e.slot=Slot::Empty;
+  offer_preview(22,q,ms());
+  assert(e.slot==Slot::Empty);
   open(1);
   capture();
+  assert(!e.reduced);
   // A successfully submitted first frame took 718 ms end to end. A slow
   // write must not make the next session tick turn off the camera.
   assert(publish(669,49));

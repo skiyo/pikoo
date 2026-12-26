@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -9,6 +10,7 @@
 namespace pikoo::camera {
 #if PIKOO_LIVE_VIDEO
 void ease_preview(bool enabled);
+void retain_preview(bool enabled);
 #endif
 constexpr size_t MaxJpegBytes = 256 * 1024;
 constexpr size_t PreviewWidth = 224, PreviewHeight = 168;
@@ -90,7 +92,7 @@ bool set_ov5640_hmirror(Sensor &sensor, bool enabled) {
 
 struct Image {
   std::shared_ptr<uint16_t> pixels;
-  std::shared_ptr<uint8_t> jpeg;
+  std::shared_ptr<const uint8_t> jpeg;
   size_t bytes = 0;
   uint16_t width = 0, height = 0; // Decoded display size.
   uint16_t jpeg_width = 0, jpeg_height = 0;
@@ -98,6 +100,37 @@ struct Image {
   uint64_t sensor_start_us = 0; // First DMA buffer timestamp, before conversion.
   bool wire_order = false;
 };
+
+// A single producer takes a slot only when the pool is its sole owner.
+// Published frames are immutable and can survive a lens restart or a slow SD.
+class JpegPool {
+ public:
+  static constexpr size_t Slots = 4;
+  template<class Allocate> void open(bool photos, Allocate allocate) {
+    clear();
+    for (auto &slot : slots_) {
+      slot = allocate(PreviewJpegBytes);
+      if (!slot || !photos) break;
+    }
+    share_ = bool(slots_.back());
+    if (!share_) for (size_t i=1; i<Slots; ++i) slots_[i].reset();
+  }
+  bool retaining() const { return share_; }
+  std::shared_ptr<uint8_t> acquire() const {
+    for (const auto &slot : slots_) if (slot.use_count()==1) return slot;
+    return {};
+  }
+  void clear() { slots_ = {}; share_ = false; }
+ private:
+  std::array<std::shared_ptr<uint8_t>, Slots> slots_{};
+  bool share_ = false;
+};
+
+constexpr unsigned album_divisor(unsigned w, unsigned h, bool small) {
+  if (small) return w>=864 && h>=648 ? 8 : w>=432 && h>=324 ? 4 :
+                    w>=216 && h>=162 ? 2 : 1;
+  return w>=448 && h>=336 ? 2 : 1;
+}
 
 // Owned by the camera worker. Only failures count toward the per-preview
 // retry limit. Mark success before moving the decoded image to the UI.

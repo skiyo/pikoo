@@ -15,6 +15,7 @@ wake=
 benchmark=OFF
 video=AUTO
 camera=
+qvga=OFF
 while [[ ${1:-} == --* ]]; do
   case "$1" in
     --board)
@@ -23,6 +24,7 @@ while [[ ${1:-} == --* ]]; do
     --wifi) wifi=ON; shift ;;
     --live-video) video=ON; shift ;;
     --no-wifi) wifi=OFF; shift ;;
+    --preview-qvga) qvga=ON; shift ;;
     --no-camera) camera=OFF; shift ;;
     --no-button) button=OFF; shift ;;
     --no-volume) volume=OFF; shift ;;
@@ -55,6 +57,10 @@ if [[ "$video" == ON ]]; then
     echo 'Live video requires Audio Board v1.1 with camera, display, audio, buttons and Wi-Fi.' >&2
     exit 1
   fi
+fi
+if [[ "$qvga" == ON ]]; then
+  [[ "$video" == ON ]] || { echo 'Preview trial needs a Live video board.' >&2; exit 1; }
+  build_name="$build_name-qvga"
 fi
 # A reduced profile must never replace the ordinary upgrade input.
 if [[ "$board" == waveshare-audio-v1.1 && ${#settings[@]} -gt 0 ]]; then
@@ -103,6 +109,6 @@ mkdir -p "$build_dir"
 build_dir="$(cd "$build_dir" && pwd)"
 cd "$root/firmware"
 build_args=(-DPIKOO_BOARD="$board" -DPIKOO_WIFI="${wifi:-OFF}" -DPIKOO_BUTTON="${button:-OFF}" -DPIKOO_VOLUME="${volume:-OFF}" -DPIKOO_WAKE="$wake" -DPIKOO_DISPLAY="${display:-OFF}" -DPIKOO_AUDIO="${audio:-OFF}" -DPIKOO_TOUCH="${touch:-OFF}" -DPIKOO_RGB="${rgb:-OFF}" -DPIKOO_SD="${sd:-OFF}" -DPIKOO_CAMERA="${camera:-OFF}" -B "$build_dir" -DSDKCONFIG="$build_dir/sdkconfig" -DPIKOO_WAKE_MODEL="$model" -DPIKOO_WAKE_MAX_BYTES="${PIKOO_WAKE_MAX_BYTES:-524288}" -DPIKOO_WAKE_BENCHMARK="$benchmark" -DPIKOO_WAKE_POLICY="$policy")
-build_args+=(-DPIKOO_AGENT_TRACE=OFF -DPIKOO_LIVE_VIDEO="$video")
+build_args+=(-DPIKOO_AGENT_TRACE=OFF -DPIKOO_PREVIEW_QVGA="$qvga" -DPIKOO_LIVE_VIDEO="$video")
 build_args+=("-DPROJECT_VER=${PIKOO_FIRMWARE_VERSION:-$(cat "$root/VERSION")}")
 idf.py "${build_args[@]}" build

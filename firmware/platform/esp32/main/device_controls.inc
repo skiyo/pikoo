@@ -101,6 +101,11 @@ void report_extensions() {
   cJSON_AddStringToObject(status.get(), "photo_stage", camera_active ? "preview" : "idle");
   cJSON_AddNumberToObject(status.get(), "camera_preview_frames", pikoo::camera::preview_frames());
   cJSON_AddNumberToObject(status.get(), "camera_display_frames", preview_displayed);
+#if PIKOO_MOMENTS
+  cJSON_AddNumberToObject(status.get(), "snapshot_pending", snapshots.pending());
+  cJSON_AddNumberToObject(status.get(), "snapshot_saved", snapshot_stats.saved);
+  cJSON_AddNumberToObject(status.get(), "snapshot_failed", snapshot_stats.failed);
+#endif
   cJSON_AddNumberToObject(status.get(), "camera_first_frame_ms", preview_first_ms);
   cJSON_AddNumberToObject(status.get(), "camera_preview_latency_ms", preview_latency_ms);
   cJSON_AddNumberToObject(status.get(), "camera_decode_us", pikoo::camera::preview_decode_us());
@@ -324,6 +329,9 @@ void input_task(void *) {
         retry_keys = at + key_backoff(key_failures, watching || active || awake || power.reasons()!=0);
       } else if (ok) key_failures = 0;
       if (!ok || watching != watching_keys || reset_watch.exchange(false)) {
+#if PIKOO_MOMENTS
+        snapshots.cancel();
+#endif
         keys.reset();
         last_mask = 8;
         watching_keys = watching;
@@ -360,6 +368,17 @@ void input_task(void *) {
 #endif
       const auto action = ok ? keys.update(view, k1, camera, k3, at) : KeyAction::None;
       const auto ev = ok ? keys.edge : pikoo::ThreeKeys::Result{};
+#if PIKOO_MOMENTS
+      if (ev.first && camera && !k1 && !k3 && !watching && view.video &&
+          view.page == KeyPage::Call && !view.muted && camera_key_ready) {
+        snapshots.down(now(), view.call, camera_preview && module_seen ? view.lens : 0,
+                       files_allowed ? current_card() : 0, agent.memory.photo_target(),
+                       std::time(nullptr));
+      } else if (!ok || watching || k1 || k3 || ev.duration >= 1000 || !view.video ||
+                 view.muted || (keys.idle() && action != KeyAction::Shutter)) {
+        snapshots.cancel();
+      }
+#endif
       keys_block_send = (enabled && ev.blocked) || watching;
       raw_key = ok && (k1 || camera || k3);
       if (ev.pressed)
@@ -423,6 +442,36 @@ void input_task(void *) {
           board::silence();
           (void)sync_capture();
           pikoo::runtime::key_stop_us.record(esp_timer_get_time() - key_started);
+#if PIKOO_MOMENTS
+        } else if (action == KeyAction::Shutter && camera_key_ready && !keys_block_send) {
+          using board::lcd147::Mark;
+          const bool live = module_seen && camera_preview && display_ready &&
+              board::lcd147::screen_visible() && !muted && !voice_exit &&
+              !stop_request && voice_connected && uploading;
+          auto frame = snapshots.release(call_generation, live ? rtc_lens.load() : 0,
+                                         files_allowed ? current_card() : 0, ev.duration);
+          const auto token = frame.serial;
+          bool queued = false;
+          if (token) {
+            MediaJob job(MediaJob::Photo);
+            job.token = token;
+            job.generation = frame.card;
+            snapshot_stats.frame = uint32_t(frame.frame);
+            job.capture = std::move(frame);
+            snapshot_stats.show(view.lens, Mark::Busy, at, "none");
+            queued = queue_file(std::move(job));
+            if (!queued) snapshots.complete(token);
+          }
+          if (queued) {
+            ++snapshot_stats.queued;
+            history.note(at,"snapshot_frame",snapshot_stats.frame);
+          } else {
+            ++snapshot_stats.failed;
+            snapshot_stats.show(view.lens, Mark::Failed, at, token ? "queue" : snapshots.failure);
+            history.note(at,"snapshot_rejected");
+          }
+          signal_display();
+#endif
         } else if (action == KeyAction::Dial && call_key_ready) {
           post_wake({Source::K1, stream_epoch, at, 0, 0, ev.duration});
 #if PIKOO_LIBRARY
@@ -430,9 +479,9 @@ void input_task(void *) {
           shelf_request = true;
           signal_session();
         } else if (action == KeyAction::CloseLibrary || action == KeyAction::StopReading) {
-          shelf_exit = true;
+          if (action == KeyAction::StopReading) shelf_stop = true;
+          else shelf_exit = true;
           if (phase == RoundPhase::Reading || phase == RoundPhase::Connecting) {
-            voice_exit = true;
             board::silence();
           }
           signal_session();

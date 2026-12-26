@@ -272,7 +272,7 @@ bool FileService::save(FileEntry &e, std::string_view body) {
         vacant(sig + ".TMP"))
       break;
   }
-  e.created = std::time(nullptr);
+  if (e.kind != FileKind::Photo || !e.created) e.created = std::time(nullptr);
   if (e.created < 1700000000)
     e.created = 0;
   auto hash = sign(bytes);

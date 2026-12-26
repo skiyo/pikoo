@@ -4,12 +4,14 @@
 #include "cJSON.h"
 #include "pikoo_config.hpp"
 #include "pikoo_store.hpp"
+#include "pikoo_photo_target.hpp"
 
 #include <atomic>
 #include <deque>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <vector>
@@ -154,6 +156,10 @@ private:
 class MemoryManager {
 public:
   explicit MemoryManager(FamilyStore &store) : store_(store) {}
+  std::shared_ptr<const PhotoTarget> photo_target() const {
+    std::unique_lock<std::mutex> lock(photo_mutex_, std::try_to_lock);
+    return lock ? photo_target_ : nullptr;
+  }
   void begin(unsigned rate, bool enabled, const std::string &profile = {});
   void stop();
   void addressed(const std::string &user);
@@ -186,6 +192,8 @@ private:
            next_ticket_ = 0;
   uint64_t turn_revision_ = 0, turn_number_ = 0;
   size_t bytes_ = 0;
+  mutable std::mutex photo_mutex_;
+  std::shared_ptr<const PhotoTarget> photo_target_;
   std::string question_, evidence_, last_id_, part_id_;
   std::vector<std::string> private_names_;
   std::vector<Fragment> parts_;

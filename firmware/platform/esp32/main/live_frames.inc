@@ -19,6 +19,7 @@ struct Encoder {
   std::atomic<Slot> slot{Slot::Empty};
   uint32_t ticket=0, stamp=0, offered_at=0;
   unsigned expires=0, cooldown=0;
+  bool reduced=false; // published with the slot, never shared with a later ticket
   Media codec;
 
   // The slot transfers ownership of the pacing state along with the image.
@@ -73,7 +74,7 @@ void run_encoder() {
     Slot expected=Slot::Encode;
     if (!s.compare_exchange_strong(expected,Slot::Encoding)) continue;
     const auto t=esp_timer_get_time();
-    const bool good=allowed==enc->ticket && reduce_for_call(enc->codec.bars,75264) &&
+    const bool good=allowed==enc->ticket && (enc->reduced || reduce_for_call(enc->codec.bars,75264)) &&
                     enc->codec.compress_image(enc->stamp);
     stats.encode_us=uint32_t(esp_timer_get_time()-t);
     if (!good || allowed!=enc->ticket || uint32_t(ms()-enc->stamp)>=FrameLimitMs) {
@@ -125,8 +126,7 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   ++stats.offered;
   const auto t=ms();
   if (!ticket || allowed!=ticket ||
-      uint32_t(t-capture_ms)>500 || !p.pixels || p.width!=224 || p.height!=168 ||
-      p.stride!=448 || p.bytes!=75264) return;
+      uint32_t(t-capture_ms)>500 || !valid_preview(p)) return;
   std::unique_lock<std::mutex> lock(encoder_lock,std::try_to_lock);
   if (!lock || !encoder || !encoder_handle || allowed!=ticket) return;
   Slot expected=Slot::Empty;
@@ -145,7 +145,11 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   encoder->ticket=ticket;
   encoder->offered_at=t;
   encoder->stamp=uint32_t(capture_ms);
-  memcpy(encoder->codec.bars,p.pixels,p.bytes);
+  // Only downsample an admitted QVGA frame. Its raw 153600 bytes would
+  // overrun the private encoder buffer. The normal path stays a memcpy.
+  encoder->reduced=p.width==320;
+  if (encoder->reduced) reduce_rgb565<320>(p.pixels,encoder->codec.bars);
+  else memcpy(encoder->codec.bars,p.pixels,p.bytes);
   encoder->slot=Slot::Encode;
   xTaskNotifyGive(encoder_handle);
 }

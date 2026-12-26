@@ -30,7 +30,13 @@ unsigned current_card() {
 bool queue_file(MediaJob job) {
   if (!sd_worker || !job.generation || current_card() != job.generation)
     return false;
-  std::lock_guard<std::mutex> guard(media_lock);
+  std::unique_lock<std::mutex> guard(media_lock, std::defer_lock);
+#if PIKOO_MOMENTS
+  if (job.kind == MediaJob::Photo) {
+    if (!guard.try_lock()) return false;
+  } else
+#endif
+    guard.lock();
   if (media_jobs.size() + media_results.size() >= 4)
     return false;
   media_jobs.push_back(std::move(job));
@@ -209,6 +215,32 @@ void update_sd(void *) {
     if (files && job.generation == current_card()) {
       owner = job.kind == MediaJob::Work ? job.token : 0;
       switch (job.kind) {
+#if PIKOO_MOMENTS
+      case MediaJob::Photo: {
+        const auto start = now();
+        auto &capture = job.capture;
+        if (available() && capture.jpeg && capture.serial &&
+            capture.card == job.generation && job.token == capture.serial) {
+          job.file.kind = pikoo::FileKind::Photo;
+          job.file.title = "Pikoo";
+          job.file.width = capture.width;
+          job.file.height = capture.height;
+          job.file.created = capture.captured;
+          const auto *data = reinterpret_cast<const char *>(capture.jpeg.get());
+          job.ok = files->save(job.file, std::string_view(data, capture.bytes));
+          job.failure = job.ok ? "none" : files->error();
+          // No repeat write on ambiguous publication. Revalidate only
+          // while the exact same authorized mount is still trustworthy.
+          if (!job.ok && !strcmp(job.failure, "commit_unknown") && !failed &&
+              current_card() == job.generation && available()) {
+            std::string verified;
+            job.ok = files->read(job.file, verified);
+          }
+        }
+        job.write_ms = uint32_t(now() - start);
+        break;
+      }
+#endif
       case MediaJob::Work:
         if (available())
           job.ok = files->save(job.file, job.content);
@@ -286,6 +318,9 @@ void update_sd(void *) {
     } else {
       last_file_error = "unavailable";
     }
+#if PIKOO_MOMENTS
+    job.capture.jpeg.reset(); // the receipt never owns the image
+#endif
     std::lock_guard<std::mutex> lock(media_lock);
     media_results.push_back(std::move(job));
     media_pending = true;
