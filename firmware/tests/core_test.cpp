@@ -86,11 +86,31 @@ int main() {
   assert(mapped_mic==-32767&&mapped_ref==32767);
   es7210_mr(int32_t(0x7fff8000u),mapped_mic,mapped_ref);
   assert(mapped_mic==32767&&mapped_ref==-32768);
-  const int32_t edge=int32_t(0xbfffbfffu);
-  assert(es7210_first_word(edge,0x00050001)==0x00050001);
-  assert(es7210_first_word(0x63500000,0)==0x63500000);
-  assert(es7210_first_word(edge,0x60005000)==edge);
-  assert(es7210_first_word(0x00070007,0)==0x00070007);
+  // Cold RX captures showed an isolated ADC1 edge, ADC3 edge or both.
+  // Keep arbitrary audio in the other channel and never touch frame 1+.
+  auto first_word=[](uint32_t first, uint32_t next, uint32_t onset=0, size_t frames=17) {
+    int32_t slots[34]{};
+    slots[0]=int32_t(first);
+    slots[1]=0x7fffffff;
+    slots[2]=int32_t(next);
+    slots[32]=int32_t(onset);
+    int32_t before[34];
+    std::memcpy(before,slots,sizeof(slots));
+    es7210_clean_start(slots,frames);
+    assert(!std::memcmp(slots+1,before+1,sizeof(slots)-sizeof(*slots)));
+    return uint32_t(slots[0]);
+  };
+  assert(first_word(0xbfffbfffu,0x00050001)==0x00050001);
+  assert(first_word(0x60004000,0x00010003)==0x00010003);
+  assert(first_word(0x80000003,0x00120002)==0x00120003);
+  assert(first_word(0x00047fff,0x00120002)==0x00040002);
+  assert(first_word(0x00070007,0)==0x00070007);
+  assert(first_word(0x60004000,0,0x20001000)==0x60004000);
+  assert(first_word(0x60004000,0,0x00001000)==0x00004000);
+  assert(first_word(0x60004000,0,0x20000000)==0x60000000);
+  assert(first_word(0x63500000,0,0x20000000)==0x63500000);
+  assert(first_word(0x7fff0000,0,0,16)==0x7fff0000);
+  assert(first_word(0x02000080,0)==0x02000080);
   {
     // A busy driver can advance to a new DMA descriptor between every
     // pair of reads. Both mic and reference must remain contiguous.

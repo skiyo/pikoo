@@ -236,7 +236,7 @@ bool capture(int16_t *mr, size_t frames) {
     ++read_errors;
     return false;
   }
-  if (first_rx && frames>=2) raw.data()[0] = pikoo::es7210_first_word(raw.data()[0],raw.data()[2]);
+  if (first_rx) pikoo::es7210_clean_start(raw.data(), frames);
   first_rx = false;
 #else
   static std::array<int32_t, 1024> raw{};
