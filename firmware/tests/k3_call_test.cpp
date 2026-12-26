@@ -313,6 +313,9 @@ void protocol() {
   assert(!packets.empty() && packets.front().find("long-press K3")!=std::string::npos);
   assert(packets.front().find("先听完整句")!=std::string::npos);
   assert(packets.front().find("日常口头问答")!=std::string::npos);
+  assert(packets.front().find("按原顺序说出算式和结果")!=std::string::npos);
+  assert(packets.front().find("听不清时只确认")!=std::string::npos);
+  assert(packets.front().find("记忆或复杂推理时仍要委派")!=std::string::npos);
   assert(packets.front().find("Always delegate EVERY read or change")!=std::string::npos);
   agent.receive(R"({"type":"session.started","session":{"audio":{"format":{"type":"audio/pcm","rate":16000}}}})",2);
   for (auto &s:packets) assert(s.find("session.commentary.append")==std::string::npos);
