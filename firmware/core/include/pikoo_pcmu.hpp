@@ -12,10 +12,16 @@ class Pcmu {
   // speech packets, including during silence, from the first RTP tick.
   static constexpr int packet_ms=20, packet_bytes=8*packet_ms;
   template<typename Send>
-  static bool send_pair(uint32_t pts,uint8_t *data,int size,Send send) {
-    return data && size==2*packet_bytes &&
-           send(pts,data,packet_bytes) &&
-           send(pts+packet_ms,data+packet_bytes,packet_bytes);
+  static bool send_pair(uint32_t &next_ms,uint8_t *data,int size,Send send) {
+    if (!data || size!=2*packet_bytes) return false;
+    for (int offset=0; offset<size; offset+=packet_bytes) {
+      if (!send(next_ms,data+offset,packet_bytes)) return false;
+      // The peer has already allocated this RTP sequence number. Even if
+      // cancellation discards the held packet before the proxy write, the
+      // next silence packet must not reuse its media timestamp.
+      next_ms+=packet_ms;
+    }
+    return true;
   }
   static uint8_t encode(int16_t sample) {
     const int sign=sample<0 ? 0x80 : 0;

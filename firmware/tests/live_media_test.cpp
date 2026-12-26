@@ -205,7 +205,9 @@ static void voice_packets() {
       ++packet;
       return writer.frame(mock,sizeof mock,true,save);
     };
-    assert(Pcmu::send_pair(start,bytes.data(),320,send));
+    auto next=start;
+    assert(Pcmu::send_pair(next,bytes.data(),320,send));
+    assert(next==uint32_t(start+40));
     assert(writer.flush(save) && packet==2 && calls==i+1 && sent.size()==368);
     for (unsigned j=0;j<2;++j) {
       auto *wire=sent.data()+j*184;
@@ -213,9 +215,28 @@ static void voice_packets() {
     }
   }
   auto stop=[&](uint32_t,uint8_t *,int) { ++calls;return false; };
-  assert(!Pcmu::send_pair(0,nullptr,320,stop));
-  assert(!Pcmu::send_pair(0,bytes.data(),319,stop));
-  assert(!Pcmu::send_pair(0,bytes.data(),320,stop) && calls==501);
+  uint32_t next=0;
+  assert(!Pcmu::send_pair(next,nullptr,320,stop));
+  assert(!Pcmu::send_pair(next,bytes.data(),319,stop));
+  assert(!Pcmu::send_pair(next,bytes.data(),320,stop) && calls==501 && !next);
+  // Interrupt between the two submissions while crossing the clock wrap.
+  // The first packet was numbered but still held; no bytes may leak.
+  next=UINT32_MAX-12;
+  sent.clear();
+  assert(!Pcmu::send_pair(next,bytes.data(),320,[&](uint32_t at,uint8_t *p,int) {
+    if (p!=bytes.data()) return false;
+    assert(at==UINT32_MAX-12);
+    uint8_t pending[182]={0x80,0};
+    return writer.frame(pending,sizeof pending,true,save);
+  }));
+  writer.discard();
+  assert(sent.empty() && next==7);
+  unsigned quiet=0;
+  assert(Pcmu::send_pair(next,bytes.data(),320,[&](uint32_t at,uint8_t *,int) {
+    assert(at==7+20*quiet++);
+    return true;
+  }));
+  assert(quiet==2 && next==47);
   // A cancelled first half cannot become part of the next tick. Non-audio
   // traffic stays in order and never waits for a second packet.
   uint8_t voice[182]={0x80,0x80};

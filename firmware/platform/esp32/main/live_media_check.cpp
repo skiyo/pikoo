@@ -592,7 +592,7 @@ struct Link {
     }
     return endpoint.offer && pipe.attached && !endpoint.bad;
   }
-  bool send_voice(uint32_t pts,uint32_t epoch=0) {
+  bool send_voice(uint32_t &pts,uint32_t epoch=0) {
     // One low-pass filter, two independent 20 ms RTP timestamps. Batch
     // the protected packets only inside this call, never across media ticks.
     auto &m=*endpoint.media;
@@ -603,7 +603,7 @@ struct Link {
           // half. Discard the held packet instead of sending its suffix.
           if (epoch && (!permission || !endpoint.call->allowed(endpoint.call->id,epoch)))
             return false;
-          esp_peer_audio_frame_t frame{at,data,bytes};
+          esp_peer_audio_frame_t frame{at+1000u,data,bytes};
           return !esp_peer_send_audio(endpoint.handle,&frame);
         });
     return pipe.finish_pair(both);
@@ -612,7 +612,8 @@ struct Link {
     auto &e=endpoint;
     auto &call=*e.call;
     auto &m=*e.media;
-    unsigned pts=0,last=0,loops=0;
+    uint32_t pts=0;
+    unsigned last=0,loops=0;
     memset(m.tone,0,sizeof(m.tone));
     if (!m.compress()) return "pcmu_silence";
     const auto quiet_bytes=m.payload_size;
@@ -638,7 +639,7 @@ struct Link {
         if (!permission || !call.valid(call.id)) break;
         if (epoch && !call.allowed(call.id,epoch)) continue;
         const auto ts=esp_timer_get_time();
-        if (!send_voice(pts+1000,epoch)) {
+        if (!send_voice(pts,epoch)) {
           if (epoch && (!permission || !call.allowed(call.id,epoch))) continue;
           return "rtp_input";
         }
@@ -648,7 +649,6 @@ struct Link {
         ++stats.up;
         if (elapsed-last>stats.peak_gap) stats.peak_gap=elapsed-last;
         last=elapsed;
-        pts+=40;
       }
       bool optional=false;
       if (call.control(call.id,command,optional) && permission && call.valid(call.id) &&
@@ -699,10 +699,9 @@ struct Link {
       unsigned next_quiet=40;
       while (!e.closed && !e.bad && !pipe.failed && ms()-closing<15000) {
         if (ms()-closing>=next_quiet) {
-          if (!send_voice(pts+1000)) break;
+          if (!send_voice(pts)) break;
           ++stats.silence;
           next_quiet+=40;
-          pts+=40;
         }
         pump();
         vTaskDelay(1);
