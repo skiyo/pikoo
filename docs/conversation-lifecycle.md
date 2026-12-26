@@ -41,11 +41,17 @@ After speech and work finish, count 20 quiet seconds. With no exchange, count fr
 
 A brief sound in the echo-cancelled input postpones the request for 260 ms. Sustained speech (120 ms), user text, a task or a reply can suppress it. The offer expires three seconds after the mic opens. The sender checks again before dispatch.
 
-On a K3 WebRTC call, speaking before the hello request takes the normal direct path. Once the sender issues the request it keeps a 200 ms lead-in in PSRAM. If a child interrupts, Pikoo silences the unplayed hello and asks Live to yield. The sender waits up to 3.2 seconds for the first audible hello packet. If one arrives in time, the overlap protection runs for 1.6 seconds from that packet. The buffer holds up to 76 packets of 40 ms each. A full buffer starts draining immediately, limiting the added backlog to 3 seconds.
+On a K3 WebRTC call, speaking before the hello request takes the normal direct path. Once the sender issues the request it keeps a 360 ms lead-in in PSRAM. If a child interrupts, Pikoo silences the unplayed hello and asks Live to yield. The sender waits up to 3.2 seconds for the first audible hello packet. If one arrives in time, the overlap protection runs for 1.6 seconds from that packet. The buffer holds up to 76 capture blocks of 40 ms each. A full buffer starts draining immediately, limiting the added backlog to 3 seconds.
 
 This can delay the first answer. Audio continues at its normal cadence, using silence while waiting. The sender catches up during sustained quiet, preserves speech marked by the audio front end, and discards pending audio on hangup or a change of microphone stream. Nothing is replayed, saved to disk or sent to an additional service. Test recognition separately from local audio delivery.
 
-On each new microphone stream the audio front end first processes four pairs of silent input blocks (mic and reference). The first captured frame stays intact. The processing task removes only the matching synthetic sample count before voice detection or transmission. Check this by hanging up mid-word, reconnecting in silence, then speaking immediately on a fresh connection.
+The Audio Board warms the converter and audio front end during the connected cue. Live capture and real microphone uploads stay off during that cue. Four synthetic blocks of silence on both channels prime the echo canceller. The processor discards the corresponding number of output samples. If only one complete capture block is ready at startup, the sender allows up to one 40 ms tick to absorb the 32 ms capture cadence. A later gap resumes on the next available block. Test by hanging up mid-word, calling again in silence, then speaking immediately on a fresh call.
+
+### When two voices overlap
+
+On a K3 WebRTC call the speaker rolls off low frequencies for the brief Live hello. The hello can sound lighter than a normal reply. While the matching playback reference is present, capture reserves a low band for the nearby voice. The marker expires 160 ms after the last tagged playback block. A silent reference, a new call or unrelated playback leaves the usual echo canceller in control. The device checks speech before applying bounded microphone gain and limits peaks even when a loud sound follows a quiet syllable. It does not change the user's volume setting.
+
+Live can deliver the beginning of a sentence after a later syllable. For local context, Pikoo orders fragments by their media times within the same turn. Equal or missing timestamps preserve arrival order. A decision still covers only its original prefix. This improves local recall and tool input. It cannot change what the remote voice model already heard.
 
 ## Reconnection and errors
 

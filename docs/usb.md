@@ -52,7 +52,9 @@ The event value is a local view revision. It does not identify a stored photo. A
 | Question | Fields to compare | Interpretation |
 |---|---|---|
 | Is the preview local? | `camera_preview`, `camera_display_frames`, `display_visible` | Check deltas. Rendering does not imply sharing. |
-| Is audio leaving? | `microphone_mode`, `uploading`, `uploaded_samples`, `rtc_mic`, `rtc_silence` | Distinguish captured packets from synthesized silence. |
+| Is audio leaving? | `microphone_mode`, `uploading`, `uploaded_samples`, `rtc_mic`, `rtc_silence` | Distinguish captured packets from synthesized silence. `rtc_tx`, `rtc_mic` and `rtc_silence` count 40 ms batches containing two 20 ms RTP packets each. |
+| Did the microphone fall behind? | `rx_overruns` and `mic_starvations` in `audio stats` | Compare deltas for I²S receive queue overflows and ticks without captured audio after startup. Intentional waits while protecting the opening are excluded. |
+| What did the receiver report? | `rtc_audio_reports`, `rtc_audio_loss`, `rtc_audio_peak_loss`, `rtc_audio_peak_behind`, `rtc_audio_peak_jitter_ms` in `network stats` | Audio report count, latest and peak cumulative loss, largest sent-to-reported sequence gap in packets and peak jitter in ms for this WebRTC call. With no reports, delivery is unknown. |
 | Is the opening still buffered? | `rtc_opening_pending_ms`, `rtc_opening_peak_ms` | Current and peak duration of mic audio held for this WebRTC hello. Pending returns to zero on catch-up or hangup. Network and model latency are separate. |
 | Did this view reach the sender? | `rtc_permitted`, `rtc_sharing`, `rtc_frames` | Permission, first submitted frame and count are separate. No model acknowledgement is implied. |
 | Is the call quiet? | `live_quiet_ms`, `live_idle_blockers` | Bits 1, 2 and 4 mean audible response, work and recent input. |

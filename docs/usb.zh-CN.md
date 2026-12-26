@@ -52,7 +52,9 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value
 | 想确认什么 | 对照字段 | 如何判断 |
 |---|---|---|
 | 仅在本机取景吗 | `camera_preview`、`camera_display_frames`、`display_visible` | 看增量。显示不等于共享。 |
-| 真实声音在发送吗 | `microphone_mode`、`uploading`、`uploaded_samples`、`rtc_mic`、`rtc_silence` | 区分采集包与合成静音包。 |
+| 真实声音在发送吗 | `microphone_mode`、`uploading`、`uploaded_samples`、`rtc_mic`、`rtc_silence` | 区分采集包与合成静音包。`rtc_tx`、`rtc_mic` 和 `rtc_silence` 按 40 毫秒批次计数，每批含两个 20 毫秒 RTP 包。 |
+| 句首从哪一步丢失 | `audio stats` 中的 `rx_overruns`、`mic_starvations` | 对比前后增量。前者是 I²S 接收队列溢出，后者是发送启动后没有待发采音块的次数。开场保护期间主动等待不算缺音。 |
+| 对端收到了多少音频 | `network stats` 中的 `rtc_audio_reports`、`rtc_audio_loss`、`rtc_audio_peak_loss`、`rtc_audio_peak_behind`、`rtc_audio_peak_jitter_ms` | 依次是本次 WebRTC 通话收到的音频报告数、对端累计丢包的最新值和峰值、发送与反馈序号的最大差距（包）、峰值抖动（毫秒）。没有报告时无法判断送达情况。 |
 | 开场插话积压了多久 | `rtc_opening_pending_ms`、`rtc_opening_peak_ms` | 仅统计这次 WebRTC 开场暂存的麦克风音频时长和峰值。恢复实时传输或挂断后，当前值应归零。网络传输和模型处理另计。 |
 | 本轮画面是否提交 | `rtc_permitted`、`rtc_sharing`、`rtc_frames` | 分别表示授权、首帧提交和计数。没有模型理解回执。 |
 | 通话是否空闲 | `live_quiet_ms`、`live_idle_blockers` | 位 1、2、4 对应可听回答、任务和近期输入。 |
