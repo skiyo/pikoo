@@ -21,6 +21,14 @@ namespace fixture {
 enum { ESP_OK=0, MALLOC_CAP_INTERNAL=1, MALLOC_CAP_8BIT=2, MALLOC_CAP_DMA=4, MALLOC_CAP_SPIRAM=8 };
 unsigned esp_register_freertos_idle_hook_for_cpu(bool(*)(),int) { return ESP_OK; }
 void esp_deregister_freertos_idle_hook_for_cpu(bool(*)(),int) {}
+constexpr unsigned tskIDLE_PRIORITY=0;
+unsigned backend_handle=1, http_rank=0, priority_writes=0;
+std::atomic<bool> backend_http{};
+void vTaskPrioritySet(unsigned handle,unsigned rank) {
+  assert(handle==backend_handle && handle && rank<=1 && rank!=http_rank);
+  http_rank=rank;
+  ++priority_writes;
+}
 struct Heap {
   unsigned internal=64000, dma_block=16000, external=4000000, external_block=1000000;
 } heap;
@@ -71,6 +79,39 @@ namespace fixture {
 #include "preview_controller.inc"
 using namespace pikoo::live_media;
 using namespace pikoo::camera_companion;
+void backend_pressure() {
+  // A busy HTTPS handshake must yield to IDLE1 before the video guard trips.
+  lens_load.start(100);
+  pulse0(); pulse1();
+  assert(!lens_load.sample(110) && !http_rank);
+  assert(!media_pressure.space_frames(110));
+  backend_http=true;
+  assert(!lens_load.sample(120) && http_rank);
+  assert(media_pressure.space_frames(120));
+  const auto writes=priority_writes;
+  assert(!lens_load.sample(130) && priority_writes==writes);
+  pulse0();
+  assert(!lens_load.sample(629) && http_rank);
+  assert(!lens_load.sample(630) && !http_rank);
+  assert(media_pressure.space_frames(630));
+  assert(lens_load.sample(710)==1 && !http_rank);
+  assert(lens_load.sample(3610)==2 && !http_rank);
+  pulse0(); pulse1();
+  assert(!lens_load.sample(3900) && http_rank);
+  backend_http=false;
+  assert(!lens_load.sample(3910) && !http_rank);
+  assert(!media_pressure.space_frames(3910));
+  backend_http=true;
+  lens_load.registered[0]=false;
+  assert(lens_load.sample(3920)==2 && !http_rank);
+  lens_load.start(4000);
+  pulse0(); pulse1();
+  assert(!lens_load.sample(4010) && http_rank);
+  lens_load.stop();
+  assert(!http_rank);
+  assert(!media_pressure.space_frames(4010));
+  backend_http=false;
+}
 void step(uint64_t t,bool frame=true) {
   pulse0(); pulse1();
   if (camera_active && frame) {
@@ -271,6 +312,8 @@ void protocol() {
   agent.start(1,false,16000,true);
   assert(!packets.empty() && packets.front().find("long-press K3")!=std::string::npos);
   assert(packets.front().find("先听完整句")!=std::string::npos);
+  assert(packets.front().find("日常口头问答")!=std::string::npos);
+  assert(packets.front().find("Always delegate EVERY read or change")!=std::string::npos);
   agent.receive(R"({"type":"session.started","session":{"audio":{"format":{"type":"audio/pcm","rate":16000}}}})",2);
   for (auto &s:packets) assert(s.find("session.commentary.append")==std::string::npos);
   packets.clear();
@@ -297,6 +340,15 @@ void protocol() {
 }
 void duplex_signal() {
   using namespace pikoo::live_media;
+  {
+    int16_t pair[]{-13,45,13300,-32768};
+    duplex::reserve_headroom(pair,2);
+    assert(pair[0]==-13 && pair[1]==45 && pair[2]==13300 && pair[3]==-32768);
+    int16_t hot[]{-32768,16384,8192,-4096,0,0};
+    duplex::reserve_headroom(hot,3);
+    assert(hot[0]==-13300 && hot[1]==6650 && hot[2]==3325 && hot[3]==-1662);
+    assert(!hot[4] && !hot[5]);
+  }
   GreetingClock clock;
   assert(!clock.recent(0,0) && !clock.recent(1,0));
   clock.played(7,UINT32_MAX-49);
@@ -357,6 +409,9 @@ void duplex_signal() {
   for (unsigned i=0;i<n;++i) in[i]=tone(i+16,250,31000);
   level.apply(3,in,out,n,true,0,false);
   for (const auto x:out) assert(std::abs(int(x))<=27301);
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,340,8000);
+  assert(level.apply(10,in,out,n,true,0,false));
+  assert(rms(out,128)>3980 && rms(out,128)<4800);
   for (unsigned i=0;i<n;++i) in[i]=tone(i,250,20);
   assert(!level.apply(4,in,out,n,false,0,false));
   assert(rms(out)<20);
@@ -433,12 +488,16 @@ void capture_cadence() {
   // Resume a starved stream immediately. A new generation cannot inherit
   // readiness or introduce a second fill delay when already backlogged.
   for (unsigned lag=0;lag<40;++lag) {
-    assert(pace.retry(stream,0,false,lag)==(lag<20));
+    assert(pace.retry(stream,0,false,lag)==(lag<24));
     assert(!pace.retry(stream,0,true,lag));
     assert(!pace.retry(stream,1,false,lag));
     assert(!pace.retry(stream+1,0,false,lag));
   }
   assert(!CaptureCadence{}.retry(stream,0,false,0));
+  // A late AFE fetch arrived at 21–22 ms during concurrent HTTPS setup.
+  // If it arrives during the same tick, send it once, before any new video.
+  assert(pace.retry(stream,0,false,21));
+  assert(!pace.retry(stream,1,false,22) && pace.read(stream,1));
   assert(!pace.read(stream,0) && pace.started());
   assert(pace.read(stream,1));
   assert(!pace.read(stream+1,1) && pace.read(stream+1,1));
@@ -525,6 +584,7 @@ int main() {
   duplex_signal();
   capture_cadence();
   opening_audio();
+  fixture::backend_pressure();
   fixture::calls();
   fixture::low_memory();
   fixture::openings();

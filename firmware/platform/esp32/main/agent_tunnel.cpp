@@ -76,10 +76,10 @@ struct Tunnel {
   // Only the Audio Board Live connection sets this before starting the
   // WebSocket client. Stop overriding the normal timeouts on HTTP upgrade.
   std::atomic<int64_t> setup_us{0};
-  int64_t deadline_us(int timeout, int minimum = 0) const {
+  int64_t deadline_us(int timeout, int minimum = 0, int ceiling = MaxWaitMs) const {
     const auto setup = setup_us.load();
     return setup ? setup : esp_timer_get_time() +
-                               int64_t(std::clamp(timeout, minimum, MaxWaitMs)) * 1000;
+                               int64_t(std::clamp(timeout, minimum, ceiling)) * 1000;
   }
   std::mutex io;
   const TransportAccess access;
@@ -248,7 +248,9 @@ struct Tunnel {
   }
   bool connect(const char *destination, uint16_t destination_port,
                int timeout) {
-    const int64_t deadline = deadline_us(timeout, 1);
+    const int ceiling = proxied && access == TransportAccess::Exclusive
+                            ? BackgroundConnectMs : MaxWaitMs;
+    const int64_t deadline = deadline_us(timeout, 1, ceiling);
     const auto started = esp_timer_get_time();
     {
       std::lock_guard<std::mutex> lock(socket_mutex);

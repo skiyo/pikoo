@@ -11,6 +11,7 @@ public:
   HttpClient(const HttpClient &) = delete;
   HttpClient &operator=(const HttpClient &) = delete;
   void allow_image_reuse(bool allowed) { reuse_image_ = allowed; }
+  void allow_background_setup(bool allowed) { background_ = allowed; }
   void idle(const std::atomic<uint64_t> &scope);
   void close() { connection.reset(); }
   bool connected() const { return connection.transport != nullptr; }
@@ -24,6 +25,7 @@ public:
                      const std::atomic<uint64_t> &scope,
                      JpegBody image = {}, Notify progress = nullptr);
 private:
+  bool background_ = false;
   bool reuse_image_ = false;
   inline static std::atomic<unsigned> active_{0};
   struct Connection {

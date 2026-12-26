@@ -21,6 +21,7 @@ bool image_waiting = false, ordinary_done = false;
 int attempts = 0, mode = 0;
 int64_t clock_us = 1000000;
 std::atomic<uint64_t> token{1}, scope{1};
+std::atomic<int> connect_budget{};
 std::vector<std::string> wires;
 std::vector<uint8_t> progress;
 size_t expected_body = 0;
@@ -44,7 +45,8 @@ int esp_transport_destroy(esp_transport_handle_t t) {
   return 0;
 }
 int esp_transport_poll_read(esp_transport_handle_t, int) { return 0; }
-int esp_transport_connect(esp_transport_handle_t, const char *, int, int) {
+int esp_transport_connect(esp_transport_handle_t, const char *, int, int timeout) {
+  connect_budget = timeout;
   return 0;
 }
 int esp_transport_write(esp_transport_handle_t t, const char *p, int n, int timeout) {
@@ -143,6 +145,31 @@ int main() {
       assert(result.status == 0 && attempts == 1);
     ++scope;
     client.idle(scope);
+  }
+  // Only opted-in background calls over a proxy get the additional setup
+  // allowance. A summary's absolute deadline and Live setup still win.
+  {
+    pikoo::NetworkConfig proxy;
+    proxy.proxy_url = "https://proxy.example.com";
+    auto check = [&](bool background, bool proxied, uint64_t deadline, int expected) {
+      pikoo::HttpClient http;
+      http.allow_background_setup(background);
+      mode = 1;
+      wires.clear();
+      attempts = connect_budget = 0;
+      clock_us = 1000000;
+      token = 1;
+      auto request = r;
+      request.deadline = deadline;
+      request.scope = scope;
+      request.body = "{}";
+      const auto result = http.request(request, proxied ? proxy : pikoo::NetworkConfig{}, token, scope);
+      assert(result.status == 503 && attempts == 1 && connect_budget == expected);
+    };
+    check(false, true, 30000, 15000);
+    check(true, false, 30000, 15000);
+    check(true, true, 30000, pikoo::BackgroundConnectMs);
+    check(true, true, 9000, 8000);
   }
   // Synthetic maximum JPEG, WANT_WRITE and no automatic image replay.
   std::vector<uint8_t> raw(pikoo::JpegBody::MaxBytes, 0xff);

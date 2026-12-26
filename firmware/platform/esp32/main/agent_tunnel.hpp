@@ -8,6 +8,9 @@ namespace pikoo {
 // Exclusive is only for an HttpClient whose worker owns *all* TLS access
 // from setup through destruction. WebSocket and ICE keep the shared lock.
 enum class TransportAccess { Shared, Exclusive };
+// A cold HTTPS proxy path has two handshakes. The background worker
+// yields to real-time media throughout both. Keep one shared setup budget.
+inline constexpr int BackgroundConnectMs = 24000;
 esp_transport_handle_t service_transport(
     const NetworkConfig &network, TransportAccess access = TransportAccess::Shared);
 void measure_transport(esp_transport_handle_t, runtime::Network &);

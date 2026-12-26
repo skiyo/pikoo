@@ -457,6 +457,7 @@ void capture_task(void *) {
             near_voice.separate(call, pcm.data(), count, low_band,
                                 board::microphone_level()*32768, board::reference_level()*32768))
           opening.overlap(call);
+        if (rtc_enabled) pikoo::live_media::duplex::reserve_headroom(pcm.data(),count);
 #endif
         afe->feed(afe_data, pcm.data());
       }

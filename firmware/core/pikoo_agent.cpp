@@ -448,9 +448,11 @@ void LiveAgent::start(uint64_t now, bool greet, unsigned rate,
                 config_.pronunciation_guide() +
                 (capabilities_ ? capabilities_() : "") +
                 (mandarin_call
-                     ? " 孩子插话时，先听完整句再回答。短问句开头轻读的字也可能是数字、"
-                       "名字或否定词，别当作语气词略过。结合整句辨别同音词。"
-                       "如果关键字没听清，只简短确认那个词，不要猜答案或执行操作。"
+                     ? " 孩子插话时，先听完整句再回答。短句本身也可以是完整问题。"
+                       "留意开头轻读的数字、名字、否定词，根据后半句辨清同音词。"
+                       "听清了就直接简短回答日常口头问答，包括简单口算，不必委派。"
+                       "需要工具、个人资料、记忆或复杂推理时仍要委派。"
+                       "关键字确实听不清时只确认那个词，不要猜答案或执行操作。"
                      : "") +
                 (button_call
                      ? " Wait for speech. Only greet on explicit opening commentary. "

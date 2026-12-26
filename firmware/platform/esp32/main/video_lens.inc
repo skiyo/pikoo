@@ -11,6 +11,14 @@ struct LensLoad {
   pikoo::live_media::IdlePressure cpu;
   bool registered[2]{};
   unsigned level=0;
+  bool http_boosted=false;
+  void schedule_http(bool grant) {
+    if (!backend_handle || grant==http_boosted) return;
+    http_boosted=grant;
+    // Only this controller changes the worker's base priority. Capture,
+    // playback, peer I/O, controls, display and encoder all preempt it.
+    vTaskPrioritySet(backend_handle,tskIDLE_PRIORITY+(grant ? 1 : 0));
+  }
   uint64_t sampled=0;
   uint32_t remaining=0;
   bool room=false;
@@ -29,16 +37,20 @@ struct LensLoad {
     return room;
   }
   void stop() {
+    schedule_http(false);
     if (registered[0]) esp_deregister_freertos_idle_hook_for_cpu(pulse0,0);
     if (registered[1]) esp_deregister_freertos_idle_hook_for_cpu(pulse1,1);
     registered[0]=registered[1]=false;
     level=0;
     sampled=0;
     pikoo::live_media::media_pressure.busy_core=false;
+    pikoo::live_media::media_pressure.background_http=false;
     pikoo::camera::ease_preview(false);
   }
   void start(uint64_t at) {
     stop();
+    idle_pulse[0]=0;
+    idle_pulse[1]=0;
     cpu.start(at);
     registered[0]=esp_register_freertos_idle_hook_for_cpu(pulse0,0)==ESP_OK;
     registered[1]=esp_register_freertos_idle_hook_for_cpu(pulse1,1)==ESP_OK;
@@ -47,6 +59,11 @@ struct LensLoad {
     auto next=cpu.sample(at,idle_pulse[0].exchange(0),idle_pulse[1].exchange(0));
     pikoo::live_media::media_pressure.busy_core=cpu.sender_busy(at);
     if (!registered[0] || !registered[1]) next=2;
+    // The second TLS stack competes for cache even on the other core.
+    // Space remote samples, never the local viewfinder or the mic.
+    const bool http=backend_http.load();
+    pikoo::live_media::media_pressure.background_http=http;
+    schedule_http(http && next<2 && cpu.http_room(at));
     if (next!=level) {
       pikoo::camera::ease_preview(next!=0);
       // Routine preview easing can otherwise evict the entire call opening.

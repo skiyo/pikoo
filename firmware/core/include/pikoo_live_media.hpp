@@ -95,12 +95,13 @@ struct MediaPressure {
   static constexpr unsigned SlowPackets = 40, RecoveryMs = 2100;
   std::atomic<uint32_t> lag_at{};
   std::atomic<bool> busy_core{};
+  std::atomic<bool> background_http{};
   void feedback(uint32_t now, unsigned behind) {
     if (behind >= SlowPackets) lag_at = now ? now : UINT32_MAX;
   }
   bool space_frames(uint32_t now) const {
     const auto last = lag_at.load();
-    return busy_core || (last && now - last < RecoveryMs);
+    return busy_core || background_http || (last && now - last < RecoveryMs);
   }
 };
 inline MediaPressure media_pressure;
@@ -112,6 +113,9 @@ struct IdlePressure {
   uint64_t last[2]{};
   uint64_t ease_until=0;
   void start(uint64_t t) { last[0]=last[1]=t; ease_until=0; }
+  // Core 1 also runs the media sender. Leave headroom before the 600 ms
+  // preview guard, then require a new idle pulse before lending time again.
+  bool http_room(uint64_t now) const { return now>=last[1] && now-last[1]<520; }
   bool sender_busy(uint64_t now) const { return now>=last[1] && now-last[1]>=1100; }
   unsigned sample(uint64_t now,bool core0,bool core1) {
     if (core0 || now<last[0]) last[0]=now;

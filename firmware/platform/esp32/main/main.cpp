@@ -982,9 +982,8 @@ extern "C" void app_main() {
     // Backend only performs HTTP and posts results. Flash
     // commits remain on internal stacks in the session and storage tasks.
 #if PIKOO_LIVE_VIDEO
-    // A runnable HTTPS worker on the media core must share time with IDLE1.
-    // Even below all audio tasks it can otherwise prevent the idle pulse for
-    // an entire handshake, tripping the lens and then the task watchdog.
+    // LensLoad can lend a running HTTP request one priority level while
+    // the media core is reporting idle time. Always start at idle priority.
     constexpr auto http_priority=tskIDLE_PRIORITY;
 #else
     constexpr auto http_priority=3;

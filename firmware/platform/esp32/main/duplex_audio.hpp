@@ -27,6 +27,21 @@ class GreetingClock {
 };
 
 namespace duplex {
+// Preserve peaks through the 16-bit full-duplex front end. Its nonlinear
+// processing can distort loud vowels well before an ADC sample hits 32767.
+// Reduce only hot blocks, before feeding the AFE. Scale MIC and reference
+// together so the echo path still sees their original level ratio.
+inline void reserve_headroom(int16_t *mr, unsigned frames) {
+  constexpr int limit=13300;
+  int peak=0;
+  for (unsigned i=0; i<frames; ++i)
+    peak=std::max(peak,std::abs(int(mr[2*i])));
+  if (peak<=limit) return;
+  const float scale=float(limit)/peak;
+  for (unsigned i=0; i<2*frames; ++i)
+    mr[i]=int16_t(scale*mr[i]);
+}
+
 struct Biquad {
   float b, a1, a2;
   float u = 0, v = 0;
@@ -52,13 +67,13 @@ class Hello {
     if (call != call_ || rate != rate_) {
       call_ = call;
       rate_ = rate;
-      // High-pass at 1120 Hz, after the remote codec and before the DAC.
+      // High-pass at 1380 Hz, after the remote codec and before the DAC.
       if (rate == 16000) {
-        a_ = {0.683532992f, -1.298761778f, 0.435370190f};
-        b_ = {0.818971406f, -1.556104492f, 0.719781131f};
+        a_ = {0.628746121f, -1.160451843f, 0.354532641f};
+        b_ = {0.775323333f, -1.430983605f, 0.670309726f};
       } else {
-        a_ = {0.772404217f, -1.511122978f, 0.578493890f};
-        b_ = {0.881193032f, -1.723956199f, 0.800815928f};
+        a_ = {0.729492863f, -1.410321836f, 0.507649618f};
+        b_ = {0.852416515f, -1.647968998f, 0.761697060f};
       }
     }
     for (unsigned i = 0; i < n; ++i)
@@ -87,11 +102,11 @@ class NearVoice {
       x_ = x;
       scratch[i] = sample(y_);
     }
-    // 725 Hz at 16 kHz. Forward/backward across this one DMA block
+    // 920 Hz at 16 kHz. Forward/backward across this one DMA block
     // preserves the timing of a vowel without a second frame of delay.
     for (int pass = 0; pass < 2; ++pass) {
-      Biquad a{0.015980985f, -1.524013227f, 0.587937166f};
-      Biquad b{0.018174469f, -1.733193000f, 0.805890876f};
+      Biquad a{0.024331946f, -1.410321836f, 0.507649618f};
+      Biquad b{0.028432015f, -1.647968998f, 0.761697060f};
       for (unsigned i = 0; i < n; ++i) {
         auto &v = scratch[pass ? n-i-1 : i];
         v = sample(b.step<1>(a.step<1>(v)));
@@ -159,7 +174,9 @@ class SpeechLevel {
     const bool near = voiced && !uncertain && (far ? rms > std::max(440.f, 6*reference) :
         rms > std::max(55.f, 2*noise_));
     if (!far || hello) envelope_ = std::max(std::sqrt(shaped/n), envelope_*.961f);
-    float target = std::clamp(4500.f/(envelope_+4), 1.f, 32.f);
+    // Let a hot vowel settle towards the same level as a soft one instead
+    // of forcing unity gain after applying the low-frequency boost.
+    float target = std::clamp(4500.f/(envelope_+4), .45f, 32.f);
     if (far && !hello) target = 1.f;
     else if (rms < std::max(55.f, noise_*1.7f) && !near) target = 1.f;
     else if (uncertain) target = std::min(target, 4.f);

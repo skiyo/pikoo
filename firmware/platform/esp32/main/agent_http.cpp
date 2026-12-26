@@ -74,8 +74,10 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
                                : "Authorization: " + r.authorization + "\r\n") +
       "Content-Length: " + std::to_string(body_bytes) + "\r\n\r\n";
   auto now = uint64_t(esp_timer_get_time() / 1000);
-  int timeout =
-      now < r.deadline ? int(std::min<uint64_t>(r.deadline - now, 15000)) : 0;
+  const int budget = background_ && !image.data && !network.proxy_url.empty()
+                         ? BackgroundConnectMs : 15000;
+  const int timeout =
+      now < r.deadline ? int(std::min<uint64_t>(r.deadline - now, budget)) : 0;
   if (current == r.token && timeout &&
       (reused || (transport_code = esp_transport_connect(
                        transport, url.host.c_str(), url.port, timeout)) == 0)) {

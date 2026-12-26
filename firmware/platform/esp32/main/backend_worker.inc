@@ -87,6 +87,9 @@ void enqueue_backend(const std::string &id, const std::string &history,
 }
 void backend_task(void *) {
   pikoo::HttpClient client;
+#if PIKOO_LIVE_VIDEO
+  client.allow_background_setup(true);
+#endif
   while (true) {
 #if PIKOO_HAS_CAMERA
     if (drop_idle_http.exchange(false)) client.close();
