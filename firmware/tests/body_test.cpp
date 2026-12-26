@@ -574,6 +574,43 @@ int main() {
       3000);
   coalesced.tick(6000);
   assert(coalesced_calls == 1);
+  // Live can emit the leading word after the middle, both before and after
+  // the first interaction decision. It must not become a different request.
+  for (bool split_decision : {false,true}) {
+    FamilyStore ram([](const std::string &) { return true; });
+    LiveAgent test(ram, out);
+    test.configure(config);
+    test.start(100, false);
+    test.receive(R"({"type":"session.started"})", 101);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"middle","delta":"加四","start_ms":200,"end_ms":400})", 200);
+    if (split_decision)
+      test.receive(R"({"type":"decision.event","source_event_type":"session.input_transcript.delta","source_event_id":"middle","event":{"type":"decision.completed","decision":{"answers":[{"name":"interaction","choice":"addressed"}]}}})", 210);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"first","delta":"五","start_ms":0,"end_ms":200})", 220);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"end","delta":"等于几","start_ms":400,"end_ms":600})", 230);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"extra","delta":"later","start_ms":0,"end_ms":200})", 240);
+    test.receive(R"({"type":"decision.event","source_event_type":"session.input_transcript.delta","source_event_id":"end","event":{"type":"decision.completed","decision":{"answers":[{"name":"interaction","choice":"addressed"}]}}})", 250);
+    const auto history = test.task_history();
+    assert(history.find("五加四等于几") != std::string::npos);
+    assert(history.find("later") == std::string::npos);
+    assert(json(ram.history().get()).find("五加四等于几") != std::string::npos);
+  }
+  {
+    FamilyStore ram([](const std::string &) { return true; });
+    auto local = out;
+    local.delegate = [](const std::string &,const std::string &history,uint64_t) {
+      assert(history.find("do not turn your volume up") != std::string::npos);
+    };
+    LiveAgent test(ram, local);
+    test.configure(config);
+    test.start(100,false);
+    test.receive(R"({"type":"session.started"})",101);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"action","delta":"turn your volume up","start_ms":700,"end_ms":900})",200);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"neg","delta":"do ","start_ms":500,"end_ms":700})",220);
+    test.receive(R"({"type":"session.input_transcript.delta","event_id":"neg2","delta":"not ","start_ms":500,"end_ms":700})",240);
+    test.receive(R"({"type":"decision.event","source_event_type":"session.input_transcript.delta","source_event_id":"neg2","event":{"type":"decision.completed","decision":{"answers":[{"name":"interaction","choice":"addressed"}]}}})",300);
+    assert(test.task_history().find("do not turn your volume up") != std::string::npos);
+    test.tick(3000);
+  }
   unsigned quoted_calls = 0;
   split_out.delegate = [&](const std::string &, const std::string &history,
                            uint64_t) {

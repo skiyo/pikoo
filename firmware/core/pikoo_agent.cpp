@@ -340,6 +340,45 @@ bool FamilyStore::remember_turn(const std::string &role,
   return true;
 }
 
+void FamilyStore::extend_input(const std::string &prior, const std::string &ordered,
+                               const std::string &incoming) {
+  // Only revise the exact suffix of the current RAM turn. An assistant reply,
+  // context reset or history rollover is a hard boundary.
+  if (!prior.empty() && !working_.empty() && working_.back().first == "user" &&
+      ordered.size() == prior.size() + incoming.size()) {
+    auto &last = working_.back().second;
+    if (last.size() >= prior.size() && last.size() + incoming.size() <= MaxText &&
+        !last.compare(last.size() - prior.size(), prior.size(), prior)) {
+      last.replace(last.size() - prior.size(), prior.size(), ordered);
+      return;
+    }
+  }
+  remember_turn("user", incoming, true);
+}
+
+void LiveAgent::WordOrder::append(std::string &line, const std::string &word, uint32_t start) {
+  // Missing timestamps and long gaps split runs. Equal media times are
+  // common for Mandarin syllables. Keep those in their original order.
+  if (line.empty() || !start || (!suffix.empty() &&
+      (start > suffix.back().start + 2500 || suffix.back().start > start + 2500)))
+    suffix.clear();
+  size_t pos = line.size();
+  if (start) {
+    if (suffix.size() == 32) suffix.erase(suffix.begin());
+    auto it = suffix.end();
+    while (it != suffix.begin() && (it - 1)->start > start)
+      pos -= (--it)->bytes;
+    suffix.insert(it, {start, unsigned(word.size())});
+  }
+  line.insert(pos, word);
+  if (line.size() > 1024) {
+    size_t cut = line.size() - 1024;
+    while ((static_cast<unsigned char>(line[cut]) & 0xc0) == 0x80) ++cut;
+    line.erase(0, cut);
+    suffix.clear();
+  }
+}
+
 bool FamilyStore::clear_context() {
   cleared_ = true;
   working_.clear();
@@ -538,9 +577,12 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
       if (!input_at_ || now - input_at_ > 2500)
         input_window_.clear();
       input_at_ = now;
-      input_window_ += fragment;
-      if (input_window_.size() > 1024)
-        input_window_.erase(0, input_window_.size() - 1024);
+      const auto start = field(o.get(), "start_ms"), end = field(o.get(), "end_ms");
+      // Offset by one so that a valid first fragment at 0 ms is ordered.
+      const uint32_t spoken = cJSON_IsNumber(start) && cJSON_IsNumber(end) &&
+          start->valuedouble >= 0 && end->valuedouble >= start->valuedouble &&
+          end->valuedouble < 86400000 ? uint32_t(start->valuedouble) + 1 : 0;
+      window_order_.append(input_window_, fragment, spoken);
       bool stop_phrase = false;
       std::string english = input_window_;
       std::transform(english.begin(), english.end(), english.begin(),
@@ -573,7 +615,7 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
       if (input_window_.find("不要停") != std::string::npos ||
           input_window_.find("别停") != std::string::npos)
         stop_phrase = false;
-      inputs_.push_back({id, fragment, now, stop_phrase});
+      inputs_.push_back({id, fragment, now, stop_phrase, spoken});
     }
   } else if (ready_ && type == "decision.event") {
     classify(o.get(), now);
@@ -974,17 +1016,21 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
   // Trigger results may coalesce deltas and arrive out of order. Consume the
   // pending prefix through their source, preserving the complete utterance.
   std::string recognized;
+  WordOrder sequence;
+  auto first = inputs_.begin();
   uint64_t previous_at = 0;
   for (auto it = inputs_.begin();; ++it) {
-    if (previous_at && it->at - previous_at >= 2500)
+    if (previous_at && it->at - previous_at >= 2500) {
       recognized.clear();
+      first = it;
+    }
     previous_at = it->at;
     if (recognized.size() + it->fragment.size() > MaxText) {
       inputs_.erase(inputs_.begin(), std::next(input));
       output_.diagnostic("edge.input.too_long");
       return;
     }
-    recognized += it->fragment;
+    sequence.append(recognized, it->fragment, it->spoken);
     if (it == input)
       break;
   }
@@ -998,9 +1044,22 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
     if (text(item, "name") != "interaction")
       continue;
     const auto choice = text(item, "choice");
+    const bool addressed = choice == "addressed" || choice == "interrupt";
+    const bool trailing = choice == "ignore" && body_turn_at_ &&
+        last_text_at_ <= body_turn_at_ && now - body_turn_at_ < 2500 &&
+        body_candidate(body_turn_);
+    std::string prior;
+    if (addressed || trailing) {
+      if (body_turn_at_ && (now - body_turn_at_ >= 2500 || last_text_at_ > body_turn_at_))
+        body_turn_.clear();
+      prior = body_turn_;
+      for (auto it = first; it != std::next(input); ++it)
+        turn_order_.append(body_turn_, it->fragment, it->spoken);
+      body_turn_at_ = now;
+    }
     if (choice=="farewell" || choice=="interrupt" || choice=="addressed") {
       // Only a verified timed prefix may survive a mid-speech boundary.
-      if (!no_learning(TurnPolicy(body_turn_+recognized))) drain_progress(now);
+      if (!no_learning(TurnPolicy(addressed ? body_turn_ : body_turn_+recognized))) drain_progress(now);
     }
     if (choice == "farewell") {
       memory.interrupt();
@@ -1013,17 +1072,11 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
       delegation_.clear();
       output_.cancel();
       effective_ = now;
-    } else if (choice == "addressed" || choice == "interrupt") {
+    } else if (addressed) {
       farewell_at_ = 0;
       effective_ = now;
       addressed_at_ = now;
       ++addressed_serial_;
-      if (body_turn_at_ && (now - body_turn_at_ >= 2500 || last_text_at_ > body_turn_at_))
-        body_turn_.clear();
-      body_turn_ += recognized;
-      if (body_turn_.size() > 1024)
-        body_turn_.erase(0, body_turn_.size() - 1024);
-      body_turn_at_ = now;
       // A partial "不要" is not a stop command: it may become "不要修改".
       // Require both semantic authorization and a complete stop/correction
       // phrase, including phrases split over several transcript deltas.
@@ -1052,7 +1105,7 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
         utterance_at_ = 0;
       }
       if (photo_observation_.empty())
-        store_.remember_turn("user", recognized, true);
+        store_.extend_input(prior, body_turn_, recognized);
       if (interrupt && (!interrupt_at_ || now - interrupt_at_ >= 2000)) {
         this->interrupt(now, false);
       }
@@ -1060,16 +1113,11 @@ void LiveAgent::classify(const cJSON *message, uint64_t now) {
     // An ignored trailing fragment may contain a negation or quotation suffix.
     // Preserve it as context for an already addressed body turn; it grants no
     // new authorization and the reasoning model still validates the full text.
-    if (choice == "ignore" && body_turn_at_ && now - body_turn_at_ < 2500 &&
-        body_candidate(body_turn_)) {
-      body_turn_ += recognized;
-      if (body_turn_.size() > 1024)
-        body_turn_.erase(0, body_turn_.size() - 1024);
-      body_turn_at_ = now;
+    if (trailing) {
       // The model must see the same trailing negation as the local gate.
       if (!last_utterance_.empty()) last_utterance_ = body_turn_;
       if (photo_observation_.empty())
-        store_.remember_turn("user", recognized, true);
+        store_.extend_input(prior, body_turn_, recognized);
     }
     inputs_.erase(inputs_.begin(), std::next(input));
     dispatch(now);

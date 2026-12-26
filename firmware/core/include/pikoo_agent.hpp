@@ -110,6 +110,8 @@ public:
   std::string facts_for_turn(const std::string &user);
   bool remember_turn(const std::string &role, const std::string &content,
                      bool append = false);
+  void extend_input(const std::string &prior, const std::string &ordered,
+                    const std::string &incoming);
   bool clear_context();
   void standby(uint64_t now);
   void expire(uint64_t now);
@@ -286,7 +288,15 @@ private:
     std::string id, fragment;
     uint64_t at;
     bool stop_phrase;
+    uint32_t spoken;
   };
+  // Preserve arrival order for decision IDs. Only order the text already
+  // covered by a decision, never an unclassified fragment after its source.
+  struct WordOrder {
+    struct Part { uint32_t start; unsigned bytes; };
+    std::vector<Part> suffix;
+    void append(std::string &line, const std::string &word, uint32_t start);
+  } window_order_, turn_order_;
   std::vector<Input> inputs_;
   std::string last_utterance_, photo_observation_, observation_event_;
   std::string previous_weather_turn_;
