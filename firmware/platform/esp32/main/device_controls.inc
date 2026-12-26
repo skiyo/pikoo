@@ -150,6 +150,8 @@ void report_extensions() {
   cJSON_AddBoolToObject(status.get(),"rtc_sharing",video_sharing());
   cJSON_AddNumberToObject(status.get(),"rtc_tx",metrics.up);
   cJSON_AddNumberToObject(status.get(),"rtc_mic",metrics.mic);
+  cJSON_AddNumberToObject(status.get(),"mic_starvations",metrics.mic_starvations);
+  cJSON_AddNumberToObject(status.get(),"rx_overruns",board::capture_overruns());
   cJSON_AddNumberToObject(status.get(),"rtc_silence",metrics.silence);
   cJSON_AddNumberToObject(status.get(),"rtc_optional_errors",metrics.optional_errors);
   cJSON_AddNumberToObject(status.get(),"rtc_rx",metrics.down);

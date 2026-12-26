@@ -136,6 +136,11 @@ class Opening {
   }
   bool valid(uint32_t call) const { return call && call == permit_; }
   bool sent(uint32_t call) const { return call && sent_ == call; }
+  // Unlike a session-wide cancellation, an acoustic observation belongs
+  // exclusively to the speaker generation captured with it.
+  void overlap(uint32_t call) {
+    if (sent(call)) cancel_for(call, Skip::Voice);
+  }
   bool pre_input(uint32_t call, uint64_t at) const {
     return sent(call) && valid(call) && at <= due_ + 6000;
   }

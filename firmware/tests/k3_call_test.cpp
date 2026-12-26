@@ -2,6 +2,7 @@
 // Real session, viewfinder and Live policies. The clock, hardware, transport
 // and queues below are in-memory fixtures with no access to real devices.
 #include "camera_companion.hpp"
+#include "duplex_audio.hpp"
 #include "opening_audio.hpp"
 #include "pikoo_agent.hpp"
 #include "pikoo_live_media.hpp"
@@ -222,8 +223,15 @@ void openings() {
   o.speech(51,due-1,512,true);
   assert(!o.poll(51,due,false) && o.poll(51,due+260,false));
   assert(o.claim(51,due+270) && o.take_skip()==Opening::Skip::None);
+  o.overlap(50);
+  assert(o.valid(51));
   o.speech(51,due+300,512,true);
   assert(o.yield(51,due+302) && !o.valid(51));
+  o.arm(57,100);
+  o.overlap(57);
+  assert(o.poll(57,due,false) && o.claim(57,due));
+  o.overlap(57);
+  assert(o.yield(57,due+10) && !o.yield(57,due+11));
   o.arm(52,100);
   for (int i=0;i<4;++i) o.speech(52,400+32*i,512,true);
   assert(!o.poll(52,due,false) && o.take_skip()==Opening::Skip::Voice);
@@ -277,6 +285,107 @@ void protocol() {
   accept=false;
   assert(!agent.announce(false,false,true));
 }
+void duplex_signal() {
+  using namespace pikoo::live_media;
+  GreetingClock clock;
+  assert(!clock.recent(0,0) && !clock.recent(1,0));
+  clock.played(7,UINT32_MAX-49);
+  assert(clock.recent(7,110) && !clock.recent(7,111) && !clock.recent(8,5));
+  auto tone=[](unsigned i,unsigned hz,float amplitude,unsigned rate=16000) {
+    return int16_t(amplitude*std::sin(6.283185307179586*hz*i/rate));
+  };
+  constexpr unsigned n=512;
+  int16_t in[n],out[n],pair[2*n],scratch[n];
+  auto rms=[](const int16_t *s,unsigned first=0) {
+    double power=0;
+    for (unsigned i=first;i<n;++i) power+=float(s[i])*s[i];
+    return std::sqrt(power/(n-first));
+  };
+  duplex::Hello filter;
+  unsigned call=0;
+  for (unsigned rate : {16000u,24000u}) for (unsigned hz : {250u,1800u}) {
+    for (unsigned i=0;i<n;++i) in[i]=out[i]=tone(i,hz,12000,rate);
+    filter.render(0,rate,out,n);
+    filter.render(1,8000,out,n);
+    assert(std::equal(in,in+n,out));
+    ++call;
+    filter.render(call,rate,out,n/2);
+    filter.render(call,rate,out+n/2,n/2);
+    const double ratio=rms(out,128)/rms(in,128);
+    assert(hz==250 ? ratio<.08 : ratio>.36 && ratio<.42);
+  }
+  duplex::NearVoice near;
+  for (unsigned i=0;i<n;++i) {
+    pair[2*i]=in[i]=tone(i,1800,1500);
+    pair[2*i+1]=tone(i,1800,180);
+  }
+  assert(!near.separate(7,pair,n,scratch,1060,0));
+  assert(!near.separate(8,pair,n+1,scratch,1060,125));
+  for (unsigned i=0;i<n;++i)
+    assert(in[i]==pair[2*i] && pair[2*i+1]==tone(i,1800,180));
+  assert(!near.separate(7,pair,n,scratch,1060,125));
+  for (unsigned i=0;i<n;++i) {
+    pair[2*i]=in[i]+tone(i,250,600);
+    pair[2*i+1]=tone(i,1800,180);
+  }
+  assert(near.separate(8,pair,n,scratch,1150,125));
+  double dot=0,xx=0,yy=0;
+  for (unsigned i=0;i<n;++i) {
+    assert(!pair[2*i+1]);
+    const double x=tone(i,250,600), y=pair[2*i];
+    xx+=x*x; yy+=y*y; dot+=x*y;
+  }
+  assert(dot>.94*std::sqrt(xx*yy));
+  duplex::SpeechLevel level;
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,250,240);
+  assert(level.apply(1,in,out,n,true,0,false));
+  assert(rms(out,80)>3800 && rms(out,80)<4800);
+  assert(!level.apply(2,in,out,n,true,100,false));
+  assert(rms(out,80)<200);
+  assert(!level.apply(3,in,out,n,true,100,true));
+  assert(rms(out,80)>3800);
+  for (unsigned i=0;i<n;++i) in[i]=tone(i+16,250,31000);
+  level.apply(3,in,out,n,true,0,false);
+  for (const auto x:out) assert(std::abs(int(x))<=27301);
+  for (unsigned i=0;i<n;++i) in[i]=tone(i,250,20);
+  assert(!level.apply(4,in,out,n,false,0,false));
+  assert(rms(out)<20);
+}
+
+// A 512-sample AFE fetch does not coincide with each 640-sample upload.
+// Sweep all phases and alternate 0/8 ms of fetch scheduling delay.
+void capture_cadence() {
+  using namespace pikoo::live_media;
+  CaptureCadence pace;
+  unsigned stream=0;
+  for (unsigned offset=0;offset<OpeningAudio::PeriodMs;++offset) {
+    ++stream;
+    unsigned next=32, fetched=0, sent=0;
+    assert(!pace.read(stream,0) && !pace.started());
+    for (unsigned tick=0; tick<500; ++tick) {
+      const unsigned now=offset+tick*OpeningAudio::PeriodMs;
+      while (next+((next/32)%2)*8<=now) {
+        next+=32;
+        fetched+=512;
+      }
+      const unsigned queued=fetched/OpeningAudio::Samples-sent;
+      if (pace.read(stream,queued)) {
+        assert(queued && queued<=3);
+        ++sent;
+      } else {
+        assert(!sent && now<120);
+      }
+    }
+    assert(sent>=497);
+  }
+  // Resume a starved stream immediately. A new generation cannot inherit
+  // readiness or introduce a second fill delay when already backlogged.
+  assert(!pace.read(stream,0) && pace.started());
+  assert(pace.read(stream,1));
+  assert(!pace.read(stream+1,1) && pace.read(stream+1,1));
+  assert(pace.read(stream+2,2) && !pace.read(0,4));
+}
+
 // Feed the production sender's 40 ms tick, including the gap between an
 // acoustic onset and an AFE decision. Check every sample, not just the count.
 void opening_audio() {
@@ -315,6 +424,7 @@ void opening_audio() {
     const uint64_t t0=uint64_t(id)*100000000;
     const unsigned start=id%66;
     const unsigned duration=12+id%84;
+    const unsigned latency=1+id%Audio::Lead;
     const uint64_t reply=id%3==0 ? 0 : t0+(14+id%26)*period;
     // A normal call before the optional greeting has no added delay.
     in[0]=777;
@@ -324,19 +434,19 @@ void opening_audio() {
     for (unsigned i=0;i<350;++i) {
       const uint64_t at=t0+i*period;
       const bool speech=i>=start && i<start+duration;
-      const bool vad=speech && i>=start+3;
+      const bool vad=speech && i>=start+latency;
       // AFE may flag near-inaudible speech even under the silence threshold.
-      const int16_t value=!speech ? 0 : (i==start+5 ? 11 : int(512+i-start));
+      const int16_t value=!speech ? 0 : (i==start+10 ? 11 : int(512+i-start));
       std::fill_n(in,Audio::Samples,value);
       const bool ready=ring.next(id,at,reply && at>=reply ? reply : 0,
-                                 i>=start+3,vad,in,out);
+                                 i>=start+latency,vad,in,out);
       assert(ring.pending()<Audio::Capacity);
       if (at>=t0+Audio::TimeoutMs || (reply && at>=reply+Audio::ReplyMs))
         assert(!ring.waiting());
       if (!ready || !out[0]) continue;
       assert(!ring.waiting());
       if (heard) assert(i==last+1);
-      const int expected=heard==5 ? 11 : 512+int(heard);
+      const int expected=heard==10 ? 11 : 512+int(heard);
       for (auto v:out) assert(v==expected);
       ++heard;
       last=i;
@@ -353,6 +463,8 @@ void opening_audio() {
 }
 
 int main() {
+  duplex_signal();
+  capture_cadence();
   opening_audio();
   fixture::calls();
   fixture::low_memory();

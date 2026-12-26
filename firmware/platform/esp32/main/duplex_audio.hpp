@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+
+namespace pikoo::live_media {
+
+// The enclosure couples the first syllable of the remote greeting straight
+// back into MIC1 before the adaptive filter has converged. Reserve a low band
+// for near speech only during that short, locally tagged speaker overlap.
+// Each worker owns its filters. No audio crosses tasks via this marker.
+class GreetingClock {
+ public:
+  void played(uint32_t call, uint32_t at) {
+    last_ = (uint64_t(call) << 32) | at;
+  }
+  bool recent(uint32_t call, uint32_t at) const {
+    const uint64_t last = last_.load();
+    // Includes DAC buffering, acoustic decay and one 32 ms AFE frame.
+    return call && uint32_t(last >> 32) == call && at - uint32_t(last) <= 160;
+  }
+ private:
+  std::atomic<uint64_t> last_{};
+};
+
+namespace duplex {
+struct Biquad {
+  float b, a1, a2;
+  float u = 0, v = 0;
+  template<int Sign>
+  float step(float x) {
+    const float input = b*x;
+    const float y = input + u;
+    u = Sign*2*input - a1*y + v;
+    v = input - a2*y;
+    return y;
+  }
+};
+inline int16_t sample(float x) {
+  return int16_t(std::clamp(x, -32000.f, 32000.f));
+}
+
+// Fourth-order Butterworth sections. The greeting is shaped in-place on
+// the playback worker only. Neither the user's volume nor replies change.
+class Hello {
+ public:
+  void render(uint32_t call, unsigned rate, int16_t *pcm, unsigned n) {
+    if (!call || (rate != 16000 && rate != 24000)) return;
+    if (call != call_ || rate != rate_) {
+      call_ = call;
+      rate_ = rate;
+      // High-pass at 1120 Hz, after the remote codec and before the DAC.
+      if (rate == 16000) {
+        a_ = {0.683532992f, -1.298761778f, 0.435370190f};
+        b_ = {0.818971406f, -1.556104492f, 0.719781131f};
+      } else {
+        a_ = {0.772404217f, -1.511122978f, 0.578493890f};
+        b_ = {0.881193032f, -1.723956199f, 0.800815928f};
+      }
+    }
+    for (unsigned i = 0; i < n; ++i)
+      pcm[i] = sample(0.4f*b_.step<-1>(a_.step<-1>(pcm[i])));
+  }
+ private:
+  Biquad a_{}, b_{};
+  uint32_t call_ = 0;
+  unsigned rate_ = 0;
+};
+
+class NearVoice {
+ public:
+  // Work in the current MIC1 / MIC3 block. A silent amplifier, unavailable
+  // reference or unrelated playback must leave the regular AEC path intact.
+  bool separate(uint32_t call, int16_t *mr, unsigned n, int16_t *scratch,
+                float mic, float reference) {
+    if (!call || !n || n > 512 || reference <= 6.55f) return false;
+    if (call_ != call) {
+      call_ = call;
+      x_ = y_ = 0;
+    }
+    for (unsigned i = 0; i < n; ++i) {
+      const float x = mr[2*i];
+      y_ = 0.973f*(y_ + x - x_);
+      x_ = x;
+      scratch[i] = sample(y_);
+    }
+    // 725 Hz at 16 kHz. Forward/backward across this one DMA block
+    // preserves the timing of a vowel without a second frame of delay.
+    for (int pass = 0; pass < 2; ++pass) {
+      Biquad a{0.015980985f, -1.524013227f, 0.587937166f};
+      Biquad b{0.018174469f, -1.733193000f, 0.805890876f};
+      for (unsigned i = 0; i < n; ++i) {
+        auto &v = scratch[pass ? n-i-1 : i];
+        v = sample(b.step<1>(a.step<1>(v)));
+      }
+    }
+    float sum = 0;
+    for (unsigned i = 0; i < n; ++i) sum += float(scratch[i])*scratch[i];
+    const float level = std::sqrt(sum/n);
+    const float floor = 26.f + .08f*reference + .035f*mic;
+    const float keep = std::clamp((level - .72f*floor)/50.f, .025f, 1.f);
+    for (unsigned i = 0; i < n; ++i) {
+      mr[2*i] = int16_t(keep*scratch[i]);
+      // Do not subtract the broadband speaker twice from this narrow band.
+      mr[2*i+1] = 0;
+    }
+    return level > floor+55;
+  }
+ private:
+  uint32_t call_ = 0;
+  float x_ = 0, y_ = 0;
+};
+
+// Smooth gain on near speech before 8 kHz decimation. Never use boosted
+// energy to decide whether someone spoke. Bound the gain on room noise and
+// on ordinary far-end playback, including the AFE's delayed tail.
+class SpeechLevel {
+ public:
+  bool apply(uint32_t stream, const int16_t *src, int16_t *dst, unsigned n,
+             bool voiced, float reference, bool hello) {
+    if (stream != stream_) {
+      *this = {};
+      stream_ = stream;
+    }
+    if (!n) return false;
+    float sum = 0, peak = 0;
+    for (unsigned i = 0; i < n; ++i) {
+      const float x = src[i];
+      y_ = .978f*(y_ + x - x_);
+      x_ = x;
+      peak = std::max(peak, std::abs(y_));
+      sum += y_*y_;
+      dst[i] = sample(y_);
+    }
+    const float rms = std::sqrt(sum/n);
+    if (reference > 18.f) far_ = 16*128;
+    const bool far = far_ > 0;
+    far_ = far_ > n ? far_ - n : 0;
+    if (!far && !voiced && rms > 3 && rms < 2*noise_)
+      noise_ += .05f*(rms-noise_);
+    const bool near = voiced && (far ? rms > std::max(440.f, 6*reference) :
+        rms > std::max(55.f, 2*noise_));
+    if (!far || hello) envelope_ = std::max(rms, envelope_*.961f);
+    float target = std::clamp(4500.f/(envelope_+4), 1.f, 32.f);
+    if (far && !hello) target = 1.f;
+    else if (rms < std::max(55.f, noise_*1.7f) && !near) target = 1.f;
+    // A loud consonant may immediately follow a weak vowel. Limiting only
+    // the final gain would still clip the first 5 ms of the transition.
+    const float ceiling = peak > 0 ? 27300.f/peak : 32.f;
+    const float start = std::min(gain_, ceiling);
+    target = std::min(target, ceiling);
+    for (unsigned i = 0; i < n; ++i) {
+      const float multiplier = i < 80 ? start + (target-start)*i/80 : target;
+      dst[i] = sample(dst[i]*multiplier);
+    }
+    gain_ = target;
+    return near;
+  }
+ private:
+  uint32_t stream_ = 0;
+  unsigned far_ = 0;
+  float x_ = 0, y_ = 0, gain_ = 1, envelope_ = 0, noise_ = 43;
+};
+} // namespace duplex
+} // namespace pikoo::live_media

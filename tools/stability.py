@@ -32,6 +32,7 @@ rtc rtc_mic rtc_silence rtc_optional_errors rtc_permitted rtc_sharing rtc_tx rtc
 rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_drop rtc_encode_us rtc_started rtc_closed
 rtc_video_slow rtc_video_peak_ms rtc_video_expired rtc_video_errors rtc_video_fault
 rtc_frame_peak_ms rtc_frame_late rtc_stale_runs rtc_opening_pending_ms rtc_opening_peak_ms
+rx_overruns mic_starvations
 http_deferred active_transports internal_min
 internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
 audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
@@ -117,8 +118,8 @@ def camera_audit(first, rows, mode):
     stable = ("boot_id", "session_id", "live_attempts", "ringback_bursts", "connected_cues",
               "audio_rx_errors", "audio_tx_errors", "audio_queue_errors", "playback_gaps",
               "rtc_started", "rtc_closed", "rtc_rx_full")
-    if "rtc_video_errors" in first:
-        stable += ("rtc_video_errors",)
+    stable += tuple(k for k in ("rtc_video_errors", "rx_overruns", "mic_starvations")
+                    if k in first)
     counts = ("elapsed_ms", "uptime_ms", "camera_display_frames", "rtc_frames", "uploaded_samples")
     previous, rates, problems = first, [], set()
     last_remote = first.get("uptime_ms")

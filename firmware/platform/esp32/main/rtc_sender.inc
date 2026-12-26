@@ -22,6 +22,8 @@ void run_call(ControlMessage first) {
   // Single sender, like the upload queue. Never a DMA or ISR buffer.
   static EXT_RAM_BSS_ATTR Upload microphone{};
   static EXT_RAM_BSS_ATTR OpeningAudio lead{};
+  static CaptureCadence cadence;
+  cadence={};
   static_assert(upload_samples==OpeningAudio::Samples);
   static std::atomic<uint64_t> hello_at{};
   static std::atomic<bool> guarding{};
@@ -83,11 +85,16 @@ void run_call(ControlMessage first) {
         if (!rtc_allowed(id,epoch)) {
           guarding=false;
           lead.clear();
+          cadence={};
           stats.opening_pending_ms=0;
           return 0;
         }
-        const bool have=xQueueReceive(upload_queue,&microphone,0)==pdTRUE &&
+        const auto queued=uxQueueMessagesWaiting(upload_queue);
+        const bool have=cadence.read(epoch,queued) &&
+                        xQueueReceive(upload_queue,&microphone,0)==pdTRUE &&
                         microphone.count==upload_samples && microphone.epoch==epoch;
+        if (!queued && cadence.started() && !lead.pending() && !lead.waiting())
+          ++stats.mic_starvations;
         const bool ready=lead.next(epoch,now(),hello_at.load(),!opening.valid(call_generation.load()),
                                    have && microphone.speech,have ? microphone.pcm : nullptr,out);
         guarding=lead.waiting();

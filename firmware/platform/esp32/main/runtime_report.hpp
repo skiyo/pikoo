@@ -97,7 +97,19 @@ bool runtime_report(const char *cmd) {
     put("narration_refill_us",narration_refill_us.last);
     put("gap_max_us",playback_gap_max_us); put("resample_max_us",resample_max_us);
     put("i2s_errors",board::playback_errors());
+    put("rx_overruns",board::capture_overruns());
+#if PIKOO_LIVE_VIDEO
+    put("mic_starvations",pikoo::live_media::stats.mic_starvations);
+#endif
   } else if (!strcmp(cmd,"network stats")) {
+#if PIKOO_LIVE_VIDEO
+    const auto &rtp=pikoo::live_media::stats;
+    put("rtc_audio_reports",rtp.reports);
+    put("rtc_audio_loss",rtp.loss);
+    put("rtc_audio_peak_loss",rtp.peak_loss);
+    put("rtc_audio_peak_behind",rtp.peak_behind);
+    put("rtc_audio_peak_jitter_ms",rtp.peak_jitter_ms);
+#endif
     auto net = [&](const char *name, Network &m) {
       auto node = cJSON_AddObjectToObject(o.get(), name);
       auto add = [&](const char *key, Duration &d) {

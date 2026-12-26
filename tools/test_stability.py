@@ -41,6 +41,13 @@ class Stability(unittest.TestCase):
                 for t in range(0,61,2)]
         result = audit(rows, "camera-chat")
         self.assertTrue(result["passed"], result)
+        for counter in ("rx_overruns", "mic_starvations"):
+            measured = [dict(r, **{counter: 12}) for r in rows]
+            self.assertTrue(audit(measured, "camera-chat")["passed"])
+            measured[-1][counter] += 1
+            self.assertIn("restart_or_media_error", audit(measured, "camera-chat")["errors"])
+            del measured[-1][counter]
+            self.assertIn("incomplete_camera_evidence", audit(measured, "camera-chat")["errors"])
         held = [dict(r, rtc_tx=i*50, rtc_silence=min(i,1)*50,
                      greeting_requested=True, rtc_opening_pending_ms=2000 if i==1 else 0,
                      uploaded_samples=max(0,i-1)*32000) for i,r in enumerate(rows)]

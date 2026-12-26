@@ -9,6 +9,7 @@
 #include "live_media_check.hpp"
 #include "live_call.hpp"
 #include "opening_audio.hpp"
+#include "duplex_audio.hpp"
 #include "esp_freertos_hooks.h"
 #endif
 #if PIKOO_HAS_VOLUME

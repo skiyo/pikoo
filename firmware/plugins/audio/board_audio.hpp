@@ -7,6 +7,8 @@ namespace board {
 esp_err_t audio_init(bool idle_capture = true);
 // Interleaved physical microphone / DAC reference, two 16-bit channels.
 bool capture(int16_t *mr, size_t frames);
+// Settle the ADC only. Does not enable RX, publish samples or change policy.
+bool prepare_capture();
 bool capture_enabled(bool enabled);
 bool audio_sleep();
 bool audio_powered();
@@ -23,6 +25,7 @@ bool microphone_active();
 float speaker_level();
 #endif
 uint32_t capture_errors();
+uint32_t capture_overruns();
 uint32_t playback_errors();
 esp_err_t set_volume(int db);
 bool volume_saved();

@@ -18,13 +18,36 @@ struct FrontEndPrimer {
   }
 };
 
+// The 32 ms AFE fetch and 40 ms network tick periodically straddle each
+// other. Give the first complete upload up to one tick of headroom. Never
+// pause again during the same capture generation, even after starvation.
+class CaptureCadence {
+ public:
+  bool read(uint32_t epoch, unsigned queued) {
+    if (epoch!=stream_) {
+      stream_=epoch;
+      primed_=false;
+    }
+    if (!epoch || !queued) return false;
+    const bool ready=primed_ || queued>=2;
+    primed_=true;
+    return ready;
+  }
+  bool started() const { return primed_; }
+ private:
+  uint32_t stream_=0;
+  bool primed_=false;
+};
+
 // The RTC sender exclusively owns this ring. Incoming audio and input
 // detection are observations, never producers. One put per 40 ms media tick,
 // at most one output, no waiting, allocation, replay or RTP timestamp change.
 class OpeningAudio {
  public:
   static constexpr unsigned Samples = 640, PeriodMs = 40;
-  static constexpr unsigned Lead = 5, Capacity = 76;
+  // Preserve initial consonants while the AFE resolves double-talk and
+  // user onset. Reuse existing slots and retain the same hard time bound.
+  static constexpr unsigned Lead = 9, Capacity = 76;
   // A Live hello has no separate end-of-playback marker. Anchor the
   // overlap window to its actual first audible PCM, not the request time.
   static constexpr unsigned ReplyMs = 1600, TimeoutMs = 3200;

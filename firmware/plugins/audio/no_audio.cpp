@@ -6,6 +6,7 @@ bool audio_sleep() { return true; }
 bool audio_powered() { return false; }
 uint32_t resume_errors() { return 0; }
 bool capture(int16_t *, size_t) { return false; }
+bool prepare_capture() { return false; }
 bool capture_enabled(bool enabled) { return !enabled; }
 void playback_idle(bool) {}
 bool prepare_playback(uint32_t) { return false; }
@@ -19,6 +20,7 @@ bool microphone_active() { return false; }
 float speaker_level() { return 0; }
 #endif
 uint32_t capture_errors() { return 0; }
+uint32_t capture_overruns() { return 0; }
 uint32_t playback_errors() { return 0; }
 esp_err_t set_volume(int) { return ESP_ERR_NOT_SUPPORTED; }
 bool volume_saved() { return false; }

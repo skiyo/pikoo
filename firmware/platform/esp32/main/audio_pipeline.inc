@@ -112,6 +112,20 @@ void play_round_prompt(uint32_t request) {
 
   const auto index = request & PromptMask;
   const auto generation = board::generation();
+#if PIKOO_LIVE_VIDEO
+  if (index == unsigned(RoundPrompt::Connected)) {
+    // Give the processor a head start on its previous filter tail. Neither
+    // the microphone nor the network receives samples from this warm-up.
+    signal_audio();
+    // Warm the converter under the local cue. Only start_listening() can
+    // enable RX and pass this call's audio on to the peer. Failed warm-up
+    // is retried by the normal, checked capture transition.
+    std::lock_guard<std::mutex> lock(capture_policy_mutex);
+    if (prompt_request == request && generation == board::generation() &&
+        audio_enabled && !muted && !voice_exit && !stop_request && !net_down)
+      (void)board::prepare_capture();
+  }
+#endif
   bool played = false;
   if (index < std::size(clips)) {
     played = play_round_clip(clips[index], request, generation);
@@ -147,7 +161,13 @@ void play_round_prompt(uint32_t request) {
   prompt_complete = request;
 }
 #endif
+#if PIKOO_LIVE_VIDEO
+static pikoo::live_media::GreetingClock hello_clock;
+#endif
 [[maybe_unused]] void playback_task(void *) {
+#if PIKOO_LIVE_VIDEO
+  pikoo::live_media::duplex::Hello greeting;
+#endif
   pikoo::Resampler converter;
   uint32_t current = UINT32_MAX;
   std::string response;
@@ -313,6 +333,12 @@ void play_round_prompt(uint32_t request) {
         }
         auto conversion_started = esp_timer_get_time();
         const size_t count = std::min(block_samples, chunk.pcm.size() - pos);
+#if PIKOO_LIVE_VIDEO
+        if (rtc_enabled && chunk.opening && opening.sent(chunk.opening)) {
+          greeting.render(chunk.opening, chunk.sample_rate, chunk.pcm.data()+pos, count);
+          hello_clock.played(chunk.opening, now());
+        }
+#endif
         bool written;
         if (chunk.sample_rate == 16000) {
           written = board::play(chunk.pcm.data() + pos, count, generation);
@@ -370,18 +396,37 @@ void play_round_prompt(uint32_t request) {
 }
 #if PIKOO_HAS_AUDIO
 std::atomic<uint32_t> afe_epoch{UINT32_MAX};
+#if PIKOO_LIVE_VIDEO
+bool prepare_front_end() {
+  return uploading || (round_policy.phase()==RoundPhase::Connected &&
+      !muted && !voice_exit && !stop_request && !net_down);
+}
+#endif
 void capture_task(void *) {
   int count = afe->get_feed_chunksize(afe_data);
   std::vector<int16_t> pcm(count * 2);
 #if PIKOO_LIVE_VIDEO
   static EXT_RAM_BSS_ATTR int16_t zero_pair[2*512]{};
   uint32_t primed=UINT32_MAX;
+  static EXT_RAM_BSS_ATTR int16_t low_band[512];
+  pikoo::live_media::duplex::NearVoice near_voice;
 #endif
   LocalWakeAudio local{};
   uint32_t sequence = 0;
   unsigned failures = 0;
   while (true) {
     health.capture.beat(now());
+#if PIKOO_LIVE_VIDEO
+    // Only this task feeds the AFE. Run the synthetic primer while the
+    // connected cue is playing, before RX can accumulate DMA descriptors.
+    const auto requested=stream_epoch.load();
+    if (primed!=requested && afe_epoch==requested && prepare_front_end()) {
+      for (unsigned i=0;i<pikoo::live_media::FrontEndPrimer::Blocks;++i)
+        afe->feed(afe_data,zero_pair);
+      primed=requested;
+      continue;
+    }
+#endif
 #if PIKOO_CAMERA_COMPANION
     if (!board::microphone_active()) {
       failures = 0;
@@ -391,6 +436,14 @@ void capture_task(void *) {
 #endif
     const auto epoch = stream_epoch.load();
     const bool wake_only = local_wake_capture();
+#if PIKOO_LIVE_VIDEO
+    // Do not consume the leading RX block only to discard it during the
+    // asynchronous AFE reset. The DMA ring holds it until the reset completes.
+    if (!wake_only && (!uploading || epoch != afe_epoch || primed!=epoch)) {
+      park(health.capture);
+      continue;
+    }
+#endif
     if (board::capture(pcm.data(), count)) {
       failures = 0;
       captured_samples += count;
@@ -399,14 +452,11 @@ void capture_task(void *) {
         continue;
       if (!PIKOO_CAMERA_COMPANION || (!wake_only && uploading && epoch == afe_epoch)) {
 #if PIKOO_LIVE_VIDEO
-        if (primed!=epoch) {
-          // Only the capture task feeds the AFE. Keep the first mic frame
-          // intact while advancing the old filter state with silence.
-          for (unsigned i=0;i<pikoo::live_media::FrontEndPrimer::Blocks;++i)
-            afe->feed(afe_data,zero_pair);
-          primed=epoch;
-          if (!uploading || epoch!=stream_epoch) continue;
-        }
+        const auto call = call_generation.load();
+        if (rtc_enabled && hello_clock.recent(call, now()) &&
+            near_voice.separate(call, pcm.data(), count, low_band,
+                                board::microphone_level()*32768, board::reference_level()*32768))
+          opening.overlap(call);
 #endif
         afe->feed(afe_data, pcm.data());
       }
@@ -445,6 +495,8 @@ void processing_task(void *) {
 #if PIKOO_LIVE_VIDEO
   bool packet_speech = false;
   pikoo::live_media::FrontEndPrimer primer;
+  static EXT_RAM_BSS_ATTR int16_t adjusted[1024];
+  pikoo::live_media::duplex::SpeechLevel uplink;
 #endif
   const auto process_wake = [&](uint32_t epoch) {
     const bool listening = wake_queue && local_wake_capture();
@@ -486,7 +538,12 @@ void processing_task(void *) {
 #if PIKOO_CAMERA_COMPANION
     const auto fetch_epoch = stream_epoch.load();
     process_wake(fetch_epoch);
-    if (uploading && afe_epoch != fetch_epoch) {
+#if PIKOO_LIVE_VIDEO
+    const bool prepare=prepare_front_end();
+#else
+    const bool prepare=uploading;
+#endif
+    if (prepare && afe_epoch != fetch_epoch) {
       // The capture worker cannot feed a new generation until this reset.
       if (afe->reset_buffer) afe->reset_buffer(afe_data);
 #if PIKOO_LIVE_VIDEO
@@ -494,6 +551,9 @@ void processing_task(void *) {
       primer.arm(afe->get_feed_chunksize(afe_data));
 #endif
       afe_epoch = fetch_epoch;
+#if PIKOO_LIVE_VIDEO
+      if (capture_handle) xTaskNotifyGive(capture_handle);
+#endif
       used = 0;
     }
     if (!uploading) {
@@ -525,6 +585,11 @@ void processing_task(void *) {
     const float level = samples ? std::sqrt(power / samples) / 32768.f : 0;
     processed_level = level;
     const auto epoch = stream_epoch.load();
+#if PIKOO_LIVE_VIDEO
+    // Never re-label the preceding generation if a key arrived while the
+    // processor was measuring this block.
+    if (epoch != fetch_epoch) continue;
+#endif
     if (muted) {
       used = 0;
       continue;
@@ -536,10 +601,18 @@ void processing_task(void *) {
         speech_at = now();
       }
 #if PIKOO_CAMERA_COMPANION
-      // Pair the AFE decision with the energy of that same echo-cancelled
-      // frame, not a later raw capture that may still contain the cue.
-      opening.speech(call_generation.load(),now(),samples,
-                     r->vad_state == VAD_SPEECH && level > .002f);
+      const auto call = call_generation.load();
+      bool near_end = r->vad_state == VAD_SPEECH && level > .002f;
+#if PIKOO_LIVE_VIDEO
+      if (rtc_enabled && samples <= std::size(adjusted)) {
+        near_end = uplink.apply(epoch, processed, adjusted, samples,
+                                 r->vad_state == VAD_SPEECH, board::reference_level()*32768,
+                                 hello_clock.recent(call, now()));
+        processed = adjusted;
+      }
+#endif
+      if (epoch != stream_epoch || !uploading || muted) continue;
+      opening.speech(call, now(), samples, near_end);
 #endif
       if (packet_epoch != epoch) {
         used = 0;

@@ -29,6 +29,18 @@ static std::atomic<bool> collecting{false};
 static std::atomic<float> mic_level{0}, ref_level{0}, out_level{0};
 static std::atomic<float> mic_max{0}, ref_max{0};
 static std::atomic<uint32_t> read_errors{0}, write_errors{0};
+#if PIKOO_LIVE_VIDEO
+// A full DMA queue evicts an older descriptor even when the next
+// i2s_channel_read succeeds. Keep the ISR free of logging and PSRAM.
+static DRAM_ATTR portMUX_TYPE overrun_lock=portMUX_INITIALIZER_UNLOCKED;
+static DRAM_ATTR uint32_t rx_overruns=0;
+static bool IRAM_ATTR on_rx_overflow(i2s_chan_handle_t, i2s_event_data_t *, void *) {
+  portENTER_CRITICAL_ISR(&overrun_lock);
+  ++rx_overruns;
+  portEXIT_CRITICAL_ISR(&overrun_lock);
+  return false;
+}
+#endif
 static std::atomic<int64_t> last_write{0};
 static std::atomic<bool> amp_on{false};
 static uint32_t primed = UINT32_MAX;
@@ -37,6 +49,10 @@ static std::recursive_mutex tx_mutex;
 static std::atomic<bool> tx_on{false};
 static std::atomic<uint32_t> resume_failures{0};
 static bool adc_on = false, rx_on = false, dac_on = false;
+static bool adc_ready = false; // RX mutex. Independent of the I2S RX gate.
+#if PIKOO_LIVE_VIDEO
+static bool first_rx = false;
+#endif
 bool audio_powered() { return tx_on; }
 uint32_t resume_errors() { return resume_failures; }
 static std::atomic<int> volume{DefaultSpeakerGain}, volume_reg{-1};
@@ -54,7 +70,13 @@ esp_err_t audio_init(bool idle_capture) {
                       "audio initialization");
   i2s_chan_config_t ch = I2S_CHANNEL_DEFAULT_CONFIG(
       static_cast<i2s_port_t>(AudioPcm.port), I2S_ROLE_MASTER);
+#if PIKOO_LIVE_VIDEO
+  // The queue holds one descriptor less than the ring. Four completed
+  // 10 ms buffers cover a whole 32 ms AFE block when video delays RX.
+  ch.dma_desc_num = 5;
+#else
   ch.dma_desc_num = 4;
+#endif
   ch.dma_frame_num = 160;
   ch.auto_clear = true;
   ESP_RETURN_ON_ERROR(i2s_new_channel(&ch, &tx, &rx), "audio",
@@ -74,6 +96,12 @@ esp_err_t audio_init(bool idle_capture) {
                       "audio initialization");
   ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &cfg), "audio",
                       "audio initialization");
+#if PIKOO_LIVE_VIDEO
+  i2s_event_callbacks_t events{};
+  events.on_recv_q_ovf = on_rx_overflow;
+  ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(rx, &events, nullptr),
+                      "audio", "RX queue monitoring");
+#endif
   ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), "audio", "audio initialization");
   tx_on = true;
   audio_codec_i2c_cfg_t cc{};
@@ -137,6 +165,19 @@ static bool clock_on() {
   if (!tx_on) ++resume_failures;
   return tx_on;
 }
+// RX and TX locks held. Do not reapply the ES7210 gains at the end of
+// the connected cue: this would create another analogue startup transient.
+static bool ensure_adc() {
+  if (!clock_on()) return false;
+  if (!adc_on) adc_on = adc->enable(adc, true) == ESP_OK;
+  if (adc_on && !adc_ready) adc_ready = capture_gain() == ESP_OK;
+  return adc_ready;
+}
+bool prepare_capture() {
+  std::lock_guard<std::mutex> input(rx_mutex);
+  std::lock_guard<std::recursive_mutex> output(tx_mutex);
+  return adc && rx && !collecting && !rx_on && ensure_adc();
+}
 bool audio_sleep() {
   std::lock_guard<std::mutex> input(rx_mutex);
   std::lock_guard<std::recursive_mutex> output(tx_mutex);
@@ -145,6 +186,7 @@ bool audio_sleep() {
   if (amplifier(false) != ESP_OK) return false;
   amp_on = false;
   primed = UINT32_MAX;
+  adc_ready = false;
   if (rx_on && i2s_channel_disable(rx) == ESP_OK) rx_on = false;
   if (adc_on && adc->enable(adc, false) == ESP_OK) adc_on = false;
   if (dac_on && dac->enable(dac, false) == ESP_OK) dac_on = false;
@@ -158,19 +200,21 @@ bool capture_enabled(bool enabled) {
   if (enabled && collecting) return true;
   if (enabled) {
     std::lock_guard<std::recursive_mutex> output(tx_mutex);
-    if (!clock_on()) return false;
-  }
-  if (enabled && !adc_on) adc_on = adc->enable(adc, true) == ESP_OK;
-  if (enabled && adc_on && capture_gain() == ESP_OK) {
-    if (!rx_on) rx_on = i2s_channel_enable(rx) == ESP_OK;
-    if (rx_on) {
-      collecting = true;
-      return true;
+    if (ensure_adc()) {
+      if (!rx_on) rx_on = i2s_channel_enable(rx) == ESP_OK;
+      if (rx_on) {
+#if PIKOO_LIVE_VIDEO
+        first_rx = true;
+#endif
+        collecting = true;
+        return true;
+      }
     }
   }
   // Close the software gate first. Retry failed hardware teardown
   // on the next transition, even when collecting is already false.
   collecting = false;
+  adc_ready = false;
   if (rx_on && i2s_channel_disable(rx) == ESP_OK) rx_on = false;
   if (adc_on && adc->enable(adc, false) == ESP_OK) adc_on = false;
   mic_level = ref_level = 0;
@@ -199,6 +243,10 @@ bool capture(int16_t *mr, size_t frames) {
     ++read_errors;
     return false;
   }
+#if PIKOO_LIVE_VIDEO
+  if (first_rx && frames>=2) raw[0] = pikoo::es7210_first_word(raw[0],raw[2]);
+  first_rx = false;
+#endif
   float m = 0, r = 0;
   for (size_t i = 0; i < frames; i++) {
     pikoo::es7210_mr(raw[2 * i], mr[2 * i], mr[2 * i + 1]);
@@ -333,6 +381,16 @@ float speaker_level() {
 }
 #endif
 uint32_t capture_errors() { return read_errors; }
+uint32_t capture_overruns() {
+#if PIKOO_LIVE_VIDEO
+  portENTER_CRITICAL(&overrun_lock);
+  const auto count=rx_overruns;
+  portEXIT_CRITICAL(&overrun_lock);
+  return count;
+#else
+  return 0;
+#endif
+}
 uint32_t playback_errors() { return write_errors; }
 esp_err_t apply_speaker_gain(int db) {
   std::lock_guard<std::recursive_mutex> output(tx_mutex);

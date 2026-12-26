@@ -86,6 +86,11 @@ int main() {
   assert(mapped_mic==-32767&&mapped_ref==32767);
   es7210_mr(int32_t(0x7fff8000u),mapped_mic,mapped_ref);
   assert(mapped_mic==32767&&mapped_ref==-32768);
+  const int32_t edge=int32_t(0xbfffbfffu);
+  assert(es7210_first_word(edge,0x00050001)==0x00050001);
+  assert(es7210_first_word(0x63500000,0)==0x63500000);
+  assert(es7210_first_word(edge,0x60005000)==edge);
+  assert(es7210_first_word(0x00070007,0)==0x00070007);
   assert(dac_slot(-32768)==INT32_MIN&&dac_slot(32767)==int32_t(0x7fff0000));
   // Start with 120 ms of speech queued, but do not wait forever for a short
   // answer or a stalled upstream. Cancellation must discard a waiting start.
