@@ -53,11 +53,18 @@ int main() {
     pool.open(true,allocate);
     auto b=frame(pool,711);
     camera.publish(7,&b);
-    for(unsigned reason=0;reason<10;++reason) {
+    for(unsigned reason=0;reason<13;++reason) {
       camera.down(reason==6 ? 1711 : 750,9,7,reason==7 ? 0 : 42,{},0);
       if(reason==0) camera.publish(7,nullptr);
       if(reason==4) camera.cancel();
       if(reason==9) camera.publish(0,nullptr);
+      if(reason>=10) {
+        auto invalid=b;
+        if(reason==10) invalid.bytes=0;
+        if(reason==11) invalid.wire_order=false;
+        if(reason==12) invalid.jpeg_width=123;
+        camera.publish(7,&invalid);
+      }
       camera.publish(7,&b);
       assert(!camera.release(reason==1?11:9,reason==2?8:7,reason==3?43:42,
                  reason==5 ? 1000 : reason==8 ? 20 : 120).serial);

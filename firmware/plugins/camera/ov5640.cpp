@@ -508,7 +508,7 @@ void preview(bool enabled) {
   {
     std::lock_guard<std::mutex> lock(frames);
     if (preview_requested.exchange(enabled) == enabled) return;
-    // A frame decoded across a K2 close/reopen belongs to the previous lens.
+    // A frame decoded across a lens close/reopen belongs to the previous lens.
     ++preview_generation;
     viewer = enabled ? xTaskGetCurrentTaskHandle() : nullptr;
     if (!enabled) preview_image.reset();

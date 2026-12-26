@@ -27,6 +27,8 @@ wake_inferences wake_hits wake_errors muted uploading task_failures
 CAMERA_COUNTERS = set("""
 camera_preview camera_preview_frames camera_display_frames camera_first_frame_ms
 camera_preview_drops camera_preview_resets shelf_open
+snapshot_pending snapshot_queued snapshot_saved snapshot_failed snapshot_uncertain photo_links_saved
+preview_width preview_height display_gap_max_us
 camera_preview_latency_ms camera_decode_us camera_preview_fps
 rtc rtc_mic rtc_silence rtc_optional_errors rtc_permitted rtc_sharing rtc_tx rtc_rx rtc_rx_full rtc_rx_pending rtc_rx_peak
 rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_drop rtc_encode_us rtc_started rtc_closed
@@ -39,8 +41,8 @@ audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_ret
 screen_dim screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
 """.split())
 CAMERA_STATES = {"photo_stage": {"idle", "preview"},
-                 "profile": {"pikoo-k1-live-v2", "pikoo-k1-voice-v2"}}
-CAMERA_MODES = ("camera-chat",)
+                 "profile": {"pikoo-k1-live-v2", "pikoo-k1-voice-v2", "pikoo-k1-qvga-v2", "pikoo-k3-live-v1"}}
+CAMERA_MODES = ("camera-chat", "camera-reference", "camera-moments", "camera-qvga")
 
 
 def extract(line, setup):
@@ -120,21 +122,37 @@ def camera_audit(first, rows, mode):
               "rtc_started", "rtc_closed", "rtc_rx_full")
     stable += tuple(k for k in ("rtc_video_errors", "rx_overruns", "mic_starvations")
                     if k in first)
+    reference = mode == "camera-reference"
+    saving = mode in ("camera-moments", "camera-qvga")
+    profile, key = ("pikoo-k3-live-v1", "K3") if reference else ("pikoo-k1-live-v2", "K1")
+    if mode == "camera-qvga":
+        profile = "pikoo-k1-qvga-v2"
     counts = ("elapsed_ms", "uptime_ms", "camera_display_frames", "rtc_frames", "uploaded_samples")
+    extra = ()
+    if saving:
+        stable += ("snapshot_failed", "snapshot_uncertain")
+        extra = ("snapshot_queued", "snapshot_saved", "snapshot_pending", "display_gap_max_us")
+        size = (320, 240) if mode == "camera-qvga" else (224, 168)
     previous, rates, problems = first, [], set()
     last_remote = first.get("uptime_ms")
     for index, row in enumerate(chain((first,), rows)):
-        if not all(type(row.get(k)) is int and row[k] >= 0 for k in (*stable, *counts)):
+        if not all(type(row.get(k)) is int and row[k] >= 0 for k in (*stable, *counts, *extra)):
             return dict(passed=False, errors=["incomplete_camera_evidence"])
         if not all(row[k] == first[k] for k in stable):
             problems.add("restart_or_media_error")
         if (not row["session_id"] or not row["boot_id"] or row["setup"] != "both" or
-                row["wake_source"] != "K1" or row["interaction"] != "chat" or row["task_failures"] or
-                row["microphone_mode"] != "live" or row.get("profile") != "pikoo-k1-live-v2" or
+                row["wake_source"] != key or row["interaction"] != "chat" or row["task_failures"] or
+                row["microphone_mode"] != "live" or row.get("profile") != profile or
                 row["muted"] or row["wake_test"] or not all(row.get(k) is True for k in
                 ("display_present", "display_visible", "live_open", "uploading", "session_progress",
                  "camera_preview", "rtc", "rtc_permitted", "rtc_sharing"))):
             problems.add("missing_live_video")
+        if saving:
+            if (row.get("preview_width"),row.get("preview_height")) != size:
+                problems.add("preview_size_changed")
+            if (row["snapshot_saved"] > row["snapshot_queued"] or
+                    any(row[k] < previous[k] for k in ("snapshot_saved","snapshot_queued"))):
+                problems.add("invalid_snapshot_counts")
         if index:
             elapsed, up, frames, remote, voice = [row[k] - previous[k] for k in counts]
             if not 0 < elapsed <= 10000 or not 0 < up <= 10000:
@@ -153,14 +171,22 @@ def camera_audit(first, rows, mode):
                 problems.add("remote_video_stalled")
         previous = row
     duration = min(previous[k] - first[k] for k in counts[:2])
-    if duration < 60000:
+    if duration < (60000 if mode == "camera-chat" else 120000):
         problems.add("short_call")
+    moments = {}
+    if saving:
+        saved = previous["snapshot_saved"] - first["snapshot_saved"]
+        if (saved < 2 or saved != previous["snapshot_queued"] - first["snapshot_queued"] or
+                first["snapshot_pending"] or previous["snapshot_pending"]):
+            problems.add("unconfirmed_snapshots")
+        moments.update(saved=saved, preview_size=list(size),
+                       max_display_gap_us=previous["display_gap_max_us"])
     sent = previous["rtc_frames"] - first["rtc_frames"]
     if sent <= 0:
         problems.add("no_shared_frames")
     return dict(passed=not problems, errors=sorted(problems), samples=len(rates)+1,
                 median_fps=median(rates) if rates else 0, shared_frames=sent,
-                max_audio_gap_ms=previous.get("rtc_max_gap_ms"))
+                max_audio_gap_ms=previous.get("rtc_max_gap_ms"), **moments)
 
 
 def audit(rows, mode):

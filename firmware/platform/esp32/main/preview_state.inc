@@ -8,7 +8,7 @@ struct PreviewState {
 std::mutex photo_mutex;
 PreviewState photo_display;
 std::atomic<bool> camera_active{false}, camera_worker{false}, camera_preview{false};
-std::atomic<uint32_t> preview_fps_x10{0};
+std::atomic<uint32_t> preview_fps_x10{0}, preview_width{0}, preview_height{0};
 std::atomic<uint64_t> preview_frame_at{0};
 uint64_t preview_opened_at = 0;
 std::atomic<uint32_t> preview_first_ms{0};

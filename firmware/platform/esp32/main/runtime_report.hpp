@@ -136,12 +136,22 @@ bool runtime_report(const char *cmd) {
     put("frame_wait_us",pikoo::camera::preview_wait_us());
     put("preview_frames",pikoo::camera::preview_frames());
     put("display_frames",preview_displayed);
+    put("preview_width",preview_width);
+    put("preview_height",preview_height);
+    put("display_gap_samples",preview_gap_us.calls);
+    put("display_gap_p95_us",preview_gap_us.percentile(95));
+    put("display_gap_max_us",preview_gap_us.peak);
 #if PIKOO_MOMENTS
     put("snapshot_frame",snapshot_stats.frame);
     put("snapshot_pending",snapshots.pending());
     put("snapshot_queued",snapshot_stats.queued);
     put("snapshot_saved",snapshot_stats.saved);
     put("snapshot_failed",snapshot_stats.failed);
+    put("snapshot_uncertain",snapshot_stats.uncertain);
+    put("snapshot_reverified",snapshot_stats.verified);
+    put("photo_links_saved",snapshot_stats.linked);
+    put("photo_links_skipped",snapshot_stats.unlinked);
+    put("photo_links_waiting",snapshot_stats.waiting);
     put("snapshot_ms",snapshot_stats.latency);
     put("snapshot_write_ms",snapshot_stats.write_ms);
     cJSON_AddStringToObject(o.get(),"snapshot_error",snapshot_stats.error.load());

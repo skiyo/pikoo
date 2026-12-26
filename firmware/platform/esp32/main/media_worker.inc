@@ -116,6 +116,9 @@ void update_sd(void *) {
   uint32_t last = UINT32_MAX;
   uint64_t owner = 0;
   bool failed = false;
+#if PIKOO_MOMENTS
+  pikoo::PhotoCheck uncertain;
+#endif
   auto present = [&] {
     if (failed || !board::sd_present()) failed = true;
     return !failed;
@@ -165,6 +168,9 @@ void update_sd(void *) {
       continue;
     }
     PowerManager::Lease lease(power, PowerManager::Sd);
+#if PIKOO_MOMENTS
+    if (!files_allowed) uncertain.clear();
+#endif
     if (last != request) {
       sd_ready = files_ready = false;
       files.reset();
@@ -194,6 +200,17 @@ void update_sd(void *) {
               sd_enabled && last == sd_request.load()) {
             files = std::make_unique<pikoo::FileService>("/sdcard/PIKOO", key, available);
             files_ready = files->begin();
+#if PIKOO_MOMENTS
+            if (files_ready && files_allowed) {
+              const auto verified=uncertain.check(board::sd_card_hint(),*files);
+              if (verified==pikoo::PhotoCheck::Verified && available()) {
+                ++snapshot_stats.verified;
+                history.note(now(),"snapshot_verified");
+              } else if (verified==pikoo::PhotoCheck::Missing) {
+                history.note(now(),"snapshot_unverified");
+              }
+            }
+#endif
             metadata_names = files->names();
             last_file_error = files->error();
           } else {
@@ -229,13 +246,6 @@ void update_sd(void *) {
           const auto *data = reinterpret_cast<const char *>(capture.jpeg.get());
           job.ok = files->save(job.file, std::string_view(data, capture.bytes));
           job.failure = job.ok ? "none" : files->error();
-          // No repeat write on ambiguous publication. Revalidate only
-          // while the exact same authorized mount is still trustworthy.
-          if (!job.ok && !strcmp(job.failure, "commit_unknown") && !failed &&
-              current_card() == job.generation && available()) {
-            std::string verified;
-            job.ok = files->read(job.file, verified);
-          }
         }
         job.write_ms = uint32_t(now() - start);
         break;
@@ -302,6 +312,14 @@ void update_sd(void *) {
       job.ok =
           job.ok && job.generation == current_card() && present();
       if (!job.ok) present();
+#if PIKOO_MOMENTS
+      if (job.kind==MediaJob::Photo && !job.ok && job.file.id &&
+          (!strcmp(job.failure,"commit_unknown") || !strcmp(job.failure,"none"))) {
+        job.failure="commit_unknown";
+        ++snapshot_stats.uncertain;
+        if (files_allowed) uncertain.remember(board::sd_card_hint(),job.file);
+      }
+#endif
       if (failed) {
         // Invalidate pending confirmations immediately, including a
         // transient failure during a write. Do not finish on another card.

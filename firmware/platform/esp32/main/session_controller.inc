@@ -53,6 +53,32 @@ static void wait_session() {
   }
   pikoo::runtime::maintenance_allowed = !work && !wakes.pending() &&
       !family.busy() && !family.photo_pending();
+#if PIKOO_MOMENTS
+  if (pikoo::runtime::maintenance_allowed && snapshot_stats.waiting &&
+      (!pikoo::runtime::drafts ||
+        (pikoo::runtime::drain_failure && !pikoo::runtime::drain_at))) {
+    photo_links.tick(family, [](unsigned card) {
+      return !pikoo::runtime::drafts && files_allowed && current_card()==card;
+    }, [](const auto &r,bool ok) {
+      if (ok) ++snapshot_stats.linked;
+      else ++snapshot_stats.unlinked;
+      snapshot_stats.waiting=photo_links.count();
+      history.note(now(),ok ? "photo_linked" : "link_skipped",r.token);
+#if PIKOO_LIBRARY
+      if (ok && current_card()==r.card && library.card==r.card) {
+        if (library.page==Page::Grid) request_item(MediaJob::Album);
+        else if (library.selected.seal==r.photo.file_seal &&
+                 (library.page==Page::Picture || library.page==Page::Choice ||
+                  library.page==Page::Verify)) {
+          library.deletion=0;
+          picture_page();
+        }
+      }
+#endif
+    });
+    pikoo::runtime::maintenance_allowed = !family.busy();
+  }
+#endif
   const uint64_t drain_due = pikoo::runtime::maintenance_allowed ?
       pikoo::compact_when_idle() : 0;
   if (work) {

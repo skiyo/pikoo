@@ -10,7 +10,7 @@ namespace pikoo::live_media {
 
 namespace duplex {
 
-// The K3 full-duplex AFE returns the signal of the preceding 512-sample
+// The round-board full-duplex AFE returns the signal of the preceding 512-sample
 // feed. The capture task may already have fed several more blocks by then.
 // Carry only timing and reference metadata. A missing or stale entry falls
 // back to the normal echo path, without waiting for the other core.

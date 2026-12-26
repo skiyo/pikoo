@@ -13,6 +13,7 @@ void report_extensions() {
                         session_started && !health.session.late(now(), 5000));
 #if PIKOO_CAMERA_COMPANION
   cJSON_AddStringToObject(status.get(), "profile",
+      PIKOO_PREVIEW_QVGA ? "pikoo-k1-qvga-v2" :
       PIKOO_LIVE_VIDEO ? "pikoo-k1-live-v2" : "pikoo-k1-voice-v2");
   cJSON_AddBoolToObject(status.get(), "auto_sleep", power.enabled());
   cJSON_AddNumberToObject(status.get(), "power_blockers", power.reasons());
@@ -101,9 +102,15 @@ void report_extensions() {
   cJSON_AddStringToObject(status.get(), "photo_stage", camera_active ? "preview" : "idle");
   cJSON_AddNumberToObject(status.get(), "camera_preview_frames", pikoo::camera::preview_frames());
   cJSON_AddNumberToObject(status.get(), "camera_display_frames", preview_displayed);
+  cJSON_AddNumberToObject(status.get(), "preview_width", preview_width);
+  cJSON_AddNumberToObject(status.get(), "preview_height", preview_height);
+  cJSON_AddNumberToObject(status.get(), "display_gap_max_us", preview_gap_us.peak);
 #if PIKOO_MOMENTS
   cJSON_AddNumberToObject(status.get(), "snapshot_pending", snapshots.pending());
+  cJSON_AddNumberToObject(status.get(), "snapshot_queued", snapshot_stats.queued);
   cJSON_AddNumberToObject(status.get(), "snapshot_saved", snapshot_stats.saved);
+  cJSON_AddNumberToObject(status.get(), "snapshot_uncertain", snapshot_stats.uncertain);
+  cJSON_AddNumberToObject(status.get(), "photo_links_saved", snapshot_stats.linked);
   cJSON_AddNumberToObject(status.get(), "snapshot_failed", snapshot_stats.failed);
 #endif
   cJSON_AddNumberToObject(status.get(), "camera_first_frame_ms", preview_first_ms);

@@ -282,11 +282,9 @@ void picture_page() {
     *e = v.photo(file.seal,file.id);
     return std::string{};
   }, [e](auto &err) {
-    if (!err.empty()) {
-      show_page(Page::Notice,"记忆暂不可用","x");
-      return;
-    }
-    library.selected_memory = std::move(*e);
+    // A memory fault cannot hide a verified original.
+    if (err.empty()) library.selected_memory = std::move(*e);
+    else library.selected_memory = {};
     library.policy = family.photo_policy();
     show_page(Page::Picture, "", "m d", library.full);
   },false,[serial=library.serial,card=library.card,file]{
@@ -302,10 +300,17 @@ void erase_report(const pikoo::FileEntry &file, char action,
   const bool remove_file = action != 'f';
   const bool forget = action != 'd';
   if (visible && family.asynchronous()) show_page(Page::Loading,"","x");
-  family.submit([file,id,revision,forget,file_ok](auto &v){
+  auto detached=std::make_shared<bool>(false);
+  family.submit([file,id,revision,forget,file_ok,detached](auto &v){
     auto remembered=v.photo(file.seal,file.id);
     bool ok=remembered.id==id && (id.empty() || remembered.revision==revision);
-    if (ok && !id.empty() && (forget || file_ok)) {
+    // A link may commit between showing a page and receiving the SD
+    // result. Removing the exact original can only detach that one link.
+    if (!remembered.id.empty() && remembered.photo_uid.empty() &&
+        (file_ok || (forget && ok))) {
+      ok=v.unlink_photo(remembered.id,remembered.revision,file.seal,file.id);
+      *detached=ok;
+    } else if (ok && !id.empty() && (forget || file_ok)) {
       if (forget) ok=v.erase_episode(id,revision);
       else {
         remembered.file_id=0;
@@ -314,7 +319,7 @@ void erase_report(const pikoo::FileEntry &file, char action,
       }
     } else if (forget) ok=false;
     return ok ? std::string{} : std::string("not_deleted");
-  }, [visible,remove_file,file_ok,forget,serial=library.serial](auto &err){
+  }, [visible,remove_file,file_ok,forget,detached,serial=library.serial](auto &err){
   if (!visible || serial!=library.serial) return;
   bool memory_ok=err.empty();
   library.full.reset();
@@ -322,6 +327,7 @@ void erase_report(const pikoo::FileEntry &file, char action,
   std::string message =
       remove_file ? (file_ok ? "原图已删除" : "原图删除失败") : "原图保留";
   message += !memory_ok ? "\n记忆操作失败"
+             : *detached ? "\n关联已解除，经历保留"
              : forget   ? "\n记忆已删除"
                         : "\n记忆保留";
   show_page(Page::Notice, message, "m");
@@ -335,6 +341,9 @@ void library_result(MediaJob &job) {
                        library.card == job.generation;
 #if PIKOO_HAS_CAMERA
   if (job.kind == MediaJob::Delete && job.removal) {
+#if PIKOO_MOMENTS
+    if (job.ok) photo_links.cancel(job.file.seal);
+#endif
     erase_report(job.file, job.removal, job.episode, job.revision, job.ok,
                  visible);
     return;
@@ -537,7 +546,8 @@ void library_tick(uint64_t at) {
       if (c == 'd') {
         library.deletion = 0;
         show_page(Page::Choice, "",
-                  library.selected_memory.id.empty() ? "d  x" : "dfzx",
+                  library.selected_memory.id.empty() ? "d  x" :
+                  library.selected_memory.photo_uid.empty() ? "df x" : "dfzx",
                   library.full);
       } else if (c == '<' || c == '>') {
         int next = int(library.index + library.slot) + (c == '>' ? 1 : -1);
@@ -557,7 +567,8 @@ void library_tick(uint64_t at) {
       if (c == 'x')
         picture_page();
       else if (library.page == Page::Choice &&
-               (c == 'd' || c == 'f' || c == 'z')) {
+               (c == 'd' || (c == 'f' && !library.selected_memory.id.empty()) ||
+                (c == 'z' && !library.selected_memory.photo_uid.empty()))) {
         library.deletion = c;
         show_page(Page::Verify, "", "x", library.full);
       } else if (library.page == Page::Verify && c == 'k' &&
@@ -651,7 +662,8 @@ void media_tick() {
       job.ok = false;
 #if PIKOO_MOMENTS
     if (job.kind == MediaJob::Photo) {
-      if (job.token != job.capture.serial || !snapshots.complete(job.capture.serial)) continue;
+      if (!job.token || job.token != job.capture.serial ||
+          snapshots.pending() != job.capture.serial) continue;
       const auto at = now();
       snapshot_stats.latency = uint32_t(at - job.capture.down);
       snapshot_stats.write_ms = job.write_ms;
@@ -660,8 +672,23 @@ void media_tick() {
       else ++snapshot_stats.failed;
       using board::lcd147::Mark;
       snapshot_stats.show(job.capture.lens, job.ok ? Mark::Good : Mark::Failed, at,
-                          job.ok ? "none" : job.generation != current_card() ? "card" : job.failure);
+                          job.ok ? "none" : !strcmp(job.failure,"commit_unknown") ?
+                          job.failure : job.generation != current_card() ? "card" : job.failure);
+      snapshots.complete(job.capture.serial);
       history.note(at, job.ok ? "snapshot_saved" : "snapshot_failed", job.capture.serial);
+      if (job.ok && job.capture.target) {
+        auto &target=*job.capture.target;
+        // The signed sidecar covers the file number, time and JPEG digest.
+        // Derive a stable opaque local handle. Always match the full seal.
+        pikoo::EpisodePhoto link{job.file.seal.substr(0,32), target.id, job.file.seal,
+                                 job.file.id, job.capture.captured};
+        if (!family_ready || !photo_links.enqueue({std::move(link),target,
+                                                 job.generation,job.capture.serial})) {
+          ++snapshot_stats.unlinked;
+          history.note(at,"link_skipped",job.capture.serial);
+        }
+        snapshot_stats.waiting = photo_links.count();
+      }
       signal_display();
 #if PIKOO_LIBRARY
       if (job.ok && library.card == job.generation && library.page == Page::Grid)

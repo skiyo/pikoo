@@ -26,6 +26,29 @@ static void shared_preview(int rotation) {
   changed.ui.talking = false;
   assert(!(changed == first) && !preview_header_only(first, changed));
   changed = first;
+  for (auto status : {Mark::Busy,Mark::Good,Mark::Failed}) {
+    auto marked=first;
+    marked.ui.stored=status;
+    marked.ui.connected=true;
+    const auto size=panel(rotation);
+    assert(preview_badge_only(first,marked)==landscape(size));
+    if (landscape(size)) {
+      const auto r=SnapshotBadge;
+      const auto rect=viewport(size);
+      int modified=0;
+      for (int y=0;y<size.height;++y) for (int x=0;x<size.width;++x) {
+        auto after=artwork({x,y},size,marked,image,rect,false);
+        if (x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height)
+          assert(after==controls({x,y},size,marked));
+        if (after==artwork({x,y},size,first,image,rect,false)) continue;
+        assert(x>=r.x && x<r.x+r.width && y>=r.y && y<r.y+r.height);
+        ++modified;
+      }
+      assert(modified>32);
+    }
+    marked.microphone=true;
+    assert(!preview_badge_only(first,marked));
+  }
   changed.screen = Screen::Answer;
   wave.update(changed, .9f, 120000);
   assert(changed.phase != 0);

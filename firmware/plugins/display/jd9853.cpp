@@ -354,7 +354,12 @@ bool draw(const Scene &scene) {
   const bool qvga = qvga_preview(view, scene.frame, scene.frame_id);
   const bool same_preview = qvga && previous_qvga && previous.has_value();
   const bool header_dirty = same_preview && preview_header_only(*previous, view);
-  const bool image_only = same_preview && (header_dirty || view == *previous);
+#if PIKOO_LIVE_VIDEO
+  const bool badge_dirty = same_preview && preview_badge_only(*previous, view);
+#else
+  constexpr bool badge_dirty = false;
+#endif
+  const bool image_only = same_preview && (header_dirty || badge_dirty || view == *previous);
   if ((!scene.frame || scene.frame_id) && scene.frame_id == previous_frame &&
       previous && view == *previous)
     return present_frame();
@@ -407,6 +412,24 @@ bool draw(const Scene &scene) {
         return false;
     }
   }
+#if PIKOO_LIVE_VIDEO
+  if (badge_dirty) {
+    constexpr auto r=SnapshotBadge;
+    constexpr int lines=strip_bytes/(r.width*sizeof(uint16_t));
+    static_assert(lines>0);
+    for (int top=0;top<r.height;top+=lines) {
+      const int n=std::min(lines,r.height-top);
+      const auto slice=esp_timer_get_time();
+      for (int j=0;j<n;++j)
+        for (int x=0;x<r.width;++x)
+          strip[j*r.width+x]=__builtin_bswap16(controls({r.x+x,r.y+top+j},size,view));
+      rendering+=esp_timer_get_time()-slice;
+      if (!send_pixels(size,{r.x,r.y+top,r.width,n},scene)) return false;
+    }
+  }
+#endif
+  // The frame behind a status-only update has already passed its DMA fence.
+  if (image_only && previous_frame==scene.frame_id) region.height=0;
   const int end = region.y + region.height;
   const int batch = image_only ? int(strip_bytes / (region.width * sizeof(uint16_t))) : rows;
   for (int y = region.y; y < end; y += batch) {

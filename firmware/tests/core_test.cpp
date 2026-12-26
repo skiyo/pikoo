@@ -15,6 +15,7 @@ int main() {
     assert(!w.p99());
     for (unsigned i=1;i<=256;++i) w.record(i);
     assert(w.p99()==255 && w.peak==256);
+    assert(w.percentile(95)==250 && w.percentile(50)==192);
     using namespace pikoo::runtime;
     assert(audio_gap(45000,false,false,false,true)==AudioGap::None);
     assert(audio_gap(908642,true,true,false,true)==AudioGap::Refill);

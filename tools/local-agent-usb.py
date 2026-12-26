@@ -123,6 +123,20 @@ def decode_backup(data, legacy=False):
     return old
 
 
+def backup_v3(data):
+    """Native v3 and v4 use identical metadata and parent rows."""
+    raw = decode_backup(data)
+    rows = raw.splitlines()
+    if not isinstance(json.loads(rows[1]), dict):
+        raise SystemExit("Invalid native memory metadata")
+    for line in rows[2:]:
+        row = json.loads(line)
+        if not isinstance(row, dict) or "episode_id" in row or not row.get("id"):
+            raise SystemExit("Photo links cannot be downgraded. Keep the native backup.")
+    payload = b"PIKOO3\n" + raw.split(b"\n", 1)[1]
+    return b"PIKOO3-SHA256 " + hashlib.sha256(payload).hexdigest().encode() + b"\n" + payload
+
+
 def download(port, legacy):
     # agent export exists on both firmware generations. A v2 device returns
     # a single snapshot and a v3/v4 device only sends an envelope at first.
@@ -171,8 +185,12 @@ def main():
     parser.add_argument("file", type=Path, nargs="?")
     parser.add_argument("--config",type=Path,help="Private versioned configuration for provision")
     parser.add_argument("--agent-file",type=Path,help="Private AGENT.md for provision")
-    parser.add_argument("--legacy",action="store_true",help="Export explicit records and lists for older v2 firmware")
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument("--v3",action="store_true",help="Native v3 backup, only if no photo links exist")
+    formats.add_argument("--legacy",action="store_true",help="Export explicit records and lists for older v2 firmware")
     args = parser.parse_args()
+    if args.v3 and args.operation != "export":
+        parser.error("--v3 requires export")
     if args.legacy and args.operation != "export":
         parser.error("--legacy requires export")
     if args.agent_file and args.operation != "provision":
@@ -226,6 +244,8 @@ def main():
             return
         if args.operation == "export":
             data = download(device, args.legacy)
+            if args.v3:
+                data = backup_v3(data)
             fd = os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd,"wb") as output:
                 output.write(data)

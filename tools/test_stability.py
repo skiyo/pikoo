@@ -28,6 +28,32 @@ class Stability(unittest.TestCase):
         self.assertIsNone(extract(b"PIKOO_AGENT_SNAPSHOT private", "both"))
         self.assertIsNone(extract(PREFIX + b"{", "both"))
 
+    def test_reference_and_manual_moments_require_distinct_call_evidence(self):
+        rows = [chat(session_id=1, profile="pikoo-k1-live-v2", rtc=True, rtc_permitted=True,
+                     rtc_sharing=True,rtc_frames=t,rtc_rx_full=0,rtc_started=1,rtc_closed=0,
+                     display_visible=True,camera_preview=True,camera_display_frames=t*15,
+                     uptime_ms=t*1000,elapsed_ms=t*1000,audio_queue_errors=0,playback_gaps=0,
+                     uploaded_samples=t*16000,preview_width=224,preview_height=168,
+                     snapshot_pending=0,snapshot_queued=t//20,snapshot_saved=t//20,
+                     snapshot_uncertain=0,snapshot_failed=0,display_gap_max_us=80000)
+                for t in range(0,121,2)]
+        good = audit(rows,"camera-moments")
+        self.assertTrue(good["passed"],good)
+        self.assertEqual(good["saved"],6)
+        self.assertFalse(audit(rows,"camera-qvga")["passed"])
+        fallback=[dict(r,preview_width=320,preview_height=240) for r in rows]
+        self.assertFalse(audit(fallback,"camera-qvga")["passed"])
+        self.assertTrue(audit([dict(r,profile="pikoo-k1-qvga-v2")
+                               for r in fallback],"camera-qvga")["passed"])
+        ref=[dict(r,profile="pikoo-k3-live-v1",wake_source="K3") for r in rows]
+        self.assertTrue(audit(ref,"camera-reference")["passed"])
+        self.assertFalse(audit(ref,"camera-chat")["passed"])
+        self.assertFalse(audit(rows[:-1],"camera-moments")["passed"])
+        for change in ({"snapshot_pending":1},{"snapshot_saved":0},{"snapshot_queued":7},
+                       {"snapshot_failed":1},{"snapshot_uncertain":1},{"preview_width":320}):
+            bad = rows[:-1] + [dict(rows[-1],**change)]
+            self.assertFalse(audit(bad,"camera-moments")["passed"],change)
+
     def test_camera_evidence_and_privacy(self):
         raw = standby(photo_stage="preview", rtc_frames=10, rtc_tx="private", observation="private")
         entry = extract(PREFIX + json.dumps(raw).encode(), "both")

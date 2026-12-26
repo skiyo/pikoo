@@ -16,6 +16,30 @@ def entry(label,offset,size,kind=1):
     return struct.pack('<HBBII16sI',0x50aa,kind,0,offset,size,label.encode(),0)
 
 class DeviceSafetyTests(unittest.TestCase):
+    def test_older_image_cannot_discard_links(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(device, "serial_response") as response:
+            image=Path(d)/"firmware.bin"
+            image.write_bytes(bytes(0x20000)+b"PIKOO3\n")
+            standby=["diag: board=test state=5 muted=1 upload=0"]
+            for count in (None, 3, 0):
+                state={"ok":True,"schema":4,"photo_links":count}
+                response.side_effect=[standby, ["PIKOO_AGENT_MEMORY "+json.dumps(state)]]
+                if count == 0:
+                    device.guard_older_image("test",image)
+                else:
+                    with self.assertRaisesRegex(ValueError,"direct downgrade"):
+                        device.guard_older_image("test",image)
+            response.side_effect=[["diag: board=test state=0 muted=0 upload=0"]]
+            with self.assertRaisesRegex(ValueError,"export the current"):
+                device.guard_older_image("test",image)
+            response.side_effect=[standby, []]
+            with self.assertRaisesRegex(ValueError,"Cannot check"):
+                device.guard_older_image("test",image)
+            response.reset_mock()
+            image.write_bytes(bytes(0x20000)+b"PIKOO4\nepisode_photos")
+            device.guard_older_image("test",image)
+            response.assert_not_called()
+
     def test_k1_image_binding(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -39,6 +63,22 @@ class DeviceSafetyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     device.verify_round_image(root,app,extensions)
                 p.write_bytes(original)
+
+    def test_qvga_does_not_masquerade_as_default(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            app,board,lock=(root/name for name in ("pikoo.bin","pikoo-board.json","pikoo-dependencies.lock"))
+            app.write_bytes(b'pic:pikoo-k1-qvga-v2\0')
+            board.write_text('{}')
+            lock.write_text('live')
+            extensions=['camera','display','audio','button','wifi']
+            digest=' '.join(hashlib.sha256(p.read_bytes()).hexdigest() for p in (app,board,lock))
+            identity=root/'pikoo.bin.identity'
+            identity.write_text('ON '+digest)
+            with self.assertRaises(ValueError):
+                device.verify_round_image(root,app,extensions)
+            identity.write_text('QVGA '+digest)
+            device.verify_round_image(root,app,extensions)
 
     def test_usb_receipts(self):
         lines = [tag+'{}' for tag in monitor_control.RECEIPTS]
@@ -131,6 +171,14 @@ class DeviceSafetyTests(unittest.TestCase):
         body4=linked.partition(b"\n")[2].replace(b"PIKOO3",b"PIKOO4")
         v4=b"PIKOO4-SHA256 "+hashlib.sha256(body4).hexdigest().encode()+b"\n"+body4
         self.assertEqual(usb.decode_backup(v4),body4)
+        self.assertEqual(usb.backup_v3(native),native)
+        unlinked = payload.replace(b"PIKOO3\n", b"PIKOO4\n", 1)
+        recent = b"PIKOO4-SHA256 "+hashlib.sha256(unlinked).hexdigest().encode()+b"\n"+unlinked
+        self.assertEqual(usb.backup_v3(recent),native)
+        with self.assertRaisesRegex(SystemExit,"cannot be downgraded"):
+            usb.backup_v3(v4)
+        with self.assertRaises(SystemExit):
+            usb.backup_v3(recent+b"\n")
         with self.assertRaisesRegex(SystemExit,"cannot be downgraded"):
             usb.decode_backup(v4,True)
         with self.assertRaises(SystemExit):

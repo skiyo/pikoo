@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_playback.hpp"
 #include "pikoo_photo_links.hpp"
-#include "plugins/button/include/pikoo_button.hpp"
+#include "plugins/button/include/pikoo_live_keys.hpp"
+#include "plugins/camera/live_snapshot.hpp"
 #include <chrono>
 #include <future>
 #include <thread>

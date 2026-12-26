@@ -23,10 +23,15 @@ class Snapshots {
  public:
   void publish(uint32_t lens, const Image *image) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!lens || !image || !image->wire_order || !image->at ||
-        !image->jpeg || image->bytes > PreviewJpegBytes ||
-        image->jpeg_width != image->width || image->jpeg_height != image->height) {
-      if (!lens || !image) ++generation_;
+    const bool invalid = !lens || !image || !image->wire_order || !image->at ||
+        (image->jpeg && (!image->bytes || image->bytes > PreviewJpegBytes ||
+         !((image->width==224 && image->height==168) ||
+           (image->width==320 && image->height==240)) ||
+         image->jpeg_width != image->width || image->jpeg_height != image->height));
+    if (invalid || !image->jpeg) {
+      // A slot miss makes this frame unsavable. It cannot invalidate a
+      // different, already frozen image, unlike a failed transfer.
+      if (invalid || (visible_.lens && visible_.lens != lens)) ++generation_;
       visible_ = {};
       return;
     }

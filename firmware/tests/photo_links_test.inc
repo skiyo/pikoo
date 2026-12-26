@@ -11,11 +11,85 @@ void sql(const S &path, const char *statement) {
 EpisodePhoto entry(const FileEntry &e,const PhotoTarget &target) {
   return {e.seal.substr(0,32),target.id,e.seal,e.id,e.created};
 }
+// A single-component neutral JPEG with a numbered COM marker. This is a
+// generated fixture, never a copy of a camera frame.
+S fixture(unsigned number, unsigned w, unsigned h) {
+  S s;
+  auto byte=[&](unsigned n){s.push_back(static_cast<char>(n));};
+  auto word=[&](unsigned n){byte(n>>8);byte(n & 255);};
+  word(0xffd8);
+  word(0xfffe);word(4);word(number);
+  word(0xffdb);word(67);byte(0);s.append(64,1);
+  word(0xffc0);word(11);byte(8);word(h);word(w);byte(1);byte(1);byte(0x11);byte(0);
+  for (unsigned type : {0u,16u}) {
+    word(0xffc4);word(20);byte(type);byte(1);s.append(16,0);
+  }
+  word(0xffda);word(8);byte(1);byte(1);byte(0);byte(0);byte(63);byte(0);
+  assert(w%8==0 && h%8==0 && (w*h)%256==0);
+  s.append(w*h/256,0); // two zero bits per 8x8 block (DC category 0, AC EOB)
+  word(0xffd9);
+  return s;
+}
+void from_screen(const S &dir, const FileService::Key &key) {
+  using namespace live_media;
+  using namespace camera;
+  FileService files(dir+"/KEYS",key,[]{return true;});
+  assert(files.begin());
+  JpegPool pool;
+  pool.open(true,[](size_t n){return std::shared_ptr<uint8_t>(new uint8_t[n],std::default_delete<uint8_t[]>());});
+  Controls keys;
+  Snapshots screen;
+  View view{Page::Call};
+  view.video=true;view.lens=8;view.call=19;
+  auto target=std::make_shared<PhotoTarget>();
+  target->turn=3;
+  for(unsigned i=0;i<100;++i) {
+    const auto w=i%2?320u:224u,h=i%2?240u:168u,at=1000u+i*400;
+    auto publish=[&](unsigned id,unsigned stamp){
+      auto data=fixture(id,w,h);
+      auto block=pool.acquire();
+      assert(block && data.size()<=PreviewJpegBytes);
+      std::copy(data.begin(),data.end(),block.get());
+      assert(preview_source(block.get(),data.size(),w==320?320:240,w==320?240:176));
+      Image frame;
+      frame.at=stamp;frame.wire_order=true;
+      frame.width=frame.jpeg_width=w;frame.height=frame.jpeg_height=h;
+      frame.jpeg=std::move(block);frame.bytes=data.size();
+      screen.publish(view.lens,&frame);
+    };
+    const unsigned id=2*i+1;
+    publish(id,at);
+    unsigned writes=0;
+    for(unsigned dt=0;dt<400;dt+=5) {
+      if(dt==145) publish(id+1,at+dt); // motion between down and up
+      const auto k2=dt>=100 && dt<210;
+      auto action=keys.update(view,false,k2,dt>=270 && dt<350,at+dt);
+      if(keys.edge.first && k2)
+        screen.down(at+dt,view.call,view.lens,17,target,1800000000+i);
+      if(action==Action::None) continue;
+      assert(action==Action::Shutter && !keys.edge.blocked && !writes);
+      auto kept=screen.release(view.call,view.lens,17,keys.edge.duration);
+      assert(kept.jpeg && kept.frame==at && kept.target==target);
+      screen.publish(0,nullptr); // hangup does not invalidate an accepted write
+      FileEntry e;
+      e.kind=FileKind::Photo;e.title="Pikoo";e.width=kept.width;e.height=kept.height;
+      e.created=kept.captured;
+      assert(files.save(e,{reinterpret_cast<const char*>(kept.jpeg.get()),kept.bytes}));
+      S saved;
+      assert(files.read(e,saved) && saved==fixture(id,w,h) && e.id==i+1);
+      assert(screen.complete(kept.serial) && !screen.complete(kept.serial));
+      ++writes;
+    }
+    assert(writes==1);
+  }
+  puts("PASS: 100 simulated key traces through displayed JPEG freeze, hangup, signed save and exact readback");
+}
 void test(const S &dir) {
   auto path=dir+"/linked.db";
   S backup,ep,old;
   FileService::Key key{};
   key[0]=42;
+  from_screen(dir,key);
   unsigned card=17;
   FileService sd(dir+"/SNAPS",key,[&] {return card==17;});
   assert(sd.begin());

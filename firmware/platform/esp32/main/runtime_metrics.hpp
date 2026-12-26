@@ -29,12 +29,13 @@ struct Window : Duration {
     values[calls.load()%values.size()].store(value);
     Duration::record(value);
   }
-  uint32_t p99() const {
+  uint32_t p99() const { return percentile(99); }
+  uint32_t percentile(unsigned p) const {
     std::array<uint32_t,128> tmp{};
     const auto n=std::min<size_t>(tmp.size(),calls.load());
     if (!n) return 0;
     for (size_t i=0;i<n;++i) tmp[i]=values[i].load();
-    auto rank=(n*99-1)/100;
+    auto rank=(n*std::clamp(p,1u,100u)-1)/100;
     std::nth_element(tmp.begin(),tmp.begin()+rank,tmp.begin()+n);
     return tmp[rank];
   }

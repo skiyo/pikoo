@@ -111,6 +111,8 @@
 #define PIKOO_MOMENTS (PIKOO_LIVE_VIDEO && PIKOO_HAS_SD && PIKOO_HAS_CAMERA && PIKOO_CAMERA_COMPANION)
 #if PIKOO_MOMENTS
 #include "live_snapshot.hpp"
+#include "pikoo_photo_check.hpp"
+#include "pikoo_photo_links.hpp"
 #endif
 #define PIKOO_LIBRARY                                                          \
   (PIKOO_HAS_SD && PIKOO_DRIVER_JD9853 && PIKOO_HAS_TOUCH &&                   \
@@ -263,8 +265,10 @@ void signal_display();
 #endif
 #if PIKOO_MOMENTS
 pikoo::camera::Snapshots snapshots;
+pikoo::PhotoLinks photo_links;
 struct SnapshotStats {
   std::atomic<unsigned> queued{}, saved{}, failed{}, frame{}, latency{}, write_ms{};
+  std::atomic<unsigned> linked{}, unlinked{}, waiting{}, uncertain{}, verified{};
   std::atomic<uint32_t> lens{};
   std::atomic<uint64_t> until{};
   std::atomic<board::lcd147::Mark> mark{board::lcd147::Mark::None};
@@ -353,6 +357,8 @@ void display_fault() {
 }
 #endif
 #if PIKOO_HAS_CAMERA
+static EXT_RAM_BSS_ATTR pikoo::runtime::Window::Samples preview_gap_bins{};
+pikoo::runtime::Window preview_gap_us(preview_gap_bins);
 #include "preview_state.inc"
 #endif
 PluginState readiness(bool ready) {

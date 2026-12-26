@@ -33,6 +33,7 @@ static dirent *next_fixture(DIR *dir) {
 #include "core/pikoo_files.cpp"
 #undef readdir
 #undef opendir
+#include "pikoo_photo_check.hpp"
 
 using namespace pikoo;
 namespace fs = std::filesystem;
@@ -50,6 +51,28 @@ int main(int argc,char **argv) {
   photo.title="fixture";
   const std::string body="\xff\xd8" "photo" "\xff\xd9";
   assert(d.save(photo,body));
+  // Fail the first status check after JPEG publication. Reconciliation
+  // reads only the exact signed item, without replaying a write on remount.
+  {
+    const auto base=std::string(argv[1])+"/ambiguous";
+    FileEntry pending=photo;
+    pending.id=0;
+    pending.seal.clear();
+    FileService cut(base,k,[&] {return !fs::exists(base+"/PHOTOS/00000001.JPG");});
+    assert(cut.begin() && !cut.save(pending,body));
+    assert(!strcmp(cut.error(),"commit_unknown"));
+    PhotoCheck verify;
+    verify.remember(71,pending);
+    FileService remount(base,k,online);
+    assert(remount.begin());
+    assert(verify.check(72,remount)==PhotoCheck::Skip);
+    assert(verify.check(71,remount)==PhotoCheck::Verified);
+    assert(verify.check(71,remount)==PhotoCheck::Skip && remount.names()==1);
+    verify.remember(71,pending);
+    std::ofstream(base+"/PHOTOS/00000001.JPG")<<"other";
+    assert(verify.check(71,remount)==PhotoCheck::Missing);
+    assert(!fs::exists(base+"/PHOTOS/00000002.JPG"));
+  }
   std::ofstream(root+"/META/00000002.SIG")<<"bad";
   std::vector<FileEntry> entries;
   unsigned count=0;

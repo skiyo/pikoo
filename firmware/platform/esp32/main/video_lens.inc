@@ -108,6 +108,9 @@ void release_video() {
 void finish_lens() {
   if (!video_requested) return;
   video_requested=false;
+#if PIKOO_MOMENTS
+  agent.memory.allow_links(false);
+#endif
   release_video();
   lens_load.stop();
   share.end();
@@ -118,6 +121,9 @@ void start_lens(uint64_t at) {
   announced_lens=0;
   lens_load.start(at);
   share.begin(lens_session,true);
+#if PIKOO_MOMENTS
+  agent.memory.allow_links(family_ready && files_allowed && current_card());
+#endif
   open_viewfinder(at);
   preview_since=at;
 }

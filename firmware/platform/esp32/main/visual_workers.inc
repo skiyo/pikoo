@@ -267,6 +267,7 @@ void graphics_task(void *) {
         scene.frame_id = image->at;
       }
       const bool displayed = draw_panel(scene);
+      const uint64_t delivered_us = esp_timer_get_time();
       static unsigned failed_frames = 0;
       if (displayed) failed_frames = 0;
       else if (!board::lcd147::transfer_healthy() || ++failed_frames >= 3) display_fault();
@@ -289,18 +290,26 @@ void graphics_task(void *) {
                    size_t(image->width)*image->height*2, size_t(image->width)*2,
                    image->width, image->height}, image->at);
 #endif
+            // Count distinct frames only after the final LCD DMA fence.
             ++preview_displayed;
-            static uint64_t start = 0;
+            static uint64_t start = 0, prior = 0;
             static uint32_t frames = 0;
+            preview_width=image->width;
+            preview_height=image->height;
             if (!start || !preview_frame_at) {
-              start = started;
+              start = delivered_us;
               frames = 0;
+              preview_gap_us.calls=preview_gap_us.peak=0;
               preview_fps_x10 = 0;
-            } else if (++frames && started >= start + 1000) {
-              preview_fps_x10 = uint32_t(frames * 10000ULL / (started - start));
-              frames = 0;
-              start = started;
+            } else {
+              preview_gap_us.record(uint32_t(delivered_us-prior));
+              if (++frames && delivered_us >= start + 1000000) {
+                preview_fps_x10 = uint32_t(frames * 10000000ULL / (delivered_us - start));
+                frames = 0;
+                start = delivered_us;
+              }
             }
+            prior=delivered_us;
             preview_latency_ms = uint32_t(now() - scene.frame_id);
             const uint64_t done = esp_timer_get_time();
             preview_age_us = image && image->sensor_start_us && image->sensor_start_us <= done

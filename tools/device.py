@@ -68,10 +68,13 @@ def verify_round_image(build, app, extensions):
     video = {'camera', 'display', 'audio', 'button', 'wifi'}.issubset(extensions)
     profile = b'pikoo-k1-live-v2' if video else b'pikoo-k1-voice-v2'
     image = app.read_bytes()
+    trial = b'pikoo-k1-qvga-v2\0' in image
+    if trial and video:
+        profile = b'pikoo-k1-qvga-v2'
     identity = build / 'pikoo.bin.identity'
     if profile + b'\0' not in image or not identity.is_file():
         raise ValueError('Expected a K1 Audio Board image. Rebuild the selected board.')
-    expected = ['ON' if video else 'OFF', hashlib.sha256(image).hexdigest()]
+    expected = ['QVGA' if trial else 'ON' if video else 'OFF', hashlib.sha256(image).hexdigest()]
     for name in ('pikoo-board.json', 'pikoo-dependencies.lock'):
         expected.append(hashlib.sha256((build/name).read_bytes()).hexdigest())
     if identity.read_text().split() != expected:
@@ -175,6 +178,31 @@ def checked_backup(folder):
     if raw.stat().st_size != FLASH_SIZE or hashlib.sha256(raw.read_bytes()).hexdigest() != manifest['full_backup_sha256']:
         raise ValueError('Factory backup checksum or size mismatch')
     return raw
+
+
+def guard_older_image(port, backup):
+    # Search only the executable, not the private partitions or a stale
+    # app tail. Both native format constants live in the app's rodata.
+    with backup.open("rb") as source:
+        source.seek(0x20000)
+        prefix = source.read(128 * 1024)
+    if b"PIKOO4\n" in prefix and b"episode_photos" in prefix:
+        return
+    rows = serial_response(port, "status")
+    running = [r for r in rows if "diag: board=" in r]
+    if not running:
+        # Preserve the explicit ROM recovery path for an unbootable unit.
+        print("No running app found. Full recovery cannot check later data or photo links.")
+        return
+    if not all(field in running[-1].split() for field in ("state=5", "muted=1", "upload=0")):
+        raise ValueError("Before restoring an older image, export the current family database and leave the board muted.")
+    responses = serial_response(port, "memory check --deep", 60)
+    lines = [line.split("PIKOO_AGENT_MEMORY ",1)[1] for line in responses if "PIKOO_AGENT_MEMORY " in line]
+    state = json.loads(lines[-1]) if lines else {}
+    if not isinstance(state, dict) or state.get("ok") is not True:
+        raise ValueError("Cannot check the current family database. Keep the newer app and preserve a full backup.")
+    if state.get("schema", 3) >= 4 and state.get("photo_links") != 0:
+        raise ValueError("Photo links prevent direct downgrade. Restore a v4-compatible image instead.")
 
 
 def esptool(port, *args):
@@ -313,6 +341,7 @@ def main():
             print('Full 16 MiB recovery backup validated; no device accessed.')
             return
         release_monitor(a.port)
+        guard_older_image(a.port, backup)
         write(a.port, [(0, backup)], keep_download=True)
         esptool(a.port, '--before', 'no_reset', 'verify_flash', '0x0', backup)
         print('All 16 MiB restored and verified against the factory backup.')
@@ -333,6 +362,8 @@ def main():
         return
     files,table=build_files(a.build, a.board)
     if default_build and a.board == ROUND_BOARD:
+        if (a.build/'pikoo.bin.identity').read_text().split()[0] == "QVGA":
+            raise ValueError("Select the QVGA trial explicitly with --build")
         if set(build_marker(a.build, a.board)['extensions']) != set(load_profile(a.board)['extensions']):
             raise ValueError('Default upgrade requires the full K1 Live profile')
     if a.action=='migrate-layout':

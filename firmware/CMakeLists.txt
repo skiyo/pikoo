@@ -111,10 +111,10 @@ idf_component_get_property(sqlite_target chunlinboss__esp_sqlite3 COMPONENT_LIB)
 target_compile_options(${sqlite_target} PRIVATE -Wno-error=stringop-truncation)
 
 if(PIKOO_BOARD STREQUAL "waveshare-audio-v1.1")
-  add_custom_target(k3_identity ALL
+  add_custom_target(round_identity ALL
     COMMAND "${CMAKE_COMMAND}" "-DAPP=${CMAKE_BINARY_DIR}/pikoo.bin"
-            "-DVIDEO=${PIKOO_LIVE_VIDEO}"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/platform/esp32/k3_identity.cmake"
+            "-DVIDEO=${PIKOO_LIVE_VIDEO}" "-DPREVIEW_QVGA=${PIKOO_PREVIEW_QVGA}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/platform/esp32/round_identity.cmake"
     DEPENDS gen_project_binary
     VERBATIM)
 endif()

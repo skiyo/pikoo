@@ -50,6 +50,19 @@ inline bool preview_header_only(const View &before, const View &after) {
   current.wifi = after.wifi;
   return current == after;
 }
+#if PIKOO_LIVE_VIDEO
+// Feedback never overlays a landscape preview. Leave the fast contiguous
+// image path intact on the first frame after a button or SD receipt.
+constexpr Rect SnapshotBadge{252,36,44,44};
+inline bool preview_badge_only(const View &before,const View &after) {
+  if (after.screen!=Screen::Preview || after.sample ||
+      !landscape(panel(after.rotation)) || before==after) return false;
+  View shown=before;
+  shown.ui.stored=after.ui.stored;
+  shown.ui.connected=after.ui.connected;
+  return shown==after;
+}
+#endif
 // A single reviewed image remains unchanged through send, retry and
 // answer. The landscape control rail is outside the image. Repaint the
 // whole screen for samples, a new image, rotation or panel reinitialization.
