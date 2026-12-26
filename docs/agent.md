@@ -14,9 +14,9 @@ Choose a short activity with a result you can see or hear. An adult sets up the 
 
 With a working Audio Board camera, display and Live video configuration, choose a card with a large symbol and no personal details. Live may charge for this call.
 
-1. Hold K3 for one second. After the connection tone ask “What shape do you see?”
+1. Hold K1 for one second. After the connection tone ask “What shape do you see?”
 2. Hold the card steady for a few seconds. Turn it and ask what changed. Fine print may be unclear at this resolution.
-3. Hold K2 to stop showing the scene and continue the discussion. Hold K3 to hang up. See [video controls](camera.md).
+3. Tap K2 to keep this view on an authorized card. The conversation continues. Hold K1 to end the call. See [video controls](camera.md).
 
 ## Make a face, then change the rules
 

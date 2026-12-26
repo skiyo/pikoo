@@ -2,25 +2,25 @@
 
 **English** | [简体中文](audio-board.zh-CN.md) · [Documentation](README.md)
 
-**Long-press K3 for one second to start a call with the camera.** A configured video call sends speech and sampled images to Live. Charges may apply. Point the lens at a safe subject before calling. Hold K3 again to stop. The physical switch can stay ON.
+**Long-press K1 for one second to start a call with the camera.** A configured video call sends speech and sampled images to Live. Charges may apply. Point the lens at a safe subject before calling. Hold K1 again to stop. The physical switch can stay ON.
 
 [Wiring](hardware.md) · [First installation](getting-started.md) · [Video and privacy](camera.md) · [Diagnostics](stability.md)
 
 ## Start a conversation
 
-Every reset leads to standby. Release all keys. The first K3 hold starts a local view and connects. After the connected tone, speak immediately. After about 1.5 seconds of quiet, Pikoo requests a short hello from Live. Network response time affects when you hear it. Speech has priority. A quiet call ends with a goodbye after about 20 seconds, even when the scene changes. Manual hangup has no goodbye.
+Every reset leads to standby. Release all keys. The first K1 hold starts a local view and connects. After the connected tone, speak immediately. After about 1.5 seconds of quiet, Pikoo requests a short hello from Live. Network response time affects when you hear it. Speech has priority. A quiet call ends with a goodbye after about 20 seconds, even when the scene changes. Manual hangup has no goodbye.
 
 ## Buttons change with the screen
 
-| State | Hold K1 | Hold K2 | Hold K3 |
+| State | Hold K1 for 1 s | Tap K2 | Tap K3 |
 | --- | --- | --- | --- |
-| Standby | Browse files when available | No action | Start Live |
-| Dialling | No action | No action | Cancel |
-| Connected | No action | Toggle lens if available | End call |
-| Goodbye | No action | No action | Stop and return to standby |
-| Library or reading | Close | No action | Close without dialling |
+| Standby | Start Live | No action | Open album |
+| Dialling | Cancel | No action | No action |
+| Video call | Hang up | Save one frame locally | No action |
+| Voice only or goodbye | Hang up | No action | No action |
+| Album or works | Stop reading if active | No action | Stop reading and exit |
 
-A hold fires once at one second. Release before the next gesture. Only a fresh short K1 on a lit, stable file confirmation page can approve access, reading or deletion. Taps never start a call. For [Wi-Fi setup](configuration.md#wifi-setup), hold K1 + K2 together for three seconds in standby. Hold K2 one second to leave setup. Release all keys after a chord, missed sample or bus fault.
+Holding K2 or K3 does nothing. A K3 tap during a call is ignored, even if you release it after hang-up. In the library, wait until the confirmation has been fully visible for 600 ms, then tap K1 to approve the displayed action. The first input on a dim page only wakes it. Hold K1 + K2 together for three seconds to enter [Wi-Fi setup](configuration.md#wifi-setup) from standby or to leave setup. Release all keys after a chord, missed sample or bus error.
 
 ## If a module is missing
 
@@ -28,11 +28,11 @@ A missing lens, an unconfirmed display or a camera fault prevents image sharing.
 
 ## Screen, touch and status ring
 
-The ring on the screen turns from blue to a green check on connection. A red camera indicates a submitted frame on the current view. The microphone has a separate red indicator. USB indicates a data host. Touch controls the library, setup and maintenance. The live image and its badges have no tap actions. Use `rgb status` for actual ring feedback and `touch trace` for touch diagnostics.
+A red camera means the sender accepted a frame from this view. A separate red microphone shows live input. The ring goes from blue to green on connection. A yellow bar means a save is pending, a check confirms the file and an exclamation means the save could not be confirmed. These indicators and the image are touch-inert. Use `rgb status` and `touch trace` for diagnostics.
 
 ## Optional microSD
 
-[Enable local files](files.md) and use K1 in standby. Existing photos, their linked memories and documents remain accessible. The Live camera creates no still files. Reading a work uses a separate, confirmed online session with the mic off.
+[Enable and authorize local files](files.md) before the first photo. A tap on K2 saves one JPEG. Tap K3 in standby to browse the four-picture grid and works offline. Only a separately confirmed reading sends a work to Live.
 
 ## Battery standby
 

@@ -7,18 +7,18 @@
 ## Enable saving once
 
 1. Use [Audio Board v1.1](audio-board.md) with the rear touch module. Insert a working FAT card. Pikoo never formats it. In [USB maintenance](firmware.md), `extension sd on` persists the plugin override. Check `files status` for `mounted=1`.
-2. Hold K1 for one second in standby. Read the disclosure. After the page is fully visible for 600 ms, tap K1 to allow saving or × to cancel. USB `files enable` works in muted standby. Permission is device-wide. `files off` revokes it and keeps existing files.
-3. Check `mounted`, `allowed` and `ready` are 1. Unmute before online narration. Hold K1 or K3 to exit without dialling.
+2. Tap K3 in standby. Read the disclosure. After the page is fully visible for 600 ms, tap K1 to allow saving or × to cancel. USB `files enable` works in muted standby. Permission is device-wide. `files off` revokes it and keeps existing files.
+3. Check `mounted`, `allowed` and `ready` are 1. Unmute before online narration. Tap K3 to exit without dialling.
 
 ## Browse existing photographs
 
-[Live calls](camera.md) create no new photos. Offline browsing never uploads a file.
+During a [video call](camera.md) tap K2 to save a frame. Wait for a check before the next shot. A busy card or a failed save never schedules a later shot. After hang-up, tap K3 to browse locally. This never uploads a file.
 
 ### Four pictures per page
 
-Select the album. Tap a thumbnail to open, swipe to switch and use the grid to go back. A star marks an existing linked memory. The board checks the file signature. A different card invalidates prior selections.
+The grid opens first. Tap a thumbnail to open it, swipe to switch and tap the grid to go back. Use the works icon for documents. A star marks a verified link to an experience or an older photo memory. It says nothing about the exact content of a K2 photo. Changing cards invalidates all previous selections.
 
-**Back up before deleting.** Tap the bin, select the original, its memory or both, and check the target. Only a new short K1 confirms. Tap × to cancel. Deleting only the original unlinks the memory. Verify both results if removing both.
+**Back up before deleting.** Tap the bin and check the target. For a K2 photo, delete the original or unlink just this photo. Both leave the shared activity and its other photos alone. Forget the whole activity through memory management to unlink all its photos while retaining the originals. Legacy single-photo memories still offer separate or combined deletion. Wait for a fully lit confirmation page for 600 ms and tap K1 again. Tap × to cancel. Check both outcomes if the card or database reports an error.
 
 ## Create and reopen a work
 
@@ -41,7 +41,7 @@ flowchart TD
 
 Tap the document icon in the grid to open writing. Choose **全部** to find every kind of writing, including poems. The other four filters cover stories, notes, reports and plans. Use left/right to move through entries in descending number order, the check to open and arrows to page through text.
 
-- **Read aloud** uses a potentially billable Live connection. Tap Play, verify the title and tap K1. Only the selected text is sent in chunks. The mic stays closed. Hold K1 or K3 to exit.
+- **Read aloud** uses a potentially billable Live connection. Tap Play, verify the title and tap K1. Only the selected text is sent in chunks. The mic stays closed. Hold K1 to stop or tap K3 to stop and exit.
 - **Deletion is permanent.** Make a private copy first. Tap Delete, verify the title and tap K1. Related memories remain.
 
 ## Move the card to a computer

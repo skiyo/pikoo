@@ -6,7 +6,7 @@
 
 | Symptom | First comparison |
 |---|---|
-| No greeting | On Audio Board hold K3 and speak after the cue. Check for `opening_armed` and `opening_skipped` in the trace. Quiet for about 1.5 seconds lets the device request one hello. DualEye can use BOOT. |
+| No greeting | On Audio Board hold K1 and speak after the cue. Check for `opening_armed` and `opening_skipped` in the trace. Quiet for about 1.5 seconds lets the device request one hello. DualEye can use BOOT. |
 | Pikoo talks but cannot wink | Check for DualEye, a ready display and `eyes` in [capabilities](capabilities.md). Audio Board has a status panel. |
 | I see an image but get no response | Compare [speech, local preview and sent frames](#photo-or-voice). |
 | A tool is missing from the model request | Compare the [manifest and Skill](../firmware/plugins/README.md), board settings and latest request. Rebuild after changing a Skill. |
@@ -29,9 +29,9 @@ Compare two [read-only USB snapshots](usb.md#camera-and-voice-diagnostics) in th
 
 | Symptom | Check | Next action |
 | --- | --- | --- |
-| K2 does nothing | Standby, dialling or connected? | Hold K3 with a safe subject first. Voice-only connections do not have a video track. |
+| K2 does nothing | Is the call in video chat? Is the file service ready? | Tap and release before one second. Compare `camera stats` and `files status`. A hold, a dropped sample or an unsupported card must never schedule a later shot. |
 | Local preview only | `rtc`, `rtc_permitted`, `rtc_sharing`, `rtc_frames` | Wait for the connected cue, a fresh displayed frame and a new submission. |
-| The model describes the old scene | Was the lens closed and reopened? | Hold the subject still. Check for frame increments and ask a neutral question. |
+| The model describes the old scene | Are fresh frames being submitted? | Hold the subject still. Check `rtc_frames` and ask a neutral question. Saving locally does not select a frame for Live. |
 | Audio continues after video pauses | `rtc_pressure`, `rtc_voice_only` or `rtc_retry` in the trace | One retry is allowed after five healthy seconds for a previously shared view. Check load and screen visibility. |
 | The lens closed with `rtc_pressure` | Correlate the event time with `rtc_video_errors` and `rtc_video_fault` for the same call | −2 means no fresh preview, −3 sustained CPU starvation, −4 encoder unavailable, −5 encode failure, −6 three consecutive expired frames on older builds (now `rtc_stale` keeps local preview and retries fresh frames), −7 transport rejection. A nonnegative value records free internal bytes under resource pressure. Check audio queues too. |
 | Both stop | `last_disconnect_reason`, `live_quiet_ms` and audio errors | Separate a manual hangup, idle goodbye and failure. There is no automatic redial. |
@@ -89,7 +89,7 @@ The transfer utility requires muted standby with upload disabled. It requests th
 
 ## Wake and audio diagnosis
 
-Check the board ID and `PIKOO_EXTENSIONS` in `status`. A round-board K3 call can share speech and images and incur charges. For a local detector test, explicitly enable the wake plugin and use `wake test`. End the test before checking a call. DualEye retains BOOT and enabled voice wake.
+Check the board ID and `PIKOO_EXTENSIONS` in `status`. A round-board K1 call can share speech and images and incur charges. For a local detector test, explicitly enable the wake plugin and use `wake test`. End the test before checking a call. DualEye retains BOOT and enabled voice wake.
 
 For intermittent gaps, record whether queue underruns, frame-send errors, reconnects or heap pressure occur. A desktop latency number is not the provider latency on your Wi-Fi. Do not claim a fix based only on an eye animation or a successful HTTP request.
 

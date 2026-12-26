@@ -2,7 +2,7 @@
 
 [English](usb.md) · **简体中文** · [文档目录](README.zh-CN.md) · [固件维护](firmware.zh-CN.md) · [数据去向](../SECURITY.zh-CN.md)
 
-> **摄像头与麦克风**　标准圆板固件长按 K3 一秒开启 Live 并请求打开镜头。语音和抽样画面可能发送给服务商并产生费用。通话中长按 K2 仅保留语音，长按 K3 挂断。
+> **摄像头与麦克风**　先对准适合分享的物品，再长按 K1 一秒。标准圆板通话时会向 Live 发送语音和抽样画面，可能产生费用。再次长按 K1 结束通话并关镜。启用并授权存卡后，短按 K2 可在本地留一张照片。
 
 在仓库根目录执行，把 `PORT` 换成对应板型的数据端口。一个端口只交给一个监视器。已有项目监视器时命令会排队，需要在监视器里查看实际回执。发送成功无法证明命令已生效。
 
@@ -28,14 +28,14 @@ python tools/device.py diagnose --port PORT --command 'session trace'
 | `power stats` | 圆板 | 休眠次数、累计休眠与清醒毫秒数、恢复错误 |
 | `agent capabilities` · `agent state` | 全部，静音维护 | 查看 `PIKOO_DEVICE`，比较已声明动作与当前就绪状态。 |
 | `mute` · `unmute` | 全部可静音，已配置语音板可解除 | 停采或恢复本地收听。操作后核实 `muted`。 |
-| `wake` · `stop` · `end` | 语音板 | 圆板要求实体 K3，拒绝 USB 唤醒拨号。双眼板 wake 可拨号。stop 打断，end 结束会话。 |
+| `wake` · `stop` · `end` | 语音板 | 圆板要求实体 K1，拒绝 USB 唤醒拨号。双眼板 wake 可拨号。stop 打断，end 结束会话。 |
 | `wake test on` · `wake test off` | 已启用唤醒，静音维护，网络空闲 | 先开启再解除静音，确认 `wake_test=1`。按[测试步骤](stability.zh-CN.md)在五分钟到期前退出。 |
 | `wake trace` · `wake capture` | 未静音待机，唤醒已启用 | 敏感的检测器诊断，私下使用[唤醒测试工具](../models/hi-pikoo/README.zh-CN.md)。 |
 | `agent ask TEXT` | 全部，静音维护，编入 Wi-Fi 且配置 LLM | 在线请求，可能调用已授权的工具并写入。等 `PIKOO_AGENT_REPLY`。USB 文本不会自动保存作品。 |
 
 ```text
 diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K3.hold","value":1000}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1.hold","value":1000}
 ```
 
 ## 相机与语音诊断
@@ -43,11 +43,13 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K3.hold","value":1000}
 在同一通话中对比两次 `status`。用 `session trace` 看首个故障和镜头事件。以下是合成片段。
 
 ```text
-PIKOO_EXTENSIONS {"profile":"pikoo-k3-live-v1","boot_id":17,"session_id":3,"wake_source":"K3","interaction":"chat","uploading":true,"rtc":true,"rtc_permitted":true,"rtc_sharing":true,"rtc_frames":12}
+PIKOO_EXTENSIONS {"profile":"pikoo-k1-live-v2","boot_id":17,"session_id":3,"wake_source":"K1","interaction":"chat","uploading":true,"rtc":true,"rtc_permitted":true,"rtc_sharing":true,"rtc_frames":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value":5}
 ```
 
-事件值是本机取景代次，与持久化照片编号无关。纯语音构建报告 `pikoo-k3-voice-v1`，不包含媒体连接计数。
+用 `camera stats` 对照 `preview_width`、`preview_height`、`display_frames`、`display_gap_p95_us`（最近 128 个间隔）和当前或上轮取景的 `display_gap_max_us`。`snapshot_frame` 是按下时暂留的本机帧标识。`snapshot_queued` 只表示请求入队，`snapshot_saved` 表示文件确认成功，`photo_links_saved` 单独统计经历关联。卡片故障后比对 `snapshot_failed`、`snapshot_uncertain`、`snapshot_reverified`、`snapshot_error`、`snapshot_write_ms`、`photo_links_waiting`、`photo_links_skipped`。重新核验不重发写入或补建关联。
+
+事件值是本机取景代次，与持久化照片编号无关。纯语音构建报告 `pikoo-k1-voice-v2`，不包含媒体连接计数。
 
 | 想确认什么 | 对照字段 | 如何判断 |
 |---|---|---|
@@ -158,7 +160,7 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 
 | OPERATION 与参数 | 影响和核对方式 |
 |---|---|
-| `export NEW_FILE` · `export NEW_FILE --legacy` | 写入私有原生备份或兼容 v2 导出。使用新路径。无法兼容时保留原生副本。 |
+| `export NEW_FILE` · `export NEW_FILE --v3` · `export NEW_FILE --legacy` | 导出私有原生备份、兼容 v3 或 v2 的副本。旧格式不能保存新增的照片关联。使用新路径。无法兼容时保留原生副本。 |
 | `restore FILE` | 校验原生备份，替换可用数据库并重启。核对条数与 `memory check`。 |
 | `import FILE` · `recover FILE` | 用旧 v2 数据替换可用数据库并重启。无法修复挂载失败的库。若拒绝，保留设备镜像。 |
 | `provision --config JSON` · `forget` | 替换或删除服务配置，保留家庭记录。核对接受结果并重启生效。 |
@@ -177,7 +179,7 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 | 256、512、1024 | SD 操作、SQLite 操作、后台推理 |
 | 2048、4096、8192 | USB 维护、启动、传感器 |
 
-使用 `button check` 在 15 秒内抑制按键操作。核对 K1.hold、K2.hold、K3.hold 和 K1.short，结束前松开全部按键。
+`button check` 抑制操作 15 秒。分别测试三键长短按，在结束前全部松开。诊断事件不授权通话、存图或删除。
 
 圆板 `status` 中的 `wifi_saved` 是保存的网络数量，`wifi_setup` 表示正在[手机配网](configuration.zh-CN.md#wifi-setup)，`wifi_radio` 表示无线电是否开启。`button check` 中的 `K1K2.hold` 只验证手势，不开热点。配网时 USB 仅接受状态查询。
 
@@ -186,3 +188,9 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 正常待机时，先关闭取景和作品库，等临时提示结束，再读 `status`。`screen_sleep=true` 表示面板休眠命令已发出且驱动未报告错误。`display_visible=false` 表示软件没有点亮画面。还要检查 `backlight_held_low=true`、`backlight_signal_high=false` 和 `backlight_errors=0`。前两项表示已锁定低电平且读取时未发现高脉冲，后一项是本次启动以来的背光操作错误数。
 
 从待机发送 `display sample` 或 `display review`，本地样图显示约 15 秒，随后自动熄屏。此时不启动相机、识图或语音。显示样图时应能测到高脉冲，熄屏后再核对上述三项。USB 只在查询时取样。电池待机时是否透光要在暗处复核，不能从引脚读数推算整机电流。
+
+## 圆板拍照诊断
+
+`status` 提供 `profile` 和 `keys`。在标准圆板上，短按实体 K2 前后查看 `camera stats` 和 `session trace`。`snapshot_queued` 表示已接收的写入，`snapshot_saved` 表示已经核验成功回执。`snapshot_failed` 表示失败，`snapshot_uncertain` 表示结果未定，先到相册看过再决定是否另拍。`photo_links_waiting`、`photo_links_saved`、`photo_links_skipped` 分别统计等待、成功和跳过的经历关联。照片可以独立保存。`display_gap_p95_us` 和 `display_gap_max_us` 记录完整送屏的帧间隔，单位为微秒。
+
+使用视频版，进入静音待机，关闭 Wi-Fi 和作品库。`video check` 使用本地合成媒体。**在线测试可能计费。** `video route` 检查已配置的网络路径。`video link` 将合成画面和静音音频发往 Live。诊断命令和模型均不能触发快门。完成后恢复测试前的静音设置。详见[通话和拍照对照测试](stability.zh-CN.md#通话和拍照对照测试)。

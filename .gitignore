@@ -52,6 +52,7 @@ dist/
 
 # Private Pikoo memory exports and local SQLite fixtures
 *.pikoo3
+*.pikoo4
 *.db
 *.db-journal
 *.db-wal

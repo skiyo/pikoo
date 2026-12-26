@@ -10,7 +10,7 @@
 - **Choose providers or set a volume ceiling** · Update the complete [private configuration](configuration.md) over USB.
 - **Check an installed capability** · Read `agent capabilities` and `agent state` in muted standby. [Compare a minimal Core build](local-agent.md) before diagnosing missing hardware.
 
-> **Identify the current layout first.** Install on new hardware. Upgrade an application only on the same layout. For the old layout run the [migration preflight](storage.md). SQLite uses schema v3. The native family backup is `PIKOO3`. Legacy JSON imports require `version: 2`. Preserve the Flash image on storage errors. [USB commands](usb.md)
+> **Identify the current layout first.** Install on new hardware. Upgrade an application only on the same layout. For the old layout run the [migration preflight](storage.md). SQLite uses schema v4. Back up the current database and card separately before upgrading. Native exports use `PIKOO4`. Family restore accepts `PIKOO3` and `PIKOO4`. Legacy JSON imports require `version: 2`. Preserve the Flash image on storage errors. [USB commands](usb.md)
 
 ## Choose the operation
 
@@ -98,6 +98,8 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 ```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup
 ```
+
+Before restoring an older image to a bootable board, export current family data and leave it muted. A database check blocks direct downgrade with new photo links. Reserve ROM recovery for an unbootable device, where link status is unavailable.
 
 Reset if the board stays in download mode. Verify the boot result and storage layout before enabling services.
 

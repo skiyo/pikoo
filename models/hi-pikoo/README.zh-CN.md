@@ -4,7 +4,7 @@
 
 遇到意外拨号时先保留[会话证据](../../docs/stability.zh-CN.md)，再评估是否调整阈值。关键词事件只能标明检测路径。本地诊断、回放试验和儿童实机测试覆盖的条件不同。解释结果前请阅读[模型卡](MODEL_CARD.zh-CN.md)。
 
-请连贯地说 **“Hi, Pikoo”**，支持 Piku 和 Piko 两种读音。启用[唤醒插件](../../firmware/plugins/wake/)的[双眼板](../../docs/dualeye.zh-CN.md)会在未静音待机时检测。[圆板](../../docs/audio-board.zh-CN.md)用 K3 拨号，仅在明确开启的本地测试阶段检测唤醒词。最小板不编入模型。
+请连贯地说 **“Hi, Pikoo”**，支持 Piku 和 Piko 两种读音。启用[唤醒插件](../../firmware/plugins/wake/)的[双眼板](../../docs/dualeye.zh-CN.md)会在未静音待机时检测。[圆板](../../docs/audio-board.zh-CN.md)用 K1 拨号，仅在明确开启的本地测试阶段检测唤醒词。最小板不编入模型。
 
 ## 从声音到对话
 
@@ -12,7 +12,7 @@
 2. 流式 INT8 [检测器](hi_pikoo.tflite)每 30 ms 处理 3 帧特征，每帧 40 维。[策略](wake-policy.json)将最近三次输出的平均得分与 `679/768` 比较。
 3. 双眼板命中时可发起[语音会话](../../docs/conversation-lifecycle.zh-CN.md)。圆板测试只在本机报告命中。模型不转写内容，也无法识别说话人。
 
-双眼板可用 BOOT 手动唤醒。圆板长按 K3 一秒可能开启计费的视频通话。合成测试无法代表儿童实机召回率。[模型卡](MODEL_CARD.zh-CN.md)
+双眼板可用 BOOT 手动唤醒。圆板长按 K1 一秒可能开启计费的视频通话。合成测试无法代表儿童实机召回率。[模型卡](MODEL_CARD.zh-CN.md)
 
 ## 构建与核对
 

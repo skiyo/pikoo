@@ -6,7 +6,7 @@ Start with a short spoken question on a configured voice board, or use USB below
 
 | Activity | First request | How to check it |
 |---|---|---|
-| Show an object | “What shape is this?” | Hold K3 with a safe subject. Check the red lens indicator and ask after the cue. |
+| Show an object | “What shape is this?” | Hold K1 with a safe subject. Check the red lens indicator and ask after the cue. |
 | Explore expressions | “Blink left.” | On DualEye, watch from the viewer's left. Without a board, see the [expression snapshots](dualeye.md#run-the-preview). |
 | Prepare a project | “Add cardboard to the shopping list.” | Read back the exact entry, then remove it when done. Lists are shared. |
 | Try a local record | Use the USB steps below. | Find the same ID after a restart. |
@@ -113,4 +113,4 @@ python tools/device.py diagnose --port PORT --command 'extension volume on'
 
 ## Camera
 
-[K3 calls](camera.md) can share voice and sampled images and incur charges. Hold K2 during a video call to toggle only the lens. Hold K3 to stop. In standby hold K1 for local files.
+[K1 calls](camera.md) can share speech and sampled images and incur charges. Hold K1 to end both. Tap K2 to keep a photo locally during video. In standby, tap K3 to [browse photos and works](files.md).

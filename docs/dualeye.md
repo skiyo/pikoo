@@ -29,7 +29,7 @@ With valid configuration and an unmuted device, say **“Hi, Pikoo”**. Wake de
 | Spoken interruption | Cancel the current work and queued speech when recognized |
 | Farewell | Finish goodbye playback and return to local standby |
 
-Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when an immediate explicit action is needed. Mute clears playback and closes the session. Inactive DualEye sessions close after 60 seconds. On [Audio Board](conversation-lifecycle.md), the 20-second idle timer runs with the lens on or off. Explicit End clears recent context. Idle standby keeps it in RAM for up to five minutes.
+Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when an immediate explicit action is needed. Mute clears playback and closes the session. Inactive DualEye sessions close after 60 seconds. On [Audio Board](conversation-lifecycle.md), the 20-second idle timer runs even while sharing video. Explicit End clears recent context. Idle standby keeps it in RAM for up to five minutes.
 
 **Try a gesture.** Say “blink left” or “look right” after the greeting. Directions follow the person facing the screen. A blink lasts 350 ms. Expressions and gaze can be timed for up to 10 seconds. The rendered eyes have no camera. If the response looks wrong, compare with the offline preview below.
 

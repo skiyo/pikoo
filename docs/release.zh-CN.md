@@ -2,7 +2,7 @@
 
 [English](release.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-[VERSION](../VERSION) 规定默认版本 `3.0.0-dev`。安装程序与构建使用同一提交。当前为 Agent 3.0、设备配置 v1、插件 SDK v1、Flash SQLite schema v3。原生备份用家庭数据 `restore`。旧 v2 快照用于迁移和有条件的兼容交换。
+[VERSION](../VERSION) 规定默认版本 `3.0.0-dev`。安装程序与构建使用同一提交。当前为 Agent 3.0、设备配置 v1、插件 SDK v1、Flash SQLite schema v4。原生备份用家庭数据 `restore`。旧 v2 快照用于迁移和有条件的兼容交换。
 
 **实机验收前仅运行迁移预检。** 分开记录[软件检查](development.zh-CN.md)、三个板型的构建尺寸、[存储读回与断电](development.zh-CN.md#备用板存储验收)、[会话与外设](stability.zh-CN.md)证据。任一实机结果缺失时保留开发状态。发布前核实[分发权限](public-audit.zh-CN.md)。
 

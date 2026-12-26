@@ -2,9 +2,9 @@
 
 [Documentation](../../../../docs/README.md) · [文档目录](../../../../docs/README.zh-CN.md)
 
-Hold K3 one second to call. The two cues distinguish connecting and connected. Speak as soon as the connected cue ends. [Session Skill](../SKILL.md)
+Hold K1 one second to call. The two cues distinguish connecting and connected. Speak as soon as the connected cue ends. [Session Skill](../SKILL.md)
 
-长按 K3 一秒拨号。两段提示音分别表示连接中与已接通，接通音结束即可开口。[会话 Skill](../SKILL.md)
+长按 K1 一秒拨号。两段提示音分别表示连接中与已接通，接通音结束即可开口。[会话 Skill](../SKILL.md)
 
 The preset embeds two synthesized, nonverbal cues as mono 16 kHz signed little-endian PCM16.
 

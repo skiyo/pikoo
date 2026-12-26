@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [pikoo.lol](https://pikoo.lol/) · [Documentation](docs/README.md)
 
-> **Camera and microphone** — On the standard Audio Board image, holding K3 for one second starts Live and requests the camera. Speech and sampled images may go to the provider and incur charges. Hold K2 in the call for audio only, or hold K3 to hang up.
+> **Camera and microphone** — Point at a safe subject before holding K1 for one second. A standard Audio Board call can send speech and sampled images to Live and incur charges. Hold K1 again to end both. Tapping K2 saves a local photo when the card is enabled and authorized.
 
 **A real-time, general-purpose AI agent for children and families, running on ESP32-S3.**
 
@@ -34,9 +34,9 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 
 ### One button to call
 
-Point the camera at a safe subject, then **hold K3 for one second**. After the connected tone you can speak immediately. After about 1.5 seconds of silence Pikoo requests a short hello from Live. **Hold K2** during a video-capable call to switch between voice and video. Hold K3 again to end the call. After about 20 quiet seconds Pikoo says goodbye even if the scene keeps moving.
+**Hold K1 for one second** to call. Speak as soon as the connected tone ends. After about 1.5 seconds of quiet, Pikoo asks Live for a brief hello. **Tap K2** to save what was on screen when you pressed it. The call continues. Hold K1 again to hang up. After 20 seconds without conversation Pikoo says goodbye even if the scene keeps moving.
 
-**Hold K1 in standby** for [existing photos and works](docs/files.md). See [the three keys](docs/audio-board.md) and [how frames reach Live](docs/parallel-vision.md).
+**Tap K3 in standby** to see [photos and works](docs/files.md). A star links a picture to a shared experience. Taking a photo never creates a memory or starts another model request. See [the three keys](docs/audio-board.md) and [how frames reach Live](docs/parallel-vision.md).
 
 ## How Pikoo works
 
@@ -70,7 +70,7 @@ Ask Pikoo to remember a fact, or return to an experiment without dictating a not
 
 ## Files & creations
 
-The [local library](docs/files.md) reads existing photos and saves finished writing on optional microSD. Reading a work aloud sends its text to Live after physical confirmation. Forgetting a memory leaves the file intact.
+The [local library](docs/files.md) keeps photos you choose and finished writing on optional microSD. Reading a work aloud sends its text to Live after physical confirmation. Forgetting an experience removes its links and leaves the files intact.
 
 ## Experimental boards
 
@@ -90,7 +90,7 @@ Four [core capabilities](firmware/core/README.md) cover device state, memory, ti
 
 ### Hi Pikoo wake model
 
-Audio Board boots into quiet standby. K3 starts Live. The optional wake detector is reserved for local testing. DualEye retains voice wake. [Model limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
+Audio Board boots into quiet standby. K1 starts Live. The optional wake detector is reserved for local testing. DualEye retains voice wake. [Model limits](models/hi-pikoo/MODEL_CARD.md) · [Training](training/README.md)
 
 ## Try it yourself
 

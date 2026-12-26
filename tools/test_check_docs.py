@@ -66,6 +66,12 @@ class ManualChecks(unittest.TestCase):
         self.reject("docs/storage.zh-CN.md", "`agent_memory` |", "`agent_db` |", "partition details")
         self.reject("firmware/plugins/README.md", "`memory_save`", "`fake_tool`", "tool ownership")
 
+    def test_call_moments(self):
+        self.reject("docs/audio-board.zh-CN.md", "短按 K2 | 短按 K3", "短按 K3 | 短按 K2", "control table")
+        self.reject("docs/audio-board.md", "Save one frame locally", "Toggle video", "control table")
+        self.reject("docs/stability.md", "pikoo-k1-qvga-v2", "pikoo-k1-live-v2", "video profiles")
+        self.reject("docs/storage.zh-CN.md", "PIKOO4-SHA256", "PIKOO3-SHA256", "backup header")
+
     def test_bilingual_runtime_limits(self):
         self.reject("docs/camera.zh-CN.md", "20 秒无交流", "999 秒无交流", "idle policy")
         self.reject("docs/storage.md", "within a 128 KiB", "within a 999 KiB", "queue budget")

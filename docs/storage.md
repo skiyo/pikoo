@@ -42,7 +42,11 @@ SRAM serves real-time tasks and DMA. Large buffers and JSON allocations can use 
 
 ### What a successful save means
 
-The [storage worker](../firmware/platform/esp32/main/flash_memory.cpp) serializes requests on one connection. [Schema v3](../firmware/core/pikoo_store.cpp) separates `memories` and `episodes`, links `topics`, `tags` and `record_tags`, and keeps `items`, `operations` and `metadata`. A transaction commits the changed data and receipt together. An error must reach the caller. A spoken promise alone does not demonstrate a successful write.
+The [storage worker](../firmware/platform/esp32/main/flash_memory.cpp) serializes requests on one connection. [Schema v4](../firmware/core/pikoo_store.cpp) separates `memories` and `episodes`, links `topics`, `tags` and `record_tags`, and keeps `items`, `operations` and `metadata`. A transaction commits the changed data and receipt together. An error must reach the caller. A spoken promise alone does not demonstrate a successful write.
+
+**Upgrade on the existing layout.** First boot checks v3, creates `episode_photos` and validates the new schema in a single transaction. The NVS marker follows the commit. Interrupted upgrades can retry. If space runs out and v3 is intact, it can serve read-only queries and exports. Inspect `schema`, `read_only` and `photo_links` in `memory status`. Preserve the media on failure. Do not format it.
+
+Each link stores `photo_uid`, `episode_id`, `file_id`, `file_seal` and `captured_at`. One activity can have many photos. Each photo can belong to at most one activity. Updating progress preserves the ID. Forgetting, clearing or evicting an activity removes its links in the same transaction and keeps the originals on SD. The waiting queue holds metadata for at most 32 photos. Card changes, revoked consent and restore invalidate earlier requests.
 
 `page_size=4096` × `max_page_count=384` gives 1.5 MiB. `cache_size=-32` targets 32 KiB. `journal_mode=PERSIST` reuses the rollback journal, `synchronous=FULL` requests durable synchronization. FatFS uses safe wear levelling. Leave space for filesystem overhead and the journal. A large restore can fail before the page budget is full.
 
@@ -80,14 +84,17 @@ flowchart TD
     F -->|Cannot open| S["Session only · preserve data"]
 ```
 
-**Backups contain private data.** Use new files outside Git. The native format starts with `PIKOO3-SHA256` and a `PIKOO3` payload. The checksum detects damage. Anyone with access can read the contents. Exporting enters muted maintenance and clears temporary context.
+**Backups contain private data.** Use new files outside Git. The native format starts with `PIKOO4-SHA256` and a `PIKOO4` payload. The checksum detects damage. Anyone with access can read the contents. Exporting enters muted maintenance and clears temporary context.
 
 ```sh
-python tools/local-agent-usb.py --port PORT export /absolute/private/family.pikoo3
+python tools/local-agent-usb.py --port PORT export /absolute/private/family.pikoo4
+python tools/local-agent-usb.py --port PORT export /absolute/private/family-v3.pikoo3 --v3
 python tools/local-agent-usb.py --port PORT export /absolute/private/family-v2.json --legacy
 ```
 
-Native backups are chunked, SHA-256 checked and private plaintext. They exclude credentials, SD files, developer settings and ordinary transcripts. Full Flash images may contain all secrets and old dialogue. Back up the current destination before running `python tools/local-agent-usb.py --port PORT restore /absolute/private/family.pikoo3`, which replaces a working database and reboots. Use `import` for v2 only. Lossless Memory 2.0 export refuses unsupported open-ended notes or data exceeding 128 facts, 32 episodes or 48 KiB. For a failed mount, preserve the device image. [Full rollback](firmware.md) loses subsequent changes and can revive deleted content.
+Native backups are chunked, SHA-256 checked and private plaintext. They exclude credentials, SD files, developer settings and ordinary transcripts. Full Flash images may contain all secrets and old dialogue. Back up the current destination before running `python tools/local-agent-usb.py --port PORT restore /absolute/private/family.pikoo4`, which replaces a working database and reboots. Use `import` for v2 only. Lossless Memory 2.0 export refuses unsupported open-ended notes or data exceeding 128 facts, 32 episodes or 48 KiB. For a failed mount, preserve the device image. [Full rollback](firmware.md) loses subsequent changes and can revive deleted content.
+
+**Rollback.** The new firmware accepts validated `PIKOO3` and `PIKOO4` backups. Older firmware cannot open v4 directly. Both `export --v3` and `export --legacy` refuse conversion when links exist. With no links the former preserves native v3 rows. The latter also checks v2 sizes and types. Choose a v4-compatible image first. Save the current data and verify the recovery path before restoring an entire Flash image. Copy the card separately, including `META`.
 
 ## Release checks
 

@@ -65,6 +65,10 @@ For a scoped clear, specify a literal goal or title and repeat the same target i
 
 An older episode may contain `photo_uid`, `file_id`, `file_seal`, `description` and `captured_at`. Existing summaries are searchable. The [album](files.md) verifies the selected file number and signature. SQLite holds no JPEG.
 
+**One activity, several pictures.** If a child explicitly resumes a known castle project, two K2 photos can point to the same activity. The input task freezes a confirmed target at key-down. Only a verified file and an existing ordinary activity can be linked. After an interruption, a change of topic or a tie between two castles, new pictures stay on the card alone. Resuming later cannot attach them retroactively.
+
+A picture never forces a checkpoint, an image analysis or another summary request. With automatic memory disabled, an authorized card can still store pictures. Pending links can be lost on power failure. When asked about unanalysed photos, describe only the associated activity. Never guess a visual detail from a title.
+
 [Live video](camera.md) does not automatically save a picture or make an episode for each frame. Spoken discussion still follows the ordinary memory rules. Ask explicitly to remember a conclusion. An unavailable detail should remain unknown.
 
 ## Write and retrieve a record

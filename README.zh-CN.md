@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文** · [pikoo.lol](https://pikoo.lol/) · [文档目录](docs/README.zh-CN.md)
 
-> **摄像头与麦克风**　标准圆板固件长按 K3 一秒开启 Live 并请求打开镜头。语音和抽样画面可能发送给服务商并产生费用。通话中长按 K2 仅保留语音，长按 K3 挂断。
+> **摄像头与麦克风**　先对准适合分享的物品，再长按 K1 一秒。标准圆板通话时会向 Live 发送语音和抽样画面，可能产生费用。再次长按 K1 结束通话并关镜。启用并授权存卡后，短按 K2 可在本地留一张照片。
 
 **Pikoo 是运行在 ESP32-S3 上的通用实时 AI Agent，供孩子和家人一起探索。**
 
@@ -34,9 +34,9 @@
 
 ### 一键通话
 
-先对准适合分享的物品，再**长按 K3 一秒**。接通音结束就能说话。安静约 1.5 秒后，Pikoo 会请 Live 简短打招呼。支持视频的通话中，**长按 K2** 切换视频和纯语音。再长按 K3 挂断。即使镜头在动，约 20 秒没有交流也会道别。
+**长按 K1 一秒**拨号，接通音结束就能说话。安静约 1.5 秒后，Pikoo 会请 Live 简短打招呼。**短按 K2** 留下按下时看到的画面，边拍边聊。再长按 K1 挂断。即使画面在动，约 20 秒没有交流也会道别。
 
-**待机长按 K1** 浏览[已有照片和作品](docs/files.zh-CN.md)。参阅[三键操作](docs/audio-board.zh-CN.md)与[画面怎样进入 Live](docs/parallel-vision.zh-CN.md)。
+**待机短按 K3** 看[回忆照片和作品](docs/files.zh-CN.md)。星标代表照片关联着一段共同经历。拍照不会单独创建记忆或调用模型。参阅[三键操作](docs/audio-board.zh-CN.md)与[画面怎样进入 Live](docs/parallel-vision.zh-CN.md)。
 
 ## Pikoo 如何工作
 
@@ -70,7 +70,7 @@ flowchart TD
 
 ## 文件与创作
 
-[本机作品库](docs/files.zh-CN.md)可以浏览已有照片，把完成的作品存入可选 microSD。实体确认朗读后，正文会发送给 Live。遗忘记忆不会删除文件。
+[本机相册和作品库](docs/files.zh-CN.md)把手动拍的照片和完成的作品存入可选 microSD。实体确认朗读后，正文会发送给 Live。遗忘经历会解除关联，原文件保留。
 
 ## 实验板型
 
@@ -90,7 +90,7 @@ flowchart TD
 
 ### Hi Pikoo 唤醒模型
 
-圆板上电直接安静待机。K3 开启 Live。可选唤醒检测器仅用于本地测试。双眼板保留语音唤醒。[模型限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
+圆板上电直接安静待机。K1 开启 Live。可选唤醒检测器仅用于本地测试。双眼板保留语音唤醒。[模型限制](models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](training/README.zh-CN.md)
 
 ## 动手试试
 

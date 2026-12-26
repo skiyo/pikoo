@@ -139,8 +139,10 @@ def command(path, script, args, interfaces, errors, *, template=False):
             errors.append(f"{path} {script} no --port")
     if action == "migrate-layout" and "--dry-run" not in options:
         errors.append(f"{path} migration example must use --dry-run")
-    if "--legacy" in options and action != "export":
-        errors.append(f"{path} --legacy is only for export")
+    if options.intersection({"--legacy", "--v3"}) and action != "export":
+        errors.append(f"{path} --legacy or --v3 is only for export")
+    if {"--legacy","--v3"} <= options:
+        errors.append(f"{path} choose one backup format")
     usb = ""
     if "--command" in args and not template:
         usb = next(iter(args[args.index("--command") + 1:]), "")
@@ -161,7 +163,7 @@ def command(path, script, args, interfaces, errors, *, template=False):
             errors.append(f"{path} unknown board {board!r}")
     if not template:
         for i, arg in enumerate(args):
-            if (arg in flags - {"--dry-run", "--legacy"}
+            if (arg in flags - {"--dry-run", "--legacy", "--v3"}
                     and (i + 1 == len(args) or args[i + 1].startswith("--"))):
                 errors.append(f"{path} missing argument for {arg}")
     return script, action, sorted(options), usb, board
@@ -217,7 +219,7 @@ def usb_reference(path, text, interfaces, errors):
     for required in ("power status", "power stats", "status", "session trace", "memory status", "memory check", "files status",
                      "perf status", "heap status", "tasks status", "audio stats", "network stats",
                      "storage stats", "camera stats", "memory check --deep", "files inspect", "files finish ID",
-                     "wake test on", "memory auto off", "export NEW_FILE --legacy"):
+                     "wake test on", "memory auto off", "export NEW_FILE --v3", "export NEW_FILE --legacy"):
         if required not in rows:
             errors.append(f"{path} missing command {required}")
     return rows
@@ -296,7 +298,22 @@ def runtime_limits(docs, suffix, errors):
     quiet = value("plugins/interaction/camera_companion.hpp", r"QuietMs\s*=\s*(\d+);") // 1000
     dual = value("core/pikoo_agent.cpp", r"now - effective_ >= (\d+);") // 1000
     zh = suffix == ".zh-CN.md"
+    controls = "docs/audio-board" + suffix
+    rows = (("| 状态 | 长按 K1 一秒 | 短按 K2 | 短按 K3 |",
+             "| 待机 | 拨打 Live | 无动作 | 打开相册 |",
+             "| 视频通话 | 挂断 | 本地存一张照片 | 无动作 |") if zh else
+            ("| State | Hold K1 for 1 s | Tap K2 | Tap K3 |",
+             "| Standby | Start Live | No action | Open album |",
+             "| Video call | Hang up | Save one frame locally | No action |"))
+    if not all(row in docs.get(controls, "").splitlines() for row in rows):
+        errors.append(f"{controls} round-board control table differs from K1 call, K2 photo, K3 album")
+    source = (ROOT / "firmware/platform/esp32/main/device_controls.inc").read_text(encoding="utf-8")
+    profiles = set(re.findall(r'"(pikoo-k1-(?:qvga|live)-v[0-9]+)"', source))
+    if len(profiles) != 2 or not all(p in docs.get("docs/stability" + suffix, "") for p in profiles):
+        errors.append(f"docs/stability{suffix} round-board video profiles differ from firmware")
     path = "docs/storage" + suffix
+    if "PIKOO4-SHA256" not in docs.get(path, ""):
+        errors.append(f"{path} native backup header is missing")
     pattern = (r"自动草稿上限为 (\d+) 条，内容预算为 (\d+) KiB" if zh else
                r"Automatic drafts accept up to (\d+) entries within a (\d+) KiB")
     if re.findall(pattern, docs.get(path, "")) != [(str(count), str(kib))]:
@@ -305,8 +322,8 @@ def runtime_limits(docs, suffix, errors):
     opening = f"{delay_ms / 1000:g}"
     checks = [
         ("dualeye", r"DualEye 空闲 (\d+) 秒" if zh else r"DualEye sessions close after (\d+) seconds", dual),
-        ("dualeye", r"的 (\d+) 秒空闲计时不受镜头开关影响" if zh else
-         r"the (\d+)-second idle timer runs with the lens on or off", quiet),
+        ("dualeye", r"的 (\d+) 秒空闲计时在共享视频时照常进行" if zh else
+         r"the (\d+)-second idle timer runs even while sharing video", quiet),
         ("conversation-lifecycle", r"实际开麦 \| 约 (\d+(?:\.\d+)?) 秒" if zh else
          r"Mic ready \| About (\d+(?:\.\d+)?) s", opening),
         ("camera", r"通话在 (\d+) 秒无交流后道别" if zh else r"Live says goodbye after (\d+) quiet seconds", quiet),

@@ -6,18 +6,18 @@
 
 ## Audio Board voice session
 
-Holding K3 for one second starts a potentially billable call. The default video profile may share the view after connection. Hold K3 again to stop, even during dialling or goodbye. A new press is required for another call.
+Holding K1 for one second starts a potentially billable call. The default video profile may share the view after connection. Hold K1 again to stop, even during dialling or goodbye. A new press is required for another call.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Standby
-  Standby --> Connecting: K3
+  Standby --> Connecting: K1
   Connecting --> Connected: Live ready
   Connected --> Chat: Cue done and mic ready
-  Chat --> Chat: K2 lens toggle
+  Chat --> Chat: K2 local snapshot
   Chat --> Farewell: 20 s quiet
-  Chat --> Standby: K3
-  Connecting --> Standby: K3
+  Chat --> Standby: K1
+  Connecting --> Standby: K1
   Connecting --> Offline: Timeout
   Connected --> Offline: Cue or mic error
   Offline --> Standby
@@ -35,13 +35,13 @@ stateDiagram-v2
 
 ### When the room goes quiet
 
-After speech and work finish, count 20 quiet seconds. With no exchange, count from mic activation. Video, silence packets and the opening reminder do not count as a new turn. Pending transcript classification can add a short grace period. At timeout stop the lens and mic, then request a brief goodbye mentioning the third button.
+After speech and work finish, count 20 quiet seconds. With no exchange, count from mic activation. Video, silence packets and the opening reminder do not count as a new turn. Pending transcript classification can add a short grace period. At timeout stop the lens and mic, then request a brief goodbye mentioning the first button.
 
 ## State guide
 
 A brief sound in the echo-cancelled input postpones the request for 260 ms. Sustained speech (120 ms), user text, a task or a reply can suppress it. The offer expires three seconds after the mic opens. The sender checks again before dispatch.
 
-On a K3 WebRTC call, speaking before the hello request takes the normal direct path. Once the sender issues the request it keeps a 360 ms lead-in in PSRAM. If a child interrupts, Pikoo silences the unplayed hello and asks Live to yield. The sender waits up to 3.2 seconds for the first audible hello packet. If one arrives in time, the overlap protection runs for 1.6 seconds from that packet. The buffer holds up to 76 capture blocks of 40 ms each. A full buffer starts draining immediately, limiting the added backlog to 3 seconds.
+On a K1 WebRTC call, speaking before the hello request takes the normal direct path. Once the sender issues the request it keeps a 360 ms lead-in in PSRAM. If a child interrupts, Pikoo silences the unplayed hello and asks Live to yield. The sender waits up to 3.2 seconds for the first audible hello packet. If one arrives in time, the overlap protection runs for 1.6 seconds from that packet. The buffer holds up to 76 capture blocks of 40 ms each. A full buffer starts draining immediately, limiting the added backlog to 3 seconds.
 
 This can delay the first answer. Audio continues at its normal cadence, using silence while waiting. The sender catches up during sustained quiet, preserves speech marked by the audio front end, and discards pending audio on hangup or a change of microphone stream. Nothing is replayed, saved to disk or sent to an additional service. Test recognition separately from local audio delivery.
 

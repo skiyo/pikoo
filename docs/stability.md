@@ -5,7 +5,7 @@
 For `waveshare-audio-v1.1` with `camera_companion`. The wake detector retains its single model, three-frame mean and `679/768` threshold. Check the actual board, power source and enclosure before interpreting a field report.
 ## Unexpected calls and missing greetings
 
-Start with `status` and `session trace`. Record the profile, boot ID, reset reason, call ID, source and first disconnect reason. Never share raw serial output or private settings. A normal call starts with `K3`. A confirmed reading is a separate `file_read` operation. A reboot, short press, camera tap or keyword alone must not dial.
+Start with `status` and `session trace`. Record the profile, boot ID, reset reason, call ID, source and first disconnect reason. Never share raw serial output or private settings. A normal call starts with `K1`. A confirmed reading is a separate `file_read` operation. A reboot, short press, camera tap or keyword alone must not dial.
 
 The connected cue precedes capture. A speaking child suppresses the optional hello. Check `microphone_mode=live`, `uploading` and growing `uploaded_samples`. Separate the greeting request from received audio and audible playback. On failure inspect the first reason before changing the model or gain.
 
@@ -27,23 +27,23 @@ python tools/stability.py audit camera-chat camera-chat.jsonl
 ```
 
 - Quiet standby requires 72 hours without a reset, network traffic, capture, inference or unexpected light. Run the separate local wake test only during its explicit USB window.
-- For the matrix, power down before changing hardware. Collect ten distinct physical K3 chats for each of `both`, `screen`, `camera` and `neither`. Use the corresponding setup name and output path. No display means no image sharing. Verify that an unavailable camera leaves speech usable.
+- For the matrix, power down before changing hardware. Collect ten distinct physical K1 chats for each of `both`, `screen`, `camera` and `neither`. Use the corresponding setup name and output path. No display means no image sharing. Verify that an unavailable camera leaves speech usable.
 - The cycles audit requires 200 consecutive calls returning to standby. Check manual cancellation in dialling, chat and goodbye separately. A reconnect or dropped samples invalidate continuous evidence.
 
 ## Camera and voice on the same board
 
-Start the 70-second watch while a K3 video call is already in chat. Keep speaking to Pikoo regularly. The audit needs at least 60 seconds with a single connection, increasing local frames, uploaded samples and actual peer submissions. It reports median local FPS. Verify recognition separately by changing a simple shape and asking an open question, without suggesting the answer.
+Start the 70-second watch while a K1 video call is already in chat. Keep speaking to Pikoo regularly. The audit needs at least 60 seconds with a single connection, increasing local frames, uploaded samples and actual peer submissions. It reports median local FPS. Verify recognition separately by changing a simple shape and asking an open question, without suggesting the answer.
 
 During a separate frame-age test, keep permission unchanged. Repeated 820 ms frames should still reach the peer queue. Three consecutive 1,300 ms frames should clear the sharing indicator, keep preview and microphone active and increment `rtc_stale_runs` once. Verify the next fresh submission restores sharing without a new connection. Use a different object to check the new view. Exclude the intentional outage from the continuous delivery test.
 
 Use separate runs for the following tests.
 
 1. Test speech in the first 1.5 seconds and during the hello. A brief click before the request should only delay it. Verify the first syllable, the answer and any tool receipt. In silence check at most one hello and a goodbye about 20 seconds from mic activation. Moving video should not keep a quiet call alive.
-2. Turn the camera off and on repeatedly. Check `rtc_permitted`, `rtc_sharing` and deltas of `rtc_frames`. Change the object while off. Expect no new submissions until a fresh visible view. Check the camera and mic indicators independently. Hang up with K3 and verify both stop.
-3. Stress the mic queue, processor and link. Reduce video before audio. Confirm only one automatic recovery after five healthy seconds following a shared view. A manually closed lens must stay closed. Compare `rtc_started`, `rtc_closed`, `rtc_mic` and `rtc_silence`. Missing close acknowledgements leave usage uncertain.
+2. Talk while tapping K2 and holding it for a full second in separate trials. Check `rtc_permitted`, `rtc_sharing` and rising `rtc_frames`. Only a tap may save one displayed image. K3 must have no effect until a fresh tap in standby. Hang up with K1 and verify both mic and lens stop.
+3. Stress the mic queue, processor and link. Reduce video before audio. Confirm only one automatic recovery after five healthy seconds following a shared view. Never recover after a hang-up. Compare `rtc_started`, `rtc_closed`, `rtc_mic` and `rtc_silence`. Missing close acknowledgements leave usage uncertain.
 4. Compare voice-only and video on the same hardware, subject, network and gain. Record preview median, low percentile and longest stall, frame age and audio gaps. Target 15 local FPS, zero avoidable audio underruns or allocation failures, at least 40 KiB internal free, key feedback P99 within 150 ms and local stop P99 within 100 ms. Recheck audio gaps over 163 ms. These are targets, not measured results.
-5. Check the old album offline with K1. Reopen, swap cards, cancel and confirm on new pages. No fresh call should add a photo or photo observation. Use disposable copies for deletion tests.
-6. With a steady backlog, sample `audio stats` across several 30-second ring wraps. The PCM pool should settle near the peak backlog. Compare `heap status` before, during and after K2 toggle cycles. Record the boot low water separately from the lowest sample during a call. Check both the size of the largest free DMA block and the allocation failure counters.
+5. In standby tap K3. Browse old and new pictures offline. Swap cards, cancel and confirm on new pages. Without K2 there should be zero new photos. Two taps in a uniquely identified activity can add two links and zero extra episodes. Use disposable copies for deletion tests.
+6. With a steady backlog, sample `audio stats` across several 30-second ring wraps. The PCM pool should settle near the peak backlog. Compare `heap status` before, during and after repeated K2 saves. Record the boot low water separately from the lowest sample during a call. Check both the size of the largest free DMA block and the allocation failure counters.
 
 Measure the camera, LCD and outgoing video separately. For each uninterrupted sharing interval, divide changes in `camera_preview_frames`, `camera_display_frames` and `rtc_frames` by elapsed device time. Report any automatic pause and its duration, even if sharing resumes. A 15 FPS viewfinder uses a separate, lower-rate video stream.
 
@@ -79,7 +79,7 @@ Audio queues take precedence. Three queued microphone packets or four pending sp
 
 Compare the highest received audio sequence with the last sent sequence. A difference of 40 packets spans 800 ms of microphone audio. The report itself spends time in transit, so that difference alone cannot tell you the one-way delay. At this threshold the sender spaces new video samples two seconds apart for 2.1 seconds after the last high reading. Check that the normal interval returns without a new call. An individual missing report does not trigger this policy.
 
-When core 1 misses idle pulses for 1.1 seconds, video sampling also slows and display work yields briefly. Check that the speaker drains and microphone timestamps still advance by 160 samples per packet. A prolonged stall retains the existing protective fallback. Test ordinary speech again after recovery, including a manual K2 stop. No recovery may turn a disabled lens back on.
+When core 1 misses idle pulses for 1.1 seconds, video sampling also slows and display work yields briefly. Check that the speaker drains and microphone timestamps still advance by 160 samples per packet. A prolonged stall retains the existing protective fallback. Test ordinary speech again after recovery, then hang up with K1. No recovery may restart a closed call.
 
 ## Power acceptance
 
@@ -88,3 +88,33 @@ Run `button check` before enabling services. Test 100 holds per key, boot while 
 ### Audio Board Wi-Fi acceptance
 
 In standby use `status` to check `wifi_saved` and `wifi_radio`. Follow [phone setup](configuration.md#wifi-setup) on two phone platforms. Check a wrong password, manual exit, three idle minutes, a second network and a power cycle. Fill the list with 10 test networks and reconnect to the last entry. Cancel adding an eleventh and check that the order stays intact. Add it successfully and reboot. Only the original ninth entry should be gone. Updating a password or failing verification must keep all other networks. Verify `wifi_setup` and `wifi_radio` turn off after exit. Take the preferred network out of range and hold K1 to measure total connection time on the alternative. With all known networks absent there must be no automatic hotspot. Calls can cost money. Keep real names, credentials and QR codes out of logs.
+
+## Call and snapshot comparison
+
+**Before testing**, keep a verified Flash image, a native family export and a separate copy of the card. Capture the old baseline before migration. An older app cannot open a v4 database. Use non-private numbered cards. A call sends speech and sampled images to Live and can incur charges. Configure SD access before the call.
+
+| Run | Expected profile | Action |
+| --- | --- | --- |
+| A · baseline | `pikoo-k3-live-v1` | Hold K3 on the old firmware. No stills. |
+| B · standard | `pikoo-k1-live-v2` | Hold K1. Check 224 × 168 on the camera. |
+| C · experiment | `pikoo-k1-qvga-v2` | Hold K1. Verify 320 × 240. A fallback in B does not qualify. |
+
+To build C separately, use a distinct `PIKOO_BUILD_DIR`. Keep B for normal use.
+
+```sh
+bash tools/build-device.sh --board waveshare-audio-v1.1 --preview-qvga
+```
+
+For each profile, collect at least three two-minute calls with the same board, volume, network, lighting and distance. Start the read-only watcher **after** chat, microphone upload and outbound video are active. Keep talking until it stops. Use one new private output path per run. Substitute `reference.jsonl` or `qvga.jsonl` for the other profiles. Each audit below takes its own recording.
+
+```sh
+python tools/stability.py watch --port PORT --setup both --seconds 130 --out moments.jsonl
+python tools/stability.py audit camera-moments moments.jsonl
+python tools/stability.py audit camera-reference reference.jsonl
+python tools/stability.py audit camera-qvga qvga.jsonl
+```
+
+- During B and C save at least two numbered pictures with separate K2 taps. Allow each write to finish. The audit checks the profile, effective dimensions, continuous counters and confirmed saves. For a separate no-save run use `camera-chat` on B. Test rapid taps, slow cards and a forced fallback separately. Compare each reopened file to the image visible on press. Verify K2 holds and all in-call K3 gestures leave video running.
+- Interrupt the greeting, ask short questions, move the camera and change symbols without naming them. Count correct and stale answers. Try silence and manual hangup in separate runs. Transport counters alone cannot prove visual understanding or sound quality.
+- Target 15 FPS by completed distinct frames. Allow at most a 10% median loss for B versus A and C versus both A and B. Compare P95 gaps and longest stalls, audio interruptions, internal and DMA headroom, allocation failures and battery current with USB disconnected. Use at least 100 actions per latency measure. Target P99 ≤ 150 ms from hold threshold to feedback and ≤ 100 ms from manual stop to local microphone and speaker silence.
+- Require zero unintended saves, cross-links, new DMA faults and resets. Retain B if speech regresses, evidence is incomplete or C yields no visible detail gain. A synthetic link test cannot establish these gates.

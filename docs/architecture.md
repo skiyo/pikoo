@@ -47,7 +47,7 @@ Follow a wink through the diagram. The [DualEye profile](../firmware/boards/wave
 | Interaction presets | `firmware/plugins/interaction/` | Input handling and wearable ringback, greeting, microphone and standby timing |
 | Public plugin SDK | `sdk/plugin/` | C++ plugin readiness, tool registration, Skills and execution receipts |
 
-Audio Board reads K1 (`library`, EXIO9), K2 (`camera`, EXIO10) and K3 (`call`, EXIO11) in one TCA9555 sample.
+Audio Board reads K1 (`call`, EXIO9), K2 (`camera`, EXIO10) and K3 (`library`, EXIO11) in one TCA9555 sample.
 
 The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and native USB Serial/JTAG. Add a JSON profile to reuse supported drivers with new wiring. Add a driver first when the controller changes. [Board profiles](hardware-profiles.md) · [Plugin SDK](plugin-sdk.md)
 
@@ -59,7 +59,7 @@ The platform requires an ESP32-S3 with 16 MiB flash, 8 MiB octal PSRAM and nativ
 | Capabilities | Compiled plugins and probes → connection snapshot, permission labels and available Skills | [Plugins and Skills](../firmware/plugins/README.md) · [Registration](../firmware/core/include/pikoo_runtime.hpp) |
 | Policy and tools | Latest user text → eligible schemas → argument and availability checks → ordered execution | [Policy](../firmware/core/include/pikoo_policy.hpp) · [Backend](../firmware/core/pikoo_backend.cpp) |
 | Memory | The session validates the change and receipt. A storage worker serializes SQLite transactions. | [Policy](../firmware/core/memory/storage.inc) · [Database](../firmware/core/pikoo_store.cpp) · [Mount and queue](../firmware/platform/esp32/main/flash_memory.cpp) |
-| Files | Signed legacy photos and approved documents use the SD worker. Calls do not write frames. |
+| Files | The SD worker verifies signed photos and works. A K2 tap can save a displayed JPEG. No automatic sampling writes to the card. |
 
 ## Scheduling and cancellation
 
@@ -69,7 +69,7 @@ Session owns the active conversation. The SQLite worker applies authorized chang
 
 ### What yields when memory is tight
 
-Audio Board checks K1, K2 and K3 together. A K3 hangup closes capture and stops playback before transport teardown. Button sampling gaps require full release. The display owner waits for DMA completion or isolates the buffer. A display failure revokes the lens without silencing the voice path.
+Audio Board checks K1, K2 and K3 together. A K1 hangup closes capture and stops playback before transport teardown. Button sampling gaps require full release. The display owner waits for DMA completion or isolates the buffer. A display failure revokes the lens without silencing the voice path.
 
 The [resource governor](../firmware/core/include/pikoo_resources.hpp) and [network admission](../firmware/platform/esp32/main/network_budget.hpp) protect audio and DMA capacity. Live setup and expensive HTTP jobs share a limited budget. Automatic summaries yield first. The video encoder is separate from the audio sender. Verify free internal RAM and the largest DMA block on hardware.
 
@@ -85,7 +85,7 @@ cJSON allocations prefer PSRAM on ESP32-S3, reserving internal memory for Wi-Fi,
 
 [The viewfinder](../firmware/platform/esp32/main/preview_controller.inc) runs during connection. The [lens controller](../firmware/platform/esp32/main/video_lens.inc) grants a fresh generation only after the local display, conversation and mic are ready. The sender admits one sampled H.264 frame at a time. A busy slot or stale generation cannot delay the next audio packet.
 
-K3 closes both gates. K2 only changes the camera. A load-related pause can recover once after five healthy seconds. [Backend HTTP](../firmware/platform/esp32/main/backend_worker.inc) remains available for delegated work. There is no per-frame HTTPS request or photo archive.
+K1 closes both media paths. A load-related pause can recover once after five healthy seconds. [Backend HTTP](../firmware/platform/esp32/main/backend_worker.inc) remains available for delegated work. The [K2 shutter](../firmware/plugins/camera/live_snapshot.hpp) pins one read-only JPEG at first contact. Only a qualified release submits it to the SD queue. An independent [link receipt](../firmware/core/include/pikoo_photo_links.hpp) can join it to a confirmed activity during idle time.
 
 [Media timing](parallel-vision.md) · [Controls](camera.md) · [Acceptance](stability.md)
 

@@ -9,8 +9,10 @@ class PublicArtifacts(unittest.TestCase):
   issues=module.check_file('src/example.py',('key="'+key+'"').encode())
   self.assertTrue(issues);self.assertNotIn(key,json.dumps(issues))
  def test_private_artifacts_are_blocked_but_approved_weights_are_allowed(self):
-  for name in ['.env.local','profiles/AGENT.md','device.nvs.bin','factory-full.bin','family.wav','private/profile.json','training/candidate.weights.h5','models/other.tflite']:
+  for name in ['.env.local','profiles/AGENT.md','device.nvs.bin','factory-full.bin','family.wav','family.pikoo3','family.pikoo4','private/profile.json','training/candidate.weights.h5','models/other.tflite']:
    self.assertTrue(module.check_file(name,b'fixture'),name)
+  for header in (b'PIKOO3-SHA256 ', b'PIKOO4-SHA256 ', b'PIKOO3\n', b'PIKOO4\n'):
+   self.assertTrue(module.check_file('renamed.txt', header + b'fixture'))
   for name in module.REVIEWED_WEIGHTS:self.assertFalse(module.check_file(name,b'fixture'))
  def test_examples_require_placeholders(self):
   self.assertFalse(module.check_file('examples/config.json',b'{"api_key":"YOUR_API_KEY","network":{}}'))

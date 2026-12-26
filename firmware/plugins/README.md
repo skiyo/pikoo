@@ -19,10 +19,10 @@ Open an ID for the manifest, **Skill** for the model instructions or **C++** for
 | [`session`](../plugins/interaction/plugin.json) · [Skill](../plugins/interaction/SKILL.md) · [C++](../plugins/interaction/plugin.hpp) | End a conversation, stop speech or mute the microphone through `body_perform`. | Both voice boards | — |
 | [`display`](../plugins/display/plugin.json) · [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | Change backlight or switch the panel on and off. Audio Board rejects screen-off with `busy` while the camera is active. | Both voice boards | `display_power` · `body_set_display` |
 | [`eyes`](../plugins/eyes/plugin.json) · [Skill](../plugins/eyes/SKILL.md) · [C++](../plugins/eyes/plugin.hpp) | Use `body_perform` to blink, change gaze or show an expression. | DualEye | — |
-| [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | Physical K3 starts Live. K2 toggles the lens within the call. The catalog tool is hidden on this preset. | Audio Board | `camera_control` |
+| [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | K1 starts video calls. A K2 tap can save a frame locally. This preset hides the catalog tool. | Audio Board | `camera_control` |
 | [`touch`](../plugins/touch/plugin.json) · [Skill](../plugins/touch/SKILL.md) | Browse files and operate maintenance screens. | Audio Board | — |
 | [`rgb`](../plugins/rgb/plugin.json) · [Skill](../plugins/rgb/SKILL.md) · [C++](../plugins/rgb/plugin.hpp) | Adjust idle decoration. Active indicators have priority. | Audio Board | `rgb_control` |
-| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | Browse existing photos and [authorize writing](../../docs/files.md). Off by default. | Audio Board | — |
+| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | Save and browse signed photos and [authorize writing](../../docs/files.md). Off by default. | Audio Board | — |
 | [`wifi`](../plugins/wifi/plugin.json) · [Skill](../plugins/wifi/SKILL.md) | Connect to the chosen endpoints and report connection state. | Voice boards, optional on Core | — |
 | [`body`](../plugins/body/plugin.json) · [Skill](../plugins/body/SKILL.md) · [C++](../plugins/body/plugin.hpp) | Read settings and adapt the action list to the available display and audio. | Both voice boards | `body_get_state` · `body_perform` |
 

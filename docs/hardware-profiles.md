@@ -81,8 +81,8 @@ First follow the [User guide](usage.md#try-the-local-tools) to write, read back 
 
 - **Core:** verify USB and offline memory. A `--wifi` build can test USB text search after networking, device time, reasoning and search are ready. Check its source links.
 - **DualEye:** check local wake, BOOT gestures, both panels, volume and individual left/right actions. Record the model policy and image.
-- **Audio Board** · On reset check `microphone_mode` is off and no network, camera or wake inference is running. Confirm K1 opens the library if available, and K2 does nothing in standby.
-  - Test K3 with a safe subject. After the cue check voice, then toggle video using K2. [Media flow](parallel-vision.md)
+  - Check that K3 opens the album in standby and that K2 does nothing there.
+  - Hold K1 with a safe subject. After the cue, check speech. With an authorized card, tap K2 and verify that video continues. [Media flow](parallel-vision.md)
   - With no verified panel check that voice remains usable and no video is submitted. [Hardware matrix](stability.md)
 
 Include PCB revision, plugin selection, firmware version and source or binary digest with each [validation result](release.md).

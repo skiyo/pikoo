@@ -38,7 +38,7 @@ Live, LLM and Search each use a configured URL, model and credential. Omit unuse
 
 For Audio Board video use `openai_live`, `gpt-live-1.2` and the existing HTTPS proxy with media support. The firmware accepts `wss://api.openai.com/v1/live/sessions` or `wss://api.openai.com/v1/live` for this path. Use the configured voice, for example `marin`. Preserve private settings when upgrading.
 
-The ordinary `llm` service handles delegated reasoning. The Live camera needs no image-analysis credential. Review [what the K3 hold sends](camera.md) before use.
+The ordinary `llm` service handles delegated reasoning. The Live camera needs no image-analysis credential. Review [what the K1 hold sends](camera.md) before use.
 
 <a id="wifi-setup"></a>
 
@@ -51,7 +51,7 @@ Provision the Audio Board once over USB. After that you only need a phone and th
 3. Scan the second code or open `http://192.168.4.1/` in the browser. Select a nearby network or type its exact name, enter the password and tap Verify and save (验证并保存). Use the same network name to update a password. Remove (移除) forgets a saved network after confirmation.
 4. Pikoo allows up to 12 seconds to verify the new connection. It saves only after joining the requested network and receiving an IP address. Look for `SAVED` on the device. The hotspot closes and the board returns to standby. Failed checks and writes leave the list intact. Getting an IP address does not verify model service access.
 
-Hold K2 for one second or tap Exit (退出) to leave early. Three minutes of inactivity ends setup even with the page polling. The hotspot accepts one phone and generates a new password each time. A parent should keep the screen private. Setup starts no Live, image analysis or time sync. To share the same phone's hotspot, use a second phone for setup or preload the credentials over USB.
+Hold K1 + K2 together for three seconds or tap Exit (退出) to leave early. Three minutes of inactivity ends setup even with the page polling. The hotspot accepts one phone and generates a new password each time. A parent should keep the screen private. Setup starts no Live, image analysis or time sync. To share the same phone's hotspot, use a second phone for setup or preload the credentials over USB.
 
 ### Saved networks
 
@@ -128,7 +128,7 @@ Include the file on subsequent configuration updates or keep the corresponding f
 | USB text or time | Wi-Fi, synced clock, `llm` | `agent ask What day is it?` |
 | Spoken tasks | Add `live` on a voice board | On Audio Board speak after the cue. On DualEye wait for the greeting. |
 | Weather and web | Add `search` to LLM access | Ask for a named city and date, check sources |
-| Live video | Audio Board, working camera, verified screen, Live 1.2 and proxy | K3 calls and can share the view. K2 disables it during a call. |
+| Live video | Audio Board, working camera, verified screen, Live 1.2 and proxy | Hold K1 to start or stop. K2 can save locally with separate SD permission. |
 
 If you include `agent`, supply both `name` and `language`. This standalone offline example sets a ceiling and a fixed time zone. Merge it into your private config before provisioning an online device. Writing it alone replaces all service settings.
 

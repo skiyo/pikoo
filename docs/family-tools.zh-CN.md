@@ -50,13 +50,13 @@
 | `body_perform`<br>笑一下。 | 双眼板需明确表情指令，语音板支持会话动作。<br>`{"action":"happy","duration_ms":3000}` | 临时执行返回 `applied`、`saved:false`。检查 `invalid_action` 或 `invalid_duration`。 |
 | `display_power`<br>关掉屏幕。 | 明确要求 `on` 或 `off`，显示就绪。<br>`{"action":"off"}` | 核对可见性后返回 `state` 与 `applied`。可能报 `busy` 或 `timeout`。 |
 | `rgb_control`<br>关掉待机灯。 | 明确调整已就绪的灯环，整数 0～100。<br>`{"idle_percent":0}` | 返回 `applied`、`idle_percent` 或 `invalid_setting`。采集提示优先。 |
-| `camera_control` | 仅限开放此工具的宿主。K3 圆板隐藏该工具。 | 模型请求不能授权视频。 |
+| `camera_control` | 仅限开放此工具的宿主。K1 圆板隐藏该工具。 | 模型请求不能授权视频。 |
 
 - **增益。** 提供一个整数 `value` 和 `mode`。模式可选 `gain_db`（−50～0）、`delta_db`（−50～50）、`percent`（0～100）。百分比通过 `lround(-50 + value / 2.0)` 映射，再应用 `agent.max_volume_db`。
 - **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。圆板相机开启时要求熄屏会返回 `busy`。请先关闭相机，通话可继续。
 - **会话。** `stop_speaking` 打断播报，`sleep` 结束聊天，`mute_microphone` 还会停止本地唤醒。通过 USB 或双眼板 BOOT 键恢复采音。
 - **双眼板。** `happy`、`curious`、`drowsy`、`neutral` 默认 3000 毫秒。`look_left`、`look_right`、`look_front` 默认 2000 毫秒。可选 `duration_ms` 为 1～10000。`blink`、`blink_left`、`blink_right` 固定 350 毫秒。
-- **相机。** 圆板由用户长按 K3 开启 Live，接通后长按 K2 切换镜头。参阅[媒体规则](camera.zh-CN.md)。
+**相机。** 圆板由用户长按 K1 开始通话。只有视频通话中短按实体 K2 才能存下当前画面。模型不能代按快门。参阅[媒体规则](camera.zh-CN.md)。
 
 ## 时钟、天气与网络
 

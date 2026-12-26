@@ -2,7 +2,7 @@
 
 **English** · [简体中文](usb.zh-CN.md) · [Documentation](README.md) · [Firmware](firmware.md) · [Data flow](../SECURITY.md)
 
-> **Camera and microphone** — On the standard Audio Board image, holding K3 for one second starts Live and requests the camera. Speech and sampled images may go to the provider and incur charges. Hold K2 in the call for audio only, or hold K3 to hang up.
+> **Camera and microphone** — Point at a safe subject before holding K1 for one second. A standard Audio Board call can send speech and sampled images to Live and incur charges. Hold K1 again to end both. Tapping K2 saves a local photo when the card is enabled and authorized.
 
 Use the repository root and replace `PORT` with one board's data port. One monitor owns a port at a time. A registered monitor queues requests. Check its output for the actual receipt. Sending a command alone does not establish success.
 
@@ -28,14 +28,14 @@ Pass one line of up to 511 UTF-8 bytes to `--command`, or enter the line directl
 | `power stats` | Audio Board | Sleep count, cumulative sleep and awake ms, resume errors |
 | `agent capabilities` · `agent state` | All, maintenance | Read `PIKOO_DEVICE`. Compare advertised actions with current readiness. |
 | `mute` · `unmute` | Mute on all, unmute on configured voice boards | Stop capture or re-enable local listening. Recheck `muted` after each. |
-| `wake` · `stop` · `end` | Voice boards | Audio Board requires physical K3 for a call and rejects USB wake. On DualEye wake can dial. Stop interrupts and end closes the session. |
+| `wake` · `stop` · `end` | Voice boards | Audio Board requires physical K1 for a call and rejects USB wake. On DualEye wake can dial. Stop interrupts and end closes the session. |
 | `wake test on` · `wake test off` | Wake enabled, maintenance, network idle | Arm before unmuting. Require `wake_test=1`. Exit before five-minute expiry following [test steps](stability.md). |
 | `wake trace` · `wake capture` | Unmuted idle, wake enabled | Sensitive detector diagnostics. Use the [wake test tooling](../models/hi-pikoo/README.md) privately. |
 | `agent ask TEXT` | All, maintenance with Wi-Fi build and LLM | Online request, may invoke authorized tools and writes. Wait for `PIKOO_AGENT_REPLY`. USB text cannot auto-save a work. |
 
 ```text
 diag: board=waveshare-audio-v1.1 ... state=5 ... muted=1 upload=0
-PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K3.hold","value":1000}
+PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K1.hold","value":1000}
 ```
 
 ## Camera and voice diagnostics
@@ -43,11 +43,13 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":82130,"event":"K3.hold","value":1000}
 Compare `status` twice in the same call. Use `session trace` for the first failure and lens events. The following excerpts are synthetic.
 
 ```text
-PIKOO_EXTENSIONS {"profile":"pikoo-k3-live-v1","boot_id":17,"session_id":3,"wake_source":"K3","interaction":"chat","uploading":true,"rtc":true,"rtc_permitted":true,"rtc_sharing":true,"rtc_frames":12}
+PIKOO_EXTENSIONS {"profile":"pikoo-k1-live-v2","boot_id":17,"session_id":3,"wake_source":"K1","interaction":"chat","uploading":true,"rtc":true,"rtc_permitted":true,"rtc_sharing":true,"rtc_frames":12}
 PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value":5}
 ```
 
-The event value is a local view revision. It does not identify a stored photo. A voice-only build reports `pikoo-k3-voice-v1` and omits peer counters.
+Use `camera stats` to compare `preview_width`, `preview_height`, `display_frames`, `display_gap_p95_us` (latest 128 intervals) and `display_gap_max_us` for the current or last view. `snapshot_frame` identifies the frozen frame locally. `snapshot_queued` is an attempt, `snapshot_saved` confirms a file, and `photo_links_saved` counts separate activity receipts. Compare `snapshot_failed`, `snapshot_uncertain`, `snapshot_reverified`, `snapshot_error`, `snapshot_write_ms`, `photo_links_waiting` and `photo_links_skipped` after a card problem. Reverification does not replay a write or recreate a link.
+
+The event value is a local view revision. It does not identify a stored photo. A voice-only build reports `pikoo-k1-voice-v2` and omits peer counters.
 
 | Question | Fields to compare | Interpretation |
 |---|---|---|
@@ -158,7 +160,7 @@ Use [body.py](usage.md) with the [tool reference](family-tools.md). A serial com
 
 | OPERATION and arguments | Effect and evidence |
 |---|---|
-| `export NEW_FILE` · `export NEW_FILE --legacy` | Write a private verified native file or a compatible v2 export. Use a new path. Failure to convert requires keeping the native copy. |
+| `export NEW_FILE` · `export NEW_FILE --v3` · `export NEW_FILE --legacy` | Export a verified native backup or a v3 or v2 copy. Neither older format can represent new photo links. Use a new path. Failure to convert requires keeping the native copy. |
 | `restore FILE` | Verify native backup checksum, replace the working database and reboot. Check counts and `memory check`. |
 | `import FILE` · `recover FILE` | Legacy v2 replacement on a working store, followed by reboot. Neither repairs an unmountable database. Preserve the device image on rejection. |
 | `provision --config JSON` · `forget` | Replace or remove service configuration. Preserve family records. Verify acceptance and reboot to apply. |
@@ -177,7 +179,7 @@ Both read-only commands return `PIKOO_POWER`. Check `pm` and `meter` before usin
 | 256, 512, 1024 | SD operation, SQLite operation, backend |
 | 2048, 4096, 8192 | USB maintenance, startup, sensor |
 
-Use `button check` for 15 seconds of action suppression. Check K1.hold, K2.hold, K3.hold and K1.short, then release all keys before leaving the test.
+`button check` suppresses actions for 15 seconds. Test short and long events on each key and release all keys before it ends. A diagnostic event does not authorize a call, a save or a deletion.
 
 On Audio Board, `status` reports the network count in `wifi_saved`, [phone setup](configuration.md#wifi-setup) in `wifi_setup` and radio activity in `wifi_radio`. During `button check`, `K1K2.hold` tests the gesture without opening a hotspot. During setup only USB status queries are accepted.
 
@@ -186,3 +188,9 @@ On Audio Board, `status` reports the network count in `wifi_saved`, [phone setup
 Close the viewfinder and library and let any hint expire. In standby read `status`. `screen_sleep=true` means the driver sent the panel sleep commands without reporting a transfer error. `display_visible=false` means the software has no lit frame. Also check `backlight_held_low=true`, `backlight_signal_high=false` and `backlight_errors=0`. These report a low pad hold, no high pulse during the sample and the number of backlight operation errors since boot.
 
 From standby run `display sample` or `display review`. A local test image appears for about 15 seconds, then turns off without starting the camera, vision or voice. Expect high pulses during the test and check the three fields again afterward. USB samples the pin only on request. Check for glow in the dark on battery power. Pin readings cannot measure total current.
+
+## Round-board capture diagnostics
+
+`status` exposes `profile` and `keys`. On the standard round build, inspect `camera stats` and `session trace` around a physical K2 tap. `snapshot_queued` counts accepted writes. `snapshot_saved` requires a verified receipt. `snapshot_failed` and `snapshot_uncertain` are separate outcomes. Check the album after an uncertain result before trying a new shot. `photo_links_waiting`, `photo_links_saved` and `photo_links_skipped` describe independent activity links. A saved photo may have no link. `display_gap_p95_us` and `display_gap_max_us` measure spacing of completed previews in microseconds.
+
+Use a muted, idle video build with Wi-Fi off and the library closed. `video check` uses synthetic local media. **Online tests may incur charges.** `video route` probes the configured route. `video link` sends synthetic frames and silent audio to Live. Neither a diagnostic nor a model can press the shutter. Restore the previous mute setting after testing. See [comparison protocol](stability.md#call-and-snapshot-comparison).

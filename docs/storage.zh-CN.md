@@ -51,7 +51,11 @@ flowchart LR
 
 ### 怎样确认一次写入
 
-[存储任务](../firmware/platform/esp32/main/flash_memory.cpp)用单连接串行处理请求。[数据库结构 v3](../firmware/core/pikoo_store.cpp)分开维护 `memories` 和 `episodes`，关联 `topics`、`tags`、`record_tags`，并保存 `items`、`operations` 和 `metadata`。数据修改与回执在事务中一并提交。写入失败应返回错误，单凭口头答复无法证明已经落盘。
+[存储任务](../firmware/platform/esp32/main/flash_memory.cpp)用单连接串行处理请求。[数据库结构 v4](../firmware/core/pikoo_store.cpp)分开维护 `memories` 和 `episodes`，关联 `topics`、`tags`、`record_tags`，并保存 `items`、`operations` 和 `metadata`。数据修改与回执在事务中一并提交。写入失败应返回错误，单凭口头答复无法证明已经落盘。
+
+**同布局升级。** 首次启动时检查 v3 数据，在同一事务中创建 `episode_photos` 表并校验关联，提交后才更新 NVS 标志。中断后可重试。空间不足且旧库仍有效时进入只读 v3 模式。查看 `memory status` 的 `schema`、`read_only` 和 `photo_links`。检查失败时保留介质，不要格式化。
+
+一条关联保存 `photo_uid`、`episode_id`、`file_id`、`file_seal` 和 `captured_at`。同一经历允许多张照片，同一张照片只能指向一段经历。更新进度不改 ID。遗忘、清空或淘汰经历时，在同一事务中移除其关联，不删卡上原图。等待队列仅留最多 32 条元数据。换卡、撤销授权或恢复备份后不补写旧关联。
 
 `page_size=4096` × `max_page_count=384` 得到 1.5 MiB 预算。`cache_size=-32` 对应 32 KiB 缓存目标。`journal_mode=PERSIST` 复用回滚日志，`synchronous=FULL` 要求完整同步。FatFS 使用安全模式磨损均衡。文件系统和日志同样占空间，接近满库时大批量恢复可能失败。
 
@@ -89,14 +93,17 @@ flowchart TD
     F -->|无法打开| S["临时模式，保护原数据"]
 ```
 
-**备份包含私密内容。** 在 Git 之外使用新文件名。原生格式有 `PIKOO3-SHA256` 校验头和 `PIKOO3` 数据体。校验可以发现损坏，持有文件的人可以读取内容。导出会进入静音维护，清除临时上下文。
+**备份包含私密内容。** 在 Git 之外使用新文件名。原生格式有 `PIKOO4-SHA256` 校验头和 `PIKOO4` 数据体。校验可以发现损坏，持有文件的人可以读取内容。导出会进入静音维护，清除临时上下文。
 
 ```sh
-python tools/local-agent-usb.py --port PORT export /absolute/private/family.pikoo3
+python tools/local-agent-usb.py --port PORT export /absolute/private/family.pikoo4
+python tools/local-agent-usb.py --port PORT export /absolute/private/family-v3.pikoo3 --v3
 python tools/local-agent-usb.py --port PORT export /absolute/private/family-v2.json --legacy
 ```
 
-分段导出与恢复使用 SHA-256 校验，备份明文保密。家庭备份不含设备密钥、开发者资料或 SD 文件。完整 Flash 备份含私密数据及可能存在的旧对话，需单独保护。原生恢复命令为 `python tools/local-agent-usb.py --port PORT restore /absolute/private/family.pikoo3`，**替换当前可用库且重启**。先另存当前数据。仅 v2 格式用 `import`。兼容导出面向 Memory 2.0，超出 128 条显式记录、32 条经历、48 KiB 或包含旧格式无法无损表达的自由目标时会拒绝降级。挂载失败时不要擦除。完整回退见[固件指南](firmware.zh-CN.md)，会丢失备份之后的变化，可能恢复已删内容。
+分段导出与恢复使用 SHA-256 校验，备份明文保密。家庭备份不含设备密钥、开发者资料或 SD 文件。完整 Flash 备份含私密数据及可能存在的旧对话，需单独保护。原生恢复命令为 `python tools/local-agent-usb.py --port PORT restore /absolute/private/family.pikoo4`，**替换当前可用库且重启**。先另存当前数据。仅 v2 格式用 `import`。兼容导出面向 Memory 2.0，超出 128 条显式记录、32 条经历、48 KiB 或包含旧格式无法无损表达的自由目标时会拒绝降级。挂载失败时不要擦除。完整回退见[固件指南](firmware.zh-CN.md)，会丢失备份之后的变化，可能恢复已删内容。
+
+**回退限制。** 新版可恢复完整校验通过的 `PIKOO3` 和 `PIKOO4` 备份。旧版不能直接打开 v4 数据库。有照片关联时，`export --v3` 与 `export --legacy` 都会拒绝转换。前者在无关联时保留原生 v3 行，后者还受 v2 类型和容量限制。优先使用兼容 v4 的固件。整片回退前须另存当前数据并核实恢复方式。家庭备份不含 SD 原件，请另存整张卡，包括 `META`。
 
 ## 发布前检查
 

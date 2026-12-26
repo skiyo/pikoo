@@ -61,7 +61,7 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 | 验证依据 | 能验证什么 |
 |---|---|
-| [会话控制器](../firmware/tests/k3_call_test.cpp) | 500 轮通话、500 组招呼竞态、可选 Live 问候、首帧与旧帧、有限恢复 |
+| [会话控制器](../firmware/tests/video_call_test.cpp) | 500 轮通话、500 组招呼竞态、可选 Live 问候、首帧与旧帧、有限恢复 |
 | [HTTP 传输](../firmware/tests/body_http_test.cpp) | 普通推理与最大尺寸合成 JPEG 并发请求 100 轮，含 50 次取消 |
 | 核心与[采样审计测试](../tools/test_stability.py) | 按键和显示行为、样本有效性、计数器变化和异常轨迹拒绝 |
 
@@ -120,7 +120,7 @@ python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/prof
 bash tools/test-core.sh
 ```
 
-[GPIO 模拟板](../firmware/simulator/profiles/simulator-gpio-camera.json)只核对映射。使用 [K3 通话测试](../firmware/tests/k3_call_test.cpp)验证真实取景、会话、插话与旧授权失效逻辑。
+[GPIO 模拟板](../firmware/simulator/profiles/simulator-gpio-camera.json)只核对映射。使用 [K1 通话测试](../firmware/tests/video_call_test.cpp)验证真实取景、会话、插话与旧授权失效逻辑。
 
 要将同一思路用于新板，从出货板型 JSON 派生一个文件，修改唯一的 `id` 和 `build_name`，核对 GPIO、总线、地址和角色，再用 `python3 tools/hardware_profiles.py --board <id>` 和 `bash tools/build-device.sh --board <id>` 校验和构建。生产配置使用已支持的芯片实例，模拟的 OV5640 只放在模拟板型。台架安装预检始终显式指定 `--board` 和 `--build`。
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文** · [文档目录](../docs/README.zh-CN.md)
 
-先查[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)，记录数据划分、检测器版本、阈值、每小时误触和漏唤醒。当前圆板用 K3 拨号。检测器测试仅在本机执行。判断误唤醒前先核对[事件来源](../docs/stability.zh-CN.md)。
+先查[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)，记录数据划分、检测器版本、阈值、每小时误触和漏唤醒。当前圆板用 K1 拨号。检测器测试仅在本机执行。判断误唤醒前先核对[事件来源](../docs/stability.zh-CN.md)。
 
 ## 先确定实验目标
 

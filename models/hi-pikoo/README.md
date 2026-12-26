@@ -4,7 +4,7 @@
 
 For a call you did not request, capture [session evidence](../../docs/stability.md) before changing the threshold. A keyword event identifies the detector path. Local diagnostics, recorded playback and on-device child speech tests each cover different conditions. Check the [model card](MODEL_CARD.md) before interpreting a result.
 
-Say **“Hi, Pikoo”** in one breath using “Hi, Piku” or “Hi, Piko”. The [plugin](../../firmware/plugins/wake/) listens on an enabled [DualEye](../../docs/dualeye.md) in unmuted standby. [Audio Board](../../docs/audio-board.md) uses K3 to call and permits only explicit local wake tests. Core omits the model.
+Say **“Hi, Pikoo”** in one breath using “Hi, Piku” or “Hi, Piko”. The [plugin](../../firmware/plugins/wake/) listens on an enabled [DualEye](../../docs/dualeye.md) in unmuted standby. [Audio Board](../../docs/audio-board.md) uses K1 to call and permits only explicit local wake tests. Core omits the model.
 
 ## From sound to a conversation
 
@@ -12,7 +12,7 @@ Say **“Hi, Pikoo”** in one breath using “Hi, Piku” or “Hi, Piko”. Th
 2. The streaming INT8 [detector](hi_pikoo.tflite) consumes three 40-bin frames every 30 ms. The [policy](wake-policy.json) compares the mean of three consecutive output scores with `679/768`.
 3. A match on DualEye can request a [voice session](../../docs/conversation-lifecycle.md). An Audio Board test reports the match locally. The model cannot transcribe speech or determine who spoke.
 
-Try BOOT on DualEye for manual wake. On Audio Board hold K3 for one second. This can start a paid video call. Synthetic tests do not establish recall for children. [Model card](MODEL_CARD.md)
+Try BOOT on DualEye for manual wake. On Audio Board hold K1 for one second. This can start a paid video call. Synthetic tests do not establish recall for children. [Model card](MODEL_CARD.md)
 
 ## Build and check
 

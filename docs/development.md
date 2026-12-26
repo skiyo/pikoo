@@ -61,7 +61,7 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 | Evidence | What it checks |
 |---|---|
-| [Session controllers](../firmware/tests/k3_call_test.cpp) | 500 call cycles, 500 opening races, optional Live hello, cold and stale frames, bounded recovery |
+| [Session controllers](../firmware/tests/video_call_test.cpp) | 500 call cycles, 500 opening races, optional Live hello, cold and stale frames, bounded recovery |
 | [HTTP transport](../firmware/tests/body_http_test.cpp) | Concurrent reasoning and maximum-size synthetic JPEG requests over 100 iterations, including 50 cancellations |
 | Core and [audit tests](../tools/test_stability.py) | Button and display behavior, sample validation, counter changes and rejected traces |
 
@@ -120,7 +120,7 @@ python3 tools/hardware_profiles.py --simulate --profiles firmware/simulator/prof
 bash tools/test-core.sh
 ```
 
-The [GPIO fixture](../firmware/simulator/profiles/simulator-gpio-camera.json) exercises mapping only. Use the [K3 call test](../firmware/tests/k3_call_test.cpp) for the actual viewfinder, session, interruption and stale-authorization policies.
+The [GPIO fixture](../firmware/simulator/profiles/simulator-gpio-camera.json) exercises mapping only. Use the [K1 call test](../firmware/tests/video_call_test.cpp) for the actual viewfinder, session, interruption and stale-authorization policies.
 
 For a new board, copy a shipped profile, set a unique `id` and `build_name`, verify pins, buses, addresses and roles, then run `python3 tools/hardware_profiles.py --board <id>` and `bash tools/build-device.sh --board <id>`. Select supported chip instances in production and keep the OV5640 fixture in the simulator profile. Pass both `--board` and `--build` for an installer preflight.
 

@@ -40,7 +40,8 @@ def check_file(name,data):
         issue('private_or_generated_artifact')
     if p.suffix.lower() in {'.tflite', '.keras', '.h5', '.onnx', '.pt', '.ckpt'} and name not in REVIEWED_WEIGHTS:
         issue('unreviewed_weights')
-    if (p.suffix.lower() in {'.log', '.pem', '.key', '.jsonl', '.npz', '.npy', '.bak', '.zip', '.elf', '.db', '.db-wal', '.db-shm', '.db-journal', '.pikoo3'}
+    if (p.suffix.lower() in {'.log', '.pem', '.key', '.jsonl', '.npz', '.npy', '.bak', '.zip', '.elf', '.db', '.db-wal', '.db-shm', '.db-journal', '.pikoo3', '.pikoo4'}
+            or data.startswith((b'PIKOO3-SHA256 ', b'PIKOO4-SHA256 ', b'PIKOO3\n', b'PIKOO4\n'))
             or (p.suffix.lower() == '.bin' and name != 'firmware/plugins/display/fonts/pikoo_photo_font.bin')
             or p.name in {'device.json', 'credentials.json', 'snapshot.json', 'backup.json', 'family.json', 'family-v2.json'}
             or any(part in ('backups', 'recordings', 'runs') for part in p.parts)):

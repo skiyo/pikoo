@@ -47,7 +47,7 @@ flowchart TD
 | 交互预设 | `firmware/plugins/interaction/` | 挂件的回铃、问候、开麦与退场时序，以及用户输入的处理策略 |
 | 公共插件 SDK | `sdk/plugin/` | C++ 插件就绪状态、工具注册、Skill 和执行回执 |
 
-圆板一次读取 TCA9555 上的 K1（`library`，EXIO9）、K2（`camera`，EXIO10）和 K3（`call`，EXIO11）。
+圆板一次读取 TCA9555 上的 K1（`call`，EXIO9）、K2（`camera`，EXIO10）和 K3（`library`，EXIO11）。
 
 硬件基线为 ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 和原生 USB Serial/JTAG。增加同平台、已支持驱动的接线组合时新增 JSON；增加芯片支持时先补驱动。 [板型与外设](hardware-profiles.zh-CN.md) · [插件 SDK](plugin-sdk.zh-CN.md)
 
@@ -59,7 +59,7 @@ flowchart TD
 | 能力 | 通过编入的插件和状态探测生成连接摘要、权限标签及可用 Skill | [插件与 Skill](../firmware/plugins/README.zh-CN.md) · [注册](../firmware/core/include/pikoo_runtime.hpp) |
 | 策略与工具 | 根据最新发言筛选工具，复查参数与可用性，再顺序执行 | [策略](../firmware/core/include/pikoo_policy.hpp) · [后端](../firmware/core/pikoo_backend.cpp) |
 | 记忆 | 会话核对修改与回执，存储任务串行提交 SQLite 事务 | [策略](../firmware/core/memory/storage.inc) · [数据库](../firmware/core/pikoo_store.cpp) · [挂载与队列](../firmware/platform/esp32/main/flash_memory.cpp) |
-| 文件 | SD 任务处理有签名的旧照片和已授权的作品。通话不写入画面。 |
+| 文件 | SD 任务核验签名照片和作品。短按 K2 可保存当前显示帧的 JPEG。自动视频采样不会写卡。 |
 
 ## 调度与取消
 
@@ -69,7 +69,7 @@ flowchart TD
 
 ### 资源不足时谁先让路
 
-圆板一次读取三键。K3 挂断时先停采音和播放，再清理连接。采样中断后必须全部松开。显示任务等待 DMA 完成或隔离缓冲区。屏幕故障会撤销共享，保留语音。
+圆板一次读取三键。K1 挂断时先停采音和播放，再清理连接。采样中断后必须全部松开。显示任务等待 DMA 完成或隔离缓冲区。屏幕故障会撤销共享，保留语音。
 
 [资源管理器](../firmware/core/include/pikoo_resources.hpp)和[网络准入](../firmware/platform/esp32/main/network_budget.hpp)保护音频与 DMA 余量。Live 建连和高开销 HTTP 任务共用有限预算，自动摘要优先让路。视频编码与音频发送分别执行。内部可用 RAM 和 DMA 最大连续块需实机核对。
 
@@ -85,7 +85,7 @@ ESP32-S3 上 cJSON 优先分配 PSRAM，为 Wi-Fi、TLS 和 DMA 留出内部内�
 
 [取景](../firmware/platform/esp32/main/preview_controller.inc)在拨号时启动。[镜头控制](../firmware/platform/esp32/main/video_lens.inc)等本地显示、对话和收音都就绪后，才授权本轮画面。发送端一次只处理一幅抽样 H.264 画面。槽位忙或代次失效时放弃该帧，音频不等待编码。
 
-K3 同时关闭音视频入口。K2 只控制镜头。负载引起的暂停最多在连续健康五秒后重试一次。[后台 HTTP](../firmware/platform/esp32/main/backend_worker.inc)仍可处理委托任务。没有逐帧 HTTPS 请求或照片归档。
+K1 挂断同时关闭音视频。负载引起的暂停可在连续健康五秒后重试一次。[后台 HTTP](../firmware/platform/esp32/main/backend_worker.inc)仍可处理委托任务。[K2 快门](../firmware/plugins/camera/live_snapshot.hpp)在首次按下时暂留一张只读 JPEG，只有有效短按松手后才提交给 SD 队列。空闲时，[关联回执](../firmware/core/include/pikoo_photo_links.hpp)可将已保存的照片与确认过的经历对应起来。
 
 [媒体时序](parallel-vision.zh-CN.md) · [操作](camera.zh-CN.md) · [验收](stability.zh-CN.md)
 

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md) · [Documentation](../docs/README.md)
 
-Start with the [model card](../models/hi-pikoo/MODEL_CARD.md). Record splits, detector revision, threshold, false triggers per hour and missed positives. The current Audio Board uses K3 to call. Detector tests are local only. Check the [event source](../docs/stability.md) before attributing a call to the detector.
+Start with the [model card](../models/hi-pikoo/MODEL_CARD.md). Record splits, detector revision, threshold, false triggers per hour and missed positives. The current Audio Board uses K1 to call. Detector tests are local only. Check the [event source](../docs/stability.md) before attributing a call to the detector.
 
 ## Choose the experiment
 

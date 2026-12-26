@@ -108,7 +108,7 @@ python tools/configure.py --config "$HOME/.config/pikoo/device.json" --dry-run
 如需联网，再运行 `python tools/device.py configure --port PORT --config /absolute/private/device.json` 写入完整私有配置并重启。确认 Wi-Fi 已连接、设备时间有效，且任务所需服务已配置。Core 最小板联网需先按[板型页](hardware-profiles.zh-CN.md#选择构建)选用带 Wi-Fi 的构建。
 
 - **DualEye 语音**使用 `unmute` 解除静音后，说完整的 **“Hi, Pikoo”**。
-- **圆板。** 上电进入待机。[配置 Live](configuration.zh-CN.md) 后，把镜头对准适合分享的物品。长按 K3 一秒拨号。语音和画面可能发给服务商并计费。听完接通音即可说话，再长按 K3 挂断。
+- **圆板。** 上电进入待机。[配置 Live](configuration.zh-CN.md) 后，把镜头对准适合分享的物品。长按 K1 一秒拨号。语音和画面可能发给服务商并计费。听完接通音即可说话，再长按 K1 挂断。
 - **USB 文本与搜索**保持静音待机，先配置 LLM。需要搜索时再配置 Search，并按[使用指南](usage.zh-CN.md#时间天气和搜索)检查返回的来源。
 
 升级和恢复见[固件与 USB](firmware.zh-CN.md)。首轮检查失败时从[故障排查](troubleshooting.zh-CN.md)的 `status` 开始。

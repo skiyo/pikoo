@@ -60,7 +60,7 @@ The [production plugin](../firmware/plugins/volume/plugin.hpp) binds its capabil
 
 ## 4. Asynchronous camera
 
-The [camera plugin](../firmware/plugins/camera/plugin.hpp) demonstrates an asynchronous tool for an eligible host. It is not an authority to bypass K3. The [Audio Board adapter](../firmware/platform/esp32/main/agent_tools.inc) hides `camera_control` from the Agent in this preset.
+The [camera plugin](../firmware/plugins/camera/plugin.hpp) demonstrates an asynchronous tool for an eligible host. It is not an authority to bypass K1. The [Audio Board adapter](../firmware/platform/esp32/main/agent_tools.inc) hides `camera_control` from the Agent in this preset.
 
 1. Retain a `ToolTask` and its deadline when the host accepts an operation.
 2. Wait for an independently observed device state. A queued command is not evidence of a displayed frame.

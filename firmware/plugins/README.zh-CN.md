@@ -19,10 +19,10 @@
 | [`session`](../plugins/interaction/plugin.json) · [Skill](../plugins/interaction/SKILL.md) · [C++](../plugins/interaction/plugin.hpp) | 通过 `body_perform` 结束对话、打断或静音。 | 两块语音板 | — |
 | [`display`](../plugins/display/plugin.json) · [Skill](../plugins/display/SKILL.md) · [C++](../plugins/display/plugin.hpp) | 调节背光或开关屏幕。圆板相机开启时，熄屏请求返回 `busy`。 | 两块语音板 | `display_power` · `body_set_display` |
 | [`eyes`](../plugins/eyes/plugin.json) · [Skill](../plugins/eyes/SKILL.md) · [C++](../plugins/eyes/plugin.hpp) | 通过 `body_perform` 眨眼、改变视线和表情。 | DualEye | — |
-| [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | 实体 K3 开启 Live，通话中 K2 开关镜头。此预设隐藏目录中的相机工具。 | 圆板 | `camera_control` |
+| [`camera`](../plugins/camera/plugin.json) · [Skill](../plugins/camera/SKILL.md) · [C++](../plugins/camera/plugin.hpp) | K1 开启视频通话，短按 K2 可在本地存图。此预设隐藏目录中的相机工具。 | 圆板 | `camera_control` |
 | [`touch`](../plugins/touch/plugin.json) · [Skill](../plugins/touch/SKILL.md) | 浏览文件并操作维护界面。 | 圆板 | — |
 | [`rgb`](../plugins/rgb/plugin.json) · [Skill](../plugins/rgb/SKILL.md) · [C++](../plugins/rgb/plugin.hpp) | 调整待机灯效，工作中的状态指示优先。 | 圆板 | `rgb_control` |
-| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | 浏览已有照片并[授权保存作品](../../docs/files.zh-CN.md)。默认关闭。 | 圆板 | — |
+| [`sd`](../plugins/sd/plugin.json) · [Skill](../plugins/sd/SKILL.md) | 保存和浏览签名照片并[授权保存作品](../../docs/files.zh-CN.md)。默认关闭。 | 圆板 | — |
 | [`wifi`](../plugins/wifi/plugin.json) · [Skill](../plugins/wifi/SKILL.md) | 连接服务并报告网络状态。 | 两块语音板，最小板可选 | — |
 | [`body`](../plugins/body/plugin.json) · [Skill](../plugins/body/SKILL.md) · [C++](../plugins/body/plugin.hpp) | 读取当前设置，按可用的显示与音频能力提供动作。 | 两块语音板 | `body_get_state` · `body_perform` |
 

@@ -60,7 +60,7 @@ ID 用小写字母开头，共 1 至 15 位，可含数字、下划线和连字�
 
 ## 4. 异步相机
 
-[相机插件](../firmware/plugins/camera/plugin.hpp)演示适用宿主上的异步工具。它不能绕过 K3 授权。[圆板适配器](../firmware/platform/esp32/main/agent_tools.inc)在此预设下对 Agent 隐藏 `camera_control`。
+[相机插件](../firmware/plugins/camera/plugin.hpp)演示适用宿主上的异步工具。它不能绕过 K1 授权。[圆板适配器](../firmware/platform/esp32/main/agent_tools.inc)在此预设下对 Agent 隐藏 `camera_control`。
 
 1. 宿主接受操作时保留 `ToolTask` 及截止时间。
 2. 等待独立观测到的设备状态。命令入队无法证明画面已经显示。

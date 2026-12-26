@@ -32,11 +32,11 @@ Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `st
 
 ### Does video require a photo?
 
-No. Holding K3 on the standard Audio Board starts Live and requests video. There is no shutter or separate photo approval. Choose a safe scene before calling. [Camera controls](camera.md)
+No. Hold K1 to start Live with video. The call can share sampled frames without a photo. Tapping K2 separately saves one JPEG to an authorized card. Choose a safe scene before calling. [Camera controls](camera.md)
 
 ### Will the call close on its own?
 
-After about 20 seconds without an exchange, Pikoo requests a goodbye and closes both paths. A manual K3 hangup skips the goodbye. K2 changes only the lens.
+After about 20 quiet seconds Pikoo requests a goodbye and closes both paths. Hold K1 to hang up immediately. K2 takes photos and cannot switch off the lens.
 
 ### I see the picture. Is it being sent?
 

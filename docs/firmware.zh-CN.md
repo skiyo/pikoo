@@ -10,7 +10,7 @@
 - **选择服务或设置音量上限**　用 USB 更新整份[私有配置](configuration.zh-CN.md)。
 - **检查已安装的能力**　在静音待机时读取 `agent capabilities` 和 `agent state`。排查硬件缺失前，先对照[最小板构建](local-agent.zh-CN.md)了解基础能力。
 
-> **按现有布局选路径。** 新设备用安装流程。同一布局仅升级应用。旧布局先做[迁移预检](storage.zh-CN.md)。SQLite 采用结构 v3，原生家庭备份为 `PIKOO3`，只有旧格式导入使用 `version: 2` 的 JSON。存储异常时保留原始 Flash。[USB 命令表](usb.zh-CN.md)
+> **按现有布局选路径。** 新设备用安装流程。同一布局仅升级应用。旧布局先做[迁移预检](storage.zh-CN.md)。SQLite 采用结构 v4。升级前分别备份当前数据库与卡片。原生导出使用 `PIKOO4`，家庭恢复支持 `PIKOO3` 和 `PIKOO4`，只有旧格式导入使用 `version: 2` 的 JSON。存储异常时保留原始 Flash。[USB 命令表](usb.zh-CN.md)
 
 ## 选择正确的操作
 
@@ -98,6 +98,8 @@ python tools/device.py restore --port PORT --backup /absolute/private/board-back
 ```sh
 python tools/device.py restore --port PORT --backup /absolute/private/board-backup
 ```
+
+向可启动的设备恢复旧镜像前，请先导出最新家庭数据并保持静音。工具会检查数据库，存在新版照片关联时阻止直接降级。只有无法启动的设备才使用 ROM 整机恢复，此时无法查询关联状态。
 
 若仍处于下载模式，请复位。启用服务前先核对启动结果和存储布局。
 
