@@ -193,4 +193,4 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 
 `status` 提供 `profile` 和 `keys`。在标准圆板上，短按实体 K2 前后查看 `camera stats` 和 `session trace`。`snapshot_queued` 表示已接收的写入，`snapshot_saved` 表示已经核验成功回执。`snapshot_failed` 表示失败，`snapshot_uncertain` 表示结果未定，先到相册看过再决定是否另拍。`photo_links_waiting`、`photo_links_saved`、`photo_links_skipped` 分别统计等待、成功和跳过的经历关联。照片可以独立保存。`display_gap_p95_us` 和 `display_gap_max_us` 记录完整送屏的帧间隔，单位为微秒。
 
-使用视频版，进入静音待机，关闭 Wi-Fi 和作品库。`video check` 使用本地合成媒体。**在线测试可能计费。** `video route` 检查已配置的网络路径。`video link` 将合成画面和静音音频发往 Live。诊断命令和模型均不能触发快门。完成后恢复测试前的静音设置。详见[通话和拍照对照测试](stability.zh-CN.md#通话和拍照对照测试)。
+使用视频版，进入静音待机，关闭 Wi-Fi 和作品库。`video check` 使用本地合成媒体。**在线测试可能计费。** `video route` 检查已配置的网络路径。`video link` 将合成色条和合成音频发往 Live。`video card 224` 和 `video card 320` 各发起一次在线盲测，使用随机图形和静音音频，输入尺寸分别为 224 × 168 和 320 × 240。两种图都经正常路径缩到 128 × 96。`synthetic_ok` 表示有足够的送帧、非静音回答、正确的颜色和形状、提问与关闭回执。`video_unconfirmed` 表示无法确认图形，`partial` 表示链路验收不完整。测试不启动真实镜头、麦克风或外放。诊断命令和模型均不能触发快门。完成后恢复测试前的静音设置。详见[通话和拍照对照测试](stability.zh-CN.md#通话和拍照对照测试)。

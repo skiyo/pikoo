@@ -110,6 +110,22 @@ class DeviceSafetyTests(unittest.TestCase):
         for cmd in ['agent ask hi\nmute','agent export','memory export','memory list\nend','agent ask '+'嗯'*200]:
             self.assertFalse(monitor_control.supported(cmd))
 
+    def test_blind_video_evidence(self):
+        from unittest.mock import Mock
+        for cmd in ("video card 224", "video card 320", "video link"):
+            self.assertTrue(monitor_control.supported(cmd))
+            self.assertGreater(monitor_control.wait_seconds(cmd), 90)
+            port = Mock()
+            port.read.side_effect = [b"PIKOO_VIDEO result=ok route=loopback\n",
+                                     b"PIKOO_VIDEO preflight=video_",b"unconfirmed\n"]
+            usb = Mock()
+            usb.ConsoleSerial.return_value = port
+            with patch.dict("sys.modules",usb_serial=usb), patch.object(device.time,"monotonic",side_effect=[0,2,3,4,5,6]):
+                rows=device.serial_response("test",cmd,98)
+            self.assertEqual(rows[-1],"PIKOO_VIDEO preflight=video_unconfirmed")
+            self.assertTrue(monitor_control.diagnostic(rows[-1]))
+        self.assertFalse(monitor_control.supported("video card 640"))
+
     def test_memory_reply_waits_for_the_complete_line(self):
         from unittest.mock import Mock
         for cmd in ('memory auto on', 'agent memory {}'):

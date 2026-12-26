@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_live_media.hpp"
+#include "../platform/esp32/main/live_card.hpp"
 #include "pikoo_video_workspace.hpp"
 #include "pikoo_sctp_receipts.hpp"
 #include "pikoo_live_sdp.hpp"
@@ -318,7 +319,41 @@ static void blocked_proxy() {
       [&](uint8_t*,int,unsigned) {assert(allowed);allowed=false;return 5;},waits)==-ECANCELED && !waits);
 }
 
+static void test_cards() {
+  for (unsigned width : {224u,320u}) {
+    const unsigned height=width*3/4;
+    std::vector<uint8_t> raw(width*height*2+8,0xab),small(128*96*2),i420buf(128*96*3/2);
+    const char *colors[]={"RED","Blue","green","yellow"};
+    const uint16_t centers[]={0xf800,0x001f,0x07e0,0xffe0};
+    const char *shapes[]={"circle","SQUARE","triangle"};
+    for (unsigned idx=0;idx<12;++idx) {
+      TestCard card{width,idx};
+      assert(!card.draw(nullptr,raw.size()) && !card.draw(raw.data(),raw.size()-9));
+      assert(card.draw(raw.data(),raw.size()-8));
+      assert(raw[raw.size()-8]==0xab && raw[0]==0xff && raw[1]==0xff);
+      if (width==224) reduce_rgb565<224>(raw.data(),small.data());
+      else reduce_rgb565<320>(raw.data(),small.data());
+      const auto at=2*(128*48+64);
+      assert((small[at]*256+small[at+1])==centers[idx/3]);
+      assert(i420({small.data(),small.size(),256,128,96},i420buf.data(),i420buf.size()));
+      assert(i420buf[0]!=i420buf[at/2]);
+      for (unsigned other=0;other<12;++other) {
+        const auto guess=std::string(colors[other/3])+" "+shapes[other%3]+".";
+        assert(card.matches(guess)==(other==idx));
+        assert(!card.matches("Not "+guess));
+      }
+      assert(!card.matches("a blue circle or a red square"));
+      assert(!card.matches("unknown") && !card.matches("infrared square"));
+      assert(card.matches("黄色三角形。")== (idx==11));
+    }
+  }
+  const TestCard bad{222,0};
+  assert(!bad.valid() && !bad.matches("RED circle"));
+  puts("PASS: blind synthetic cards at both source sizes, RGB565 reduction, color and shape checks");
+}
+
 int main() {
+  test_cards();
   blocked_proxy();
   reception();
   voice_packets();

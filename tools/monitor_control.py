@@ -39,7 +39,9 @@ commands.update(f'volume {db}' for db in range(-50,1))
 commands.update({'agent capabilities', 'agent state', 'display sample', 'display review',
                  'touch check', 'touch calibrate', 'touch trace', 'touch stop', 'button check', 'button check off', 'rgb status',
                  'rotate 0', 'rotate 180'})
-RECEIPTS = ('PIKOO_RUNTIME ', 'PIKOO_POWER ', 'PIKOO_FILES ', 'PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
+video_checks={'video check','video route','video link','video card 224','video card 320'}
+commands.update(video_checks)
+RECEIPTS = ('PIKOO_VIDEO ', 'PIKOO_RUNTIME ', 'PIKOO_POWER ', 'PIKOO_FILES ', 'PIKOO_SESSION ', 'PIKOO_EXTENSIONS ', 'PIKOO_AGENT_MEMORY ', 'PIKOO_AGENT_REPLY ',
             'PIKOO_BODY_RESULT ', 'PIKOO_DEVICE ', 'PIKOO_TOUCH ',
             'PIKOO_SCREEN_TOUCH ', 'PIKOO_CALIBRATION ', 'PIKOO_BUTTON ', 'PIKOO_RGB ')
 
@@ -56,6 +58,8 @@ def diagnostic(line):
 
 
 def wait_seconds(value):
+    if value in video_checks:
+        return 30 if value=='video check' else 98
     # Up to 15 s to join Wi-Fi, 60 s for weather and a short serial margin.
     if value.startswith('agent ask '):
         return 80

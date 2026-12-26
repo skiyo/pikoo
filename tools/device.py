@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 from hardware_profiles import DEFAULT_BOARD, board_ids, load_profile
-from monitor_control import registered_socket, command as monitor_command, diagnostic, wait_seconds
+from monitor_control import registered_socket, command as monitor_command, diagnostic, wait_seconds, video_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 FLASH_SIZE = 16 * 1024 * 1024
@@ -239,6 +239,12 @@ def serial_response(port, command, seconds=3):
         until = time.monotonic()+seconds
         while time.monotonic() < until:
             raw.extend(s.read(4096))
+            if command in video_checks and any(
+                    line.startswith((b"PIKOO_VIDEO preflight=", b"PIKOO_VIDEO busy")) or
+                    (line.startswith(b"PIKOO_VIDEO result=") and
+                     (command == "video check" or not line.startswith(b"PIKOO_VIDEO result=ok ")))
+                    for line in raw.split(b"\n")[:-1]):
+                break
             if command == 'touch calibrate' and any(
                     line.startswith(b'PIKOO_CALIBRATION ') and b'points=' not in line
                     for line in raw.split(b'\n')[:-1]):

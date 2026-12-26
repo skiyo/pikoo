@@ -2,6 +2,8 @@
 // One proxy-only peer per call. USB loopback/preflight use generated data only.
 #include "live_call.hpp"
 #include "live_media_check.hpp"
+#include "live_card.hpp"
+#include "esp_random.h"
 #include "proxy_ice.hpp"
 #include "pikoo_live_media.hpp"
 #include "pikoo_video_workspace.hpp"
@@ -223,6 +225,7 @@ struct Endpoint {
   unsigned last_pts=0, frames_seen=0, audible=0;
   std::atomic<bool> started{false}, closed{false};
   bool acknowledged=false, described=false;
+  TestCard card;
   std::string transcript;
   std::string recent[96];
   unsigned cursor=0, duplicates=0, malformed=0;
@@ -314,8 +317,11 @@ struct Endpoint {
       if (type=="session.commentary.appended") e.acknowledged=true;
       if (!e.call && type=="session.output_transcript.delta" && e.transcript.size()<512) {
         e.transcript+=text(message.get(),"delta").substr(0,128);
-        for (const char *word : {"stripe","bars","band","彩条","条纹","色条"})
-          if (e.transcript.find(word)!=e.transcript.npos) e.described=true;
+        TestCard::lower(e.transcript);
+        if (!e.card.width) {
+          for (const char *word : {"stripe","bars","band","彩条","条纹","色条"})
+            if (e.transcript.find(word)!=e.transcript.npos) e.described=true;
+        }
       }
       if (!e.call && type=="error") {
         printf("PIKOO_VIDEO invalid_event=%u\n",e.events);
@@ -736,6 +742,7 @@ struct Link {
     const auto started=ms();
     ++stats.opened;
     if (e.call) return conversation(started);
+    const bool card=e.card.valid();
     uint32_t sound=0, picture=0, last=0, gap=0;
     unsigned audio_tx=0, video_tx=0;
     bool asked=false;
@@ -758,13 +765,19 @@ struct Link {
       }
       if (elapsed>=picture && picture<9000) {
         if (!share.sendable(permit)) break;
-        fps=elapsed<3000 ? 1 : elapsed<6000 ? 2 : 3;
+        fps=card || elapsed<3000 ? 1 : elapsed<6000 ? 2 : 3;
         if (elapsed>=150 && picture==0) picture=elapsed;
         if (elapsed>=150) {
-          // Vary the raster without putting H.264 on the sender's deadline.
-          const uint8_t patch=uint8_t(elapsed/100);
-          memset(e.media->bars+448*72,patch,448*3);
-          offer_preview(1,{e.media->bars,75264,448,224,168},ms());
+          if (card) {
+            // Use exactly the same reduction, pacing, codec and transport
+            // as production. Only the input is synthetic.
+            const auto w=e.card.width, h=e.card.height();
+            offer_preview(1,{e.media->bars,size_t(w)*h*2,size_t(w)*2,w,h},ms());
+          } else {
+            const uint8_t patch=uint8_t(elapsed/100);
+            memset(e.media->bars+448*72,patch,448*3);
+            offer_preview(1,{e.media->bars,75264,448,224,168},ms());
+          }
           picture=elapsed+1000/fps.load()+5;
         }
       }
@@ -774,9 +787,11 @@ struct Link {
         ++video_tx;
         ++buckets[fps-1];
       }
-      if (elapsed>=2300 && !asked) {
+      if (elapsed>=2300 && !asked && (!card || video_tx>=2)) {
         asked=true;
-        if (!e.command(R"({"type":"session.commentary.append","event_id":"lab01","delegation_id":null,"content":"Name the geometric pattern and two colors visible in this video. Use five English words only. If unavailable say so."})")) break;
+        if (card) {
+          if (!e.command(R"({"type":"session.commentary.append","event_id":"lab01","delegation_id":null,"content":"Look at the current video. Name the color and geometric shape of the single object in the center. Reply with only those two words in English, or unknown if it is not visible."})")) break;
+        } else if (!e.command(R"({"type":"session.commentary.append","event_id":"lab01","delegation_id":null,"content":"Name the geometric pattern and two colors visible in this video. Use five English words only. If unavailable say so."})")) break;
       }
       if (elapsed>9000 && e.acknowledged && e.audible && e.described) break;
       pump();
@@ -802,11 +817,13 @@ struct Link {
     // The synthetic USB link also increments opened above. Count only an
     // acknowledged close, independently of how many test frames arrived.
     if (e.closed) ++stats.closed;
+    if (card) e.described=asked && e.card.matches(e.transcript);
+    printf("PIKOO_VIDEO source_width=%u transcript_bytes=%u\n",card?e.card.width:224u,unsigned(e.transcript.size()));
     printf("PIKOO_VIDEO started_ms=%u audio_tx=%u video_tx=%u audible=%u ack=%d pattern=%d closed=%d\n",
            unsigned(started-begin),audio_tx,video_tx,e.audible,int(e.acknowledged),
            int(e.described),int(e.closed));
-    printf("PIKOO_VIDEO gap_ms=%u nal_bytes=%u tiers=1,2,3\n",unsigned(gap),e.media->nal_size);
-    if (!audio_tx || video_tx<14 || !e.audible || !e.acknowledged || !e.closed) return "partial";
+    printf("PIKOO_VIDEO gap_ms=%u nal_bytes=%u tiers=%s\n",unsigned(gap),e.media->nal_size,card?"1":"1,2,3");
+    if (!audio_tx || video_tx<(card?6u:14u) || !e.audible || !e.acknowledged || !e.closed) return "partial";
     return e.described ? "synthetic_ok" : "video_unconfirmed";
   }
   const char *run(esp_transport_handle_t tunnel,std::string &sdp,Target target) {
@@ -840,7 +857,7 @@ struct Link {
   }
 };
 
-const char *probe(const AgentConfig &config, const std::string &local,bool activate,Call *call=nullptr) {
+const char *probe(const AgentConfig &config, const std::string &local,bool activate,Call *call=nullptr,unsigned card_width=0) {
   const auto start=ms();
   while (!wifi::connected() || time(nullptr)<1700000000) {
     if (!permission) return "cancelled";
@@ -860,10 +877,17 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
     if (call) {
       media->phone=true;
       media->width=224; media->height=168;
+    } else if (card_width) {
+      if ((card_width!=224 && card_width!=320) || !media->prepare(card_width,card_width*3/4)) return "test_card";
+      media->width=224; media->height=168;
     } else if (!media->audio() || !media->start_video(224,168) || !media->encode(0)) return "encode";
     link.reset(new(std::nothrow) Link);
     if (!link || !link->offer(*media)) return "link_offer";
     link->endpoint.call=call;
+    if (!call && card_width) {
+      link->endpoint.card={card_width,unsigned(esp_random()%12)};
+      if (!link->endpoint.card.draw(media->bars,media->capacity.rgb)) return "test_card";
+    }
   }
   const auto offer=activate ? active_offer(link->endpoint.local_offer) : local;
   const int upgrade=activate ? -1 : udp_upgrade_status(config.network);
@@ -975,6 +999,7 @@ struct Request {
   const AgentConfig *config;
   Radio radio;
   bool activate;
+  unsigned card_width;
 };
 void worker(void *arg) {
   {
@@ -989,7 +1014,7 @@ void worker(void *arg) {
     if (req->config && req->radio && permission && (!req->activate || !strcmp(result,"ok"))) {
       const char *report="no_approved_proxy";
       if (!req->config->network.proxy_url.empty()) {
-        report=req->radio(true) ? probe(*req->config,offer,req->activate) : "radio_unavailable";
+        report=req->radio(true) ? probe(*req->config,offer,req->activate,nullptr,req->card_width) : "radio_unavailable";
         if (!req->radio(false)) report="radio_shutdown";
       }
       printf("PIKOO_VIDEO preflight=%s\n",report);
@@ -1025,10 +1050,10 @@ const char *connect(const AgentConfig &config,std::string request,Call &call) {
 }
 bool busy() { return running.load(); }
 void cancel() { permission=0; }
-void check(PowerManager &power, const AgentConfig *config, Radio radio,bool activate) {
+void check(PowerManager &power, const AgentConfig *config, Radio radio,bool activate,unsigned card_width) {
   if (running.exchange(true)) { printf("PIKOO_VIDEO busy\n"); return; }
   permission=1;
-  auto req=new(std::nothrow) Request{&power,config,radio,activate};
+  auto req=new(std::nothrow) Request{&power,config,radio,activate,card_width};
   if (!req || xTaskCreatePinnedToCoreWithCaps(worker,"media-check",32768,req,3,nullptr,
                                      1,external)!=pdPASS) {
     delete req;

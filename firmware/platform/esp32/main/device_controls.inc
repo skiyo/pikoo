@@ -819,7 +819,10 @@ void controls_task(void *) {
             ESP_LOGW("body", "invalid_usb_request");
 #if PIKOO_LIVE_VIDEO
         } else if (!strcmp(command, "video check") || !strcmp(command, "video route") ||
-                   !strcmp(command, "video link")) {
+                   !strcmp(command, "video link") || !strcmp(command, "video card 224") ||
+                   !strcmp(command, "video card 320")) {
+          const unsigned card_width = !strcmp(command,"video card 224") ? 224u :
+                                      !strcmp(command,"video card 320") ? 320u : 0u;
           const bool route = strcmp(command, "video check")!=0;
           if (usb_safe && !active && !round_network && !close_on_sender && !keys_block_send &&
               !backend.busy() && !local_wake_test() &&
@@ -837,7 +840,7 @@ void controls_task(void *) {
               if (enable && !wifi_driver_ready)
                 wifi_driver_ready = pikoo::wifi::configure(on_network_lost) == ESP_OK;
               return wifi_driver_ready && pikoo::wifi::set_enabled(enable)==ESP_OK;
-            },!strcmp(command, "video link"));
+            },card_width || !strcmp(command, "video link"),card_width);
           } else
             printf("PIKOO_VIDEO busy\n");
 #endif
