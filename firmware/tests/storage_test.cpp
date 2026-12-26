@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_playback.hpp"
+#include "pikoo_photo_links.hpp"
 #include "plugins/button/include/pikoo_button.hpp"
 #include <chrono>
 #include <future>
@@ -621,15 +622,26 @@ static void deferred_test(const S &path) {
   };
   MemoryManager m(store);
   m.begin(16000,true);
+  m.allow_links(true);
   m.addressed("我们一起学习太阳系");
   auto fragment=parse(R"({"delta":"《太阳系》。我们学到了火星，下一节看看木星。","start_ms":0,"end_ms":1000})");
   m.transcript(fragment.get(),101);
   m.queued(9,16000,true,105);
   m.played(9,0,1500);
-  assert(worker && !db.pending());
+  assert(worker && !db.pending() && !m.photo_target());
   step();
   assert(db.pending() && store.episodes().size()==1);
   auto row=store.episodes()[0];
+  auto target=m.photo_target();
+  assert(target && target->id==row.id && target->revision==row.revision);
+  StoreOp attach(StoreOp::LinkPhoto);
+  attach.photo={S(32,'a'),row.id,S(64,'a'),33,0};
+  attach.revision=target->revision;
+  assert(!db.run(attach)); // an ordinary draft cannot be forced to Flash by a photo
+  PhotoLinks pending;
+  assert(pending.enqueue({attach.photo,*target,10,1}));
+  m.interrupt();
+  assert(!m.photo_target());
   for (auto ms : {300,1000,3000}) {
     bool replied=false;
     store.submit([ms](auto &v){return v.call("item"+std::to_string(ms),"family_list",
@@ -708,6 +720,12 @@ static void deferred_test(const S &path) {
   sqlite3_close(other); // release lock, no new foreground request
   assert(db.run(write) && !db.pending() && store.episodes()[0].revision==2);
   assert(!retry.after(db.drain_failure(),due));
+  bool linked=false;
+  pending.tick(store,[](unsigned card){return card==10;},
+               [&](auto &, bool ok){linked=ok;});
+  assert(worker && !linked && pending.count()==1);
+  step();
+  assert(linked && pending.count()==0 && store.photo(attach.photo.file_seal,33).id==row.id);
   assert(db.run(backup) && !backup.base.empty());
   assert(retry.after(DrainFailure::Busy,0)==250);
   assert(retry.after(DrainFailure::Busy,250)==1250);
@@ -786,11 +804,14 @@ static void damaged_record(const S &path) {
   puts("Semantic corruption rejected by deep check and backup");
 }
 
+#include "photo_links_test.inc"
+
 int main(int argc, char **argv) {
   if (argc == 4 && S(argv[1]) == "--interrupt")
     interrupted_writer(argv[2], std::atoi(argv[3]));
   assert(argc == 2);
   flash_page_test();
+  moments_test::test(argv[1]);
   auto dir = S(argv[1]);
   forget_exact_title(dir + "/titles.db");
   damaged_record(dir + "/invalid.db");

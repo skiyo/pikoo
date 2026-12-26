@@ -125,6 +125,16 @@ class DeviceSafetyTests(unittest.TestCase):
         port.read_until.side_effect = [usb.TRANSFER+v+b'\n' for v in replies]
         self.assertEqual(usb.download(port,False),native)
         self.assertEqual(json.loads(usb.decode_backup(native,True))['episodes'][0]['type'],'lesson')
+        # Version is bound to both the envelope and the payload. A link
+        # cannot be expressed as a fact or as an embedded legacy episode.
+        linked = backup([dict(episode_id="ep_1",photo_uid="a"*32)])
+        body4=linked.partition(b"\n")[2].replace(b"PIKOO3",b"PIKOO4")
+        v4=b"PIKOO4-SHA256 "+hashlib.sha256(body4).hexdigest().encode()+b"\n"+body4
+        self.assertEqual(usb.decode_backup(v4),body4)
+        with self.assertRaisesRegex(SystemExit,"cannot be downgraded"):
+            usb.decode_backup(v4,True)
+        with self.assertRaises(SystemExit):
+            usb.decode_backup(v4.replace(b"PIKOO4-SHA256",b"PIKOO3-SHA256"))
         for invalid in (native[:-1], native+b'x', native.replace(b'PIKOO3\n',b'PIKOO4\n')):
             with self.assertRaises(SystemExit):
                 usb.decode_backup(invalid)

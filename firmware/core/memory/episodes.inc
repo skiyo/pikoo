@@ -270,13 +270,50 @@ Episode FamilyStore::lookup_photo(const MemoryStore &read,
   StoreOp q(StoreOp::Episodes);
   q.key = "seal:" + seal;
   q.limit = 1;
-  if (!read(q) || q.rows.size() != 1)
-    return {};
+  if (!read(q)) return {};
+  if (q.rows.empty()) {
+    StoreOp link(StoreOp::PhotoOf);
+    link.photo.file_id = file_id;
+    link.photo.file_seal = seal;
+    if (!read(link) || link.rows.size()!=1 || link.photo.file_id!=file_id ||
+        link.photo.file_seal!=seal) return {};
+    auto row=parse(link.rows.front());
+    if (!valid_episode(row.get()) || field(row.get(),"photo_uid") ||
+        text(row.get(),"id")!=link.photo.episode_id) return {};
+    return read_episode(row.get());
+  }
+  if (q.rows.size()!=1) return {};
   auto row = parse(q.rows.front());
   if (!valid_episode(row.get()))
     return {};
   auto e = read_episode(row.get());
   return e.file_id == file_id && e.file_seal == seal ? e : Episode{};
+}
+bool FamilyStore::link_photo(const EpisodePhoto &p, unsigned revision) {
+  if (!can_learn() || !storage_ || !revision) return false;
+  StoreOp q(StoreOp::LinkPhoto);
+  q.photo = p;
+  q.revision = revision;
+  return storage_(q);
+}
+bool FamilyStore::unlink_photo(const std::string &id, unsigned revision,
+                               const std::string &seal, unsigned file_id) {
+  if (!storage_ || !revision || id.empty()) return false;
+  StoreOp find(StoreOp::PhotoOf);
+  find.photo.file_id = file_id;
+  find.photo.file_seal = seal;
+  if (!storage_(find) || find.rows.size()!=1 || find.photo.episode_id!=id ||
+      find.photo.file_id!=file_id || find.photo.file_seal!=seal) return false;
+  auto item=parse(find.rows.front());
+  if (!valid_episode(item.get()) || text(item.get(),"id")!=id ||
+      field(item.get(),"photo_uid") || read_episode(item.get()).revision!=revision)
+    return false;
+  StoreOp remove(StoreOp::UnlinkPhoto);
+  remove.photo=std::move(find.photo);
+  remove.revision=revision;
+  if (!storage_(remove)) return false;
+  revoke("file/"+seal);
+  return true;
 }
 // Prepare on the session task. Only the owned command crosses to SQLite.
 // Publish the new sequence to RAM after FULL sync, never before it.

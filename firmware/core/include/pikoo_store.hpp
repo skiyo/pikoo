@@ -8,6 +8,11 @@ struct sqlite3;
 namespace pikoo {
 // Owned messages only. Neither cJSON references nor callbacks into the
 // session cross the storage queue.
+struct EpisodePhoto {
+  std::string photo_uid, episode_id, file_seal;
+  unsigned file_id = 0;
+  long long captured_at = 0;
+};
 struct StoreOp {
   enum Mode {
     Base,
@@ -25,7 +30,8 @@ struct StoreOp {
     Export,
     Restore,
     Drain,
-    Compact
+    Compact,
+    LinkPhoto, UnlinkPhoto, PhotoOf, PhotosOf
   };
   explicit StoreOp(Mode m) : mode(m) {}
   Mode mode;
@@ -33,7 +39,10 @@ struct StoreOp {
   std::vector<int> scores;
   std::vector<std::string> rows, erase;
   int offset = 0, total = 0, limit = 5;
-  int bytes = 0, facts = 0, episodes = 0;
+  int bytes = 0, facts = 0, episodes = 0, photo_links = 0, schema = 0;
+  unsigned revision = 0;
+  EpisodePhoto photo;
+  std::vector<EpisodePhoto> links;
   bool unfinished = false, offer = false, staged = false, uncertain = false;
   long long day = 0;
   // Each queue has its own budget. Neither holds an original JPEG.
@@ -61,7 +70,7 @@ class SqlMemory {
   bool stage(const StoreOp &);
   bool drain();
   std::vector<SearchText> index_;
-  bool indexed_ = false, overflow_ = false;
+  bool indexed_ = false, overflow_ = false, read_only_v3_ = false;
   bool candidates(StoreOp &);
   bool write(const StoreOp &, DrainFailure *failure=nullptr);
   bool load_backup(const std::string &, bool initial);
@@ -75,6 +84,7 @@ public:
   ~SqlMemory();
   // New DB creation is allowed only during an explicitly staged migration.
   bool open(const char *path, bool initialize, const std::string &legacy = {});
+  int schema_version() const { return read_only_v3_ ? 3 : 4; }
   void release_index() {
     std::vector<SearchText>().swap(index_);
     indexed_ = overflow_ = false;

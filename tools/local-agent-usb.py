@@ -100,9 +100,10 @@ def transfer(port, command):
 
 def decode_backup(data, legacy=False):
     head, sep, body = data.partition(b"\n")
-    if not sep or not head.startswith(b"PIKOO3-SHA256 ") or not body.startswith(b"PIKOO3\n"):
+    version = body.partition(b"\n")[0]
+    if not sep or version not in (b"PIKOO3", b"PIKOO4") or not head.startswith(version+b"-SHA256 "):
         raise SystemExit("Invalid memory backup")
-    if len(body)>MAX_DATABASE or hashlib.sha256(body).hexdigest().encode()!=head[len(b"PIKOO3-SHA256 "):]:
+    if len(body)>MAX_DATABASE or hashlib.sha256(body).hexdigest().encode()!=head[len(version)+8:]:
         raise SystemExit("Memory backup checksum or size mismatch")
     if not body.endswith(b"\n") or len(body.split(b"\n", 2)) < 3:
         raise SystemExit("Incomplete memory backup")
@@ -112,6 +113,8 @@ def decode_backup(data, legacy=False):
     obj=json.loads(lines[1])
     for item in lines[2:]:
         row=json.loads(item)
+        if "episode_id" in row or "id" not in row:
+            raise SystemExit("Photo links cannot be downgraded. Keep the native backup.")
         obj.setdefault('episodes' if row['id'].startswith('ep_') else 'memory',[]).append(row)
     old=json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
     if (len(old)>MAX_SNAPSHOT or len(obj['memory'])>128 or len(obj.get('episodes',[]))>32
@@ -122,7 +125,7 @@ def decode_backup(data, legacy=False):
 
 def download(port, legacy):
     # agent export exists on both firmware generations. A v2 device returns
-    # a single snapshot and a v3 device only sends an envelope at first.
+    # a single snapshot and a v3/v4 device only sends an envelope at first.
     port.write(b"agent export\n")
     prefix, payload = wait_for(port, (SNAPSHOT, TRANSFER), 75)
     if prefix == SNAPSHOT:
@@ -143,7 +146,7 @@ def download(port, legacy):
         transfer(port,b"memory close")
     if len(data) != int(meta[1]):
         raise SystemExit("Wrong database transfer length")
-    result=b"PIKOO3-SHA256 "+meta[2]+b"\n"+data
+    result=bytes(data[:6])+b"-SHA256 "+meta[2]+b"\n"+data
     raw=decode_backup(result,legacy)
     return raw if legacy else result
 

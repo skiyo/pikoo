@@ -79,6 +79,9 @@ public:
     return lookup_photo(storage_, seal, file_id);
   }
   uint64_t photo_policy() const { return photo_policy_; }
+  bool link_photo(const EpisodePhoto &, unsigned revision);
+  bool unlink_photo(const std::string &id, unsigned revision,
+                    const std::string &seal, unsigned file_id);
   bool stage_photo(Episode &e, StoreOp &batch);
   void finish_photo(bool committed);
   void watch_photo(uint64_t at);
@@ -91,7 +94,7 @@ public:
                                 const std::string &key = {},
                                 long long day = 0) const;
   std::string recall(const std::string &user, bool invite = false,
-                     Episode *selected = nullptr) const;
+                     Episode *selected = nullptr, bool strict = false) const;
   std::string manage(const std::string &user, const std::string &id,
                      bool confirmed);
   std::string maintenance(const std::string &command);
@@ -156,6 +159,12 @@ private:
 class MemoryManager {
 public:
   explicit MemoryManager(FamilyStore &store) : store_(store) {}
+  // Only a camera-equipped call with an authorized mount opts in.
+  void allow_links(bool enabled) {
+    links_ = enabled;
+    clear_photo_target();
+  }
+  void clear_photo_target();
   std::shared_ptr<const PhotoTarget> photo_target() const {
     std::unique_lock<std::mutex> lock(photo_mutex_, std::try_to_lock);
     return lock ? photo_target_ : nullptr;
@@ -192,6 +201,9 @@ private:
            next_ticket_ = 0;
   uint64_t turn_revision_ = 0, turn_number_ = 0;
   size_t bytes_ = 0;
+  void select_photo_target(const std::string &, unsigned);
+  uint64_t photo_epoch_ = 0;
+  bool links_ = false, photo_turn_ = false;
   mutable std::mutex photo_mutex_;
   std::shared_ptr<const PhotoTarget> photo_target_;
   std::string question_, evidence_, last_id_, part_id_;

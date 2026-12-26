@@ -110,7 +110,7 @@ bool mount(SqlMemory &db) {
         nvs_commit(h) != ESP_OK)
       return false;
     state = 1;
-  } else if (err != ESP_OK || (state != 1 && state != 3))
+  } else if (err != ESP_OK || (state != 1 && state != 3 && state != 4))
     return false;
   std::string source;
   if (state == 1 && !legacy_for_migration(source))
@@ -125,8 +125,11 @@ bool mount(SqlMemory &db) {
       esp_sqlite3_init() != ESP_OK ||
       !db.open("/memory/agent.db", state == 1, source))
     return false;
-  return state == 3 ||
-         (nvs_set_u8(h, "schema", 3) == ESP_OK && nvs_commit(h) == ESP_OK);
+  // The database transaction always precedes the NVS marker. Retrying
+  // after a reset here can only finish the marker, never replay a snapshot.
+  if (db.schema_version()==3) return state==3;
+  return state == 4 ||
+         (nvs_set_u8(h, "schema", 4) == ESP_OK && nvs_commit(h) == ESP_OK);
 }
 void worker(void *) {
   runtime::sqlite_task=xTaskGetCurrentTaskHandle();
@@ -163,6 +166,10 @@ void worker(void *) {
           }
         }
         runtime::drafts = db.pending();
+        // The last drain may unblock photo receipts even when no more
+        // maintenance is due and Session has parked indefinitely.
+        if (q.mode==StoreOp::Drain)
+          if (auto owner = idle_owner.load()) xTaskNotifyGive(owner);
       }
       continue;
     }
@@ -174,7 +181,9 @@ void worker(void *) {
         bool ok = healthy && db.run(op);
         const auto elapsed = esp_timer_get_time() - began;
         runtime::storage_us.record(elapsed);
-        (op.mode == StoreOp::Apply ? runtime::write_us : runtime::read_us).record(elapsed);
+        const bool write = op.mode == StoreOp::Apply || op.mode == StoreOp::LinkPhoto ||
+                           op.mode == StoreOp::UnlinkPhoto;
+        (write ? runtime::write_us : runtime::read_us).record(elapsed);
         if (!ok) ++runtime::failed;
         if (ok && op.mode == StoreOp::Apply) {
           if (!db.pending()) {

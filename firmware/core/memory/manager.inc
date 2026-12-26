@@ -123,7 +123,20 @@ void MemoryManager::abandon() {
   evidence_.clear();
   draft_ = {};
 }
+void MemoryManager::clear_photo_target() {
+  ++photo_epoch_;
+  photo_turn_=false;
+  std::lock_guard<std::mutex> lock(photo_mutex_);
+  photo_target_.reset();
+}
+void MemoryManager::select_photo_target(const std::string &id, unsigned revision) {
+  if (!links_ || !photo_turn_ || !revision || id.empty() || !store_.can_learn()) return;
+  auto target=std::make_shared<PhotoTarget>(PhotoTarget{id,revision,turn_number_,store_.photo_policy()});
+  std::lock_guard<std::mutex> lock(photo_mutex_);
+  photo_target_=std::move(target);
+}
 void MemoryManager::interrupt() {
+  clear_photo_target();
   addressed_ = false;
   reset_turn();
   question_.clear();
@@ -135,6 +148,7 @@ void MemoryManager::stop() {
   enabled_ = false;
 }
 void MemoryManager::addressed(const std::string &user) {
+  clear_photo_target();
   ++turn_number_;
   if (!enabled_)
     return;
@@ -156,6 +170,21 @@ void MemoryManager::addressed(const std::string &user) {
               "讲了什么", "讲过什么", "哪些", "forget ", "delete ", "remember ",
               "what did"}))
     question_ = user;
+  if (!links_ || question_.empty()) return;
+  photo_turn_=true;
+  if (!resume_request(t) || fresh_task(t) || t.negative() || photo_recall(t)) return;
+  // No network, no learning request, and no most-recent/focus shortcut.
+  // Read on the storage worker. Until it confirms a match a tap only files.
+  auto target=std::make_shared<Episode>();
+  store_.submit([user,target](FamilyStore &v){
+    v.recall(user,false,target.get(),true);
+    if (!target->id.empty() && (target->status=="completed" || !target->photo_uid.empty() ||
+        v.episodes({},false,false,"title:"+target->title).size()!=1)) *target={};
+    return std::string{};
+  },[this,target,epoch=photo_epoch_](const auto &error){
+    if (error.empty() && epoch==photo_epoch_ && enabled_ && part_id_.empty())
+      select_photo_target(target->id,target->revision);
+  },true);
 }
 void MemoryManager::queued(uint32_t epoch, size_t samples, bool voiced,
                            uint64_t now) {
@@ -255,12 +284,15 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
     struct Draft {
       Episode episode;
       std::string id, evidence;
+      unsigned photo_revision = 0;
       std::set<std::string> seen;
     };
     auto output = std::make_shared<Draft>();
     store_.submit([spoken,partial,output,question=question_,part=part_id_,
-        last=last_id_,names=private_names_,seen=seen_,requests=requests_](FamilyStore &v){
+        last=last_id_,names=private_names_,seen=seen_,requests=requests_,
+        linking=links_ && photo_turn_](FamilyStore &v){
       MemoryManager m(v);
+      m.links_=m.photo_turn_=linking;
       m.turn_revision_=v.revision();
       m.question_=question;
       m.private_names_=names;
@@ -269,14 +301,17 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
       m.requests_=requests;
       m.seen_=seen;
       m.checkpoint(spoken,partial);
+      if (auto t=m.photo_target()) output->photo_revision=t->revision;
       output->episode=std::move(m.draft_);
       output->evidence=std::move(m.evidence_);
       output->id=std::move(m.part_id_);
       output->seen=std::move(m.seen_);
       return std::string{};
-    }, [this,output,turn=turn_number_](auto &error){
+    }, [this,output,turn=turn_number_,epoch=photo_epoch_](auto &error){
       if (!error.empty() || output->id.empty() || !enabled_ ||
           turn!=turn_number_ || !store_.can_learn()) return;
+      if (photo_epoch_==epoch)
+        select_photo_target(output->id,output->photo_revision);
       part_id_=last_id_=output->id;
       seen_=std::move(output->seen);
       turn_revision_=store_.revision();
@@ -375,6 +410,12 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   }
   if (title.empty() || title == spoken)
     return;
+  bool linkable=links_ && photo_turn_ && e.photo_uid.empty() && !q.negative();
+  if (linkable && resume && part_id_.empty()) {
+    Episode unique;
+    store_.recall(question_,false,&unique,true);
+    linkable=!unique.id.empty() && unique.id==e.id;
+  }
   if (e.id.empty() && !fresh_task(q)) {
     for (auto &item : store_.episodes({}, false, false, "title:" + title)) {
       if (!item.photo_uid.empty())
@@ -384,6 +425,8 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
         continue;
       if (!e.id.empty())
         return;
+      // Title-based consolidation alone is not consent to attach a photo.
+      linkable=false;
       e = item;
     }
   }
@@ -435,8 +478,13 @@ void MemoryManager::checkpoint(const std::string &spoken, bool partial) {
   // tightening the synopsis. Do not record a final answer twice.
   if (e.status == "completed")
     e.summary = clip_utf8(e.summary, 120);
+  if (linkable) {
+    auto named=store_.episodes({},false,false,"title:"+e.title);
+    linkable=e.id.empty() ? named.empty() : named.size()==1 && named.front().id==e.id;
+  }
   if (store_.unavailable() || !store_.put_episode(e))
     return;
+  if (linkable) select_photo_target(e.id,e.revision);
   turn_revision_ = store_.revision();
   part_id_ = last_id_ = e.id;
   store_.focus(e.id);

@@ -24,6 +24,7 @@ bool FamilyStore::accepts_photo(const Episode &e, uint64_t stamp) const {
   if (stamp < revoked_all_) return false;
   for (auto &item : revoked_)
     if (item.first > stamp && (item.second == e.id ||
+        (!e.file_seal.empty() && item.second == "file/" + e.file_seal) ||
         item.second == "match/" + lower_ascii(e.goal) ||
         item.second == "match/" + lower_ascii(e.title))) return false;
   return true;

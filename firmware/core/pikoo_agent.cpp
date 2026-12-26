@@ -582,6 +582,9 @@ void LiveAgent::receive(const std::string &message, uint64_t now) {
         fragment.size() <= MaxText &&
         std::none_of(inputs_.begin(), inputs_.end(),
                      [&](const Input &i) { return i.id == id; })) {
+      // Even a partial change of topic removes eligibility. Classification
+      // may reinstate a unique episode, never retroactively tag a photo.
+      memory.clear_photo_target();
       if (inputs_.size() >= 32)
         inputs_.erase(inputs_.begin());
       if (!input_at_ || now - input_at_ > 2500)

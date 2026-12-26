@@ -87,7 +87,6 @@ CREATE TABLE record_tags(id TEXT, tag TEXT, PRIMARY KEY(id,tag)) WITHOUT ROWID;
 CREATE INDEX by_topic ON record_tags(tag,id);
 CREATE TABLE items(list TEXT, position INTEGER, entry TEXT NOT NULL, PRIMARY KEY(list,position)) WITHOUT ROWID;
 CREATE TABLE operations(position INTEGER PRIMARY KEY, receipt TEXT NOT NULL);
-PRAGMA user_version=3;
 )SQL";
 void rank_func(sqlite3_context *ctx, int, sqlite3_value **a) {
   auto x = sqlite3_value_text(a[0]), y = sqlite3_value_text(a[1]);
@@ -109,9 +108,10 @@ bool read_rows(Stmt &s, Op &q) {
   }
   return rc == SQLITE_DONE;
 }
-bool base(sqlite3 *db, S &out) {
+bool base(sqlite3 *db, S &out, bool old=false) {
   auto o =
-      parse(scalar(db, "SELECT header FROM metadata WHERE version=3 AND id=1"));
+      parse(scalar(db, old ? "SELECT header FROM metadata WHERE version=3 AND id=1"
+                           : "SELECT header FROM metadata WHERE version=4 AND id=1"));
   if (!o)
     return false;
   for (auto k : {"shopping", "todo", "calls"}) {
@@ -165,11 +165,13 @@ bool set_base(sqlite3 *db, const S &raw, const S &previous) {
     }
     cJSON_DeleteItemFromObjectCaseSensitive(o.get(), k);
   }
-  return change(db, "INSERT OR REPLACE INTO metadata VALUES(1,3,?)",
+  return change(db, "INSERT OR REPLACE INTO metadata VALUES(1,4,?)",
                 {json(o.get())});
 }
 bool remove_record(sqlite3 *db, const S &id) {
-  return change(db,
+  return (id.rfind("ep_",0)!=0 ||
+          change(db,"DELETE FROM episode_photos WHERE episode_id=?",{id})) &&
+         change(db,
                 id.rfind("ep_", 0) == 0 ? "DELETE FROM episodes WHERE id=?"
                                         : "DELETE FROM memories WHERE id=?",
                 {id}) &&
@@ -182,16 +184,26 @@ bool put(sqlite3 *db, const S &row, int seq, bool replacing) {
   auto r = parse(row);
   auto id = text(r.get(), "id"), kind = text(r.get(), "type");
   auto n = std::to_string(field(r.get(), "seq")->valueint);
-  if (replacing && !remove_record(db, id))
+  if (replacing && !change(db,"DELETE FROM record_tags WHERE id=?",{id}))
     return false;
   if (id.rfind("ep_", 0) == 0) {
-    if (!change(db, "INSERT INTO episodes VALUES(?,?,?,?,?)",
+    // Preserve link rows across ordinary episode revisions.
+    if (replacing && field(r.get(),"photo_uid")) {
+      Stmt conflict(db,"SELECT 1 FROM episode_photos WHERE episode_id=? OR photo_uid=? OR file_seal=? LIMIT 1",
+                    {id,text(r.get(),"photo_uid"),text(r.get(),"file_seal")});
+      if (conflict.step()!=SQLITE_DONE) return false;
+    }
+    if (!change(db, replacing ? "INSERT INTO episodes VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE "
+                      "SET seq=excluded.seq,goal=excluded.goal,state=excluded.state,payload=excluded.payload"
+                    : "INSERT INTO episodes VALUES(?,?,?,?,?)",
                 {n, id, text(r.get(), "goal"), text(r.get(), "status"), row}))
       return false;
-    if (!change(db, "INSERT INTO topics VALUES(?,?)",
+    if (!change(db, replacing ? "INSERT OR REPLACE INTO topics VALUES(?,?)" : "INSERT INTO topics VALUES(?,?)",
                 {id, std::to_string(field(r.get(), "sessions")->valueint)}))
       return false;
-  } else if (!change(db, "INSERT INTO memories VALUES(?,?,?,?)",
+  } else if (!change(db, replacing ? "INSERT INTO memories VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE "
+                       "SET seq=excluded.seq,kind=excluded.kind,payload=excluded.payload"
+                     : "INSERT INTO memories VALUES(?,?,?,?)",
                      {n, id, kind, row}))
     return false;
   for (auto k : {"tags", "characters"}) {
@@ -226,6 +238,8 @@ int used(sqlite3 *db) {
     return -1;
   return (pages - free) * 4096;
 }
+#include "memory/photo_links.inc"
+
 bool header_ok(const S &raw) {
   FamilyStore legacy([](const S &) { return false; });
   if (!legacy.load(raw))
@@ -253,9 +267,10 @@ bool header_ok(const S &raw) {
 }
 // Maintenance and backup use the same bounded validation as restore.
 // Do not build a database-sized JSON tree, even during a USB export.
-bool validate_snapshot(sqlite3 *db, S *backup) {
+bool validate_snapshot(sqlite3 *db, S *backup, bool old=false) {
   S header;
-  if (scalar(db, "PRAGMA quick_check") != "ok" || !base(db, header) ||
+  if (number(db,"PRAGMA user_version") != (old ? 3 : 4) ||
+      scalar(db, "PRAGMA quick_check") != "ok" || !base(db, header, old) ||
       !header_ok(header))
     return false;
   auto root = parse(header);
@@ -276,7 +291,7 @@ bool validate_snapshot(sqlite3 *db, S *backup) {
     ))SQL") != 0)
     return false;
   S stream;
-  if (backup) stream = "PIKOO3\n" + header + "\n";
+  if (backup) stream = (old ? "PIKOO3\n" : "PIKOO4\n") + header + "\n";
   size_t size = 8 + header.size();
   Stmt rows(db, R"SQL(SELECT id,seq,kind,'',payload,0 FROM memories UNION ALL
                        SELECT id,seq,goal,state,payload,
@@ -310,6 +325,7 @@ bool validate_snapshot(sqlite3 *db, S *backup) {
     if (backup) stream += row + "\n";
   }
   if (rc != SQLITE_DONE) return false;
+  if (!old && !check_links(db,backup ? &stream : nullptr,size)) return false;
   if (backup) backup->swap(stream);
   return true;
 }
@@ -340,8 +356,25 @@ bool SqlMemory::open(const char *path, bool initialize, const S &legacy) {
     if (!load_backup(legacy, true))
       return false;
   }
+  if (number(db_,"PRAGMA user_version")==3) {
+    bool upgraded=false;
+    {
+      Transaction tx(db_);
+      if (!tx.active || !validate_snapshot(db_,nullptr,true) ||
+          number(db_,"SELECT count(*) FROM sqlite_master WHERE name='episode_photos'")!=0) return false;
+      upgraded=exec(db_,photo_schema) &&
+          exec(db_,"UPDATE metadata SET version=4 WHERE id=1 AND version=3") &&
+          validate_snapshot(db_,nullptr) && tx.commit();
+    }
+    if (!upgraded) {
+      // A full v3 database remains available for reads and export. Never
+      // create a replacement database or run a partial migration.
+      read_only_v3_=validate_snapshot(db_,nullptr,true);
+      return read_only_v3_;
+    }
+  }
   Op check(Op::QuickCheck);
-  return number(db_, "PRAGMA user_version") == 3 && run(check) &&
+  return number(db_, "PRAGMA user_version") == 4 && run(check) &&
          exec(db_, "CREATE UNIQUE INDEX IF NOT EXISTS photo_uid ON episodes("
                    "json_extract(payload,'$.photo_uid')) WHERE "
                    "json_extract(payload,'$.photo_uid') IS NOT NULL;"
@@ -351,10 +384,11 @@ bool SqlMemory::open(const char *path, bool initialize, const S &legacy) {
 }
 
 bool SqlMemory::load_backup(const S &raw, bool initial) {
-  // The portable v3 backup is newline-delimited, one bounded JSON object
+  // The portable v3/v4 backup is newline-delimited, one bounded JSON object
   // per record. Never materialize a 2 MiB cJSON tree.
   constexpr char prefix[] = "PIKOO3\n";
-  bool stream = raw.rfind(prefix, 0) == 0;
+  const bool linked = raw.rfind("PIKOO4\n",0)==0;
+  bool stream = linked || raw.rfind(prefix, 0) == 0;
   if (raw.size() > Op::TransferLimit || (!initial && raw.empty()))
     return false;
   auto start = stream ? raw.find('\n', sizeof(prefix) - 1) : S::npos;
@@ -384,21 +418,27 @@ bool SqlMemory::load_backup(const S &raw, bool initial) {
   Transaction tx(db_);
   if (!tx.active ||
       !(initial
-            ? exec(db_, schema)
+            ? (exec(db_, schema) && exec(db_,photo_schema))
             : exec(db_,
-                   "DELETE FROM memories;DELETE FROM episodes;DELETE FROM tags;"
+                   "DELETE FROM episode_photos;DELETE FROM memories;DELETE FROM episodes;DELETE FROM tags;"
                    "DELETE FROM record_tags;DELETE FROM topics;")) ||
       !set_base(db_, header, {}))
     return false;
-  int count = 0;
+  int count = 0, photos = 0;
   if (stream) {
     while (++start < raw.size()) {
       auto end = raw.find('\n', start);
-      if (end == S::npos || end - start > 8192 ||
-          !put(db_, raw.substr(start, end - start), seq, false))
-        return false;
+      if (end == S::npos || end - start > 8192) return false;
+      auto row=raw.substr(start,end-start);
+      if (linked && field(parse(row).get(),"episode_id")) {
+        EpisodePhoto p;
+        if (!link_data(row,p) || !insert_link(db_,p)) return false;
+        ++photos;
+      } else {
+        if (photos || !put(db_, row, seq, false)) return false;
+        ++count;
+      }
       start = end;
-      ++count;
     }
   } else {
     for (auto k : {"memory", "episodes"}) {
@@ -415,7 +455,8 @@ bool SqlMemory::load_backup(const S &raw, bool initial) {
                      "FROM episodes)") == count &&
          base(db_, verified) && header_ok(verified) &&
          cJSON_Compare(root.get(), parse(verified).get(), true) &&
-         scalar(db_, "PRAGMA quick_check") == "ok" && tx.commit();
+         number(db_,"SELECT count(*) FROM episode_photos")==photos &&
+         validate_snapshot(db_,nullptr) && tx.commit();
 }
 
 // The private, memory-only TEMP table never participates in backups. It
@@ -501,7 +542,7 @@ bool SqlMemory::write(const Op &q, DrainFailure *failure) {
     }
   }
   if (q.clear == "all") {
-    if (!exec(db_, "DELETE FROM episodes;DELETE FROM memories;DELETE FROM "
+    if (!exec(db_, "DELETE FROM episode_photos;DELETE FROM episodes;DELETE FROM memories;DELETE FROM "
                    "record_tags;DELETE FROM topics;"))
       return false;
   } else if (!q.clear.empty()) {
@@ -519,6 +560,7 @@ bool SqlMemory::write(const Op &q, DrainFailure *failure) {
                 "lower(json_extract(payload,'$.title'))=?1",
                 {goal}) ||
         !exec(db_,
+              "DELETE FROM episode_photos WHERE episode_id NOT IN (SELECT id FROM episodes);"
               "DELETE FROM topics WHERE id NOT IN (SELECT id FROM episodes);"
               "DELETE FROM record_tags WHERE id NOT IN (SELECT id FROM "
               "episodes UNION ALL SELECT id FROM memories);"))
@@ -568,8 +610,10 @@ bool SqlMemory::write(const Op &q, DrainFailure *failure) {
 // Large households fall back to the SQL ranker with identical semantics.
 bool SqlMemory::candidates(Op &q) {
   constexpr size_t budget=256*1024;
+  // A linked activity has no photo fields in its persistent JSON. Only
+  // SQLite can select its photographs and their actual capture dates.
   if (overflow_ || pending() || q.term.empty() ||
-      (!q.key.empty() && q.key!="photos")) return false;
+      (!q.key.empty() && (q.key!="photos" || !read_only_v3_))) return false;
   if (!indexed_) {
     auto decline=[&] { release_index(); overflow_=true; return false; };
     const int count=number(db_,"SELECT count(*) FROM episodes");
@@ -660,20 +704,32 @@ bool SqlMemory::read(Op &q) {
     return read_rows(s, q);
   }
   case Op::Episodes: {
-    S sql = "SELECT payload FROM " + table + " WHERE 1";
+    const bool include_links = q.key=="photos" && !read_only_v3_;
+    S sql = "SELECT payload FROM " + table;
+    S photo_time="json_extract(payload,'$.captured_at')";
+    if (include_links) {
+      // Filter before MAX: photos of one activity can span several days.
+      sql += " LEFT JOIN (SELECT episode_id,max(captured_at) AS linked_at FROM episode_photos";
+      if (q.day) sql += " WHERE captured_at BETWEEN " + std::to_string(q.day) +
+                        " AND " + std::to_string(q.day+86399);
+      sql += " GROUP BY episode_id) AS attached ON attached.episode_id="+table+".id";
+      photo_time="coalesce(linked_at,"+photo_time+")";
+      order.replace(10,0,photo_time+" DESC,");
+    }
+    sql += " WHERE 1";
     if (q.unfinished)
       sql += " AND state!='completed'";
     if (q.offer)
       sql += " AND state='unfinished'";
     if (q.day)
-      sql += " AND "
-             "coalesce(json_extract(payload,'$.captured_at'),json_extract("
-             "payload,'$.updated_at')) BETWEEN " +
+      sql += " AND coalesce("+photo_time+",json_extract(payload,'$.updated_at')) BETWEEN " +
              std::to_string(q.day) + " AND " + std::to_string(q.day + 86399);
     S key = q.key;
     if (key == "photos") {
       key.clear();
-      sql += " AND json_extract(payload,'$.photo_uid') IS NOT NULL AND ?1=''";
+      sql += include_links
+          ? " AND (linked_at IS NOT NULL OR json_extract(payload,'$.photo_uid') IS NOT NULL) AND ?1=''"
+          : " AND json_extract(payload,'$.photo_uid') IS NOT NULL AND ?1=''";
     } else if (key.rfind("seal:", 0) == 0) {
       key.erase(0, 5);
       sql += " AND json_extract(payload,'$.file_seal')=?1";
@@ -764,13 +820,21 @@ bool SqlMemory::maintain() {
 bool SqlMemory::run(Op &q) {
   if (!db_)
     return false;
+  if (read_only_v3_ && (q.mode==Op::Apply || q.mode==Op::Compact || q.mode==Op::Restore ||
+                        q.mode==Op::LinkPhoto || q.mode==Op::UnlinkPhoto)) return false;
   if (q.mode==Op::Restore || q.mode==Op::Drain || q.mode==Op::Compact ||
       (q.mode==Op::Apply && (!q.rows.empty() || !q.erase.empty() || !q.clear.empty())))
     release_index();
   switch (q.mode) {
   case Op::Base:
     if (pending()) { q.base=logical_; return true; }
-    return base(db_, q.base);
+    return base(db_, q.base, read_only_v3_);
+  case Op::LinkPhoto:
+  case Op::UnlinkPhoto:
+    return !pending() && photo_operation(db_,q);
+  case Op::PhotoOf:
+  case Op::PhotosOf:
+    return read_only_v3_ || photo_operation(db_,q);
   case Op::Drain:
     return drain();
   case Op::Apply:
@@ -781,20 +845,22 @@ bool SqlMemory::run(Op &q) {
     return !pending() && load_backup(q.base, false);
   case Op::Export:
     q.base.clear();
-    return !pending() && validate_snapshot(db_, &q.base);
+    return !pending() && validate_snapshot(db_, &q.base,read_only_v3_);
   case Op::QuickCheck:
   case Op::Statistics:
   case Op::Check: {
     q.bytes = used(db_);
     q.facts = number(db_, "SELECT count(*) FROM memories");
     q.episodes = number(db_, "SELECT count(*) FROM episodes");
-    if (q.bytes < 0 || q.facts < 0 || q.episodes < 0)
+    q.photo_links = read_only_v3_ ? 0 : number(db_,"SELECT count(*) FROM episode_photos");
+    q.schema = schema_version();
+    if (q.bytes < 0 || q.facts < 0 || q.episodes < 0 || q.photo_links<0)
       return false;
     if (q.mode == Op::Statistics)
       return true;
-    if (q.mode == Op::Check) return validate_snapshot(db_, nullptr);
+    if (q.mode == Op::Check) return validate_snapshot(db_, nullptr,read_only_v3_);
     S header;
-    return scalar(db_, "PRAGMA quick_check") == "ok" && base(db_, header) &&
+    return scalar(db_, "PRAGMA quick_check") == "ok" && base(db_, header,read_only_v3_) &&
            header_ok(header);
   }
   default:
