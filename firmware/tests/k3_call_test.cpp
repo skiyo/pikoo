@@ -399,13 +399,6 @@ void duplex_signal() {
     assert(hot[0]==-13300 && hot[1]==6650 && hot[2]==3325 && hot[3]==-1662);
     assert(!hot[4] && !hot[5]);
   }
-  GreetingClock clock;
-  assert(!clock.recent(0,0) && !clock.recent(1,0));
-  clock.mark(7,UINT32_MAX-49);
-  assert(clock.recent(7,110) && !clock.recent(7,111) && !clock.recent(8,5));
-  ReplyClock duck;
-  duck.mark(9,UINT32_MAX-80);
-  assert(duck.recent(9,143) && !duck.recent(9,144) && !duck.recent(10,10));
   auto tone=[](unsigned i,unsigned hz,float amplitude,unsigned rate=16000) {
     return int16_t(amplitude*std::sin(6.283185307179586*hz*i/rate));
   };
@@ -417,117 +410,38 @@ void duplex_signal() {
     return std::sqrt(power/(n-first));
   };
   {
-    duplex::ReplyLevel speaker;
-    duplex::ReplyOverlap detector;
-    // Synthesize a changing far-end signal, with power supply hum on
-    // the microphone. No local interjection, no duck or mic replacement.
+    // Ordinary playback and the greeting can both contain strong low
+    // vowels. Never mistake speaker-only energy for an isolated voice
+    // or erase the corresponding reference before echo cancellation.
     for (unsigned frame=0;frame<500;++frame) {
       for (unsigned i=0;i<n;++i) {
         const auto j=frame*n+i;
-        out[i]=tone(j,250,9000)+tone(j,1250,3700)+tone(j,2600,1700)+tone(j,6850,4000);
-      }
-      speaker.render(4,out,n,false);
-      for (unsigned i=0;i<n;++i) {
-        pair[2*i]=in[i]=out[i]+tone(frame*n+i,50,1000);
+        out[i]=tone(j,250,6100)+tone(j,1250,3700)+tone(j,2600,1700)+tone(j,6850,800);
+        pair[2*i]=in[i]=out[i]+tone(j,50,1000);
         pair[2*i+1]=out[i]/5;
       }
-      assert(!detector.detect(4,pair,n,scratch,rms(in),rms(out)/5,false));
-      assert(!detector.isolated());
+      duplex::keep_consonants(pair,n,scratch,rms(in),rms(out)/5);
+      duplex::reserve_headroom(pair,n);
       for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i] && pair[2*i+1]==out[i]/5);
     }
-    // A brief warm-up allows for the filters' own impulse response.
-    for (unsigned i=0;i<n;++i) in[i]=tone(i,1250,7000);
-    auto render=[&](unsigned id,bool attenuate) {
-      std::copy_n(in,n,out);
-      speaker.render(id,out,n,attenuate);
-      return rms(out,128);
-    };
-    const auto body=render(11,false);
-    // Allow the specified 0.32 dB passband ripple plus quantization.
-    assert(body>0.95*rms(in) && body<1.01*rms(in));
-    assert(render(11,true)<25);
-    const auto fade=render(11,false);
-    assert(fade>200 && fade<1500);
-    for (int i=0;i<4;++i) render(11,false);
-    assert(std::abs(render(11,false)-body)<20);
-    assert(render(11,true)<25 && std::abs(render(12,false)-body)<20);
-    for (auto f : {250,450,480,700,1000,1600,2450,6600}) {
-      // Carry the phase through block boundaries. Resetting it every
-      // 512 samples introduces an impulse with energy in every band.
-      double energy=0;
-      for (unsigned block=0;block<4;++block) {
-        for (unsigned i=0;i<n;++i) in[i]=tone(block*n+i,f,7000);
-        energy=render(f,false);
-      }
-      if (f<500 || f>6000) assert(energy<35);
-      else assert(energy>0.94*rms(in) && energy<1.02*rms(in));
-    }
-
-    // A loud reply produced a 15k RMS speaker return with about 190 RMS
-    // of high-band distortion. Do not treat that as a second talker.
-    for (unsigned frame=0;frame<4;++frame) {
-      for (unsigned i=0;i<n;++i) {
-        pair[2*i]=in[i]=tone(i,1250,21300)+tone(i,7000,275);
-        pair[2*i+1]=tone(i,1250,2300);
-      }
-      assert(!detector.detect(17,pair,n,scratch,rms(in),1630,false));
-      assert(!detector.isolated());
-      for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
-    }
-
-    // Keep a weak first candidate without muting the reply. Only a
-    // confirmed second block in this same call may lower the speaker.
-    auto voice=[&](unsigned id,unsigned hz,float amplitude,float ref,bool lower=false) {
+    auto voice=[&](unsigned hz,float amplitude,float ref) {
       for (unsigned i=0;i<n;++i) {
         pair[2*i]=in[i]=tone(i,hz,amplitude);
         pair[2*i+1]=int16_t(ref);
       }
-      return detector.detect(id,pair,n,scratch,rms(in),ref,lower);
+      duplex::keep_consonants(pair,n,scratch,rms(in),ref);
     };
-    assert(!voice(21,250,230,180) && detector.isolated());
-    assert(!voice(22,250,230,180) && detector.isolated());
-    assert(voice(22,250,230,180) && detector.isolated());
-    for (unsigned i=0;i<n;++i) {
-      assert(!pair[2*i+1]);
-      out[i]=pair[2*i];
+    for (auto hz : {250,7000}) {
+      voice(hz,3000,424);
+      for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i] && pair[2*i+1]==424);
     }
-    assert(rms(out)>900);
-    // Fast fricative. Check that the energy moved inside the codec's
-    // passband before decimation, without waiting for the next block.
-    assert(voice(23,7000,150,530) && detector.isolated());
-    double dot=0,cross=0;
-    for (unsigned i=0;i<n;++i) {
-      assert(!pair[2*i+1]);
-      dot+=pair[2*i]*std::sin(6.283185307179586*3000*i/16000);
-      cross+=pair[2*i]*std::cos(6.283185307179586*3000*i/16000);
-    }
-    assert(std::hypot(dot,cross)>n*85 && std::hypot(dot,cross)<n*170);
-    // An actual overlapping syllable still had a DAC reference three
-    // capture frames *after* the trigger. The fourth frame contained the
-    // vowel. Letting it enter ordinary far-end suppression punched a hole
-    // in the middle of the syllable. A fifth frame must not extend this
-    // isolation indefinitely, even if the far end never goes quiet.
-    for (auto ref : {914,649,367}) {
-      assert(voice(23,250,360,ref,true));
-      assert(detector.isolated());
-      for (unsigned i=0;i<n;++i) {
-        out[i]=pair[2*i];
-        assert(pair[2*i+1]==0);
-      }
-      assert(rms(out)>900);
-    }
-    assert(voice(23,250,360,200,true) && !detector.isolated());
-    for (unsigned i=0;i<n;++i) assert(pair[2*i+1]==200);
-    assert(!voice(24,250,900,0));
-    assert(!detector.isolated());
-    for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
     // Once the speaker is quiet, a soft final consonant can still be
     // entirely above the telephone codec's Nyquist limit. Keep the
     // original input and add a small translated component. A weak
-    // electronic hiss cannot do the same or request attenuation.
+    // electronic hiss cannot do the same.
     for (auto hz : {300,1800,3450,7000}) {
       const bool high=hz==7000;
-      assert(!voice(30,hz,80,0) && !detector.isolated());
+      voice(hz,80,0);
       // The high-pass filter rotates phase. Measure both quadratures
       // so a phase change cannot be mistaken for a missing component.
       double in_band=0, quadrature=0;
@@ -547,7 +461,7 @@ void duplex_signal() {
     // not become a full-volume second onset after downsampling. Keep
     // weak but genuine consonants audible above the quantization floor.
     for (int amplitude : {12,24,80,320,1800}) {
-      assert(!voice(30,7000,amplitude,0) && !detector.isolated());
+      voice(7000,amplitude,0);
       for (unsigned i=0;i<n;++i) out[i]=pair[2*i];
       Pcmu codec;
       uint8_t payload[n/2];
@@ -563,87 +477,8 @@ void duplex_signal() {
       else if (amplitude==24) assert(decoded>6 && decoded<14);
       else assert(decoded>15 && decoded<25);
     }
-    assert(!voice(30,7000,12,0));
+    voice(7000,12,0);
     for (unsigned i=0;i<n;++i) assert(pair[2*i]==in[i]);
-    for (int i=0; i<16; ++i) assert(voice(24,250,12000,0,true));
-    assert(!voice(24,250,12000,0,true));
-    for (unsigned i=0;i<n;++i) assert(std::abs(int(pair[2*i]))<=13300);
-    // A sustained mechanical tone or clipped return can still register
-    // as overlap after the gain drops. Do not restart the budget for it.
-    assert(voice(31,250,1200,90));
-    for (int i=0;i<16;++i) assert(voice(31,250,1200,90,true));
-    for (int i=0;i<64;++i) assert(!voice(31,250,1200,90,true));
-    assert(voice(32,250,1200,90));
-    assert(!detector.detect(25,pair,n+1,scratch,500,500,false));
-    assert(!detector.detect(25,pair,0,scratch,500,500,false));
-    // A low-level far-end hiss for two blocks must not drop the reply.
-    for (int i=0; i<4; ++i) {
-      assert(!voice(26,7000,48,35));
-      assert(!detector.isolated());
-    }
-  }
-  duplex::Hello filter;
-  unsigned call=0;
-  for (unsigned rate : {16000u,24000u}) for (unsigned hz : {250u,1800u,6600u}) {
-    for (unsigned i=0;i<n;++i) in[i]=out[i]=tone(i,hz,12000,rate);
-    filter.render(0,rate,out,n);
-    filter.render(1,8000,out,n);
-    assert(std::equal(in,in+n,out));
-    ++call;
-    filter.render(call,rate,out,n/2);
-    filter.render(call,rate,out+n/2,n/2);
-    const double ratio=rms(out,128)/rms(in,128);
-    assert(hz==1800 ? ratio>.36 && ratio<.42 : ratio<.08);
-  }
-  duplex::NearVoice near;
-  for (unsigned i=0;i<n;++i) {
-    pair[2*i]=in[i]=tone(i,1800,1500);
-    pair[2*i+1]=tone(i,1800,180);
-  }
-  assert(!near.separate(7,pair,n,scratch,1060,0));
-  assert(!near.separate(8,pair,n+1,scratch,1060,125));
-  for (unsigned i=0;i<n;++i)
-    assert(in[i]==pair[2*i] && pair[2*i+1]==tone(i,1800,180));
-  assert(!near.separate(7,pair,n,scratch,1060,125));
-  for (unsigned i=0;i<n;++i) {
-    pair[2*i]=in[i]+tone(i,250,600);
-    pair[2*i+1]=tone(i,1800,180);
-  }
-  assert(near.separate(8,pair,n,scratch,1150,125));
-  double dot=0,xx=0,yy=0;
-  for (unsigned i=0;i<n;++i) {
-    assert(!pair[2*i+1]);
-    const double x=tone(i,250,600), y=pair[2*i];
-    xx+=x*x; yy+=y*y; dot+=x*y;
-  }
-  assert(dot>.94*std::sqrt(xx*yy));
-  // A 6.6 kHz component on the mic would otherwise be lost twice:
-  // first to echo separation, then at the 8 kHz PCMU sampling boundary.
-  // Keep a bounded 2.6 kHz component without a greeting cancellation.
-  // The same board measured <3 RMS above 5700 Hz playing its hello
-  // alone, but 13–20 RMS for a soft overlapping /s/. The total mic
-  // signal can exceed 2300 RMS in both cases. Test at the codec output.
-  for (int amplitude : {0,4,20,28,55,9000}) {
-    for (unsigned i=0;i<n;++i) {
-      pair[2*i]=tone(i,1800,3300)+tone(i,6600,amplitude);
-      pair[2*i+1]=tone(i,1800,180);
-    }
-    assert(!near.separate(++call,pair,n,scratch,amplitude>100 ? 6780 : 2330,125));
-    for (unsigned i=0;i<n;++i) in[i]=pair[2*i];
-    duplex::SpeechLevel onset;
-    assert(!onset.apply(1,in,out,n,true,125,true,true));
-    Pcmu codec;
-    uint8_t payload[n/2];
-    assert(codec.pack(out,n,payload,n/2));
-    double re=0,im=0;
-    for (unsigned i=56;i<n/2;++i) {
-      const auto x=Pcmu::decode(payload[i]);
-      const double phase=6.283185307179586*2600*i/8000;
-      re+=x*std::cos(phase);
-      im+=x*std::sin(phase);
-    }
-    const double voice=std::hypot(re,im)/100;
-    assert(amplitude>=20 ? (voice>120 && voice<800) : voice<10);
   }
   {
     duplex::SpeechLevel protection;

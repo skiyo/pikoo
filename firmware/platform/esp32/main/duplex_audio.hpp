@@ -8,24 +8,6 @@
 
 namespace pikoo::live_media {
 
-// Each worker owns its filters. Only a call id and a timestamp cross cores.
-template<uint32_t Milliseconds>
-class CallWindow {
- public:
-  void mark(uint32_t call, uint32_t at) {
-    last_ = (uint64_t(call) << 32) | at;
-  }
-  bool recent(uint32_t call, uint32_t at) const {
-    const uint64_t last = last_.load();
-    return call && uint32_t(last >> 32) == call && at - uint32_t(last) <= Milliseconds;
-  }
- private:
-  std::atomic<uint64_t> last_{};
-};
-// Include DAC buffering, acoustic decay and one 32 ms AFE frame.
-using GreetingClock = CallWindow<160>;
-using ReplyClock = CallWindow<224>;
-
 namespace duplex {
 
 // The K3 full-duplex AFE returns the signal of the preceding 512-sample
@@ -39,7 +21,7 @@ class EchoFrames {
     bool separated;
   };
 
-  // Capture task, after any overlap decision, before the real AFE feed.
+  // Capture task, before the real AFE feed.
   void publish(uint32_t stream, unsigned n, Context value) {
     if (writer_.next(stream, n)) {
       const auto pos = writer_.count++;
@@ -111,7 +93,7 @@ inline int16_t sample(float x) {
 }
 
 // Sixth-order Butterworth high-pass at 5700 Hz on a 16 kHz mic.
-// Use the same response to detect and preserve the upper consonant band.
+// Preserve the upper consonant band when the speaker is quiet.
 struct UpperBand {
   Biquad a{0.108300685f, 0.704092765f, 0.137295504f};
   Biquad b{0.122453975f, 0.796107226f, 0.285923125f};
@@ -119,309 +101,35 @@ struct UpperBand {
   float step(float x) { return c.step<-1>(b.step<-1>(a.step<-1>(x))); }
 };
 
-// An elliptic section has finite-frequency zeros, so its middle
-// coefficient is independent of the two equal outer coefficients.
-struct Section {
-  float b, middle, a1, a2;
-  float u = 0, v = 0;
-  float step(float x) {
-    const float input = b*x;
-    const float y = input + u;
-    u = middle*x - a1*y + v;
-    v = input - a2*y;
-    return y;
+// In a quiet speaker gap some Mandarin fricatives have almost all
+// their energy above the codec cutoff. Fold a bounded portion into
+// the speech band only on blocks dominated by that actual consonant.
+// Leave vowels, rumble, quiet rooms and ordinary mixed blocks alone.
+inline void keep_consonants(int16_t *mr, unsigned n, int16_t *scratch,
+                            float mic, float reference) {
+  if (n < 32 || n > 512 || reference > 7 || mic <= 10) return;
+  float flux = 0;
+  for (unsigned i=1; i<n; ++i) {
+    const float d = int(mr[2*i]) - int(mr[2*i-2]);
+    flux += d*d;
   }
-};
-
-// Fourth-order Butterworth sections. The greeting is shaped in-place on
-// the playback worker only. It never changes hardware volume.
-class Hello {
- public:
-  void render(uint32_t call, unsigned rate, int16_t *pcm, unsigned n) {
-    if (!call || (rate != 16000 && rate != 24000)) return;
-    if (call != call_ || rate != rate_) {
-      call_ = call;
-      rate_ = rate;
-      // Limit only the hello to 1380–3050 Hz. Reject interpolation
-      // images of the narrowband decoder before they reach the mic.
-      if (rate == 16000) {
-        a_ = {0.628746121f, -1.160451843f, 0.354532641f};
-        b_ = {0.775323333f, -1.430983605f, 0.670309726f};
-        c_ = {0.17081092f, -0.39183416f, 0.07507784f};
-        d_ = {0.23427750f, -0.53742422f, 0.47453421f};
-      } else {
-        a_ = {0.729492863f, -1.410321836f, 0.507649618f};
-        b_ = {0.852416515f, -1.647968998f, 0.761697060f};
-        c_ = {0.09092965f, -0.83981254f, 0.20353113f};
-        d_ = {0.11859569f, -1.09533194f, 0.56971470f};
-      }
-    }
-    for (unsigned i = 0; i < n; ++i) {
-      const float high = b_.step<-1>(a_.step<-1>(pcm[i]));
-      pcm[i] = sample(0.4f*d_.step<1>(c_.step<1>(high)));
-    }
+  if (flux < 1.28f*mic*mic*n) return;
+  UpperBand filter;
+  float power=0;
+  for (unsigned i=0; i<n; ++i) {
+    const float z = filter.step(mr[2*i]);
+    if (i>=16) power += z*z;
+    scratch[i]=sample(z);
   }
- private:
-  Biquad a_{}, b_{}, c_{}, d_{};
-  uint32_t call_ = 0;
-  unsigned rate_ = 0;
-};
-
-// During ordinary duplex replies leave two narrow listening bands outside
-// the speaker's main energy. Run after resampling, directly on the same
-// 16 kHz block that goes to the DAC. No queueing or hardware gain changes.
-class ReplyLevel {
- public:
-  void render(uint32_t call, int16_t *pcm, unsigned n, bool lower) {
-    if (!call || !n) return;
-    if (id_ != call) {
-      *this = {};
-      id_ = call;
-    }
-    // Ease down in just over 6 ms. Returning more slowly avoids a click
-    // or a large jump at the end of a short utterance.
-    const float target = lower ? .003f : 1.f;
-    for (unsigned i = 0; i < n; ++i) {
-      float x = pcm[i];
-      for (auto &s : high_) x = s.step(x);
-      for (auto &s : low_) x = s.step<1>(x);
-      gain_ += std::clamp(target - gain_, -.01f, .0005625f);
-      pcm[i] = sample(.995f * gain_ * x);
-    }
+  const float level=std::sqrt(power/n);
+  if (level < std::max(10.f, .3f*mic)) return;
+  // Limit a short /s/ relative to its vowel after AFE gain and PCMU encoding.
+  const float gain=std::min(1.85f, 50.f/(level+1));
+  for (unsigned i=16; i<n; i+=2) {
+    const auto value = (i&2) ? -int(scratch[i]) : int(scratch[i]);
+    mr[2*i]=sample(mr[2*i]+gain*value);
   }
-
- private:
-  uint32_t id_ = 0;
-  float gain_ = 1;
-  // 16 kHz, eighth-order elliptic, 0.32 dB ripple, 68 dB stop band.
-  // Pair the 608 Hz speaker edge with the 488 Hz input below to leave
-  // room for a soft vowel's second harmonic without thinning the whole
-  // reply to the greeting bandwidth. Anti-imaging low-pass at 3290 Hz.
-  Section high_[4]{
-      {0.5480012298f, -1.094616532f, -1.214908481f, 0.4301000535f},
-      {1.0f, -1.982614756f, -1.740858316f, 0.8369177580f},
-      {1.0f, -1.968417048f, -1.885810852f, 0.9497823715f},
-      {1.0f, -1.961559892f, -1.932485700f, 0.9880544543f}};
-  Biquad low_[3]{
-      {0.187901389f, -0.285403438f, 0.037008994f},
-      {0.215734687f, -0.327679436f, 0.190618184f},
-      {0.290185861f, -0.440763332f, 0.601506776f}};
-};
-
-// Only the input task owns these filters. Detect a low vowel or an upper
-// fricative while the ADC confirms real speaker activity. This detector
-// cannot cancel a response or grant a tool action.
-class ReplyOverlap {
- public:
-  bool detect(uint32_t call, int16_t *mr, unsigned n, int16_t *scratch,
-              float mic, float reference, bool lower) {
-    isolated_ = false;
-    if (!call || !n || n > 512) return false;
-    // A quiet speaker needs no overlap detection. Only check for
-    // consonants which would disappear at the codec's sample rate.
-    if (reference <= 7 && !lower) {
-      id_ = 0;
-      if (mic > 10) keep_consonants(mr, n, scratch, mic);
-      return false;
-    }
-    const bool first = id_ != call;
-    if (first) {
-      *this = {};
-      id_ = call;
-    }
-    auto initial = high_;
-    float low = 0, high = 0, peak = 0;
-    for (unsigned i = 0; i < n; ++i) {
-      const float x = mr[2*i];
-      peak = std::max(peak, std::abs(x));
-      float l = rise_[1].step<-1>(rise_[0].step<-1>(x));
-      const float h = high_.step(x);
-      for (auto &s : low_) l = s.step(l);
-      scratch[i] = sample(l);
-      low += l*l;
-      high += h*h;
-    }
-    const float l = std::sqrt(low/n), h = std::sqrt(high/n);
-    // A sudden loud speaker onset can ring in the low-pass section for
-    // one block even when the next block has no low-frequency energy.
-    const float settled = 96.f + .0015f*mic + .006f*reference;
-    const float low_floor = first ? std::max(settled, .031f*mic) : settled;
-    // Hot far-end peaks can clip the local microphone. The resulting
-    // harmonics are not evidence of another speaker. In that case wait
-    // for a vowel, or for unclipped high-frequency evidence.
-    const float high_floor = 36.f + .001f*mic + .002f*reference;
-    const bool usable = mic < 12000 && (peak < 32760 || h > .022f*mic);
-    const bool candidate = l > low_floor || (usable && h > high_floor);
-    const bool strong = l > 1.65f*low_floor || (usable && h > 1.53f*high_floor);
-    const bool overlap = reference > 7 && (strong || (previous_ && candidate));
-    previous_ = candidate;
-    // The outgoing speaker gain changes on the next playback block.
-    // Preserve only the observed side bands during the DAC tail. Reuse
-    // the hello scratch area, no additional buffered mic or delayed audio.
-    // Keep the first candidate even when we require a second block to
-    // confirm it. Only a confirmed overlap may lower the local reply.
-    // The triggering capture already used one block. The DAC and ADC
-    // pipelines can still carry the old level for three *more* 32 ms
-    // blocks. Count all four, but stop isolating as soon as the reference
-    // falls quiet. Never rearm this counter while ducking the same reply.
-    if (reference > 7 && !lower && candidate) tail_ = overlap ? 4 : 1;
-    isolated_ = tail_ && reference >= 8;
-    if (tail_) {
-      --tail_;
-      if (isolated_) {
-        const float lg = l > low_floor*.85f ? std::clamp(1450.f/(l+1), .65f, 11.f) : .18f;
-        // Keep the consonant quieter than its vowel. Bringing both to
-        // vowel level makes the start of a short question a noise burst.
-        const float hg = usable && h > high_floor*.85f ? std::min(8.f, 355.f/(h+1)) : 0;
-        for (unsigned i = 0; i < n; ++i) {
-          const float z = initial.step(mr[2*i]);
-          const float hiss = (i&1) ? 0 : ((i&2) ? -z : z);
-          mr[2*i] = sample(lg*scratch[i] + hg*hiss);
-          mr[2*i+1] = 0;
-        }
-      }
-    }
-    // After the DAC has really gone quiet, keep the first soft word
-    // above the AFE suppression floor during its short echo hangover.
-    if (lower && reference < 8 && mic > 3 && peak < 13300) {
-      if (mic > 10) keep_consonants(mr, n, scratch, mic);
-      const float boost = std::min(4.25f, 13300.f/(peak+1));
-      for (unsigned i = 0; i < n; ++i) {
-        mr[2*i] = sample(mr[2*i]*boost);
-        mr[2*i+1] = 0;
-      }
-    }
-    // Let the far end come back promptly after a false alarm. Renew the
-    // window only while hearing the local talker, for at most another
-    // half second after the DAC tail. Room noise cannot hold it forever.
-    if (!lower) {
-      renewed_ = 0;
-      return overlap;
-    }
-    if (renewed_ >= 16) return false;
-    ++renewed_;
-    return overlap || (reference < 8 && (l > 86 || h > 24));
-  }
-
-  bool isolated() const { return isolated_; }
-
- private:
-  // In a quiet speaker gap some Mandarin fricatives have almost all
-  // their energy above the codec cutoff. Fold a bounded portion into
-  // the speech band only on blocks dominated by that actual consonant.
-  // Leave vowels, rumble, quiet rooms and ordinary mixed blocks alone.
-  static void keep_consonants(int16_t *mr, unsigned n, int16_t *scratch, float mic) {
-    if (n < 32) return;
-    float flux = 0;
-    for (unsigned i=1; i<n; ++i) {
-      const float d = int(mr[2*i]) - int(mr[2*i-2]);
-      flux += d*d;
-    }
-    if (flux < 1.28f*mic*mic*n) return;
-    UpperBand filter;
-    float power=0;
-    for (unsigned i=0; i<n; ++i) {
-      const float z = filter.step(mr[2*i]);
-      if (i>=16) power += z*z;
-      scratch[i]=sample(z);
-    }
-    const float level=std::sqrt(power/n);
-    if (level < std::max(10.f, .3f*mic)) return;
-    // This path adds to the original microphone, unlike the isolated
-    // speaker-overlap path. A louder copy exaggerates a short /s/
-    // relative to the following vowel after AFE gain and PCMU encoding.
-    const float gain=std::min(1.85f, 50.f/(level+1));
-    for (unsigned i=16; i<n; i+=2) {
-      const auto value = (i&2) ? -int(scratch[i]) : int(scratch[i]);
-      mr[2*i]=sample(mr[2*i]+gain*value);
-    }
-  }
-  bool isolated_ = false;
-  uint32_t id_ = 0;
-  unsigned tail_ = 0, renewed_ = 0;
-  // Exclude low rumble before comparing the lower band to its floor.
-  Biquad rise_[2]{
-      {0.947593632f, -1.893542341f, 0.896832188f},
-      {0.977119398f, -1.952542620f, 0.955934973f}};
-  bool previous_ = false;
-  // Matching elliptic low-pass at 488 Hz, then a separate 5700 Hz
-  // Butterworth high-pass for fricatives.
-  Section low_[4]{
-      {0.0004430281697f, -0.0005784105742f, -1.878927350f, 0.8850765824f},
-      {1.0f, -1.881806970f, -1.906049967f, 0.9250154495f},
-      {1.0f, -1.934294462f, -1.933652282f, 0.9647192359f},
-      {1.0f, -1.945948958f, -1.953246951f, 0.9902267456f}};
-  UpperBand high_;
-};
-
-class NearVoice {
- public:
-  // Work in the current MIC1 / MIC3 block. A silent amplifier, unavailable
-  // reference or unrelated playback must leave the regular AEC path intact.
-  bool separate(uint32_t call, int16_t *mr, unsigned n, int16_t *scratch,
-                float mic, float reference) {
-    if (!call || !n || n > 512 || reference <= 6.55f) return false;
-    if (call_ != call) {
-      call_ = call;
-      x_ = y_ = 0;
-    }
-    for (unsigned i = 0; i < n; ++i) {
-      const float x = mr[2*i];
-      y_ = 0.973f*(y_ + x - x_);
-      x_ = x;
-      scratch[i] = sample(y_);
-    }
-    // 920 Hz at 16 kHz. Forward/backward across this one DMA block
-    // preserves the timing of a vowel without a second frame of delay.
-    for (int pass = 0; pass < 2; ++pass) {
-      Biquad a{0.024331946f, -1.410321836f, 0.507649618f};
-      Biquad b{0.028432015f, -1.647968998f, 0.761697060f};
-      for (unsigned i = 0; i < n; ++i) {
-        auto &v = scratch[pass ? n-i-1 : i];
-        v = sample(b.step<1>(a.step<1>(v)));
-      }
-    }
-    float sum = 0;
-    for (unsigned i = 0; i < n; ++i) sum += float(scratch[i])*scratch[i];
-    const float level = std::sqrt(sum/n);
-    const float floor = 26.f + .08f*reference + .035f*mic;
-    const float keep = std::clamp((level - .72f*floor)/50.f, .025f, 1.f);
-    const float upper = consonants(mr, n, mic, reference);
-    for (unsigned i = 0; i < n; ++i) {
-      mr[2*i] = sample(keep*scratch[i] + upper*mr[2*i]);
-      // Do not subtract the broadband speaker twice from this narrow band.
-      mr[2*i+1] = 0;
-    }
-    return level > floor+55;
-  }
- private:
-  // The low band keeps vowels, but discards the soft hiss in e.g. "三".
-  // During echo overlap only, translate the upper edge of the *actual*
-  // 16 kHz input into the PCMU passband. Its energy can never trigger
-  // overlap on its own. Reuse the input after extracting the vowel.
-  static float consonants(int16_t *mr, unsigned n, float mic, float reference) {
-    // Start from zero for each independent block. Skip the first ms.
-    UpperBand filter;
-    float sum = 0;
-    for (unsigned i = 0; i < n; ++i) {
-      const float v = filter.step(mr[2*i]);
-      if (i>=16) sum += v*v;
-      // A 4 kHz cosine is exactly {1,0,-1,0} at this sample rate.
-      mr[2*i] = (i<16 || (i&1)) ? 0 : sample((i&2) ? -v : v);
-    }
-    const float rms = std::sqrt(sum/n);
-    // A loud hello occupies a different band. Its overall mic level
-    // can be two orders of magnitude above an overlapping /s/. Use the
-    // measured upper band with a modest leakage allowance, increasing
-    // the margin again for hot (potentially distorted) speaker returns.
-    // Even a strong hiss remains bounded and has no vote in barge-in.
-    const float floor = 5.f + .00125f*mic + .004f*reference +
-                        .006f*std::max(0.f, mic-3600.f);
-    return std::min(12.f, 220.f/(rms+1.f))*std::clamp((rms-floor)/5.f,0.f,1.f);
-  }
-  uint32_t call_ = 0;
-  float x_ = 0, y_ = 0;
-};
+}
 
 // Smooth gain on near speech before 8 kHz decimation. Never use boosted
 // energy to decide whether someone spoke. Bound the gain on room noise and
