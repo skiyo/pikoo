@@ -37,6 +37,12 @@ Compare two [read-only USB snapshots](usb.md#camera-and-voice-diagnostics) in th
 | Both stop | `last_disconnect_reason`, `live_quiet_ms` and audio errors | Separate a manual hangup, idle goodbye and failure. There is no automatic redial. |
 | An old photo has no star | Verify the card, signature and SQLite | The local [album](files.md) never submits another image. A video call creates no photo receipt. |
 
+### The screen goes dark during a lookup
+
+Before power cycling, compare `boot_id` and uptime in `status`. Capture `session trace`, `network stats` and `heap status`. If the boot ID is unchanged and uptime kept increasing, check for a call ending followed by `standby_idle`. A dark panel alone cannot identify an out-of-memory reset.
+
+Read one session at a time. `search_submit` gives the allowed milliseconds, `search_http` the HTTP outcome and `search_cancel` a cancelled lookup. A zero outcome can also mean the request never acquired resources. Compare the search attempt counter. A later `ticket_http` belongs to setup of that call. For a dropped call, check `rtc_fault_code` and the closing event. `rtc_peer_eof` means the media stream closed, `rtc_write_timeout` means the write stalled, and `rtc_channel_down` means the data channel disconnected. These observations alone cannot locate the fault beyond the device. The trace saves report counts and peak loss when the sender detects a failure during chat. Zero reports give no evidence of delivery.
+
 ## Collect a safe status snapshot
 
 ```sh

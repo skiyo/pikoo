@@ -86,8 +86,10 @@ Starting at −6 dB with a −4 dB ceiling, a +3 dB request can reach only −4 
 | Scope | Limit |
 |---|---|
 | One backend delegation | 4 model rounds, up to 4 calls per response. Normally 30 s overall, 60 s for guarded weather requests. |
-| Search or extraction | 8 s, or 28 s for a forecast search, capped by remaining task time |
+| Search or extraction | Direct search and page extraction get up to 8 s. A proxied web search can borrow up to 10 more seconds for two TLS handshakes and the reply. A forecast search gets up to 28 s. The task deadline still applies. |
 | Display operation | Up to 6.5 s for the tool. The [camera](camera.md) is under physical control. |
+
+The longer proxy allowance only uses time that leaves at least 6 s for the final model turn. A search timeout returns `search_unavailable` to the task. The media connection runs independently. Check [network diagnostics](usb.md) to distinguish search from call setup.
 
 Interrupting invalidates pending work and changes the playback generation. An expired or stale [ToolTask](plugin-sdk.md) cannot deliver a second result. If speech cuts out, read the state before trying again. A new call ID can cause a second relative change.
 

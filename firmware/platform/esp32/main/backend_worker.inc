@@ -66,6 +66,10 @@ void observe_playback(uint64_t at, bool closing = false) {
 }
 void cancel_backend() {
   cancel_summary();
+  if (search_token) {
+    history.note(now(), "search_cancel");
+    search_token = 0;
+  }
   // Cancelling unexecuted inference does not undo an already applied pose.
   backend.cancel();
   backend_token = backend.token();

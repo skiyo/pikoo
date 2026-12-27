@@ -37,6 +37,7 @@ private:
   } connection;
   HttpResult once(const HttpRequest &, const NetworkConfig &,
                   const std::atomic<uint64_t> &current,
-                  const std::atomic<uint64_t> &scope, JpegBody, Notify);
+                  const std::atomic<uint64_t> &scope, JpegBody, Notify,
+                  bool &transient_setup);
 };
 } // namespace pikoo

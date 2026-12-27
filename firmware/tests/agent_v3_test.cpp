@@ -322,10 +322,34 @@ void asynchronous() {
       {req.token, 200,
        R"({"status":"completed","output":[{"type":"function_call","call_id":"weather","name":"weather_forecast","arguments":"{\"city\":\"北京\",\"days\":1}"}]})"},
       20);
-  assert(req.deadline == 28020);
+  assert(req.deadline == 28020 && req.purpose == HttpPurpose::Search);
   assert(req.url == cfg.search.url && req.body.find("北京") != req.body.npos);
   b.complete({req.token, 200, R"({"results":[]})"}, 30);
   assert(req.body.find("weather_unverified") != req.body.npos);
+  auto search_deadline = [&](bool proxied, uint64_t at) {
+    cfg.network.proxy_url = proxied ? "https://proxy.invalid" : "";
+    b.configure(cfg);
+    assert(b.register_search_tools([] { return true; }));
+    b.protect(true);
+    b.start("lookup",
+            R"([{"role":"user","content":[{"type":"input_text","text":"Search for Jupiter"}]}])",
+            100);
+    assert(req.purpose == HttpPurpose::Backend && req.deadline == 30100);
+    b.complete({req.token, 200,
+                R"({"status":"completed","output":[{"type":"function_call","call_id":"planet","name":"web_search","arguments":"{\"query\":\"Jupiter\"}"}]})"},
+               at);
+    assert(req.purpose == HttpPurpose::Search && !req.retry_transport);
+    return req.deadline;
+  };
+  assert(search_deadline(false, 200) == 8200);
+  assert(search_deadline(true, 200) == 18200);
+  assert(search_deadline(true, 10000) == 24100);
+  assert(search_deadline(true, 27000) == 30100);
+  assert(search_deadline(true, 200) == 18200);
+  b.complete({req.token, 0, {}}, 18200);
+  assert(req.purpose == HttpPurpose::Backend && req.deadline == 30100 &&
+         req.body.find("search_unavailable") != req.body.npos);
+  b.cancel();
 }
 } // namespace
 static void wifi_storage() {

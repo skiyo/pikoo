@@ -7,6 +7,21 @@
 #include "pikoo_http.hpp"
 #include <algorithm>
 namespace pikoo {
+namespace {
+runtime::Network &lane(HttpPurpose purpose, bool image) {
+  if (image) return runtime::image_net;
+  if (purpose == HttpPurpose::LiveTicket) return runtime::ticket_net;
+  if (purpose == HttpPurpose::Search) return runtime::search_net;
+  return runtime::backend_net;
+}
+bool setup_interrupted(ConnectionFault fault) {
+  const std::string_view reason = fault.reason ? fault.reason : "";
+  const std::string_view stage = fault.stage ? fault.stage : "";
+  return reason == "tls_peer_closed" || reason == "tls_timeout" ||
+         reason == "socket_error" || reason == "tcp_error" ||
+         stage == "proxy_write" || stage == "proxy_read";
+}
+} // namespace
 void HttpClient::Connection::reset() {
   if (transport) esp_transport_destroy(transport);
   transport = nullptr;
@@ -25,12 +40,19 @@ void HttpClient::idle(const std::atomic<uint64_t> &current) {
 HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
                             const std::atomic<uint64_t> &current,
                             const std::atomic<uint64_t> &scope,
-                            JpegBody image, Notify progress) {
+                            JpegBody image, Notify progress, bool &transient_setup) {
+  transient_setup = false;
   HttpResult result{r.token, 0, {}};
   if (!r.token || current != r.token) return result;
+  auto &metrics = lane(r.purpose, image.data != nullptr);
+  const auto started = esp_timer_get_time();
+  metrics.begin();
   auto url = endpoint(r.url, "https");
-  if (!url.valid)
+  if (!url.valid) {
+    metrics.stage = "url";
+    metrics.failed("invalid_url", 0);
     return result;
+  }
   auto remaining = [&] {
     auto now = uint64_t(esp_timer_get_time() / 1000);
     return now < r.deadline && current == r.token
@@ -52,14 +74,17 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
   ESP_LOGI("pikoo", "backend connection reused=%d", int(reused));
   auto transport = reused ? connection.transport
                           : service_transport(network, TransportAccess::Exclusive);
-  if (!transport)
+  if (!transport) {
+    metrics.stage = "init";
+    metrics.failed("transport_init", 0);
     return result;
-  auto &metrics = image.data ? runtime::image_net : runtime::backend_net;
+  }
 #ifdef ESP_PLATFORM
   measure_transport(transport, metrics);
 #endif
   if (reused) ++metrics.reused;
   bool reusable = false;
+  ConnectionFault setup_fault{};
   const char *stage = "connect";
   int transport_code = 0, header_status = 0;
   const auto body_bytes = r.body.size() + (image.data ? image.extra_bytes() : 0);
@@ -83,6 +108,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
                        transport, url.host.c_str(), url.port, timeout)) == 0)) {
     ++active_;
     stage = "write";
+    metrics.stage = stage;
     const auto send = [&](std::string_view part) {
       size_t sent = 0;
       while (sent < part.size()) {
@@ -121,6 +147,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
       uint32_t parse_us = 0;
       if (progress) progress(r.token, 100);
       stage = "read";
+      metrics.stage = stage;
       HttpResponse response;
       char buffer[2048];
       bool valid = true;
@@ -128,6 +155,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
         int count =
             esp_transport_read(transport, buffer, sizeof(buffer), remaining());
         if (count == ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN) {
+          transport_code = count;
           valid = response.eof();
           break;
         }
@@ -157,9 +185,27 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
       }
     }
     --active_;
+  } else if (transport_code && !reused) {
+    // Failure before the *first* HTTP write. A zero-byte TLS write can
+    // already own an in-flight record, so sent_bytes is not a retry guard.
+    setup_fault = tunnel_fault(transport);
+    transient_setup = setup_interrupted(setup_fault);
+    if (setup_fault.stage) stage = setup_fault.stage;
   }
   metrics.status = result.status;
-  if (current == r.token && (!result.status || result.status>=400)) ++metrics.errors;
+  const auto finished = esp_timer_get_time();
+  metrics.elapsed_ms = uint32_t((finished - started) / 1000);
+  if (current != r.token) {
+    metrics.stage = "cancelled";
+  } else if (result.status) {
+    metrics.stage = "done";
+    if (result.status >= 400) metrics.failed("http", result.status);
+  } else {
+    metrics.stage = stage;
+    if (setup_fault.reason) metrics.failed(setup_fault.reason, setup_fault.code);
+    else metrics.failed(uint64_t(finished / 1000) >= r.deadline ? "deadline" : stage,
+                        transport_code);
+  }
   if (!result.status && current == r.token)
     ESP_LOGW("pikoo", "backend transport stage=%s sent=%u code=%d "
                       "proxy_http=%d header_http=%d",
@@ -185,16 +231,20 @@ HttpResult HttpClient::request(const HttpRequest &r, const NetworkConfig &networ
                                const std::atomic<uint64_t> &scope,
                                JpegBody image, Notify progress) {
   if ((image.data || image.size) && !image.valid()) return {r.token, 0, {}};
-  auto result = once(r, network, current, scope, image, progress);
+  bool transient_setup = false;
+  auto result = once(r, network, current, scope, image, progress, transient_setup);
   const auto now = uint64_t(esp_timer_get_time() / 1000);
-  // No complete inference response has been delivered and no tool from this
-  // response has executed. Retry transport failure once using the same request.
-  // Never retry a cancellation, an HTTP error, or an expired task.
-  if (!image.data && r.retry_transport && result.status == 0 && current == r.token && now < r.deadline &&
-      r.deadline - now > 1500) {
+  // A Live ticket or search can incur usage even if its response never
+  // reaches us. Only repeat a transient setup failure before POST. Reuse
+  // the original absolute deadline and respect both cancellation fences.
+  const bool guarded = r.purpose != HttpPurpose::Backend;
+  if (!image.data && (guarded ? transient_setup : r.retry_transport) &&
+      !result.status && current == r.token && scope == r.scope &&
+      now < r.deadline && r.deadline - now > (guarded ? 4000u : 1500u)) {
     ESP_LOGW("pikoo", "backend transport retry=1");
+    ++lane(r.purpose, false).retries;
     connection.reset();
-    result = once(r, network, current, scope, {}, progress);
+    result = once(r, network, current, scope, {}, progress, transient_setup);
   }
   return result;
 }

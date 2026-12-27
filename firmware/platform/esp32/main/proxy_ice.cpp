@@ -49,7 +49,7 @@ int IcePipe::write(uint8_t *data,int len) {
   }
   if (duration>write_peak_ms) write_peak_ms=duration;
   if (duration>=40) media_pressure.lag_at=end ? end : UINT32_MAX;
-  if (n<=0 || n>len) { error=n; failed=true; }
+  if (n<=0 || n>len) { fault.write(n); failed=true; }
   return n;
 }
 bool IcePipe::finish_pair(bool sent_both) {
@@ -86,8 +86,13 @@ extern "C" int __wrap_dtls_srtp_read(void *h,uint8_t *p,size_t n) {
 }
 void IcePipe::flush_receipt() {
   uint8_t ack[SctpReceipts::size]{};
-  if (association && !failed && receipts.ack(ack) &&
-      __real_dtls_srtp_write(association,ack,sizeof(ack))!=int(sizeof(ack))) failed=true;
+  if (association && !failed && receipts.ack(ack)) {
+    const int n=__real_dtls_srtp_write(association,ack,sizeof(ack));
+    if (n!=int(sizeof(ack))) {
+      fault.record("rtc_receipt",n);
+      failed=true;
+    }
+  }
 }
 
 // esp_peer 1.5.8 exposes no structured reception report callback. Observe
@@ -174,11 +179,14 @@ int tcp_connections_recv_from(tcp_connections_handle_t h,esp_peer_addr_t *addr,
     ++p->reads;
     int r=esp_transport_read(p->tunnel,reinterpret_cast<char *>(buf),room,
                              (nowait || p->reader.sliced()) ? 0 : int(p->wait_ms.load()));
-    if (r<0) p->error=r;
+    if (r<0) p->fault.read(r,ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN);
     if (r>0) p->input_bytes+=unsigned(r);
     return r;
   });
-  if (n<0) p->failed=true;
+  if (n<0) {
+    p->fault.record("rtc_framing");
+    p->failed=true;
+  }
   if (n<=0) return n;
   *addr=p->remote;
   if (data[0]<4) ++p->stun_rx;

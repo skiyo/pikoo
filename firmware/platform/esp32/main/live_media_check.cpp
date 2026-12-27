@@ -284,6 +284,10 @@ struct Endpoint {
   unsigned decoder_us=0;
   std::string local_offer;
   uint8_t event[4096]{};
+  void fail(const char *reason, int code=0) {
+    if (transport && !closed) transport->fault.record(reason,code);
+    bad=true;
+  }
   void close() {
     if (handle) esp_peer_close(handle);
     handle=nullptr;
@@ -292,7 +296,7 @@ struct Endpoint {
     auto &e=*static_cast<Endpoint *>(ctx);
     if (msg->type!=ESP_PEER_MSG_TYPE_SDP) return 0;
     if (!msg->data || msg->size<=0 || msg->size>16384 || (e.other && !e.other->handle)) {
-      e.bad=true;
+      e.fail("rtc_signal",msg->size);
       return -1;
     }
     std::string_view sdp(reinterpret_cast<char *>(msg->data), msg->size);
@@ -314,14 +318,15 @@ struct Endpoint {
     if (e.call) printf("PIKOO_VIDEO peer_state=%u t=%u\n",e.state,unsigned(ms()));
     if (state==ESP_PEER_STATE_DATA_CHANNEL_CONNECTED) e.channel_ready=true;
     if (state==ESP_PEER_STATE_CONNECTED) e.paired=true;
-    if (state==ESP_PEER_STATE_CONNECT_FAILED || state==ESP_PEER_STATE_DISCONNECTED ||
-        state==ESP_PEER_STATE_DATA_CHANNEL_DISCONNECTED) e.bad=true;
+    if (state==ESP_PEER_STATE_CONNECT_FAILED) e.fail("rtc_peer_connect",int(state));
+    if (state==ESP_PEER_STATE_DISCONNECTED) e.fail("rtc_peer_down",int(state));
+    if (state==ESP_PEER_STATE_DATA_CHANNEL_DISCONNECTED) e.fail("rtc_channel_down",int(state));
     return 0;
   }
   static int channel(esp_peer_data_channel_info_t *info, void *ctx) {
     auto &e=*static_cast<Endpoint *>(ctx);
     if (!info->label || strcmp(info->label,"oai-events")) {
-      e.bad=true;
+      e.fail("rtc_channel_label");
       return -1;
     }
     e.stream=info->stream_id;
@@ -334,7 +339,7 @@ struct Endpoint {
     if (!e.other) {
       if (!frame->data || frame->size<=0 || frame->size>65536 ||
           frame->type!=ESP_PEER_DATA_CHANNEL_STRING || frame->stream_id!=e.stream) {
-        e.bad=true;
+        e.fail("rtc_event_frame",frame->size);
         return -1;
       }
       std::string raw(reinterpret_cast<char *>(frame->data),frame->size);
@@ -347,7 +352,7 @@ struct Endpoint {
         printf("PIKOO_VIDEO bounds=%d,%d zeros=%u\n",raw.front()=='{',raw.back()=='}',unsigned(std::count(raw.begin(),raw.end(),char(0))));
         printf("PIKOO_VIDEO ignored=%u bytes=%d object=%d\n",++e.malformed,frame->size,
                int(message && cJSON_IsObject(message.get())));
-        if (e.malformed>2 || !e.started) e.bad=true;
+        if (e.malformed>2 || !e.started) e.fail("rtc_event_json",int(e.malformed));
         return 0;
       }
       if (e.transport) e.transport->receipts.delivered(e.stream,true);
@@ -359,7 +364,8 @@ struct Endpoint {
       }
       if (!event_id.empty() && event_id.size()<=128) e.recent[e.cursor++%96]=event_id;
       if (e.call && permission && e.call->valid(e.call->id) &&
-          type!="session.output_audio.delta" && !e.call->event(e.call->id,std::move(raw))) e.bad=true;
+          type!="session.output_audio.delta" && !e.call->event(e.call->id,std::move(raw)))
+        e.fail("rtc_event_queue");
       if (type=="session.started") e.started=true;
       if (!e.call && type.size()<48 && type.find("session.")==0 &&
           type.find_first_not_of("abcdefghijklmnopqrstuvwxyz._")==std::string::npos &&
@@ -390,7 +396,7 @@ struct Endpoint {
   static int sound(esp_peer_audio_frame_t *frame, void *ctx) {
     auto &e=*static_cast<Endpoint *>(ctx);
     if (!frame->data || frame->size<=0)
-      e.bad=true;
+      e.fail("rtc_audio_frame",frame->size);
     else if (e.call) {
       if (!permission || !e.started || !e.call->valid(e.call->id)) return 0;
       auto &m=*e.media;
@@ -400,7 +406,7 @@ struct Endpoint {
       e.decoder_us+=unsigned(esp_timer_get_time()-t);
       if (!samples || !e.call->speaker(e.call->id,m.pcm,samples)) {
         ++stats.rx_full;
-        e.bad=true;
+        e.fail(samples ? "rtc_audio_queue" : "rtc_audio_decode",frame->size);
         return -1;
       }
       ++stats.down;
@@ -682,6 +688,7 @@ struct Link {
   const char *conversation(uint32_t started) {
     auto &e=endpoint;
     auto &call=*e.call;
+    call.entered_chat=true;
     auto &m=*e.media;
     uint32_t pts=0;
     unsigned last=0,loops=0;
@@ -905,11 +912,15 @@ struct Link {
            int(sdp.find("a=ice-lite")!=std::string::npos));
     auto begin=ms();
     const char *result=exchange(filtered);
+    if (endpoint.call && !endpoint.closed && pipe.fault.label()) {
+      result=pipe.fault.label();
+      endpoint.call->fault_code=pipe.fault.code();
+    }
     printf("PIKOO_VIDEO ice_ms=%u active=%d passive=%d connects=%u attempts=%u reads=%u bytes=%u error=%d\n",
            unsigned(ms()-begin),int(endpoint.local_offer.find("tcptype active")!=std::string::npos),
            int(endpoint.local_offer.find("tcptype passive")!=std::string::npos),
            pipe.connects.load(),pipe.attempts.load(),pipe.reads.load(),pipe.input_bytes.load(),
-           pipe.error.load());
+           pipe.fault.code());
     printf("PIKOO_VIDEO write_waits=%u write_recovered=%u write_peak_ms=%u\n",
            pipe.write_waits.load(),pipe.write_recovered.load(),pipe.write_peak_ms.load());
     printf("PIKOO_VIDEO chunks=%u invalid=%u receipts=%u\n",pipe.receipts.data,pipe.receipts.invalid,pipe.receipts.sent_count);
@@ -1022,18 +1033,25 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
   req.url="https://api.openai.com/v1/live/connections";
   req.scope=req.token=1;
   req.retry_transport=false;
+  req.purpose=HttpPurpose::LiveTicket;
   req.deadline=uint64_t(esp_timer_get_time()/1000)+15000;
   req.body=json(root.get());
   if (req.body.empty()) return "request_memory";
   req.authorization=live.authorization();
   if (!permission) return "cancelled";
   HttpClient client;
+  const auto retries=runtime::ticket_net.retries.load();
   auto res=client.request(req,config.network,permission,permission);
+  if (call && runtime::ticket_net.retries!=retries)
+    call->note(call->id,"ticket_retry",runtime::ticket_net.fault_code.load());
   mbedtls_platform_zeroize(req.authorization.data(),req.authorization.size());
   mbedtls_platform_zeroize(req.body.data(),req.body.size());
   client.close();
   printf("PIKOO_VIDEO ticket_http=%d elapsed_ms=%u\n",res.status,unsigned(ms()-start));
-  if (res.status!=201) return "ticket_http";
+  if (res.status!=201) {
+    if (call) call->fault_code=res.status ? res.status : runtime::ticket_net.fault_code.load();
+    return "ticket_http";
+  }
   auto answer=parse(res.body);
   mbedtls_platform_zeroize(res.body.data(),res.body.size());
   auto transport=field(answer.get(),"transport");

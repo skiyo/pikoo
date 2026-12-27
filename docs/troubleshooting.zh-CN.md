@@ -37,6 +37,12 @@
 | 音视频都结束 | `last_disconnect_reason`、`live_quiet_ms` 和音频错误 | 区分手动挂断、空闲道别和故障。不会自动重拨。 |
 | 旧照片没有星光 | 检查卡片、签名和 SQLite | 本机[相册](files.zh-CN.md)不会再次提交原图。视频通话没有照片回执。 |
 
+### 说去搜索后屏幕熄灭
+
+先保留现场，对照 `status` 里的 `boot_id` 和运行时间，再采集 `session trace`、`network stats` 与 `heap status`。如果启动编号没变且运行时间持续增长，查看通话是否结束并进入 `standby_idle`。仅凭黑屏无法判断内存耗尽或重启。
+
+按会话编号分别查看。`search_submit` 记录可用毫秒数，`search_http` 记录 HTTP 结果，`search_cancel` 表示取消。结果为 0 时也可能在申请资源时就失败了，要对照搜索请求次数。下一通的 `ticket_http` 属于该次建会。通话中断时看 `rtc_fault_code` 和结束事件。`rtc_peer_eof` 表示媒体流关闭，`rtc_write_timeout` 表示连续写入超时，`rtc_channel_down` 表示数据通道断开。仅凭这些事件无法确定故障具体发生在哪一跳。发送任务在对话中发现故障时会留下反馈报告数和丢包峰值。报告数为零时无法判断送达情况。
+
 ## 采集可安全分享的状态
 
 ```sh

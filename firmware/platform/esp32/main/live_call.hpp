@@ -22,6 +22,9 @@ struct Call {
   bool (*allowed)(uint32_t,uint32_t);
   void (*uploaded)(unsigned);
   bool (*video)(uint32_t,VideoOutput&,uint32_t);
+  void (*note)(uint32_t,const char *,int);
+  int fault_code = 0;
+  bool entered_chat = false;
 };
 struct Metrics {
   std::atomic<unsigned> mic{}, silence{}, optional_errors{}, up{}, down{}, frames{}, dropped{}, encode_us{}, slow{}, offered{}, captured{}, rx_full{}, rx_pending{}, rx_peak{}, opened{}, closed{}, peak_gap{};

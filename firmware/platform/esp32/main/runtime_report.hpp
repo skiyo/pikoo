@@ -138,11 +138,23 @@ bool runtime_report(const char *cmd) {
       cJSON_AddNumberToObject(node,"reused",m.reused.load());
       cJSON_AddNumberToObject(node,"http_status",m.status.load());
       cJSON_AddNumberToObject(node,"errors",m.errors.load());
+      if (m.attempts) {
+        cJSON_AddNumberToObject(node,"attempts",m.attempts.load());
+        cJSON_AddNumberToObject(node,"retries",m.retries.load());
+        cJSON_AddNumberToObject(node,"elapsed_ms",m.elapsed_ms.load());
+        cJSON_AddStringToObject(node,"stage",m.stage.load());
+        if (m.errors) {
+          cJSON_AddStringToObject(node,"last_fault",m.last_fault.load());
+          cJSON_AddNumberToObject(node,"fault_code",m.fault_code.load());
+        }
+      }
       add("dns_us",m.dns); add("tcp_us",m.tcp); add("proxy_tls_us",m.proxy_tls);
       add("connect_us",m.tunnel); add("service_tls_us",m.service_tls);
       add("send_us",m.send); add("first_byte_us",m.first_byte); add("parse_us",m.parse);
     };
     net("live",live_net); net("backend",backend_net);
+    if (ticket_net.attempts) net("ticket",ticket_net);
+    if (search_net.attempts) net("search",search_net);
 #if PIKOO_HAS_WIFI
     put("wifi_save_failures",pikoo::wifi::promotion_errors());
     put("wifi_order_pending",pikoo::wifi::promotion_pending());

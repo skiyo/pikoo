@@ -226,6 +226,14 @@ struct Tunnel {
       return fail(&layer == &proxy ? "proxy_wait" : "service_wait",
                   wait_error, "socket_error");
     const char *phase = &layer == &proxy ? "proxy_tls" : "service_tls";
+    if (result == MBEDTLS_ERR_SSL_CONN_EOF ||
+        result == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY ||
+        result == MBEDTLS_ERR_NET_CONN_RESET)
+      return fail(phase, result, "tls_peer_closed");
+    if (result == MBEDTLS_ERR_NET_RECV_FAILED || result == MBEDTLS_ERR_NET_SEND_FAILED)
+      return fail(phase, result, "socket_error");
+    if (result == MBEDTLS_ERR_SSL_TIMEOUT)
+      return fail(phase, result, "tls_timeout");
     if (result || !complete)
       return fail(phase, result, result ? "tls_error" : "tls_timeout");
     const auto flags = mbedtls_ssl_get_verify_result(&layer.ssl);
@@ -269,10 +277,10 @@ struct Tunnel {
       if (!proxy.init(host.c_str()))
         return fail("proxy_init", 0, "tls_init");
       mbedtls_ssl_set_bio(&proxy.ssl, this, raw_send, raw_read, nullptr);
-      if (!handshake(proxy, deadline))
-        return false;
+      const bool secure = handshake(proxy, deadline);
       proxy_ready = esp_timer_get_time();
       metrics->proxy_tls.record(proxy_ready - tcp_ready);
+      if (!secure) return false;
       std::string request;
 #if PIKOO_LIVE_VIDEO
       if (check_upgrade) {
@@ -445,7 +453,12 @@ esp_transport_handle_t service_transport(const NetworkConfig &network,
         if (s.ice && (eof || result<0))
           printf("PIKOO_VIDEO tunnel_eof=%d tls_read=%d\n",int(eof),result);
 #endif
-        return eof ? int(ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN) : result;
+        if (eof) return int(ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN);
+        // select() and local abort also return -1. ESP-IDF reserves that
+        // value for FIN. Never accept an interrupted close-delimited HTTP
+        // body as complete or report a local socket failure as peer EOF.
+        return result == ERR_TCP_TRANSPORT_CONNECTION_CLOSED_BY_FIN
+            ? int(ERR_TCP_TRANSPORT_CONNECTION_FAILED) : result;
       },
       [](esp_transport_handle_t handle, const char *data, int size,
          int timeout) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pikoo_live_media.hpp"
 #include "../platform/esp32/main/live_card.hpp"
+#include "../platform/esp32/main/live_fault.hpp"
 #include "pikoo_video_workspace.hpp"
 #include "pikoo_sctp_receipts.hpp"
 #include "pikoo_live_sdp.hpp"
@@ -441,6 +442,21 @@ static void test_cards() {
 }
 
 int main() {
+  {
+    LinkFault eof, timeout, read, framing;
+    eof.read(-9,-9);
+    eof.record("rtc_framing");
+    eof.record("rtc_peer_down",3);
+    assert(!std::strcmp(eof.label(),"rtc_peer_eof") && eof.code()==-9);
+    timeout.write(-ETIMEDOUT);
+    timeout.read(-9,-9);
+    assert(!std::strcmp(timeout.label(),"rtc_write_timeout") && timeout.code()==-ETIMEDOUT);
+    read.read(-42,-9);
+    assert(!std::strcmp(read.label(),"rtc_read") && read.code()==-42);
+    assert(!framing.label() && !framing.code());
+    framing.record("rtc_framing");
+    assert(!std::strcmp(framing.label(),"rtc_framing"));
+  }
   test_cards();
   blocked_proxy();
   reception();

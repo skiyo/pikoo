@@ -89,6 +89,10 @@ All boards accept these local commands without connecting to a service or writin
 
 Sampling includes USB overhead. P99 uses up to 128 recent samples per window. Key timing ends at dispatch or local gating. Verify visible feedback and actual speaker silence separately.
 
+In `network stats`, `live` measures the media tunnel or WebSocket. `ticket` measures the Live session request, `search` covers web search and page extraction, and `backend` covers reasoning and memory summaries. The ticket and search groups appear after use. Each HTTP group reports the latest attempt's `stage`, `elapsed_ms`, `http_status` and phase times. A status of 0 means no complete HTTP response. Compare `attempts`, `retries` and `errors` across snapshots. These are cumulative, so an earlier `last_fault` and `fault_code` can remain visible after success.
+
+Live setup and search may retry one interrupted connection **before the first POST write** if more than 4 s remain. They keep their original deadline. A failed POST, an HTTP error, a cancelled call or a certificate failure cannot trigger this retry. An established call never redials automatically.
+
 On the Audio Board, compare `perf status` before and after opening the viewfinder during a call. `i2c_wait_timeouts` counts requests that exhausted their budget waiting to use the shared bus. `i2c_driver_timeouts` counts timeouts returned by the driver after admission. Both cover all shared devices. Check `key_bus_errors` and `touch_bus_errors` separately. An interrupted gesture needs a fresh press.
 
 - Touch reads reserve both operations together, with a STOP after register selection. A busy bus skips the poll. `touch_bus_busy` counts these skips within `touch_deferred`, which also includes codec contention. A skipped sample cancels the gesture. `touch_reads` counts attempted transactions and `touch_max_us` shows peak duration. Check `touch_last_code`, `touch_last_phase` (1 for selection, 2 for read) and `touch_deadlines` (selection used the entire budget).

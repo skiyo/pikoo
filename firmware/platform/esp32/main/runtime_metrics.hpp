@@ -74,6 +74,25 @@ inline std::atomic<uint32_t> pending{0}, failed{0}, deferred{0}, local_gaps{0},
 struct Network {
   Duration dns, tcp, proxy_tls, tunnel, service_tls, send, first_byte, parse;
   std::atomic<uint32_t> reused{0}, status{0}, errors{0};
+  std::atomic<uint32_t> attempts{0}, retries{0}, elapsed_ms{0};
+  std::atomic<int> fault_code{0};
+  std::atomic<const char *> stage{"idle"}, last_fault{"none"};
+  void begin() {
+    // One worker per lane. A failed handshake has no response latency,
+    // even if a previous request on this lane received a response.
+    stage = "connect";
+    status = elapsed_ms = 0;
+    for (auto d : {&dns,&tcp,&proxy_tls,&tunnel,&service_tls,&send,&first_byte,&parse}) {
+      d->calls = 0;
+      d->last = 0;
+    }
+    ++attempts;
+  }
+  void failed(const char *label, int code) {
+    last_fault = label;
+    fault_code = code;
+    ++errors;
+  }
 };
-inline Network live_net, image_net, backend_net;
+inline Network live_net, image_net, backend_net, ticket_net, search_net;
 } // namespace pikoo::runtime

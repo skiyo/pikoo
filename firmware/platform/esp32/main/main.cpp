@@ -694,6 +694,7 @@ std::deque<pikoo::HttpRequest> backend_requests;
 std::deque<pikoo::HttpResult> backend_results;
 std::atomic<uint64_t> backend_token{0};
 std::atomic<uint64_t> backend_scope{0};
+uint64_t search_token = 0; // Only Session records the active tool and its matching reply.
 std::atomic<uint64_t> summary_token{0}, summary_scope{0};
 std::optional<pikoo::HttpRequest> summary_pending;
 std::optional<pikoo::HttpResult> summary_completed;
@@ -703,6 +704,11 @@ std::atomic<size_t> upload_peak_frames{0};
 PIKOO_AGENT_BSS pikoo::BackendAgent backend(
     family,
     [](pikoo::HttpRequest request) {
+      if (request.purpose == pikoo::HttpPurpose::Search) {
+        search_token = request.token;
+        const auto at = now();
+        history.note(at, "search_submit", int(request.deadline > at ? request.deadline-at : 0));
+      }
       cancel_summary();
       backend_token = request.token;
       backend_scope = request.scope;
@@ -712,6 +718,12 @@ PIKOO_AGENT_BSS pikoo::BackendAgent backend(
       if (backend_handle) xTaskNotifyGive(backend_handle);
     },
     [](const std::string &id, const std::string &result) {
+      // A task can hit its overall deadline before the worker reports HTTP.
+      // Retire the pending token here so late replies cannot affect a later call.
+      if (search_token) {
+        history.note(now(), "search_cancel");
+        search_token = 0;
+      }
       if (id.rfind("usb-agent-", 0) == 0) {
         auto o = pikoo::object();
         cJSON_AddStringToObject(o.get(), "answer", result.c_str());

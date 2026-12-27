@@ -3,11 +3,15 @@
 #include "pikoo_agent.hpp"
 #include "pikoo_product.hpp"
 namespace pikoo {
+// One HTTP client can serve different operations on the same origin.
+// Select the retry policy and telemetry by operation, never by URL.
+enum class HttpPurpose { Backend, Search, LiveTicket };
 struct HttpRequest {
   uint64_t token = 0, deadline = 0;
   std::string url, authorization, body;
   uint64_t scope = 0; // Stable across HTTP rounds; changes on new delegation.
   bool retry_transport = true;
+  HttpPurpose purpose = HttpPurpose::Backend;
 };
 struct HttpResult {
   uint64_t token = 0;

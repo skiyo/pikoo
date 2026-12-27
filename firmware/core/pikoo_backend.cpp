@@ -691,9 +691,15 @@ void BackendAgent::search(const std::string &name, const std::string &arguments,
   waiting_ = extract ? Waiting::Extract : Waiting::Search;
   const bool forecast =
       call_ < calls_.size() && calls_[call_].name == "weather_forecast";
-  request_({++token_, std::min(deadline_, now + (forecast ? 28000 : 8000)),
+  // A cold proxy path must complete two TLS handshakes before search can
+  // start. Borrow only unused task time and leave room for the final reply.
+  uint64_t budget = forecast ? 28000 : 8000;
+  if (!forecast && !extract && !config_.network.proxy_url.empty() &&
+      deadline_ > now + 14000)
+    budget = std::min<uint64_t>(18000, deadline_ - now - 6000);
+  request_({++token_, std::min(deadline_, now + budget),
             extract ? config_.extract_url : config_.search.url,
-            config_.search.authorization(), json(body.get()), scope_});
+            config_.search.authorization(), json(body.get()), scope_, false, HttpPurpose::Search});
 }
 
 std::string visual_question(const std::string &transcript) {

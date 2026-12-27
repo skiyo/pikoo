@@ -508,8 +508,13 @@ void session_task(void *) {
         std::lock_guard<std::mutex> lock(backend_mutex);
         results.swap(backend_results);
       }
-      for (const auto &result : results)
+      for (const auto &result : results) {
+        if (search_token && result.token == search_token && result.token == backend.token()) {
+          history.note(now(), "search_http", result.status);
+          search_token = 0;
+        }
         backend.complete(result, now());
+      }
     }
     {
       std::deque<BodyRequest> requests;

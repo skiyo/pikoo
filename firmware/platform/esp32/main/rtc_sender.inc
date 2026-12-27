@@ -109,7 +109,10 @@ void run_call(ControlMessage first) {
         if (ready && rtc_allowed(id,epoch)) capture=epoch;
         return true;
       },
-      rtc_allowed,[](unsigned samples){ ++upload_count; uploaded_samples+=samples; },rtc_frame
+      rtc_allowed,[](unsigned samples){ ++upload_count; uploaded_samples+=samples; },rtc_frame,
+      [](uint32_t id,const char *event,int code) {
+        if (rtc_valid(id)) history.note(now(),event,code);
+      }
   };
   health.sender.park();
   const auto result=pikoo::live_media::connect(agent_config,std::move(first.json),call);
@@ -120,6 +123,13 @@ void run_call(ControlMessage first) {
   mbedtls_platform_zeroize(&lead,sizeof(lead));
   mbedtls_platform_zeroize(&microphone,sizeof(microphone));
   if (rtc_valid(call.id)) {
+    if (call.fault_code) history.note(now(),"rtc_fault_code",call.fault_code);
+    if (call.entered_chat) {
+      history.note(now(),"rtc_audio_reports",int(stats.reports.load()));
+      history.note(now(),"rtc_audio_peak_loss",int(stats.peak_loss.load()));
+      history.note(now(),"rtc_video_reports",int(stats.video_rtp.reports.load()));
+      history.note(now(),"rtc_video_peak_loss",int(stats.video_rtp.peak_loss.load()));
+    }
     history.finish(now(),result);
     net_down=true;
   }

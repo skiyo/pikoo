@@ -45,11 +45,19 @@ int esp_transport_destroy(esp_transport_handle_t t) {
   return 0;
 }
 int esp_transport_poll_read(esp_transport_handle_t, int) { return 0; }
-int esp_transport_connect(esp_transport_handle_t, const char *, int, int timeout) {
+int esp_transport_connect(esp_transport_handle_t t, const char *, int, int timeout) {
   connect_budget = timeout;
+  if (mode == 17) return -1;
+  if (mode >= 11 && mode <= 15 && t->attempt == 1) {
+    clock_us += mode == 13 ? 11500000 : 5200000;
+    if (mode == 14) ++token;
+    if (mode == 15) ++scope;
+    return -1;
+  }
   return 0;
 }
 int esp_transport_write(esp_transport_handle_t t, const char *p, int n, int timeout) {
+  if (mode == 16) return -1;
   if (mode == 7) {
     clock_us += int64_t(timeout) * 1000;
     return 0;
@@ -111,6 +119,10 @@ esp_transport_handle_t service_transport(const NetworkConfig &, TransportAccess 
   return new MockTransport{++attempts};
 }
 int tunnel_status(esp_transport_handle_t) { return 0; }
+ConnectionFault tunnel_fault(esp_transport_handle_t) {
+  if (mode == 12) return {"service_tls", 1, "tls_error"};
+  return {"service_tls", -99, "tls_peer_closed"};
+}
 } // namespace pikoo
 int main() {
   pikoo::HttpClient client;
@@ -145,6 +157,38 @@ int main() {
       assert(result.status == 0 && attempts == 1);
     ++scope;
     client.idle(scope);
+  }
+  // A search or a Live ticket is never replayed after the first HTTP
+  // write, even if the underlying TLS write reports an immediate error.
+  for (auto purpose : {pikoo::HttpPurpose::LiveTicket, pikoo::HttpPurpose::Search}) {
+    auto &lane = purpose == pikoo::HttpPurpose::LiveTicket ?
+        pikoo::runtime::ticket_net : pikoo::runtime::search_net;
+    const auto other = pikoo::runtime::backend_net.attempts.load();
+    for (int test : {11,12,13,14,15,16,17,0,1}) {
+      mode = test;
+      attempts = 0;
+      wires.clear();
+      clock_us = 1000000;
+      token = scope = 1;
+      pikoo::HttpRequest request{1,16000,r.url,"","{}",1,false,purpose};
+      if (mode == 0 || mode == 16) request.retry_transport = true;
+      auto result = client.request(request, {}, token, scope);
+      assert(pikoo::runtime::backend_net.attempts == other);
+      if (mode == 11) {
+        assert(attempts == 2 && wires[0].empty() && !wires[1].empty());
+        assert(connect_budget == 9800 && result.status == 200);
+        assert(lane.retries == 1 && lane.fault_code == -99 && lane.first_byte.calls);
+      } else {
+        assert(result.status == (mode == 1 ? 503 : 0));
+        assert(attempts == (mode == 17 ? 2 : 1));
+        if (mode == 0 || mode == 1) assert(!wires.front().empty());
+        else assert(wires.front().empty());
+        if (mode == 12) {
+          assert(std::string(lane.stage.load()) == "service_tls" && lane.fault_code == 1);
+          assert(!lane.first_byte.calls && !lane.send.calls);
+        }
+      }
+    }
   }
   // Only opted-in background calls over a proxy get the additional setup
   // allowance. A summary's absolute deadline and Live setup still win.
