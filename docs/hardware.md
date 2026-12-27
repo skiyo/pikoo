@@ -14,7 +14,7 @@ Match the board revision to a [profile](hardware-profiles.md) before connecting 
 
 ## Audio Board and ESP32-S3 Core
 
-The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscreen, optional panel SKU, ribbon orientation and contacts before connecting power. J6 is the 18-pin display FPC. J3 is the separate 24-pin DVP connector. Verify the camera module pin order, voltages and orientation before connecting a module. The round profile uses the TY-OV5640-100MM-13-V1.0 sensor module and the rear display for framing, review and confirmation. The printed enclosure below is for DualEye.
+The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscreen, optional panel SKU, ribbon orientation and contacts before connecting power. J6 is the 18-pin display FPC. J3 is the separate 24-pin DVP connector. Verify the camera module pin order, voltages and orientation before connecting a module. The round profile uses the TY-OV5640-100MM-13-V1.0 sensor module and the rear display for framing, review and confirmation. For this board use the [R6.1 camera and display enclosure](../hardware/audio-board-enclosure/README.md).
 
 | Audio Board v1.1 signal | Driver mapping |
 |---|---|
@@ -26,11 +26,11 @@ The round profile targets the Waveshare Audio Board v1.1 PCB. Check the silkscre
 | Touch / RGB | AXS5106L at I²C 0x63; WS2812B ring on GPIO38 |
 | microSD | One-bit SDMMC, CLK40 / CMD42 / D0 41 |
 
-Use the connector marked for the board’s speaker. Its bridge-tied speaker output drives both wires. Verify the panel, touch, audio and both keys on the bench before enclosure design. [Waveshare v1.1 schematic](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [Board profiles](hardware-profiles.md)
+Use the connector marked for the board’s speaker. Its bridge-tied speaker output drives both wires. Check the panel, touch, audio and all three keys on the bench before assembly. [Waveshare v1.1 schematic](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [Board profiles](hardware-profiles.md)
 
 Core-only uses native USB, 16 MiB Flash and 8 MiB octal PSRAM. No screen, audio or button driver is required.
 
-The [profile](../firmware/boards/waveshare-audio-v1.1.json) maps `library`, `camera` and `call` to EXIO9, 10 and 11 respectively. Verify the assembled keycaps in `button check`.
+The [profile](../firmware/boards/waveshare-audio-v1.1.json) maps K1 (`call`), K2 (`camera`) and K3 (`library`) to EXIO9, EXIO10 and EXIO11 respectively. Verify the assembled keycaps with [`button check`](usb.md).
 
 ## DualEye board and wiring
 

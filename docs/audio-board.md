@@ -4,7 +4,7 @@
 
 **Long-press K1 for one second to start a call with the camera.** A configured video call sends speech and sampled images to Live. Charges may apply. Point the lens at a safe subject before calling. Hold K1 again to stop. The physical switch can stay ON.
 
-[Wiring](hardware.md) · [First installation](getting-started.md) · [Video and privacy](camera.md) · [Diagnostics](stability.md)
+[Wiring](hardware.md) · [R6.1 printable enclosure](../hardware/audio-board-enclosure/README.md) · [First installation](getting-started.md) · [Video and privacy](camera.md) · [Diagnostics](stability.md)
 
 ## Start a conversation
 

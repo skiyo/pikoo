@@ -31,7 +31,8 @@
 ## Build and experiment
 
 - [Minimal USB board](local-agent.md) · [New board profiles](hardware-profiles.md) · [SDK v1](../sdk/plugin/README.md) · [Plugin tutorial](plugin-sdk.md)
-- [Wake model](../models/hi-pikoo/README.md) · [Model card](../models/hi-pikoo/MODEL_CARD.md) · [Training](../training/README.md) · [Audio cues](../firmware/plugins/interaction/prompts/README.md) · [DualEye enclosure](../hardware/enclosure/README.md)
+- [Wake model](../models/hi-pikoo/README.md) · [Model card](../models/hi-pikoo/MODEL_CARD.md) · [Training](../training/README.md) · [Audio cues](../firmware/plugins/interaction/prompts/README.md)
+- 3D printing · [Audio Board R6.1](../hardware/audio-board-enclosure/README.md) · [DualEye enclosure](../hardware/enclosure/README.md)
 
 ## Maintain and share
 

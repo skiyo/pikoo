@@ -33,7 +33,8 @@ macOS 按需将 `OPENSSL_PREFIX` 指向 OpenSSL 安装目录。Ubuntu 可安装 
 | `examples` | 公开配置模板与[可运行插件样例](../examples/README.zh-CN.md) |
 | `models/hi-pikoo` | 已审核的模型、策略及元数据 |
 | `training` | 语料校验、训练与评估 |
-| `hardware/enclosure` | 可打印零件和双语装配说明 |
+| `hardware/audio-board-enclosure` | [圆板 R6.1](../hardware/audio-board-enclosure/README.zh-CN.md) 打印工程、STL 与装配说明 |
+| `hardware/enclosure` | [双眼板](../hardware/enclosure/README.zh-CN.md) 打印零件与离线装配指南 |
 
 ## 执行静默检查
 

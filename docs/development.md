@@ -33,7 +33,8 @@ On macOS, set `OPENSSL_PREFIX` to the OpenSSL installation prefix if needed. On 
 | `examples` | Configuration template and [runnable plugins](../examples/README.md) |
 | `models/hi-pikoo` | Updating a reviewed model/policy and its metadata |
 | `training` | Working on corpus validation, training or model evaluation |
-| `hardware/enclosure` | Editing printable parts and bilingual assembly instructions |
+| `hardware/audio-board-enclosure` | [Audio Board R6.1](../hardware/audio-board-enclosure/README.md) project, STLs and assembly notes |
+| `hardware/enclosure` | [DualEye](../hardware/enclosure/README.md) parts and offline assembly guide |
 
 ## Run silent software checks
 

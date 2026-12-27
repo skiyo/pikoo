@@ -82,6 +82,8 @@ All three use ESP32-S3, 16 MiB Flash, 8 MiB octal PSRAM, USB, Agent Core and SQL
 | [DualEye 1.28](docs/dualeye.md) | Yes | BOOT and two round eye displays, no camera | None |
 | [ESP32-S3 Core](docs/local-agent.md) | Off | USB, optional Wi-Fi for text | None |
 
+**3D-print a case** · [Audio Board R6.1 with camera and display](hardware/audio-board-enclosure/README.md) (four-color 3MF and six STLs) · [DualEye 1.28](hardware/enclosure/README.md) (three STLs)
+
 ## Hardware plugins and Skills
 
 Four [core capabilities](firmware/core/README.md) cover device state, memory, time and search. The [13 plugins](firmware/plugins/README.md) cover hardware and interaction. A Skill guides the model. The device selects from [20 tools](docs/family-tools.md) across the catalog and checks each action again before running it.

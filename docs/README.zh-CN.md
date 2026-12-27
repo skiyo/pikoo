@@ -31,7 +31,8 @@
 ## 搭建与实验
 
 - [最小 USB 板](local-agent.zh-CN.md) · [接入新板](hardware-profiles.zh-CN.md) · [SDK v1](../sdk/plugin/README.md) · [插件教程](plugin-sdk.zh-CN.md)
-- [唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](../training/README.zh-CN.md) · [提示音](../firmware/plugins/interaction/prompts/README.md) · [双眼板外壳](../hardware/enclosure/README.zh-CN.md)
+- [唤醒模型](../models/hi-pikoo/README.zh-CN.md) · [模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md) · [训练](../training/README.zh-CN.md) · [提示音](../firmware/plugins/interaction/prompts/README.md)
+- 3D 打印 · [圆板 R6.1 外壳](../hardware/audio-board-enclosure/README.zh-CN.md) · [双眼板外壳](../hardware/enclosure/README.zh-CN.md)
 
 ## 维护与开源
 

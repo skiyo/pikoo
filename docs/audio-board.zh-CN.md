@@ -4,7 +4,7 @@
 
 **长按 K1 一秒，开启带镜头的通话。** 配置满足视频条件时，语音和抽样画面会发送给 Live，可能计费。先将镜头对准适合分享的物品。再长按一次 K1 结束通话。机械开关可以一直放在 ON。
 
-[接线](hardware.zh-CN.md) · [首次安装](getting-started.zh-CN.md) · [视频与隐私](camera.zh-CN.md) · [诊断](stability.zh-CN.md)
+[接线](hardware.zh-CN.md) · [R6.1 打印外壳](../hardware/audio-board-enclosure/README.zh-CN.md) · [首次安装](getting-started.zh-CN.md) · [视频与隐私](camera.zh-CN.md) · [诊断](stability.zh-CN.md)
 
 ## 开始对话
 

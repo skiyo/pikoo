@@ -82,6 +82,8 @@ flowchart TD
 | [DualEye 1.28](docs/dualeye.zh-CN.md) | 支持 | BOOT 和双圆屏表情，无相机 | 无 |
 | [ESP32-S3 Core](docs/local-agent.zh-CN.md) | 默认关闭 | USB，可加 Wi-Fi 做文本实验 | 无 |
 
+**3D 打印外壳** · [圆板 R6.1 相机与背屏版](hardware/audio-board-enclosure/README.zh-CN.md)（四色 3MF 和六个 STL） · [DualEye 1.28 双眼版](hardware/enclosure/README.zh-CN.md)（三个 STL）
+
 ## 硬件插件与 Skill
 
 [四项核心能力](firmware/core/README.zh-CN.md)负责设备状态、记忆、时钟和搜索。[13 个插件](firmware/plugins/README.zh-CN.md)接入硬件和交互。Skill 告诉模型如何使用能力。设备从全目录的 [20 个工具](docs/family-tools.zh-CN.md)中筛选可用项，执行前再次检查权限和状态。

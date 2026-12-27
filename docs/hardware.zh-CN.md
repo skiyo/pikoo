@@ -14,7 +14,7 @@
 
 ## Audio Board 与 ESP32-S3 Core 最小板
 
-圆形板型按微雪 Audio Board PCB v1.1 适配。先核对丝印、可选面板 SKU、排线方向及触点。接线前先断电。J6 是 18 针显示 FPC，J3 是独立的 24 针 DVP 接口。拟接摄像头时核对模组针序、电压和方向。圆板配置使用 TY-OV5640-100MM-13-V1.0，背屏承担取景、复核与确认。本文下方的打印外壳适用于 DualEye。
+圆形板型按微雪 Audio Board PCB v1.1 适配。先核对丝印、可选面板 SKU、排线方向及触点。接线前先断电。J6 是 18 针显示 FPC，J3 是独立的 24 针 DVP 接口。拟接摄像头时核对模组针序、电压和方向。圆板配置使用 TY-OV5640-100MM-13-V1.0，背屏承担取景、复核与确认。这块板可选用 [R6.1 相机与背屏外壳](../hardware/audio-board-enclosure/README.zh-CN.md)。
 
 | Audio Board v1.1 信号 | 驱动映射 |
 |---|---|
@@ -26,11 +26,11 @@
 | 触控／RGB | AXS5106L 的 I²C 地址为 0x63；WS2812B 灯环接 GPIO38 |
 | microSD | 1 位 SDMMC，CLK40／CMD42／D0 接 GPIO41 |
 
-扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。先在台架验证屏幕、触控、声音和两个用户键，再核对装壳需求。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
+扬声器接板上标明的喇叭座。功放为桥接输出，两根喇叭线均为输出端。装壳前先在台架验证屏幕、触控、声音和三枚按键。[微雪 v1.1 原理图](https://files.waveshare.com/wiki/ESP32-S3-AUDIO-Board/ESP32-S3-AUDIO-Board_1.1.pdf) · [板型与外设](hardware-profiles.zh-CN.md)
 
 Core 最小板使用原生 USB、16 MiB Flash 与 8 MiB Octal PSRAM，无需显示、音频或按键驱动。
 
-[板型配置](../firmware/boards/waveshare-audio-v1.1.json)中的 `library`、`camera` 和 `call` 分别对应 EXIO9、10、11。组装后用 `button check` 校验键帽。
+[板型配置](../firmware/boards/waveshare-audio-v1.1.json)中的 K1（`call`）、K2（`camera`）和 K3（`library`）分别对应 EXIO9、EXIO10 和 EXIO11。组装后用 [`button check`](usb.zh-CN.md) 校验键帽。
 
 ## DualEye 板卡与接线
 
