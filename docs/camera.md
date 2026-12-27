@@ -17,7 +17,7 @@ Live says goodbye after 20 quiet seconds. Motion and the shutter do not reset th
 
 **Which frame is saved?** The first contact on K2 holds a reference to the latest fully displayed preview. Release before one second to save it. Holding, a second key, a missed sample or a change of call, lens or card cancels the gesture. Seeing another frame before release does not replace your picture. The screen cannot take a photo.
 
-Only an authorized, ready SD card can accept the signed original. A yellow bar indicates a pending write, a check confirms the original, and an exclamation means it could not be verified. Wait for the result before the next shot. Hang-up can stop the call immediately while a confirmed write finishes locally. After an uncertain write, check the album on the original card before taking another photo. No automatic retry, Flash copy or independent JPEG upload occurs.
+Only an authorized, ready SD card can accept the signed original. Each K2 press holds the frame already on the screen. Release it before pressing again. The camera starts with room for up to four saves and can grow to 12, including the photo being written. With less memory this limit falls. The indicator follows the latest tap. A yellow bar means pending, a check confirms that photo, and an exclamation means the tap failed or the card could not confirm it. When full, the queue refuses a new tap. Hang-up can stop the call immediately while a confirmed write finishes locally. After an uncertain write, check the album on the original card before taking another photo. No automatic retry, Flash copy or independent JPEG upload occurs.
 
 ## If something goes wrong
 

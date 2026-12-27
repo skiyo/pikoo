@@ -107,6 +107,7 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(), "display_gap_max_us", preview_gap_us.peak);
 #if PIKOO_MOMENTS
   cJSON_AddNumberToObject(status.get(), "snapshot_pending", snapshots.pending());
+  cJSON_AddNumberToObject(status.get(), "snapshot_peak", snapshots.peak());
   cJSON_AddNumberToObject(status.get(), "snapshot_queued", snapshot_stats.queued);
   cJSON_AddNumberToObject(status.get(), "snapshot_saved", snapshot_stats.saved);
   cJSON_AddNumberToObject(status.get(), "snapshot_uncertain", snapshot_stats.uncertain);
@@ -179,6 +180,15 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(),"rtc_video_slow",metrics.slow);
   cJSON_AddNumberToObject(status.get(),"rtc_video_peak_ms",metrics.send_peak_ms);
   cJSON_AddNumberToObject(status.get(),"rtc_video_expired",metrics.expired);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_cancelled",metrics.cancelled);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_reports",metrics.video_rtp.reports);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_markers",metrics.video_rtp.markers);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_covered",metrics.video_rtp.covered);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_peak_loss",metrics.video_rtp.peak_loss);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_fraction",metrics.video_rtp.fraction);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_nack",metrics.video_rtp.nack);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_pli",metrics.video_rtp.pli);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_gaps",metrics.video_rtp.gaps);
   cJSON_AddNumberToObject(status.get(),"rtc_frame_peak_ms",metrics.frame_peak_ms);
   cJSON_AddNumberToObject(status.get(),"rtc_frame_late",metrics.late);
   cJSON_AddNumberToObject(status.get(),"rtc_stale_runs",metrics.stale_runs);
@@ -465,7 +475,7 @@ void input_task(void *) {
             job.generation = frame.card;
             snapshot_stats.frame = uint32_t(frame.frame);
             job.capture = std::move(frame);
-            snapshot_stats.show(view.lens, Mark::Busy, at, "none");
+            snapshot_stats.show(view.lens, Mark::Busy, at, "none", token);
             queued = queue_file(std::move(job));
             if (!queued) snapshots.complete(token);
           }

@@ -3,3 +3,9 @@ CONFIG_MBEDTLS_SSL_DTLS_SRTP=y
 CONFIG_ESPDL_COMPILE_STRIP=y
 CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
 CONFIG_ESP_H264_DECODER_IRAM=n
+# One loopback IDR can arrive as 11 back-to-back datagrams before the
+# receiving peer runs. Leave room for the shared audio/control traffic.
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=16
+# Octal PSRAM instruction fetch relieves contention between Live, H.264,
+# JPEG decoding and SD commits. Do not mirror the model/rodata as well.
+CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y

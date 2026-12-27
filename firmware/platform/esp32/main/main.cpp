@@ -213,7 +213,7 @@ void lens_tick(uint64_t);
 void reset_photo();
 std::atomic<uint32_t> rtc_lens{0};
 void release_peer_budget();
-bool rtc_frame(uint32_t,void*,uint32_t);
+bool rtc_frame(uint32_t,pikoo::live_media::VideoOutput&,uint32_t);
 #endif
 pikoo::PlaybackActivity playback_activity;
 struct ControlMessage {
@@ -273,7 +273,15 @@ struct SnapshotStats {
   std::atomic<uint64_t> until{};
   std::atomic<board::lcd147::Mark> mark{board::lcd147::Mark::None};
   std::atomic<const char *> error{"none"};
-  void show(uint32_t current, board::lcd147::Mark next, uint64_t at, const char *why) {
+  // Input and session update only these scalars under this lock. No card
+  // access or other locks. Old receipts must not replace a newer result.
+  std::mutex notice;
+  uint32_t latest = 0;
+  void show(uint32_t current, board::lcd147::Mark next, uint64_t at, const char *why,
+            uint32_t token = 0, bool receipt = false) {
+    std::lock_guard<std::mutex> guard(notice);
+    if (receipt && token != latest) return;
+    latest = token;
     lens = current;
     mark = next;
     error = why;

@@ -32,6 +32,8 @@ Follow [Quick start](getting-started.md) for installation. Use `upgrade` only fo
 
 Build the selected [profile](hardware-profiles.md) with ESP-IDF 5.5.5. Use matching images, `flasher_args.json`, `project_description.json` and `pikoo-board.json` from one build. The installer validates the selected artifact and layout; for app upgrades it also compares the board ID reported by the running device. First install verifies the backup against the connected device, and board/revision selection remains a physical check.
 
+Use a fresh build directory after updating the Audio Board video defaults. An existing `sdkconfig` can keep older settings. Check `CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y` and `CONFIG_LWIP_UDP_RECVMBOX_SIZE=16`. At startup the video build copies the instruction segment into octal PSRAM. This costs about 3 MiB on the current build and reduces competition for Flash access while the CPU handles audio, JPEG decoding, video encoding and card writes. Read-only assets stay in Flash. The larger UDP mailbox is for bursts in the local peer test. Production Live still uses the configured TCP proxy.
+
 | Partition | Purpose |
 |---|---|
 | `nvs` | Volume, brightness, orientation and runtime extension switches |

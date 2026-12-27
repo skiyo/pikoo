@@ -663,7 +663,7 @@ void media_tick() {
 #if PIKOO_MOMENTS
     if (job.kind == MediaJob::Photo) {
       if (!job.token || job.token != job.capture.serial ||
-          snapshots.pending() != job.capture.serial) continue;
+          !snapshots.complete(job.capture.serial)) continue;
       const auto at = now();
       snapshot_stats.latency = uint32_t(at - job.capture.down);
       snapshot_stats.write_ms = job.write_ms;
@@ -673,8 +673,8 @@ void media_tick() {
       using board::lcd147::Mark;
       snapshot_stats.show(job.capture.lens, job.ok ? Mark::Good : Mark::Failed, at,
                           job.ok ? "none" : !strcmp(job.failure,"commit_unknown") ?
-                          job.failure : job.generation != current_card() ? "card" : job.failure);
-      snapshots.complete(job.capture.serial);
+                          job.failure : job.generation != current_card() ? "card" : job.failure,
+                          job.capture.serial, true);
       history.note(at, job.ok ? "snapshot_saved" : "snapshot_failed", job.capture.serial);
       if (job.ok && job.capture.target) {
         auto &target=*job.capture.target;

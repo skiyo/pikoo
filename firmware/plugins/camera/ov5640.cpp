@@ -188,15 +188,19 @@ bool open(Mode requested, framesize_t size, bool fallback = false) {
   }
   if (requested == Mode::Preview) {
     bool photos = false;
+    size_t slots = 1;
 #if PIKOO_LIVE_VIDEO && PIKOO_HAS_SD
     constexpr auto caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     // Preserve the Live headroom and two decoded viewfinder frames.
     const size_t pixels = fast_preview ? PreviewBytes : 320 * 240 * 2;
-    photos = retain && heap_caps_get_free_size(caps) >
-        2200000 + JpegPool::Slots * PreviewJpegBytes + 2 * pixels &&
-        heap_caps_get_largest_free_block(caps) >= pixels + 64;
+    const size_t headroom = 2200000 + 2 * pixels;
+    const size_t free = heap_caps_get_free_size(caps);
+    if (retain && free > headroom && heap_caps_get_largest_free_block(caps) >= pixels + 64) {
+      slots = (free - headroom) / PreviewJpegBytes;
+      photos = slots > JpegPool::PreviewSlots;
+    }
 #endif
-    preview_input.open(photos, allocate<uint8_t>);
+    preview_input.open(photos, allocate<uint8_t>, slots);
   }
   if (requested == Mode::Preview && !preview_ring_bytes) ++direct_opens;
   orientation_ready_us = esp_timer_get_time();
@@ -224,6 +228,14 @@ public:
   camera_fb_t *value;
   void attach(Image &image) const {
     if (!preview_input.retaining() || value!=&copy_) return;
+    preview_input.rebalance([](size_t bytes) -> std::shared_ptr<uint8_t> {
+      // Keep the Live admission floor plus a quarter MiB of working space.
+      constexpr auto caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+      if (heap_caps_get_free_size(caps) <= 2200000 + 256*1024 + bytes ||
+          heap_caps_get_largest_free_block(caps) < bytes + 64) return {};
+      return allocate<uint8_t>(bytes);
+    });
+    image.burst_limit = preview_input.burst_limit();
     image.jpeg = input_;
     image.bytes = copy_.len;
     // Decoded dimensions have already passed SOF and decoder validation.

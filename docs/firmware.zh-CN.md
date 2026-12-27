@@ -32,6 +32,8 @@
 
 使用 ESP-IDF 5.5.5 构建所选[板型](hardware-profiles.zh-CN.md)。镜像及 `flasher_args.json`、`project_description.json`、`pikoo-board.json` 应来自同一次构建。安装工具检查产物板型和布局，应用升级还会核对运行中的固件报告。首次安装会验证备份与连接设备一致，物理板型和修订版仍需实物核对。
 
+圆板视频版更新默认配置后，建议在新构建目录编译。已有 `sdkconfig` 可能保留旧值。核对 `CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y` 和 `CONFIG_LWIP_UDP_RECVMBOX_SIZE=16`。启动时把指令段复制到八线 PSRAM，当前构建约占 3 MiB，减少同时处理音频、JPEG 解码、视频编码和写卡时对 Flash 取指的竞争。只读资源仍留在 Flash。扩大的 UDP 接收队列供本地双端回环应对突发分包。线上 Live 仍沿用原有 TCP 代理。
+
 | 分区 | 用途 |
 |---|---|
 | `nvs` | 音量、亮度、方向和扩展开关 |

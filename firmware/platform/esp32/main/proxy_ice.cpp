@@ -99,6 +99,7 @@ extern "C" int __wrap_dtls_srtp_decrypt_rtcp_packet(void *context,uint8_t *p,int
   const int result=__real_dtls_srtp_decrypt_rtcp_packet(context,p,n);
   if (!result && selected && n && *n>=4 && *n<=size) {
     using namespace pikoo::live_media;
+    selected->video.read(p,*n,stats.video_rtp);
     selected->feedback.read(p,*n,[](AudioReports::Sample report) {
       stats.loss=report.loss;
       if (report.loss>stats.peak_loss) stats.peak_loss=report.loss;
@@ -155,7 +156,10 @@ int tcp_connections_send_to(tcp_connections_handle_t h,esp_peer_addr_t *addr,
   if (!p->writer.frame(data,len,p==selected && p->pair_audio,
                        [p](uint8_t *bytes,int n) { return p->write(bytes,n); }))
     return -1;
-  if (p==selected && p->pair_audio) p->feedback.sent(data,len);
+  if (p==selected) {
+    p->feedback.sent(data,len);
+    p->video.sent(data,len,pikoo::live_media::stats.video_rtp);
+  }
   if (data[0]<4) ++p->stun_tx;
   else if (data[0]>=20 && data[0]<=63) ++p->dtls_tx;
   ++p->sent;

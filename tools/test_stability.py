@@ -67,6 +67,19 @@ class Stability(unittest.TestCase):
                 for t in range(0,61,2)]
         result = audit(rows, "camera-chat")
         self.assertTrue(result["passed"], result)
+        monitored = [dict(row, rtc_video_reports=i, rtc_video_markers=i*2,
+                          rtc_video_covered=max(0, i*2-1), rtc_video_peak_loss=0, rtc_video_gaps=0,
+                          rtc_video_fraction=0, rtc_video_nack=0, rtc_video_pli=0)
+                     for i, row in enumerate(rows)]
+        self.assertTrue(audit(monitored, "camera-chat")["passed"])
+        for change, cause in (({"rtc_video_peak_loss": 1}, "receiver_reported_loss"),
+                              ({"rtc_video_nack": 1}, "receiver_reported_loss"),
+                              ({"rtc_video_fraction": 2}, "receiver_reported_loss"),
+                              ({"rtc_video_gaps": 1}, "sender_sequence_gap"),
+                              ({"rtc_video_covered": 0}, "receiver_progress_unconfirmed"),
+                              ({"rtc_video_reports": 0}, "receiver_progress_unconfirmed")):
+            bad = [dict(row, **change) for row in monitored]
+            self.assertIn(cause, audit(bad, "camera-chat")["errors"])
         for counter in ("rx_overruns", "mic_starvations"):
             measured = [dict(r, **{counter: 12}) for r in rows]
             self.assertTrue(audit(measured, "camera-chat")["passed"])

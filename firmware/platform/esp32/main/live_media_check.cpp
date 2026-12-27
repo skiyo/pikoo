@@ -3,6 +3,7 @@
 #include "live_call.hpp"
 #include "live_media_check.hpp"
 #include "live_card.hpp"
+#include "video_output.hpp"
 #include "esp_random.h"
 #include "proxy_ice.hpp"
 #include "pikoo_live_media.hpp"
@@ -38,7 +39,24 @@ extern "C" int __real_udp_get_local_address(void *, bool, esp_peer_addr_t *);
 extern "C" int __real_udp_socket_sendto(void *, esp_peer_addr_t *,
                                         const uint8_t *, int);
 constexpr uint8_t loopback[] = {127, 0, 0, 1};
-static std::atomic<unsigned> large_rtp{0};
+// Only the synthetic pair uses UDP. Observe datagrams either side of
+// lwIP, independently from the decoded frame callback and remote RR.
+struct LoopbackPackets {
+  std::atomic<unsigned> out{}, in{}, sent{}, received{}, largest{}, ceiling{};
+  void reset() { out=in=sent=received=largest=ceiling=0; }
+};
+static LoopbackPackets local_rtp;
+extern "C" int __real_udp_socket_recvfrom_nowait(void *,esp_peer_addr_t *,uint8_t *,int,bool);
+extern "C" int __wrap_udp_socket_recvfrom_nowait(void *s,esp_peer_addr_t *addr,
+                                                   uint8_t *p,int n,bool nowait) {
+  int r=__real_udp_socket_recvfrom_nowait(s,addr,p,n,nowait);
+  if (r>0 && r<=n && pikoo::live_media::VideoReports::video(p,r)) {
+    ++local_rtp.in;
+    local_rtp.received+=unsigned(r);
+    if (r==n) ++local_rtp.ceiling;
+  }
+  return r;
+}
 // esp_peer queries the default interface even when ICE has no servers.
 // Expose a driverless address to this task only, never change the system's
 // default route or start a Wi-Fi interface to satisfy that query.
@@ -58,17 +76,48 @@ extern "C" int __wrap_udp_socket_sendto(void *s, esp_peer_addr_t *address,
                                        const uint8_t *data, int length) {
   if (!address || address->family != AF_INET ||
       memcmp(address->ipv4, loopback, sizeof(loopback))) return -1;
-  if (length>200 && (data[0]&0xc0)==0x80) ++large_rtp;
+  if (length>0 && pikoo::live_media::VideoReports::video(data,length)) {
+    ++local_rtp.out;
+    local_rtp.sent+=unsigned(length);
+    if (unsigned(length)>local_rtp.largest) local_rtp.largest=unsigned(length);
+  }
   return __real_udp_socket_sendto(s, address, data, length);
 }
 
 namespace pikoo::live_media {
+// esp_peer 1.5.8 has no MTU option. Its RTP init is synchronous during
+// esp_peer_open. Bind only this endpoint's H.264 callback, never PCMU.
+// No private struct offsets, changes to SDP or transport modifications.
+static thread_local VideoOutput *opening_output=nullptr;
+extern "C" void __real_rtp_encoder_init(void *,unsigned,VideoOutput::Packet,void *);
+extern "C" void rtp_encoder_set_ext_reserve(void *,uint8_t);
+extern "C" void __wrap_rtp_encoder_init(void *encoder,unsigned codec,
+                                         VideoOutput::Packet cb,void *ctx) {
+  auto *out=opening_output;
+  if (out && (codec==102 || codec==106) && encoder && cb) {
+    out->encoder=encoder;
+    out->deliver=cb;
+    out->context=ctx;
+    __real_rtp_encoder_init(encoder,codec,VideoOutput::forward,out);
+  } else __real_rtp_encoder_init(encoder,codec,cb,ctx);
+}
+
 namespace {
 std::atomic<bool> running{false};
 std::atomic<uint64_t> permission{1};
 constexpr unsigned internal = MALLOC_CAP_8BIT | MALLOC_CAP_INTERNAL;
 constexpr unsigned external = MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM;
 uint32_t ms() { return esp_timer_get_time()/1000; }
+
+void texture(uint8_t *dst,unsigned width,unsigned height,unsigned frame) {
+  uint32_t seed=frame+1;
+  for (unsigned i=0;i<width*(height/4);++i) {
+    seed=seed*1664525u+1013904223u;
+    const uint8_t value=uint8_t((frame&1) ? (seed>>24) : frame);
+    dst[i*2]=value;
+    dst[i*2+1]=value;
+  }
+}
 
 struct VideoStorage {
   static uint8_t *allocate(size_t bytes) {
@@ -188,6 +237,8 @@ struct Media : VideoWorkspace<VideoStorage> {
       bars[i*2]=color>>8;
       bars[i*2+1]=color&255;
     }
+    if (index==1 || index==4 || index==6)
+      texture(bars,width,height/(index==1 ? 8 : index==4 ? 2 : 1),index|1);
     return compress_image(index*1000);
   }
   bool compress_image(unsigned pts) {
@@ -212,6 +263,7 @@ struct Media : VideoWorkspace<VideoStorage> {
 struct Endpoint {
   ~Endpoint() { close(); }
   esp_peer_handle_t handle=nullptr;
+  VideoOutput output;
   esp_peer_default_cfg_t options{};
   Endpoint *other=nullptr;
   IcePipe *transport=nullptr;
@@ -405,7 +457,12 @@ struct Endpoint {
     cfg.on_audio_info=[](esp_peer_audio_stream_info_t *,void *){return 0;};
     cfg.on_video_info=[](esp_peer_video_stream_info_t *,void *){return 0;};
     cfg.ctx=this;
-    return !esp_peer_open(&cfg,esp_peer_get_default_impl(),&handle);
+    opening_output=caller ? &output : nullptr;
+    const int result=esp_peer_open(&cfg,esp_peer_get_default_impl(),&handle);
+    opening_output=nullptr;
+    output.peer=handle;
+    output.online=!remote;
+    return !result;
   }
   bool send_event() {
     esp_peer_data_frame_t frame{ESP_PEER_DATA_CHANNEL_STRING,stream,event,sizeof(event)};
@@ -505,7 +562,7 @@ struct Pair {
     Share share;
     share.begin(1,true);
     uint32_t due=0;
-    large_rtp=0;
+    local_rtp.reset();
     unsigned sent=0;
     for (unsigned counter=0; counter<7; ++counter) {
       if (counter==3) share.off();
@@ -515,8 +572,8 @@ struct Pair {
       const auto previous=b.video;
       if (share.sendable(ticket) && !m.encode(counter)) return "keyframe";
       if (share.sendable(ticket)) {
-        esp_peer_video_frame_t f{(counter+1)*1000,m.nal,int(m.nal_size)};
-        if (esp_peer_send_video(a.handle,&f) || !share.sent(ticket)) return "video_send";
+        if (!send_picture(a.output,m.nal,m.nal_size,(counter+1)*1000) ||
+            !share.sent(ticket)) return "video_send";
         ++sent;
       }
       auto window=ms();
@@ -532,12 +589,20 @@ struct Pair {
         pump();
       }
       if (counter==3 && b.video!=previous) return "pause";
-      printf("PIKOO_VIDEO tx=%u rx=%u pts=%u packets=%u\n",sent,b.video,b.last_pts,large_rtp.load());
+      printf("PIKOO_VIDEO tx=%u rx=%u pts=%u packets=%u received=%u\n",sent,b.video,b.last_pts,local_rtp.out.load(),local_rtp.in.load());
     }
     share.end();
-    // Initial RTP probation can discard the first packet. Do not forgive
-    // any hole after that, especially on resume.
-    if ((b.frames_seen & 0xec)!=0xec || b.last_pts!=7) return "video_receive";
+    // Six frames, including the very first one and the IDR after pause.
+    // Require both complete datagrams and one delivery per timestamp.
+    printf("PIKOO_VIDEO fu_parts=%u rtp_packets=%u mask=%u\n",
+           a.output.fragments,a.output.packets,b.frames_seen);
+    printf("PIKOO_VIDEO wire_out=%u wire_in=%u bytes_out=%u bytes_in=%u max_packet=%u at_limit=%u\n",
+           local_rtp.out.load(),local_rtp.in.load(),local_rtp.sent.load(),local_rtp.received.load(),
+           local_rtp.largest.load(),local_rtp.ceiling.load());
+    if (!a.output.fragments) return "no_fragments";
+    if (local_rtp.ceiling || local_rtp.largest>=1300 || local_rtp.sent!=local_rtp.received.load() ||
+        local_rtp.out!=local_rtp.in.load()) return "packet_loss";
+    if (b.video!=6 || b.frames_seen!=0xee || b.last_pts!=7) return "video_receive";
     if (!a.audio || !b.audio) return "pcmu_receive";
     if (a.events!=1 || b.events!=1) return "sctp_receive";
     return "ok";
@@ -665,7 +730,7 @@ struct Link {
       // A keyframe can span multiple packets. Start it in the first
       // half of a 40 ms audio period or keep it for the following one.
       if (ms()-started+20<pts && permission && call.valid(call.id))
-        call.video(call.id,e.handle,elapsed+1000);
+        call.video(call.id,e.output,elapsed+1000);
       const auto tp=esp_timer_get_time();
       pipe.reader.begin_slice(int32_t(pts - (ms() - started)));
       pump();
@@ -774,15 +839,16 @@ struct Link {
             const auto w=e.card.width, h=e.card.height();
             offer_preview(1,{e.media->bars,size_t(w)*h*2,size_t(w)*2,w,h},ms());
           } else {
-            const uint8_t patch=uint8_t(elapsed/100);
-            memset(e.media->bars+448*72,patch,448*3);
+            // Alternate simple and textured borders around the same colour
+            // bars. The latter force a fragmented access unit on the wire.
+            texture(e.media->bars,224,168,video_tx);
             offer_preview(1,{e.media->bars,75264,448,224,168},ms());
           }
           picture=elapsed+1000/fps.load()+5;
         }
       }
       const std::atomic<uint32_t> synthetic_grant{1};
-      if (elapsed<9400 && publish_preview(e.handle,1000+elapsed,1,synthetic_grant)) {
+      if (elapsed<9400 && publish_preview(e.output,1000+elapsed,1,synthetic_grant)) {
         share.sent(permit);
         ++video_tx;
         ++buckets[fps-1];
@@ -793,7 +859,9 @@ struct Link {
           if (!e.command(R"({"type":"session.commentary.append","event_id":"lab01","delegation_id":null,"content":"Look at the current video. Name the color and geometric shape of the single object in the center. Reply with only those two words in English, or unknown if it is not visible."})")) break;
         } else if (!e.command(R"({"type":"session.commentary.append","event_id":"lab01","delegation_id":null,"content":"Name the geometric pattern and two colors visible in this video. Use five English words only. If unavailable say so."})")) break;
       }
-      if (elapsed>9000 && e.acknowledged && e.audible && e.described) break;
+      // Give the last RTP marker a feedback interval, even for a fast answer.
+      if (elapsed>9000 && e.acknowledged && e.audible && e.described &&
+          stats.video_rtp.covered==video_tx) break;
       pump();
       vTaskDelay(pdMS_TO_TICKS(1));
     }
@@ -851,6 +919,15 @@ struct Link {
            endpoint.state,pipe.sent.load(),pipe.received.load(),pipe.refused.load(),
            int(pipe.failed.load()),endpoint.events,unsigned(heap_caps_get_free_size(internal)),
            unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+    printf("PIKOO_VIDEO fu_parts=%u rtp_packets=%u invalid_rtp=%u\n",
+           endpoint.output.fragments,endpoint.output.packets,unsigned(endpoint.output.invalid));
+    const auto &v=stats.video_rtp;
+    printf("PIKOO_VIDEO v_packets=%u v_markers=%u v_multi=%u v_largest=%u v_over=%u v_repeated=%u v_gaps=%u v_reports=%u v_loss=%u v_peak_loss=%u v_fraction=%u v_through=%u v_covered=%u v_nack=%u v_pli=%u a_reports=%u a_loss=%u a_peak=%u\n",
+           v.packets.load(),v.markers.load(),v.multi.load(),v.largest.load(),
+           v.over.load(),v.repeated.load(),v.gaps.load(),v.reports.load(),
+           v.loss.load(),v.peak_loss.load(),v.fraction.load(),v.through.load(),
+           v.covered.load(),v.nack.load(),v.pli.load(),
+           stats.reports.load(),stats.loss.load(),stats.peak_loss.load());
     endpoint.close();
     mbedtls_platform_zeroize(filtered.data(),filtered.size());
     return result;
@@ -859,6 +936,12 @@ struct Link {
 
 const char *probe(const AgentConfig &config, const std::string &local,bool activate,Call *call=nullptr,unsigned card_width=0) {
   const auto start=ms();
+  if (activate) {
+    // A failed connection must not inherit the previous receiver's evidence.
+    stats.video_rtp.reset();
+    stats.fu_parts=stats.fragmented_frames=0;
+    stats.reports=stats.loss=stats.peak_loss=stats.peak_behind=stats.peak_jitter_ms=0;
+  }
   while (!wifi::connected() || time(nullptr)<1700000000) {
     if (!permission) return "cancelled";
     // The regular session task sleeps in muted standby. Run the station
@@ -1029,10 +1112,20 @@ void worker(void *arg) {
 #include "live_frames.inc"
 
 void arm() { permission=1; }
-bool send_picture(void *handle,uint8_t *data,unsigned bytes,uint32_t pts) {
-  if (!permission || !handle || !independent(data,bytes)) return false;
+bool send_picture(VideoOutput &output,uint8_t *data,unsigned bytes,uint32_t pts) {
+  if (!permission || !independent(data,bytes)) return false;
   esp_peer_video_frame_t frame{pts,data,int(bytes)};
-  return !esp_peer_send_video(handle,&frame);
+  if (!output.peer || !output.encoder || output.invalid) return false;
+  // Apply after negotiation, immediately before synchronous packetization.
+  rtp_encoder_set_ext_reserve(output.encoder,VideoOutput::Reserve);
+  const auto before=output.markers, fragments=output.fragments;
+  if (esp_peer_send_video(output.peer,&frame) || output.invalid || output.markers!=before+1)
+    return false;
+  if (output.fragments!=fragments && output.online) {
+    stats.fu_parts+=output.fragments-fragments;
+    ++stats.fragmented_frames;
+  }
+  return true;
 }
 const char *connect(const AgentConfig &config,std::string request,Call &call) {
   if (!call.valid(call.id) || !permission || config.network.proxy_url.empty()) return "cancelled";

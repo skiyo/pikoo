@@ -94,10 +94,16 @@ if(PIKOO_LIVE_VIDEO)
   # UDP is loopback-only. ICE TCP uses esp_peer's weak transport hooks to
   # restrict remote packets to a single authenticated HTTPS CONNECT tunnel.
   idf_component_get_property(peer_dir espressif__esp_peer COMPONENT_DIR)
+  # Only this component version has been checked with the H.264 adapter.
+  file(STRINGS "${peer_dir}/idf_component.yml" peer_version REGEX "^version:")
+  if(NOT peer_version STREQUAL "version: 1.5.8")
+    message(FATAL_ERROR "Revalidate RTP packetization before updating esp_peer")
+  endif()
   target_include_directories(${COMPONENT_LIB} PRIVATE "${peer_dir}/src/transport")
   target_link_options(${COMPONENT_LIB} INTERFACE
       "-Wl,--wrap=dtls_srtp_read" "-Wl,--wrap=dtls_srtp_write"
       "-Wl,--wrap=dtls_srtp_decrypt_rtcp_packet"
+      "-Wl,--wrap=rtp_encoder_init" "-Wl,--wrap=udp_socket_recvfrom_nowait"
       "-Wl,--wrap=udp_get_local_address" "-Wl,--wrap=udp_socket_sendto"
       "-Wl,--wrap=esp_netif_get_default_netif")
 endif()

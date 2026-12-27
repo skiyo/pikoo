@@ -99,31 +99,58 @@ struct Image {
   uint64_t at = 0;
   uint64_t sensor_start_us = 0; // First DMA buffer timestamp, before conversion.
   bool wire_order = false;
+  uint8_t burst_limit = 1; // determined by the current preview allocation
 };
 
 // A single producer takes a slot only when the pool is its sole owner.
 // Published frames are immutable and can survive a lens restart or a slow SD.
 class JpegPool {
  public:
-  static constexpr size_t Slots = 4;
-  template<class Allocate> void open(bool photos, Allocate allocate) {
+  // Never let slow SD writes take the displayed, queued and decoding
+  // buffers. Keep the original one-shot path with a smaller PSRAM budget.
+  static constexpr size_t PreviewSlots = 3, Base = 4, Burst = 12;
+  static constexpr size_t Slots = PreviewSlots + Base;
+  template<class Allocate> void open(bool photos, Allocate allocate, size_t budget=Slots) {
     clear();
-    for (auto &slot : slots_) {
-      slot = allocate(PreviewJpegBytes);
-      if (!slot || !photos) break;
+    for (size_t i=0; i<Slots && (i==0 || (photos && i<budget)); ++i) {
+      slots_[i] = allocate(PreviewJpegBytes);
+      if (!slots_[i]) break;
+      if (i>=PreviewSlots) ++limit_;
     }
-    share_ = bool(slots_.back());
-    if (!share_) for (size_t i=1; i<Slots; ++i) slots_[i].reset();
+    if (!retaining()) for (size_t i=1; i<Slots; ++i) slots_[i].reset();
   }
-  bool retaining() const { return share_; }
+  // Only the camera worker resizes, after returning the sensor frame.
+  // Add at most one slot per preview when SD is falling behind. A failed
+  // admission suspends expansion until the backlog clears.
+  template<class Allocate> void rebalance(Allocate allocate) {
+    if (limit_<Base) return;
+    size_t busy=0;
+    for (size_t i=0; i<PreviewSlots+limit_; ++i)
+      busy+=slots_[i].use_count()>1;
+    if (busy<=PreviewSlots) {
+      blocked_=false;
+      while (limit_>Base && slots_[PreviewSlots+limit_-1].use_count()==1) {
+        --limit_;
+        slots_[PreviewSlots+limit_].reset();
+      }
+    } else if (!blocked_ && busy>=limit_ && limit_<Burst) {
+      auto &next=slots_[PreviewSlots+limit_];
+      next=allocate(PreviewJpegBytes);
+      if (next) ++limit_;
+      else blocked_=true;
+    }
+  }
+  bool retaining() const { return limit_!=0; }
+  uint8_t burst_limit() const { return limit_; }
   std::shared_ptr<uint8_t> acquire() const {
     for (const auto &slot : slots_) if (slot.use_count()==1) return slot;
     return {};
   }
-  void clear() { slots_ = {}; share_ = false; }
+  void clear() { slots_ = {}; limit_ = 0; blocked_=false; }
  private:
-  std::array<std::shared_ptr<uint8_t>, Slots> slots_{};
-  bool share_ = false;
+  std::array<std::shared_ptr<uint8_t>, PreviewSlots+Burst> slots_{};
+  bool blocked_ = false;
+  uint8_t limit_ = 0;
 };
 
 constexpr unsigned album_divisor(unsigned w, unsigned h, bool small) {

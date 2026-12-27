@@ -85,7 +85,7 @@ ESP32-S3 上 cJSON 优先分配 PSRAM，为 Wi-Fi、TLS 和 DMA 留出内部内�
 
 [取景](../firmware/platform/esp32/main/preview_controller.inc)在拨号时启动。[镜头控制](../firmware/platform/esp32/main/video_lens.inc)等本地显示、对话和收音都就绪后，才授权本轮画面。发送端一次只处理一幅抽样 H.264 画面。槽位忙或代次失效时放弃该帧，音频不等待编码。
 
-K1 挂断同时关闭音视频。负载引起的暂停可在连续健康五秒后重试一次。[后台 HTTP](../firmware/platform/esp32/main/backend_worker.inc)仍可处理委托任务。[K2 快门](../firmware/plugins/camera/live_snapshot.hpp)在首次按下时暂留一张只读 JPEG，只有有效短按松手后才提交给 SD 队列。空闲时，[关联回执](../firmware/core/include/pikoo_photo_links.hpp)可将已保存的照片与确认过的经历对应起来。
+K1 挂断同时关闭音视频。负载引起的暂停可在连续健康五秒后重试一次。[后台 HTTP](../firmware/platform/esp32/main/backend_worker.inc)仍可处理委托任务。[K2 快门](../firmware/plugins/camera/live_snapshot.hpp)在首次按下时暂留一张只读 JPEG，只有有效短按松手后才提交到独立的单生产者、单消费者队列。为取景保留三个 JPEG 槽，另有初始最多四个槽共享原图，无需复制整张照片。积压时相机任务每帧最多增配一个 64 KiB 槽，待保存上限为 12 张。扩容须保留 Live 内存门槛和额外 256 KiB 工作空间，积压消退后释放额外槽。每次保存各自绑定序号、卡片代次和经历引用。迟到的回执只能释放自己的名额。空闲时，[关联回执](../firmware/core/include/pikoo_photo_links.hpp)可将已保存的照片与确认过的经历对应起来。
 
 [媒体时序](parallel-vision.zh-CN.md) · [操作](camera.zh-CN.md) · [验收](stability.zh-CN.md)
 

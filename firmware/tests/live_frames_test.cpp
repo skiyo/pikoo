@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Exercise the actual one-slot sender. No RTOS, camera, microphone or network.
 #include "live_call.hpp"
+#include "video_output.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -33,7 +34,7 @@ struct Media {
   bool start_video(unsigned,unsigned) { return true; }
   bool compress_image(uint32_t) { return true; }
 };
-bool send_picture(void *,uint8_t *,unsigned,uint32_t) {
+bool send_picture(VideoOutput &,uint8_t *,unsigned,uint32_t) {
   ++writes;
   clock_ms+=latency;
   if (revoke_during_send) grant=0;
@@ -42,6 +43,7 @@ bool send_picture(void *,uint8_t *,unsigned,uint32_t) {
 #include "live_frames.inc"
 
 void check_frames() {
+  VideoOutput output;
   Encoder e;
   encoder=&e;
   encoder_handle=&e;
@@ -57,7 +59,7 @@ void check_frames() {
   auto publish=[&](unsigned age,unsigned delay) {
     clock_ms+=age;
     latency=delay;
-    const bool sent=publish_preview(&e,ms(),e.ticket,grant);
+    const bool sent=publish_preview(output,ms(),e.ticket,grant);
     assert(e.slot==Slot::Empty);
     return sent;
   };
@@ -119,6 +121,7 @@ void check_frames() {
   capture();
   grant=0;
   assert(!publish(300,0) && !congested && writes==before);
+  assert(stats.cancelled==1 && !stats.expired);
   open(3);
   // Reproduce the board incident: 743 ms encoding plus display time.
   for (unsigned age : {750u, 803u, 810u, 1199u}) {
@@ -150,12 +153,13 @@ void check_frames() {
   revoke_during_send=true;
   assert(!publish(320,80) && !congested && !last_sent && stats.video_errors==1);
   // A new grant must ignore both the previous pacing and any queued old picture.
+  assert(stats.cancelled==2 && stats.expired==12);
   open(9);
   capture();
   open(11);
   accepted=true;
   revoke_during_send=false;
-  assert(!publish_preview(&e,ms(),11,grant) && !last_sent && !congested);
+  assert(!publish_preview(output,ms(),11,grant) && !last_sent && !congested);
   clock_ms=UINT32_MAX-90;
   capture();
   assert(publish(400,40) && last_sent==11);

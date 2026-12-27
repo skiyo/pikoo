@@ -27,12 +27,12 @@ wake_inferences wake_hits wake_errors muted uploading task_failures
 CAMERA_COUNTERS = set("""
 camera_preview camera_preview_frames camera_display_frames camera_first_frame_ms
 camera_preview_drops camera_preview_resets shelf_open
-snapshot_pending snapshot_queued snapshot_saved snapshot_failed snapshot_uncertain photo_links_saved
+snapshot_pending snapshot_peak snapshot_queued snapshot_saved snapshot_failed snapshot_uncertain photo_links_saved
 preview_width preview_height display_gap_max_us
 camera_preview_latency_ms camera_decode_us camera_preview_fps
 rtc rtc_mic rtc_silence rtc_optional_errors rtc_permitted rtc_sharing rtc_tx rtc_rx rtc_rx_full rtc_rx_pending rtc_rx_peak
 rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_drop rtc_encode_us rtc_started rtc_closed
-rtc_video_slow rtc_video_peak_ms rtc_video_expired rtc_video_errors rtc_video_fault
+rtc_video_slow rtc_video_peak_ms rtc_video_expired rtc_video_cancelled rtc_video_errors rtc_video_fault
 rtc_frame_peak_ms rtc_frame_late rtc_stale_runs rtc_opening_pending_ms rtc_opening_peak_ms
 rx_overruns mic_starvations
 http_deferred active_transports internal_min
@@ -40,6 +40,9 @@ internal_largest dma_largest psram_peak playback_gaps playback_gap_max_us
 audio_queue_errors live_greetings audio_powered auto_sleep power_blockers sd_retries sd_disconnects
 screen_dim screen_sleep display_visible backlight_held_low backlight_signal_high backlight_errors
 """.split())
+VIDEO_RECEIVER = tuple("rtc_video_" + field for field in
+                       ("reports", "markers", "covered", "peak_loss", "fraction", "nack", "pli", "gaps"))
+CAMERA_COUNTERS.update(VIDEO_RECEIVER)
 CAMERA_STATES = {"photo_stage": {"idle", "preview"},
                  "profile": {"pikoo-k1-live-v2", "pikoo-k1-voice-v2", "pikoo-k1-qvga-v2", "pikoo-k3-live-v1"}}
 CAMERA_MODES = ("camera-chat", "camera-reference", "camera-moments", "camera-qvga")
@@ -134,7 +137,12 @@ def camera_audit(first, rows, mode):
         extra = ("snapshot_queued", "snapshot_saved", "snapshot_pending", "display_gap_max_us")
         size = (320, 240) if mode == "camera-qvga" else (224, 168)
     previous, rates, problems = first, [], set()
-    last_remote = first.get("uptime_ms")
+    last_remote = last_report = first.get("uptime_ms")
+    # Older captures have no receiver evidence. Keep them comparable, but
+    # never infer remote receipt from a working LCD or successful send.
+    measured = any(k in first for k in VIDEO_RECEIVER)
+    if measured:
+        extra += VIDEO_RECEIVER
     for index, row in enumerate(chain((first,), rows)):
         if not all(type(row.get(k)) is int and row[k] >= 0 for k in (*stable, *counts, *extra)):
             return dict(passed=False, errors=["incomplete_camera_evidence"])
@@ -153,6 +161,17 @@ def camera_audit(first, rows, mode):
             if (row["snapshot_saved"] > row["snapshot_queued"] or
                     any(row[k] < previous[k] for k in ("snapshot_saved","snapshot_queued"))):
                 problems.add("invalid_snapshot_counts")
+        if measured:
+            if any(row[k] < previous[k] for k in VIDEO_RECEIVER):
+                problems.add("video_feedback_reset")
+            if row["rtc_video_peak_loss"] or row["rtc_video_fraction"] or row["rtc_video_nack"]:
+                problems.add("receiver_reported_loss")
+            if row["rtc_video_gaps"]:
+                problems.add("sender_sequence_gap")
+            if row["rtc_video_covered"] > previous["rtc_video_covered"]:
+                last_report = row["uptime_ms"]
+            elif row["uptime_ms"] - last_report >= 10000:
+                problems.add("receiver_progress_unconfirmed")
         if index:
             elapsed, up, frames, remote, voice = [row[k] - previous[k] for k in counts]
             if not 0 < elapsed <= 10000 or not 0 < up <= 10000:
@@ -181,6 +200,10 @@ def camera_audit(first, rows, mode):
             problems.add("unconfirmed_snapshots")
         moments.update(saved=saved, preview_size=list(size),
                        max_display_gap_us=previous["display_gap_max_us"])
+    if measured:
+        if previous["rtc_video_reports"] <= first["rtc_video_reports"]:
+            problems.add("receiver_progress_unconfirmed")
+        moments.update({k: previous[k] for k in VIDEO_RECEIVER})
     sent = previous["rtc_frames"] - first["rtc_frames"]
     if sent <= 0:
         problems.add("no_shared_frames")

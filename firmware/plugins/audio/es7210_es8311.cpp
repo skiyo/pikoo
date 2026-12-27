@@ -34,6 +34,8 @@ static std::atomic<uint32_t> read_errors{0}, write_errors{0};
 // i2s_channel_read succeeds. Keep the ISR free of logging and PSRAM.
 static DRAM_ATTR portMUX_TYPE overrun_lock=portMUX_INITIALIZER_UNLOCKED;
 static DRAM_ATTR uint32_t rx_overruns=0;
+static std::atomic<uint32_t> amp_retries{0};
+uint32_t amplifier_retries() { return amp_retries; }
 static bool IRAM_ATTR on_rx_overflow(i2s_chan_handle_t, i2s_event_data_t *, void *) {
   portENTER_CRITICAL_ISR(&overrun_lock);
   ++rx_overruns;
@@ -309,7 +311,23 @@ bool prepare_playback(uint32_t expected) {
   if (!amp_on) {
     // Enable the amplifier while I2S is still silent. Do not spend its
     // settling interval on the first phoneme of the response.
-    if (amplifier(true) != ESP_OK) {
+    auto result = amplifier(true);
+#if PIKOO_LIVE_VIDEO
+    // A camera starting at the same time can briefly occupy the expander
+    // bus. Only the enable level is idempotent. Never replay an I2S write.
+    if (result == ESP_ERR_TIMEOUT && expected == generation()) {
+      vTaskDelay(pdMS_TO_TICKS(2));
+      if (expected == generation()) {
+        ++amp_retries;
+        result = amplifier(true);
+      }
+    }
+    if (expected != generation() || result != ESP_OK) {
+      amplifier(false);
+      if (expected != generation()) return false;
+    }
+#endif
+    if (result != ESP_OK) {
       ++write_errors;
       return false;
     }

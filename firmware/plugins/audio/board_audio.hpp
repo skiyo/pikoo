@@ -8,6 +8,7 @@ namespace board {
 // Budget for both the queued 10 ms blocks and the one being played.
 #if PIKOO_LIVE_VIDEO
 constexpr unsigned AudioDmaBlocks = 6;
+uint32_t amplifier_retries();
 #else
 constexpr unsigned AudioDmaBlocks = 4;
 #endif

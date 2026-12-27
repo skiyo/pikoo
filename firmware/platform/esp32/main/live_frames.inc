@@ -81,7 +81,7 @@ void run_encoder() {
       if (allowed==enc->ticket) {
         if (!good) fail_video(enc->ticket,VideoFault::Encode);
         else enc->expired();
-      }
+      } else ++stats.cancelled;
       ++stats.dropped;
       s=Slot::Empty;
     } else s=Slot::Ready;
@@ -153,7 +153,7 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   encoder->slot=Slot::Encode;
   xTaskNotifyGive(encoder_handle);
 }
-bool publish_preview(void *handle,uint32_t pts,uint32_t ticket,const std::atomic<uint32_t> &current) {
+bool publish_preview(VideoOutput &output,uint32_t pts,uint32_t ticket,const std::atomic<uint32_t> &current) {
   if (!ticket || allowed!=ticket) return false;
   Encoder *out;
   {
@@ -169,14 +169,16 @@ bool publish_preview(void *handle,uint32_t pts,uint32_t ticket,const std::atomic
   const auto age=uint32_t(t-out->stamp);
   if (allowed==ticket && current==ticket && out->ticket==ticket && age<FrameLimitMs) {
     // The input task revokes the grant immediately, even before lens_tick.
-    sent=current.load()==ticket && allowed.load()==ticket && send_picture(handle,out->codec.nal,out->codec.nal_size,pts);
+    sent=current.load()==ticket && allowed.load()==ticket && send_picture(output,out->codec.nal,out->codec.nal_size,pts);
     const auto elapsed=uint32_t(ms()-t);
     if (sent) {
       out->delivered(elapsed,age);
       ++stats.frames;
       if (current==ticket && allowed==ticket) last_sent=ticket;
     } else if (current==ticket && allowed==ticket) fail_video(ticket,VideoFault::Transport);
+    else ++stats.cancelled;
   } else if (allowed==ticket && current==ticket && out->ticket==ticket) out->expired();
+  else ++stats.cancelled;
   if (!sent) ++stats.dropped;
   out->slot=Slot::Empty;
   return sent;

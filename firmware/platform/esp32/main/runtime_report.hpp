@@ -100,11 +100,31 @@ bool runtime_report(const char *cmd) {
     put("rx_overruns",board::capture_overruns());
 #if PIKOO_LIVE_VIDEO
     put("mic_starvations",pikoo::live_media::stats.mic_starvations);
+    put("amplifier_retries",board::amplifier_retries());
 #endif
   } else if (!strcmp(cmd,"network stats")) {
 #if PIKOO_LIVE_VIDEO
     const auto &rtp=pikoo::live_media::stats;
     put("rtc_audio_reports",rtp.reports);
+    put("rtc_video_expired",rtp.expired);
+    put("rtc_video_cancelled",rtp.cancelled);
+    put("rtc_video_packets",rtp.video_rtp.packets);
+    put("rtc_video_markers",rtp.video_rtp.markers);
+    put("rtc_video_multi",rtp.video_rtp.multi);
+    put("rtc_video_fu_parts",rtp.fu_parts);
+    put("rtc_video_fragmented",rtp.fragmented_frames);
+    put("rtc_video_largest",rtp.video_rtp.largest);
+    put("rtc_video_over",rtp.video_rtp.over);
+    put("rtc_video_repeated",rtp.video_rtp.repeated);
+    put("rtc_video_gaps",rtp.video_rtp.gaps);
+    put("rtc_video_reports",rtp.video_rtp.reports);
+    put("rtc_video_loss",rtp.video_rtp.loss);
+    put("rtc_video_peak_loss",rtp.video_rtp.peak_loss);
+    put("rtc_video_fraction",rtp.video_rtp.fraction);
+    put("rtc_video_through",rtp.video_rtp.through);
+    put("rtc_video_covered",rtp.video_rtp.covered);
+    put("rtc_video_nack",rtp.video_rtp.nack);
+    put("rtc_video_pli",rtp.video_rtp.pli);
     put("rtc_audio_loss",rtp.loss);
     put("rtc_audio_peak_loss",rtp.peak_loss);
     put("rtc_audio_peak_behind",rtp.peak_behind);
@@ -144,6 +164,7 @@ bool runtime_report(const char *cmd) {
 #if PIKOO_MOMENTS
     put("snapshot_frame",snapshot_stats.frame);
     put("snapshot_pending",snapshots.pending());
+    put("snapshot_peak",snapshots.peak());
     put("snapshot_queued",snapshot_stats.queued);
     put("snapshot_saved",snapshot_stats.saved);
     put("snapshot_failed",snapshot_stats.failed);

@@ -83,6 +83,9 @@ endif()
 idf_build_set_property(DEPENDENCIES_LOCK "${board_lock}")
 idf_build_set_property(MINIMAL_BUILD ON)
 project(pikoo)
+if(PIKOO_LIVE_VIDEO AND (NOT CONFIG_SPIRAM_FETCH_INSTRUCTIONS OR CONFIG_LWIP_UDP_RECVMBOX_SIZE LESS 16))
+  message(WARNING "Live video is using a nonstandard instruction or UDP buffer configuration. Use a fresh build directory to apply sdkconfig.video.defaults.")
+endif()
 if(PIKOO_LIVE_VIDEO AND CONFIG_ESPDL_COMPILE_STRIP)
   if(NOT CONFIG_SR_VADN_WEBRTC OR NOT CONFIG_SR_NSN_WEBRTC OR
      NOT CONFIG_SR_MN_CN_NONE OR NOT CONFIG_SR_MN_EN_NONE OR

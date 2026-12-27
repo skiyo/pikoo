@@ -7,6 +7,7 @@
 #include "pikoo_ice_packet.hpp"
 #include "pikoo_pcmu.hpp"
 #include "pikoo_rtcp_reports.hpp"
+#include "../platform/esp32/main/video_output.hpp"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -176,6 +177,93 @@ static void reception() {
   packet[37]=255;
   reports.read(packet,sizeof packet,accept);
   assert(rows.size()==2 && !rows[1].loss);
+}
+
+static void video_reports() {
+  VideoReports video;
+  VideoMetrics m;
+  uint8_t tx[12]={128,102,255,254,0,0,0,11,1,2,3,4};
+  uint8_t rr[32]={129,201,0,7,0,0,0,1,1,2,3,4,0,0,0,0,0,0,255,255};
+  video.read(rr,sizeof rr,m);
+  assert(!m.reports);
+  video.sent(tx,1310,m);
+  tx[3]=255; tx[1]|=128;
+  video.sent(tx,200,m);
+  video.sent(tx,200,m);
+  assert(m.markers==1 && m.multi==1 && m.packets==2 && m.repeated==1 &&
+         m.over==1 && m.largest==1310 && !m.gaps && !m.reports);
+  tx[2]=tx[3]=0; ++tx[7];
+  video.sent(tx,64,m);
+  assert(!m.gaps && m.markers==2 && m.multi==1);
+  for (unsigned n=0;n<sizeof rr;++n) video.read(rr,n,m);
+  rr[11]=9; // another SSRC
+  video.read(rr,sizeof rr,m);
+  assert(!m.reports && !m.covered);
+  rr[11]=4;
+  rr[12]=64; rr[15]=1;
+  video.read(rr,sizeof rr,m);
+  assert(m.covered==1 && m.through==2 && m.reports==1 && m.peak_loss==1 && m.fraction==64);
+  rr[12]=rr[15]=0; rr[17]=1; rr[18]=rr[19]=0;
+  video.read(rr,sizeof rr,m);
+  assert(m.covered==2 && m.through==3 && m.reports==2 && m.peak_loss==1 && !m.loss);
+  rr[19]=2; // not yet sent
+  video.read(rr,sizeof rr,m);
+  rr[18]=rr[19]=255; // stale
+  video.read(rr,sizeof rr,m);
+  assert(m.reports==2 && m.through==3);
+  const uint8_t compound[]={129,205,0,3,0,0,0,0,1,2,3,4,0,1,0,2,
+                            129,206,0,2,0,0,0,0,1,2,3,4};
+  video.read(compound,sizeof compound,m);
+  assert(m.nack==1 && m.pli==1);
+  tx[1]=0; video.sent(tx,12,m); // PCMU
+  tx[1]=201; video.sent(tx,32,m); // RTCP, not media
+  assert(m.packets==3);
+  tx[1]=230;
+  for (unsigned i=1;i<=80;++i) {
+    tx[3]=i; ++tx[7];
+    video.sent(tx,12,m);
+  }
+  rr[18]=0; rr[19]=76;
+  video.read(rr,sizeof rr,m);
+  assert(m.markers==82 && m.covered==78 && m.through==79);
+  rr[17]=0; rr[19]=80;  // same low bits, previous cycle
+  video.read(rr,sizeof rr,m);
+  assert(m.covered==78 && m.through==79);
+  ++tx[11]; // new video source, independent counters
+  video.sent(tx,55,m);
+  video.read(rr,sizeof rr,m);
+  assert(!m.reports && m.packets==1 && !m.peak_loss && !m.covered);
+}
+
+static void media_headroom() {
+  std::array<uint8_t,VideoOutput::Limit> bytes{};
+  VideoOutput output;
+  unsigned seen=0;
+  output.context=&seen;
+  output.deliver=[](uint8_t *p,size_t n,void *ctx) {
+    assert(p[0]==128 && p[1]==230 && p[3]==44 && p[11]==7);
+    assert(n==1172 && p[12]==28 && p[13]==0x85);
+    for (size_t i=14;i<n;++i) assert(p[i]==uint8_t(i));
+    ++*static_cast<unsigned *>(ctx);
+  };
+  bytes[0]=128; bytes[1]=230; bytes[3]=44; bytes[11]=7;
+  auto *p=bytes.data()+VideoOutput::Reserve;
+  p[12]=28; p[13]=0x85;
+  for (size_t i=14;i<bytes.size()-VideoOutput::Reserve;++i) p[i]=uint8_t(i);
+  VideoOutput::forward(bytes.data(),bytes.size(),&output);
+  assert(!output.invalid && output.packets==1 && output.fragments==1 && output.markers==1 && seen==1);
+  assert(bytes[0]==128 && bytes[11]==7);
+  for (size_t n=0;n<=VideoOutput::Reserve+14u;++n) {
+    output.invalid=false;
+    VideoOutput::forward(bytes.data(),n,&output);
+    assert(output.invalid && seen==1);
+  }
+  for (unsigned bad:{0u,129u,144u,160u}) {
+    output.invalid=false;
+    bytes[0]=bad;
+    VideoOutput::forward(bytes.data(),bytes.size(),&output);
+    assert(output.invalid && seen==1);
+  }
 }
 
 static void voice_packets() {
@@ -356,6 +444,8 @@ int main() {
   test_cards();
   blocked_proxy();
   reception();
+  video_reports();
+  media_headroom();
   voice_packets();
   workspace();
   receipts();

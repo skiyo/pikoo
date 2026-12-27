@@ -12,7 +12,7 @@
 
 ## Browse existing photographs
 
-During a [video call](camera.md) tap K2 to save a frame. Wait for a check before the next shot. A busy card or a failed save never schedules a later shot. After hang-up, tap K3 to browse locally. This never uploads a file.
+During a [video call](camera.md) tap K2 to save a frame. You can tap again while the card is writing. As the card falls behind the camera can hold up to 12 outstanding saves, depending on available memory. If the queue is full, it rejects the new shot without changing the ones already accepted. After hang-up, tap K3 to browse locally. This never uploads a file.
 
 ### Four pictures per page
 

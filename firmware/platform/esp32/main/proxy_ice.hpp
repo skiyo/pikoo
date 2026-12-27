@@ -26,6 +26,7 @@ struct IcePipe {
   std::atomic<unsigned> dtls_tx{0},dtls_rx{0},stun_tx{0},stun_rx{0};
   PacketWriter writer;
   AudioReports feedback;
+  VideoReports video;
   // Only the thread owning this peer may request a paired audio write.
   bool pair_audio=false;
   int write(uint8_t *data,int len);

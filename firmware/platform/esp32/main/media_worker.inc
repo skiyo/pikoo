@@ -30,13 +30,15 @@ unsigned current_card() {
 bool queue_file(MediaJob job) {
   if (!sd_worker || !job.generation || current_card() != job.generation)
     return false;
-  std::unique_lock<std::mutex> guard(media_lock, std::defer_lock);
 #if PIKOO_MOMENTS
   if (job.kind == MediaJob::Photo) {
-    if (!guard.try_lock()) return false;
-  } else
+    if (job.token != job.capture.serial || job.generation != job.capture.card ||
+        !snapshots.submit(std::move(job.capture))) return false;
+    xTaskNotifyGive(sd_worker);
+    return true;
+  }
 #endif
-    guard.lock();
+  std::lock_guard<std::mutex> guard(media_lock);
   if (media_jobs.size() + media_results.size() >= 4)
     return false;
   media_jobs.push_back(std::move(job));
@@ -161,6 +163,17 @@ void update_sd(void *) {
         media_jobs.pop_front();
       }
     }
+#if PIKOO_MOMENTS
+    if (!task) {
+      pikoo::camera::Snapshot next;
+      if (snapshots.take(next)) {
+        task.emplace(MediaJob::Photo);
+        task->token = next.serial;
+        task->generation = next.card;
+        task->capture = std::move(next);
+      }
+    }
+#endif
     const auto request = sd_request.load();
     const bool probe = sd_probe.exchange(false);
     if (!task && !probe && request == last) {

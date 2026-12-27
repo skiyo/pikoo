@@ -57,6 +57,10 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value
 | 真实声音在发送吗 | `microphone_mode`、`uploading`、`uploaded_samples`、`rtc_mic`、`rtc_silence` | 区分采集包与合成静音包。`rtc_tx`、`rtc_mic` 和 `rtc_silence` 按 40 毫秒批次计数，每批含两个 20 毫秒 RTP 包。 |
 | 句首从哪一步丢失 | `audio stats` 中的 `rx_overruns`、`mic_starvations` | 对比前后增量。前者是 I²S 接收队列溢出，后者是发送启动后没有待发采音块的次数。开场保护期间主动等待不算缺音。 |
 | 对端收到了多少音频 | `network stats` 中的 `rtc_audio_reports`、`rtc_audio_loss`、`rtc_audio_peak_loss`、`rtc_audio_peak_behind`、`rtc_audio_peak_jitter_ms` | 依次是本次 WebRTC 通话收到的音频报告数、对端累计丢包的最新值和峰值、发送与反馈序号的最大差距（包）、峰值抖动（毫秒）。没有报告时无法判断送达情况。 |
+| 开启功放是否重试 | `audio stats` 中的 `amplifier_retries` | 视频版在功放开启超时时，只在仍输出静音的阶段重试一次。结合 `i2s_errors` 和 `i2c_wait_timeouts` 判断是否恢复。 |
+| 设备发出了什么 | `rtc_video_packets`、`rtc_video_markers`、`rtc_video_multi`、`rtc_video_fragmented`、`rtc_video_fu_parts`、`rtc_video_largest`、`rtc_video_over`、`rtc_video_gaps`、`rtc_video_repeated` | RTP 包数、帧末标记数、多包帧数、使用 FU-A 分片的帧数、分片包数、最大包字节数、超过 1,300 字节的包数、发送序号缺口和重复或倒序包数。一帧多包也可能只是多个独立 NAL 单元。 |
+| Live 反馈如何 | `rtc_video_reports`、`rtc_video_loss`、`rtc_video_peak_loss`、`rtc_video_covered` | 接收报告数、最新累计丢包、累计丢包峰值、报告范围内的帧末标记数。无报告时送达情况未知。 |
+| 本机为何舍弃采样帧 | `rtc_video_expired`、`rtc_video_cancelled` | 画面过期、授权撤销或镜头代次变化导致的取消。均是开机以来的本机累计计数。 |
 | 开场插话积压了多久 | `rtc_opening_pending_ms`、`rtc_opening_peak_ms` | 仅统计这次 WebRTC 开场暂存的麦克风音频时长和峰值。恢复实时传输或挂断后，当前值应归零。网络传输和模型处理另计。 |
 | 本轮画面是否提交 | `rtc_permitted`、`rtc_sharing`、`rtc_frames` | 分别表示授权、首帧提交和计数。没有模型理解回执。 |
 | 通话是否空闲 | `live_quiet_ms`、`live_idle_blockers` | 位 1、2、4 对应可听回答、任务和近期输入。 |
@@ -192,5 +196,11 @@ PIKOO_FILES {"mounted":1,"ready":1,"allowed":1,"bytes":8000000000,"free":7000000
 ## 圆板拍照诊断
 
 `status` 提供 `profile` 和 `keys`。在标准圆板上，短按实体 K2 前后查看 `camera stats` 和 `session trace`。`snapshot_queued` 表示已接收的写入，`snapshot_saved` 表示已经核验成功回执。`snapshot_failed` 表示失败，`snapshot_uncertain` 表示结果未定，先到相册看过再决定是否另拍。`photo_links_waiting`、`photo_links_saved`、`photo_links_skipped` 分别统计等待、成功和跳过的经历关联。照片可以独立保存。`display_gap_p95_us` 和 `display_gap_max_us` 记录完整送屏的帧间隔，单位为微秒。
+
+`snapshot_pending` 是尚未完成的保存数，包含正在写入和等待处理的回执。`snapshot_peak` 是开机以来的峰值。PSRAM 充足时从初始四张按需扩至 12 张。旧回执照常计数，不覆盖屏幕上的新结果。
+
+在最后一帧发送后、下一次建连前查看 `network stats`。每次尝试在线通话都会重新统计接收反馈。`rtc_video_through` 是从本地首包到匹配接收报告中最高序号的跨度。`rtc_video_covered` 表示落在该范围内的帧末标记数，范围内仍可能有缺包。`rtc_video_fraction` 记录报告中的最大丢包比例，单位为 1/256。`rtc_video_nack` 和 `rtc_video_pli` 统计重传请求和图像丢失指示的消息数，不能直接换算成丢帧数。请求新图本身也不能证明发生丢包。
+
+本地 `video check` 同时覆盖小图和分片大图。检查 `wire_out` 等于 `wire_in`、`bytes_out` 等于 `bytes_in`、`fu_parts` 非零，并收到六帧完整回调。此处的 `packet_loss` 或 `video_receive` 指向板上回环路径。运行 `video link` 时单独核对 `v_packets`、`v_markers`、`v_reports`、`v_through`、`v_covered` 和 `v_peak_loss`，与模型回答分开判断。
 
 使用视频版，进入静音待机，关闭 Wi-Fi 和作品库。`video check` 使用本地合成媒体。**在线测试可能计费。** `video route` 检查已配置的网络路径。`video link` 将合成色条和合成音频发往 Live。`video card 224` 和 `video card 320` 各发起一次在线盲测，使用随机图形和静音音频，输入尺寸分别为 224 × 168 和 320 × 240。两种图都经正常路径缩到 128 × 96。`synthetic_ok` 表示有足够的送帧、非静音回答、正确的颜色和形状、提问与关闭回执。`video_unconfirmed` 表示无法确认图形，`partial` 表示链路验收不完整。测试不启动真实镜头、麦克风或外放。诊断命令和模型均不能触发快门。完成后恢复测试前的静音设置。详见[通话和拍照对照测试](stability.zh-CN.md#通话和拍照对照测试)。

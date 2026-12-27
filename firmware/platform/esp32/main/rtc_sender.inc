@@ -10,12 +10,12 @@ bool rtc_valid(uint32_t id) {
 bool rtc_allowed(uint32_t id,uint32_t epoch) {
   return rtc_valid(id) && uploading && voice_connected && stream_epoch==epoch;
 }
-bool rtc_frame(uint32_t id,void *handle,uint32_t pts) {
+bool rtc_frame(uint32_t id,pikoo::live_media::VideoOutput &output,uint32_t pts) {
   if (!rtc_valid(id) || !uploading || AudioPressure{}.defer_frame() ||
       !voice_connected || !camera_preview ||
       !display_ready || !module_seen || !camera_enabled || screen_sleep ||
       !board::lcd147::screen_visible()) return false;
-  return pikoo::live_media::publish_preview(handle,pts,rtc_lens.load(),rtc_lens);
+  return pikoo::live_media::publish_preview(output,pts,rtc_lens.load(),rtc_lens);
 }
 void run_call(ControlMessage first) {
   using namespace pikoo::live_media;
