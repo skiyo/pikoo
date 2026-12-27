@@ -30,9 +30,14 @@ int main() {
     pikoo::ResourceSnapshot s{52000,16384,30000,16384,2000000,500,0,80,2,true};
     assert(g.acquire(G::Live,s));
     assert(!g.acquire(G::Summary,s));
-    assert(g.acquire(G::Vision,s));
+    s.internal_free=48000;
     assert(!g.acquire(G::Backend,s));
-    g.release(G::Live); g.release(G::Vision);
+    s.internal_free=52000;
+    assert(g.acquire(G::Backend,s));
+    assert(!g.acquire(G::Summary,s));
+    assert(!g.acquire(G::Backend,s));
+    g.release(G::Live); g.release(G::Backend);
+    assert(!g.acquire(G::Summary,s,true));
     s.dma_largest=2048;
     assert(!g.acquire(G::Backend,s));
     s.dma_largest=16384;

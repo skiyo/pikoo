@@ -37,7 +37,6 @@ struct Episode {
   unsigned file_id = 0;
   long long captured_at = 0;
   int query_score = -1; // advisory, never serialized
-  std::string observation() const;
 };
 class FamilyStore {
 public:
@@ -56,7 +55,7 @@ public:
               std::function<bool()> valid = {});
   void pump();
   bool accepts_photo(const Episode &, uint64_t policy) const;
-  void pending_photos(std::vector<std::shared_ptr<const Episode>> photos) { previews_ = std::move(photos); }
+
   bool attach(MemoryStore);
   bool load(const std::string &snapshot);
   std::string snapshot() const;
@@ -82,12 +81,6 @@ public:
   bool link_photo(const EpisodePhoto &, unsigned revision);
   bool unlink_photo(const std::string &id, unsigned revision,
                     const std::string &seal, unsigned file_id);
-  bool stage_photo(Episode &e, StoreOp &batch);
-  void finish_photo(bool committed);
-  void watch_photo(uint64_t at);
-  uint64_t photo_deadline() const { return overdue_ ? 0 : photo_deadline_; }
-  bool photo_overdue() const { return overdue_; }
-  bool photo_pending() const { return photo_sequence_ != 0; }
   bool erase_episode(const std::string &id, unsigned expected_revision = 0);
   std::vector<Episode> episodes(const std::string &term = {},
                                 bool unfinished = false, bool offer = false,
@@ -135,7 +128,6 @@ private:
   std::shared_ptr<Request> running_;
   uint64_t session_id_ = 0, revoked_all_ = 0;
   std::deque<std::pair<uint64_t, std::string>> revoked_;
-  std::vector<std::shared_ptr<const Episode>> previews_;
   mutable bool read_failed_ = false;
   bool cleared_ = false;
   void revoke(const std::string &);
@@ -146,9 +138,6 @@ private:
   Commit commit_;
   std::vector<std::pair<std::string, std::string>> working_;
   uint64_t expire_at_ = 0, revision_ = 0;
-  int photo_sequence_ = 0;
-  uint64_t photo_deadline_ = 0;
-  bool overdue_ = false;
   uint64_t photo_policy_ = 0;
   bool suppress_ = false, offered_ = false;
   std::string focus_, timezone_ = "Asia/Shanghai";
@@ -213,16 +202,6 @@ private:
   Episode draft_;
 };
 
-// Only the coordinator can offer a completed observation to Live. Images,
-// credentials and the HTTP envelope never cross this boundary.
-struct VisionResult {
-  uint32_t camera_session = 0, photo_id = 0, request_id = 0;
-  std::string question, observation;
-  int http_status = 0;
-  uint32_t elapsed_ms = 0;
-  Episode details{};
-};
-
 class LiveAgent {
 public:
   struct Output {
@@ -250,11 +229,6 @@ public:
   }
   void start(uint64_t now, bool greet, unsigned rate = Rate,
              bool button_call = false, bool reader = false);
-  bool submit_observation(const VisionResult &result, bool speak = true);
-  void clear_observation(bool notify = false);
-  bool sending_photo_detail() const { return sending_detail_; }
-  bool observation_accepted() const { return observation_accepted_; }
-  bool observation_failed() const { return observation_failed_; }
   bool can_announce(uint64_t at) const {
     return ready_ && !reader_ && !farewell_at_ && interrupt_event_.empty() &&
            !working() && !recent_input(at) &&
@@ -263,7 +237,6 @@ public:
   bool read_page(const std::string &);
   void result(const std::string &id, const std::string &content);
   std::string task_history() const;
-  std::string recent_visual_question(uint64_t now) const;
   bool announce(bool farewell, bool wake_available = false, bool brief_opening = false);
   void yield_opening();
   void interrupt(uint64_t now, bool button = true);
@@ -318,16 +291,8 @@ private:
     void append(std::string &line, const std::string &word, uint32_t start);
   } window_order_, turn_order_;
   std::vector<Input> inputs_;
-  std::string last_utterance_, photo_observation_, observation_event_;
+  std::string last_utterance_;
   std::string previous_weather_turn_;
-  uint32_t observation_session_ = 0, observation_request_ = 0;
-  bool observation_accepted_ = false, observation_failed_ = false;
-  bool observation_spoken_ = false;
-  std::string detail_event_, detail_tail_;
-  bool sending_detail_ = false;
-  void send_detail();
-  std::vector<std::string> old_photo_events_;
-  void retire_photo_event(std::string &id);
   uint64_t utterance_at_ = 0;
   std::string input_window_;
   std::string interrupt_event_;

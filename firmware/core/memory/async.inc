@@ -37,7 +37,7 @@ void FamilyStore::submit(Work work, Done done, bool automatic,
     done(value);
     return;
   }
-  if (overdue_ || pending_.size() >= (automatic ? 6u : 10u)) {
+  if (pending_.size() >= (automatic ? 6u : 10u)) {
     ++save_errors;
     done(error("storage_busy"));
     return;
@@ -54,18 +54,6 @@ void FamilyStore::submit(Work work, Done done, bool automatic,
                                     [](auto &p){return p->automatic;});
   pending_.insert(it,std::move(r));
   pump();
-}
-void FamilyStore::watch_photo(uint64_t at) {
-  if (!photo_pending() || overdue_) return;
-  if (!photo_deadline_) photo_deadline_ = at + 15000;
-  if (at < photo_deadline_) return;
-  // Ownership stays with the worker. Only queued work that has not started
-  // may be rejected. Never submit the same photo twice after a timeout.
-  overdue_ = true;
-  auto waiting = std::move(pending_);
-  pending_.clear();
-  for (auto &r : waiting)
-    if (!r->valid || r->valid()) r->done(error("storage_busy"));
 }
 void FamilyStore::pump() {
   if (running_) {
@@ -86,7 +74,7 @@ void FamilyStore::pump() {
     }
     if (!r->valid || r->valid()) r->done(r->result);
   }
-  while (!running_ && !photo_pending() && !pending_.empty()) {
+  while (!running_ && !pending_.empty()) {
     auto r = pending_.front();
     pending_.pop_front();
     if (r->valid && !r->valid()) continue;
@@ -109,7 +97,6 @@ void FamilyStore::pump() {
     v.suppress_ = suppress_;
     v.timezone_ = timezone_;
     v.focus_ = focus_;
-    if (!r->automatic) v.previews_ = previews_;
     running_ = r;
     if (!executor_([r](MemoryStore run) {
       auto &view = *r->view;

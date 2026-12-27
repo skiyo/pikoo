@@ -264,6 +264,7 @@ class Services(unittest.TestCase):
                          {t['name'] for t in self.core.call('catalog')['tools']})
         proto = 'openai_responses'
         for lang in (1, 2):
+            mid = None
             for row in calls:
                 name, user, args = row[0], row[lang], dict(row[3])
                 if lang == 2:
@@ -277,6 +278,7 @@ class Services(unittest.TestCase):
                         args.update(value='小林喜欢狗')
                 with self.subTest(name=name, lang=lang):
                     if name in ('memory_update', 'memory_forget'):
+                        self.assertTrue(mid, "memory_save must succeed in this language first")
                         args['id'] = mid
                     key = name + str(lang)
                     if name == 'memory_clear':

@@ -18,17 +18,15 @@ struct ResourceSnapshot {
 // TLS request cannot yet see the first handshake's allocations in heap stats.
 class ResourceGovernor {
 public:
-  enum Client : unsigned { Live = 1, Vision = 2, Backend = 4, Summary = 8 };
-  bool acquire(Client client, ResourceSnapshot s, bool live_pending = false,
-               bool vision_pending = false) {
+  enum Client : unsigned { Live = 1, Backend = 4, Summary = 8 };
+  bool acquire(Client client, ResourceSnapshot s, bool live_pending = false) {
     const unsigned mine = static_cast<unsigned>(client);
     unsigned mask = occupied_.load();
     for (;;) {
       if (mask & mine) return false;
       const bool parallel = mask || (live_pending && client != Live);
       const bool background = client == Summary;
-      if ((background && (parallel || vision_pending || !s.background_ok())) ||
-          (client == Backend && vision_pending && !(mask & Vision)) ||
+      if ((background && parallel) ||
           (client != Live && !s.background_ok()) ||
           s.internal_free < (parallel ? 48u : 24u) * 1024 ||
           s.internal_largest < (parallel ? 12u : 6u) * 1024 ||

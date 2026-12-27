@@ -580,7 +580,9 @@ bool SqlMemory::write(const Op &q, DrainFailure *failure) {
         return false;
       }
     }
-    if (!q.key.empty() && text(r.get(), "photo_uid") == q.key &&
+    // Imported single-photo episodes can be detached, never rebound to a
+    // different SD file. Modern snapshots use episode_photos instead.
+    if (field(r.get(), "photo_uid") &&
         field(r.get(), "revision") &&
         field(r.get(), "revision")->valueint > 1) {
       Stmt old(db_, "SELECT payload FROM episodes WHERE id=?",
@@ -588,8 +590,11 @@ bool SqlMemory::write(const Op &q, DrainFailure *failure) {
       if (old.step() != SQLITE_ROW)
         return false;
       auto prior = parse(old.col());
-      if (text(prior.get(), "photo_uid") != q.key ||
-          text(prior.get(), "file_seal") != text(r.get(), "file_seal") ||
+      auto file = field(r.get(), "file_id");
+      auto original = field(prior.get(), "file_id");
+      if (text(prior.get(), "photo_uid") != text(r.get(), "photo_uid") ||
+          (file && (!original || original->valueint != file->valueint ||
+                    text(prior.get(), "file_seal") != text(r.get(), "file_seal"))) ||
           !field(prior.get(), "revision") ||
           field(prior.get(), "revision")->valueint !=
               field(r.get(), "revision")->valueint - 1)

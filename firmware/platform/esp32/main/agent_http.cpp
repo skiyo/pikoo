@@ -8,8 +8,7 @@
 #include <algorithm>
 namespace pikoo {
 namespace {
-runtime::Network &lane(HttpPurpose purpose, bool image) {
-  if (image) return runtime::image_net;
+runtime::Network &lane(HttpPurpose purpose) {
   if (purpose == HttpPurpose::LiveTicket) return runtime::ticket_net;
   if (purpose == HttpPurpose::Search) return runtime::search_net;
   return runtime::backend_net;
@@ -40,11 +39,11 @@ void HttpClient::idle(const std::atomic<uint64_t> &current) {
 HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
                             const std::atomic<uint64_t> &current,
                             const std::atomic<uint64_t> &scope,
-                            JpegBody image, Notify progress, bool &transient_setup) {
+                            bool &transient_setup) {
   transient_setup = false;
   HttpResult result{r.token, 0, {}};
   if (!r.token || current != r.token) return result;
-  auto &metrics = lane(r.purpose, image.data != nullptr);
+  auto &metrics = lane(r.purpose);
   const auto started = esp_timer_get_time();
   metrics.begin(!network.proxy_url.empty());
   auto url = endpoint(r.url, "https");
@@ -87,9 +86,8 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
   ConnectionFault setup_fault{};
   const char *stage = "connect";
   int transport_code = 0, header_status = 0;
-  const auto body_bytes = r.body.size() + (image.data ? image.extra_bytes() : 0);
+  const auto body_bytes = r.body.size();
   size_t sent_bytes = 0;
-  uint8_t reported = 0;
   std::string wire =
       "POST " + url.path + " HTTP/1.1\r\nHost: " + host +
       "\r\nContent-Type: application/json\r\nAccept: "
@@ -99,7 +97,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
                                : "Authorization: " + r.authorization + "\r\n") +
       "Content-Length: " + std::to_string(body_bytes) + "\r\n\r\n";
   auto now = uint64_t(esp_timer_get_time() / 1000);
-  const int budget = background_ && !image.data && !network.proxy_url.empty()
+  const int budget = background_ && !network.proxy_url.empty()
                          ? BackgroundConnectMs : 15000;
   const int timeout =
       now < r.deadline ? int(std::min<uint64_t>(r.deadline - now, budget)) : 0;
@@ -127,25 +125,15 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
         // the HTTP request or advancing the cursor on a zero return.
         sent += count;
         sent_bytes += count;
-        if (progress && count && body_bytes && sent_bytes > wire.size()) {
-          const auto written = sent_bytes - wire.size();
-          const auto percent = uint8_t(100 * written / body_bytes);
-          if (percent > reported && written < body_bytes) {
-            reported = percent;
-            progress(r.token, percent);
-          }
-        }
       }
       return true;
     };
     const auto write_start = esp_timer_get_time();
-    if (progress) progress(r.token, 0);
-    if (send(wire) && send(r.body) && (!image.data || image.write(send))) {
+    if (send(wire) && send(r.body)) {
       const auto sent = esp_timer_get_time();
       metrics.send.record(sent - write_start);
       bool first = true;
       uint32_t parse_us = 0;
-      if (progress) progress(r.token, 100);
       stage = "read";
       metrics.stage = stage;
       HttpResponse response;
@@ -212,7 +200,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
              stage, unsigned(sent_bytes), transport_code,
              tunnel_status(transport), header_status);
   mbedtls_platform_zeroize(wire.data(), wire.size());
-  if (reusable && (!image.data || reuse_image_) && current == r.token && scope == r.scope) {
+  if (reusable && current == r.token && scope == r.scope) {
     connection.transport = transport;
     connection.origin = host;
     connection.proxy_url = network.proxy_url;
@@ -228,10 +216,8 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
 }
 HttpResult HttpClient::request(const HttpRequest &r, const NetworkConfig &configured,
                                const std::atomic<uint64_t> &current,
-                               const std::atomic<uint64_t> &scope,
-                               JpegBody image, Notify progress) {
-  if ((image.data || image.size) && !image.valid()) return {r.token, 0, {}};
-  if (r.direct_search && (r.purpose != HttpPurpose::Search || image.data ||
+                               const std::atomic<uint64_t> &scope) {
+  if (r.direct_search && (r.purpose != HttpPurpose::Search ||
                           r.url != DeepSeekSearchUrl))
     return {r.token, 0, {}};
   // Resolve the route before choosing a reusable connection. Neither the
@@ -239,19 +225,19 @@ HttpResult HttpClient::request(const HttpRequest &r, const NetworkConfig &config
   const NetworkConfig direct{};
   const auto &network = r.direct_search ? direct : configured;
   bool transient_setup = false;
-  auto result = once(r, network, current, scope, image, progress, transient_setup);
+  auto result = once(r, network, current, scope, transient_setup);
   const auto now = uint64_t(esp_timer_get_time() / 1000);
   // A Live ticket or search can incur usage even if its response never
   // reaches us. Only repeat a transient setup failure before POST. Reuse
   // the original absolute deadline and respect both cancellation fences.
   const bool guarded = r.purpose != HttpPurpose::Backend;
-  if (!image.data && (guarded ? transient_setup : r.retry_transport) &&
+  if ((guarded ? transient_setup : r.retry_transport) &&
       !result.status && current == r.token && scope == r.scope &&
       now < r.deadline && r.deadline - now > (guarded ? 4000u : 1500u)) {
     ESP_LOGW("pikoo", "backend transport retry=1");
-    ++lane(r.purpose, false).retries;
+    ++lane(r.purpose).retries;
     connection.reset();
-    result = once(r, network, current, scope, {}, progress, transient_setup);
+    result = once(r, network, current, scope, transient_setup);
   }
   return result;
 }

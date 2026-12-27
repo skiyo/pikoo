@@ -15,7 +15,7 @@
 class PowerManager {
  public:
   enum Resource : unsigned {
-    Live = 1, Camera = 2, Vision = 4, Library = 8, Network = 16,
+    Live = 1, Camera = 2, Library = 8, Network = 16,
     Audio = 32, Wake = 64, Display = 128, Sd = 256, Database = 512,
     Backend = 1024, Usb = 2048, Boot = 4096, Sensor = 8192
   };

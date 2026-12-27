@@ -6,3 +6,7 @@ Copyright 2018-2019 The TensorFlow Authors headers.
 KissFFT source retains its BSD-3-Clause copyright and conditions.
 Pikoo added the ESP-IDF CMakeLists.txt integration. Algorithm source
 and third-party copyrights are not claimed as Pikoo-authored work.
+
+This distribution omits the upstream standalone programs, memory-map
+generator, unused I/O and multidimensional FFT helpers and build files.
+The fixed-point feature extraction code and its license notices are intact.

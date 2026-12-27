@@ -70,7 +70,7 @@ inline std::atomic<uint32_t> decode_errors{0}, retries{0};
 
 inline std::atomic<uint32_t> pending{0}, failed{0}, deferred{0}, local_gaps{0},
     supply_gaps{0}, audio_ms{0}, audio_active{0}, alloc_errors{0},
-    vision_ms{0}, vision_audio_ms{0}, drafts{0};
+    drafts{0};
 struct Network {
   Duration dns, tcp, proxy_tls, tunnel, service_tls, send, first_byte, parse;
   std::atomic<uint32_t> reused{0}, status{0}, errors{0};
@@ -96,5 +96,5 @@ struct Network {
     ++errors;
   }
 };
-inline Network live_net, image_net, backend_net, ticket_net, search_net;
+inline Network live_net, backend_net, ticket_net, search_net;
 } // namespace pikoo::runtime

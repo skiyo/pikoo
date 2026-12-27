@@ -52,7 +52,7 @@ static void wait_session() {
     signal_workers();
   }
   pikoo::runtime::maintenance_allowed = !work && !wakes.pending() &&
-      !family.busy() && !family.photo_pending();
+      !family.busy();
 #if PIKOO_MOMENTS
   if (pikoo::runtime::maintenance_allowed && snapshot_stats.waiting &&
       (!pikoo::runtime::drafts ||
@@ -95,7 +95,6 @@ static void wait_session() {
   until(pikoo::wifi::promotion_deadline());
 #endif
   until(family.context_deadline());
-  until(family.photo_deadline());
   until(drain_due);
 #if PIKOO_LIBRARY
   if (shelf_open && library.until > at)
@@ -214,7 +213,7 @@ void session_task(void *) {
 #endif
 #if !PIKOO_CAMERA_COMPANION
     pikoo::runtime::maintenance_allowed = family_ready && !active && !awake &&
-        !family.busy() && !family.photo_pending();
+        !family.busy();
     if (pikoo::runtime::maintenance_allowed) pikoo::compact_when_idle();
 #endif
     if (active && voice_connected && !net_down) {
@@ -248,7 +247,7 @@ void session_task(void *) {
     // probe. Both the driver's DMA timeout and the 8 s hard limit still apply.
     const auto display_check = display_watch.check(
         health.display, check_at,
-        (power.reasons() & (PowerManager::Database | PowerManager::Vision)) != 0 ||
+        (power.reasons() & PowerManager::Database) != 0 ||
         pikoo::runtime::session_us.last.load() > 20000);
     if (display_ready && display_check == DisplayWatch::Probe) {
       history.note(check_at, "display_late", int(power.reasons()));

@@ -23,13 +23,13 @@ bool acquire_http(Governor::Client kind, uint64_t deadline,
                   pikoo::HttpClient &client) {
   bool deferred = false;
   while (now() < deadline && token == expected) {
-    bool preparing = false, pending = false;
+    bool preparing = false;
 #if PIKOO_HAS_CAMERA
     preparing = round_policy.phase() == RoundPhase::Connecting;
 #endif
     const auto s = available_resources();
     // Give cold Live first use of its stack before the second TLS client.
-    if ((!preparing || active) && governor.acquire(kind, s, preparing, pending)) {
+    if ((!preparing || active) && governor.acquire(kind, s, preparing)) {
       backend_http = true;
       return true;
     }

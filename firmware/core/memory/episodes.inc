@@ -253,16 +253,6 @@ bool fit_snapshot(cJSON *o, const std::string &keep) {
 }
 } // namespace
 
-std::string Episode::observation() const {
-  std::string data = description;
-  for (auto *list : {&characters, &tags})
-    for (auto &item : *list)
-      if (data.find(item) == std::string::npos)
-        data += " " + item;
-  if (!progress.empty())
-    data += "\n" + progress;
-  return data;
-}
 Episode FamilyStore::lookup_photo(const MemoryStore &read,
                                   const std::string &seal, unsigned file_id) {
   if (!read || !file_id || !hex_key(seal, 64))
@@ -314,50 +304,6 @@ bool FamilyStore::unlink_photo(const std::string &id, unsigned revision,
   if (!storage_(remove)) return false;
   revoke("file/"+seal);
   return true;
-}
-// Prepare on the session task. Only the owned command crosses to SQLite.
-// Publish the new sequence to RAM after FULL sync, never before it.
-bool FamilyStore::stage_photo(Episode &e, StoreOp &op) {
-  if (!storage_ || !can_learn() || photo_pending() || e.photo_uid.empty())
-    return false;
-  auto root = copy(data_.get());
-  reset_rows(root.get());
-  auto seq = get(root.get(), "sequence");
-  if (!seq || seq->valueint >= 2147483646)
-    return false;
-  const int n = seq->valueint + 1;
-  op = StoreOp(StoreOp::Apply);
-  op.previous = json(root.get());
-  cJSON_SetNumberValue(seq, n);
-  op.base = json(root.get());
-  if (e.id.empty()) {
-    e.id = "ep_" + std::to_string(n);
-    e.revision = 1;
-  } else {
-    if (!e.revision || !e.file_id)
-      return false;
-    ++e.revision;
-  }
-  auto row = write_episode(e, n);
-  if (!valid_episode(row.get()))
-    return false;
-  op.rows.push_back(json(row.get()));
-  op.key = e.photo_uid;
-  photo_sequence_ = n;
-  return true;
-}
-void FamilyStore::finish_photo(bool committed) {
-  if (!photo_sequence_)
-    return;
-  if (committed) {
-    reset_rows(data_.get());
-    cJSON_SetNumberValue(get(data_.get(), "sequence"), photo_sequence_);
-    ++revision_;
-  } else
-    ++save_errors;
-  photo_sequence_ = 0;
-  photo_deadline_ = 0;
-  overdue_ = false;
 }
 bool FamilyStore::automatic() const {
   return !cJSON_IsFalse(field(data_.get(), "memory_auto"));

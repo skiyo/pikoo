@@ -17,28 +17,13 @@ struct MockTransport {
 namespace {
 std::mutex mock_mutex;
 std::condition_variable overlap;
-bool image_waiting = false, ordinary_done = false;
+bool ticket_waiting = false, ordinary_done = false;
 int attempts = 0, mode = 0;
 bool saw_proxy_address = false, saw_proxy_auth = false;
 int64_t clock_us = 1000000;
 std::atomic<uint64_t> token{1}, scope{1};
 std::atomic<int> connect_budget{};
 std::vector<std::string> wires;
-std::vector<uint8_t> progress;
-size_t expected_body = 0;
-void check_progress(uint64_t id, uint8_t percent) {
-  assert(id == token && percent <= 100);
-  if (progress.empty()) {
-    assert(percent == 0);
-  } else {
-    assert(percent > progress.back());
-    auto split = wires.front().find("\r\n\r\n");
-    assert(split != std::string::npos);
-    const size_t accepted = wires.front().size() - split - 4;
-    assert(percent == 100 * accepted / expected_body);
-  }
-  progress.push_back(percent);
-}
 } // namespace
 int64_t esp_timer_get_time() { return clock_us; }
 int esp_transport_destroy(esp_transport_handle_t t) {
@@ -89,7 +74,7 @@ int esp_transport_read(esp_transport_handle_t t, char *p, int n, int) {
     assert(pikoo::HttpClient::active() == 2);
   if (mode == 8 && t->attempt == 1) {
     std::unique_lock<std::mutex> lock(mock_mutex);
-    image_waiting = true;
+    ticket_waiting = true;
     overlap.notify_one();
     assert(overlap.wait_for(lock, std::chrono::seconds(5), [] { return ordinary_done; }));
   }
@@ -251,82 +236,74 @@ int main() {
     check(true, true, 30000, pikoo::BackgroundConnectMs);
     check(true, true, 9000, 8000);
   }
-  // Synthetic maximum JPEG, WANT_WRITE and no automatic image replay.
-  std::vector<uint8_t> raw(pikoo::JpegBody::MaxBytes, 0xff);
-  pikoo::JpegBody jpeg{raw.data(), raw.size()};
-  r.body = "prefix";
+  // A large text POST can span many TLS writes. After a partial write or
+  // a lost response, never replay a search that may already be billed.
+  r.body = std::string(128 * 1024, 'x');
   r.scope = scope;
+  r.purpose = pikoo::HttpPurpose::Search;
   r.retry_transport = true;
-  expected_body = r.body.size() + jpeg.extra_bytes();
   for (int m : {5, 6, 9}) {
     mode = m;
     attempts = 0;
     wires.clear();
     clock_us = 1000000;
-    progress.clear();
-    auto result = client.request(r, {}, token, scope, jpeg, check_progress);
+    auto result = client.request(r, {}, token, scope);
     assert(attempts == 1 && result.status == (mode == 5 ? 200 : 0));
+    const auto begin = wires.front().find("\r\n\r\n") + 4;
+    assert(wires.front().find("Content-Length: " + std::to_string(r.body.size()) + "\r\n") != std::string::npos);
     if (m == 9) {
-      assert(progress.size() > 1 && progress.back() < 100);
-      continue;
+      assert(wires.front().size() > begin && wires.front().size() - begin < r.body.size());
+    } else {
+      assert(wires.front().substr(begin) == r.body);
     }
-    assert(progress.size() == 101 && progress.back() == 100);
-    auto begin = wires.front().find("\r\n\r\n") + 4;
-    assert(wires.front().size() - begin == r.body.size() + jpeg.extra_bytes());
-    assert(wires.front().find("Content-Length: " + std::to_string(wires.front().size() - begin)
-                              + "\r\n") != std::string::npos);
-    assert(wires.front().substr(begin) == r.body + std::string(349525, '/') + "w==\"}]}]}");
     assert(!client.connected());
   }
-  jpeg.size++;
-  assert(!client.request(r, {}, token, scope, jpeg).status && attempts == 1);
-  // Only the dedicated image owner opts into a scoped connection. A
-  // failed reused socket must never replay even one byte on another socket.
+  // A reused connection is bound to the request scope.
+  r.body = "search";
   {
-    pikoo::HttpClient vision;
-    vision.allow_image_reuse(true);
-    jpeg.size = raw.size();
+    pikoo::HttpClient search;
     mode = 10;
     attempts = 0;
     wires.clear();
     clock_us = 1000000;
-    assert(vision.request(r, {}, token, scope, jpeg).status == 200);
-    assert(vision.connected() && attempts == 1);
+    assert(search.request(r, {}, token, scope).status == 200);
+    assert(search.connected() && attempts == 1);
     const auto wire = wires[0];
-    assert(vision.request(r, {}, token, scope, jpeg).status == 200);
+    assert(search.request(r, {}, token, scope).status == 200);
     assert(attempts == 1 && wires[0] == wire + wire);
     ++scope;
-    vision.idle(scope);
-    assert(!vision.connected());
+    search.idle(scope);
+    assert(!search.connected());
     r.scope = scope;
-    assert(vision.request(r, {}, token, scope, jpeg).status == 200 && attempts == 2);
+    assert(search.request(r, {}, token, scope).status == 200 && attempts == 2);
     mode = 6;
-    assert(!vision.request(r, {}, token, scope, jpeg).status);
-    assert(attempts == 2 && !vision.connected());
+    assert(!search.request(r, {}, token, scope).status);
+    assert(attempts == 2 && !search.connected());
   }
-  // Hold vision in read while an unrelated inference completes. Cancelling
-  // vision must leave the backend token, response and wire untouched.
+  // A Live credential request may overlap a background search. Cancelling
+  // the credential must leave the search token, response and wire untouched.
   mode = 8;
-  jpeg.size = raw.size();
   for (int i = 0; i < 100; ++i) {
     attempts = 0;
-    image_waiting = ordinary_done = false;
+    ticket_waiting = ordinary_done = false;
     wires.clear();
-    std::atomic<uint64_t> vision{1}, vision_scope{123};
-    auto picture = r;
-    picture.scope = vision_scope;
+    std::atomic<uint64_t> ticket_token{1}, ticket_scope{123};
+    auto ticket = r;
+    ticket.purpose = pikoo::HttpPurpose::LiveTicket;
+    ticket.body = "ticket";
+    ticket.scope = ticket_scope;
     auto ordinary = r;
     ordinary.body = "ordinary";
     pikoo::HttpResult result;
     std::thread worker([&] {
       pikoo::HttpClient isolated;
-      result = isolated.request(picture, {}, vision, vision_scope, jpeg);
+      result = isolated.request(ticket, {}, ticket_token, ticket_scope);
     });
     {
       std::unique_lock<std::mutex> lock(mock_mutex);
-      assert(overlap.wait_for(lock, std::chrono::seconds(5), [] { return image_waiting; }));
+      assert(overlap.wait_for(lock, std::chrono::seconds(5), [] { return ticket_waiting; }));
     }
-    if (i % 2) vision = 0;
+    if (i % 2) ticket_token = 0;
     assert(client.request(ordinary, {}, token, scope).status == 200);
     {
       std::lock_guard<std::mutex> lock(mock_mutex);
@@ -336,10 +313,10 @@ int main() {
     worker.join();
     assert(!pikoo::HttpClient::active());
     assert(result.status == (i % 2 ? 0 : 200));
-    assert(attempts == 2 && wires[0].find("ordinary") == std::string::npos);
+    assert(attempts == 2 && wires[0].substr(wires[0].find("\r\n\r\n") + 4) == "ticket");
     assert(wires[1].substr(wires[1].find("\r\n\r\n") + 4) == "ordinary");
   }
-  std::cout << "PASS: 100 overlapping maximum JPEG / reasoning requests with 50 cancellations\n";
+  std::cout << "PASS: 100 overlapping Live ticket / search requests with 50 cancellations\n";
   std::cout << "Inference transport retry, same request, cancellation, "
                "deadline and HTTP error checks passed\n";
 }

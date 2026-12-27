@@ -44,14 +44,12 @@ void test(const S &path) {
     e.file_id=42;
     e.file_seal=seal;
     e.captured_at=1720000000;
-    StoreOp write(StoreOp::Apply);
-    assert(family.stage_photo(e, write) && db.run(write));
-    family.finish_photo(true);
+    // Old full-photo records must still round-trip through the shared store.
+    assert(family.put_episode(e));
     assert(family.photo(seal,42).photo_uid==uid);
     assert(family.photo(S(64,'b'),42).id.empty());
     assert(family.photo(seal,43).id.empty());
-    assert(family.stage_photo(e,write) && db.run(write));
-    family.finish_photo(true);
+    assert(family.put_episode(e));
     assert(family.episodes().size()==1 && family.photo(seal,42).revision==2);
     assert(family.recall("我们上次拍的黄色花叫什么？").find("窗帘")!=S::npos);
     assert(family.maintenance("search 窗帘").find(uid)!=S::npos);
@@ -72,15 +70,20 @@ void test(const S &path) {
     assert(f.attach([&](StoreOp &q) { return db.run(q); }));
     auto recovered = f.photo(seal, 42);
     assert(recovered.photo_uid == uid && f.episodes().size() == 1);
+    auto wrong_file = recovered;
+    ++wrong_file.file_id;
+    assert(!f.put_episode(wrong_file));
+    wrong_file = recovered;
+    wrong_file.file_seal = S(64,'c');
+    assert(!f.put_episode(wrong_file));
+    assert(f.photo(seal,42).revision == recovered.revision);
     auto stale = recovered;
     recovered.file_id = 0;
     recovered.file_seal.clear();
     assert(f.put_episode(recovered));
     assert(f.photo(seal, 42).id.empty() && f.episodes().size() == 1);
     assert(f.erase_episode(recovered.id));
-    StoreOp op(StoreOp::Apply);
-    assert(f.stage_photo(stale, op) && !db.run(op));
-    f.finish_photo(false);
+    assert(!f.put_episode(stale));
     assert(f.episodes().empty());
   }
   puts("PASS: legacy photo join, revision, changed card, "
