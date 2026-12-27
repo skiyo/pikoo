@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """USB installation, bounded upgrades, diagnostics and exact factory recovery.
 
-Run in ESP-IDF 5.5.5's Python environment. Private artifacts stay outside Git.
+Use the packaged Python dependencies or ESP-IDF 5.5.5. Keep backups private.
 """
 import argparse
 import hashlib
@@ -102,7 +102,6 @@ def build_files(build, board=DEFAULT_BOARD):
             raise ValueError('Unexpected Pikoo partition layout')
     if marker['layout']==2:
         validate_layout(table)
-    nvs = table['nvs']
     for start, p in files:
         end = start+((p.stat().st_size+4095)//4096)*4096
         for name in ('nvs','agent_secret','agent_data','agent_memory'):
@@ -178,6 +177,17 @@ def checked_backup(folder):
     if raw.stat().st_size != FLASH_SIZE or hashlib.sha256(raw.read_bytes()).hexdigest() != manifest['full_backup_sha256']:
         raise ValueError('Factory backup checksum or size mismatch')
     return raw
+
+
+def installation_layout(raw_table, backup):
+    """An erased table alone cannot distinguish a new chip from damaged data."""
+    if raw_table == b'\xff' * 4096:
+        with backup.open('rb') as source:
+            erased = b'\xff' * 65536
+            if all(source.read(len(erased)) == erased for _ in range(FLASH_SIZE // len(erased))):
+                return {}
+        raise ValueError('Empty partition table with other data present. Keep the backup and inspect before installation.')
+    return partitions(raw_table)
 
 
 def guard_older_image(port, backup):
@@ -403,7 +413,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='pikoo-usb-') as tmp:
         current = Path(tmp)/'table.bin'
         esptool(a.port, '--after', 'no_reset', 'read_flash', '0x8000', '0x1000', current, '--no-progress')
-        actual = partitions(current.read_bytes())
+        current_table = current.read_bytes()
+        actual = (installation_layout(current_table, backup) if a.action == 'install'
+                  else partitions(current_table))
         if a.action == 'upgrade':
             if actual != table:
                 raise ValueError('Device partition layout differs. Check migrate-layout for an existing Pikoo.')

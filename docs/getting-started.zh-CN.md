@@ -2,6 +2,8 @@
 
 [English](getting-started.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md)
+
 > **本页适用于新装测试设备。** 安装会写入启动器、分区表和应用。已有 Pikoo 的用户请先[识别布局并备份](storage.zh-CN.md)。普通应用升级无法创建记忆分区。不要在家庭数据的唯一副本上试验。
 
 家长可以先做一次离线实验，再决定是否接入语音或识图服务。还没有板子时，用[扬声器和取景器样例](../examples/README.zh-CN.md)体验模拟回执。以下步骤只用于新装测试板。
@@ -28,7 +30,7 @@ BOARD=waveshare-audio-v1.1
 bash tools/build-device.sh --board "$BOARD"
 ```
 
-圆板、双眼板、最小板的输出目录依次为 `firmware/build-audio`、`firmware/build-dualeye`、`firmware/build-core`。两块语音板内置[非商业唤醒模型](../models/hi-pikoo/README.zh-CN.md)。仅 [Core](release.zh-CN.md) 提供 CI 下载包。模型校验失败时，请核对同一检出中的 `SHA256SUMS` 和策略文件。
+圆板、双眼板、最小板的输出目录依次为 `firmware/build-audio`、`firmware/build-dualeye`、`firmware/build-core`。两块语音板的默认源码构建内置[非商业唤醒模型](../models/hi-pikoo/README.zh-CN.md)。[CI](release.zh-CN.md) 为 Core 与圆板无唤醒版本生成安装包。模型校验失败时，请核对同一检出中的 `SHA256SUMS` 和策略文件。
 
 ## 3. 准备私有配置目录
 

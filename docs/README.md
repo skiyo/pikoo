@@ -1,6 +1,8 @@
 # Pikoo documentation
 
-**English** · [简体中文](README.zh-CN.md) · [Pikoo](../README.md) · [3.0.0-dev](../VERSION)
+**English** · [简体中文](README.zh-CN.md) · [Pikoo](../README.md) · [3.0.0-rc.1](../VERSION)
+
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
 
 **For families** · [Pick an activity](agent.md) → [Choose a board](hardware-profiles.md) → [Wire it](hardware.md) → [First setup](getting-started.md) → [Try a local record](usage.md#try-the-local-tools).
 

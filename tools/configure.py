@@ -217,6 +217,17 @@ def prompt_config(ui_language="en"):
             continue
         c[role] = dict(url=url, model=input(tr(f'{label} model: ', f'{label} 模型：')).strip(),
                        api_key=getpass.getpass(tr(f'{label} API key: ', f'{label} 密钥：')))
+    live = c.get('live', {})
+    if (live.get('model') == 'gpt-live-1.2' and live.get('url') in (
+            'wss://api.openai.com/v1/live/sessions', 'wss://api.openai.com/v1/live')):
+        proxy = input(tr('HTTPS CONNECT proxy origin for Live video [blank for voice only]: ',
+                         'Live 视频所用 HTTPS CONNECT 代理地址 [留空仅语音]：')).strip()
+        if proxy:
+            c['network'] = {'proxy_url': proxy}
+            basic = getpass.getpass(tr('Proxy Basic credential (Base64, optional): ',
+                                       '代理 Basic 凭据（Base64，可留空）：')).strip()
+            if basic:
+                c['network']['proxy_basic'] = basic
     validate(c)
     return c
 

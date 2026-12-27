@@ -16,6 +16,8 @@ The source-controlled board JSON selects hardware and build defaults. Private `d
 
 ## Lifecycle
 
+For round-board video, start with the [video configuration](../examples/device.video.example.json) or supply the HTTPS CONNECT proxy when running the setup assistant. A blank proxy at that prompt selects voice only.
+
 Copy the [complete example](../examples/device.example.json) or use `tools/configure.py --init` to create a new private file. Each service update supplies the complete JSON document. Family exports exclude service settings. Wi-Fi credentials, service endpoints and models can all be changed through a USB configuration update.
 
 ```sh

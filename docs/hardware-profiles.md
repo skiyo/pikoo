@@ -4,6 +4,8 @@
 
 Start with the interaction you want. Choose [Audio Board](audio-board.md) for a camera and touch, [DualEye](dualeye.md) for expressive eyes or [ESP32-S3 Core](local-agent.md) for USB. They share [Agent Core](../firmware/core/README.md). The JSON profile selects wiring, chips and startup defaults. [Check the physical hardware](hardware.md) before installing.
 
+This table describes source builds. The [round-board RC ZIP](quick-install.md) uses `--no-wake`. Its omitted detector cannot be enabled with `extension wake on`.
+
 | Board ID | Compiled by default | Default startup | Wiring and evidence |
 |---|---|---|---|
 | `esp32s3-core` | Core and USB; `--wifi` adds Wi-Fi | Core and USB are available; Wi-Fi requires credentials when included | ESP32-S3, 16 MiB flash, 8 MiB octal PSRAM and native USB |

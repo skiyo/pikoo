@@ -4,6 +4,8 @@
 
 按交互选板。需要相机和触控时选[圆板](audio-board.zh-CN.md)，想做双眼表情选[双眼板](dualeye.zh-CN.md)，先试 USB 选 [ESP32-S3 Core 最小板](local-agent.zh-CN.md)。三者共用 [Agent Core](../firmware/core/README.zh-CN.md)。板型 JSON 选择接线、芯片和开机默认值，安装前先[核对实物](hardware.zh-CN.md)。
 
+下表列出从源码构建的默认值。[圆板 RC 预编译包](quick-install.zh-CN.md)使用 `--no-wake`，未编入唤醒插件，执行 `extension wake on` 也无法启用。
+
 | 板型 ID | 默认编入 | 出厂启动默认 | 接线与验证 |
 |---|---|---|---|
 | `esp32s3-core` | 核心、USB；`--wifi` 可加入 Wi-Fi | 核心与 USB 可用；加入 Wi-Fi 后仍需凭证 | ESP32-S3、16 MiB Flash、8 MiB Octal PSRAM 与原生 USB |

@@ -33,6 +33,7 @@ def markdown(path, text, errors):
     """Separate fenced examples from prose and collect GitHub-style heading IDs."""
     ids, links, blocks = set(), [], []
     fence = None
+    start, language, body = 0, "", ""
     for n, line in enumerate(text.splitlines(), 1):
         # Commands in code spans and fences are invisible to the link checker.
         for script in re.findall(r"(?<![\w/])((?:tools|training)/[\w.-]+\.(?:sh|py|mjs|command))\b", line):
@@ -336,10 +337,32 @@ def runtime_limits(docs, suffix, errors):
             errors.append(f"{path} idle policy differs from firmware ({expected} s)")
 
 
+def release_guides(docs, pages, errors):
+    """Keep the two install guides in sync with the downloadable image."""
+    version = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+    url = f"https://github.com/skiyo/pikoo/releases/tag/v{version}"
+    archive = f"pikoo-waveshare-audio-v1.1-{version}.zip"
+    commands = []
+    for suffix in SUFFIXES:
+        for base in ("README", "docs/release", "docs/quick-install"):
+            path = base + suffix
+            if f"]({url})" not in docs.get(path, ""):
+                errors.append(f"{path} release tag differs from VERSION")
+        path = "docs/quick-install" + suffix
+        blocks = pages.get(path, ((), (), ()))[2]
+        commands.append([s for lang, s in blocks if lang == "sh"])
+        if (docs.get(path, "").count(archive) < 2 or
+                f"ZIP={archive}" not in "".join(commands[-1]).splitlines()):
+            errors.append(f"{path} archive name differs from VERSION")
+    if commands[0] != commands[1]:
+        errors.append("docs/quick-install bilingual shell instructions differ")
+
+
 def audit(docs):
     errors = []
     pages = {p: markdown(p, text, errors) for p, text in docs.items()}
     pairs = navigation(pages, errors)
+    release_guides(docs, pages, errors)
     interfaces = {s: interface(s) for s in SCRIPTS}
     for base in sorted(pairs):
         operations = [examples(base + s, pages.get(base + s, ((), (), ()))[2], interfaces, errors)
@@ -354,6 +377,8 @@ def audit(docs):
         rows.append(usb_reference(path, docs.get(path, ""), interfaces, errors))
         # Check localized warning cues before affected actions. Wording still needs human review.
         for page, action, en, zh in (
+            ("quick-install", "tools/device.py configure", "replaces the complete device configuration", "替换全部设备配置"),
+            ("quick-install", "tools/device.py install", "Installation replaces", "首装将替换"),
             ("firmware", "tools/local-agent-usb.py --port PORT forget", "Remove credentials only", "仅在需要删除凭证时"),
             ("firmware", "tools/device.py restore", "overwrites all 16 MiB", "此操作覆盖全部 16 MiB"),
             ("usage", "--command 'agent ask ", "may charge", "产生费用"),

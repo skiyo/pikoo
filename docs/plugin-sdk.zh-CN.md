@@ -23,7 +23,7 @@ flowchart TD
 
 ## 从两个样例开始
 
-从一个具体请求决定要实现什么。“声音大一点”由[音量 Skill](../firmware/plugins/volume/SKILL.md)建议步长，[策略](../firmware/core/include/pikoo_policy.hpp)核对意图，插件调用板卡。“读一下这个词”要等相机在后续时刻完成工作。提交照片还需要单独的本机确认。两个插件共用 [Agent Core](../firmware/core/README.zh-CN.md)。
+从一个具体请求决定要实现什么。“声音大一点”由[音量 Skill](../firmware/plugins/volume/SKILL.md)建议步长，[策略](../firmware/core/include/pikoo_policy.hpp)核对意图，插件调用板卡。“读一下这个词”可以使用 Live 刚收到的视频画面。K1 预设对模型隐藏相机控制，只有实体 K2 短按才能在本地存图。两个插件共用 [Agent Core](../firmware/core/README.zh-CN.md)。
 
 准备好 C++17 和 ESP-IDF 的 cJSON 后，在仓库根目录运行。无需联网、API 密钥或硬件。
 

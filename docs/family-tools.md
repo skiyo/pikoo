@@ -2,7 +2,7 @@
 
 **English** | [简体中文](family-tools.zh-CN.md) · [Documentation](README.md)
 
-**Reference for model functions.** A [USB command](usb.md) and a model function have different callers and permissions. A model can propose capture, never confirm a photo or choose an arbitrary path. A finished text document crosses the [work handoff](agent-execution.md) as structured output. There is no general file tool. Use disposable examples for all mutations.
+**Reference for model functions.** A [USB command](usb.md) and a model function have different callers and permissions. A model cannot trigger K2, save a photo or choose a file path. A finished text document crosses the [work handoff](agent-execution.md) as structured output. There is no general file tool. Use disposable examples for all mutations.
 
 Use this reference to trace a [spoken request](../README.md#what-pikoo-can-do) to a model function and its receipt. [Agent Core](../firmware/core/README.md) contributes 13 functions. [Hardware plugins](../firmware/plugins/README.md) contribute 7. Availability changes by board, state and [latest request](capabilities.md). [USB](firmware.md) has its own syntax. Use disposable data when trying a write or delete operation.
 
@@ -53,7 +53,7 @@ For `memory_save` and `memory_update`, an empty `value` or one over 512 UTF-8 by
 | `camera_control` | Requires a host that exposes this tool. Hidden on the K1 Audio Board. | No model request can authorize video. |
 
 - **Gain.** Send one integer `value` and a `mode` of `gain_db` (−50…0), `delta_db` (−50…50) or `percent` (0…100). Percent maps to `lround(-50 + value / 2.0)`, then the device applies `agent.max_volume_db`.
-- **Display.** `percent` accepts 0…100 and `delta_percent` accepts −100…100. Device brightness clamps to 5–100%. Use `display_power` for temporary sleep. On Audio Board, requesting sleep while the camera is active returns `busy`. Close the camera first. Chat can continue.
+- **Display.** `percent` accepts 0…100 and `delta_percent` accepts −100…100. Device brightness clamps to 5–100%. Use `display_power` for temporary sleep. On Audio Board, requesting sleep while the camera is active returns `busy`. The user can hold K1 to end the entire call.
 - **Session.** `stop_speaking` interrupts, `sleep` ends chat and `mute_microphone` also stops local wake. Restore capture via USB or the DualEye BOOT button.
 - **DualEye.** `happy`, `curious`, `drowsy` and `neutral` default to 3000 ms. `look_left`, `look_right` and `look_front` default to 2000 ms. Optional `duration_ms` is 1–10000. `blink`, `blink_left` and `blink_right` last 350 ms.
 **Camera.** Users hold K1 for Live. Only a physical K2 tap during a video call can save a local frame. No model function can press the shutter. Read [media rules](camera.md).

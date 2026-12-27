@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "wifi": {"ssid": "YOUR_WIFI", "password": "YOUR_WIFI_PASSWORD"},
+  "agent": {"name": "Pikoo", "language": "zh-CN"},
+  "live": {
+    "url": "wss://api.openai.com/v1/live/sessions",
+    "model": "gpt-live-1.2",
+    "voice": "marin",
+    "api_key": "YOUR_LIVE_KEY"
+  },
+  "network": {"proxy_url": "https://proxy.example.com"}
+}

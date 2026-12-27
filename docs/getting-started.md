@@ -2,6 +2,8 @@
 
 **English** | [简体中文](getting-started.zh-CN.md) · [Documentation](README.md)
 
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
+
 > **For new test devices only.** Installation writes a bootloader, partition table and application. Existing Pikoo owners should first [identify the layout and back up](storage.md). A normal application upgrade cannot create the memory partition. Never experiment on your only copy of family data.
 
 An adult can start with an offline experiment, then choose whether to connect a voice or image service. No board yet? Run the [speaker and viewfinder examples](../examples/README.md) with simulated responses. Follow these steps with a new board.
@@ -28,7 +30,7 @@ BOARD=waveshare-audio-v1.1
 bash tools/build-device.sh --board "$BOARD"
 ```
 
-Use `firmware/build-audio`, `firmware/build-dualeye` or `firmware/build-core` for Audio Board, DualEye or Core respectively. Both voice boards embed the [non-commercial detector](../models/hi-pikoo/README.md). Only [Core](release.md) has a downloadable CI package. If model validation fails, check `SHA256SUMS` and the policy from the same checkout.
+Use `firmware/build-audio`, `firmware/build-dualeye` or `firmware/build-core` for Audio Board, DualEye or Core respectively. The default source builds for both voice boards embed the [non-commercial detector](../models/hi-pikoo/README.md). [CI](release.md) packages Core and a separate round build without the detector. If model validation fails, check `SHA256SUMS` and the policy from the same checkout.
 
 ## 3. Prepare a private configuration directory
 

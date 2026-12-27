@@ -14,4 +14,4 @@ List affected board profiles, chip drivers or capabilities, interaction presets,
 - [ ] No credentials, household information, raw audio/conversations or restricted weights included.
 - [ ] New dependencies/references have documented licenses and provenance.
 - [ ] Appropriate checks completed with hardware and model limitations stated accurately.
-- [ ] Voice builds stay private. Only the Core CI job uploads firmware. / 语音固件不公开上传，仅 Core CI 上传固件。
+- [ ] Only Core and verified Audio Board `--no-wake` ZIPs may be uploaded. / 仅允许上传 Core 与已验证的圆板 `--no-wake` 固件包。

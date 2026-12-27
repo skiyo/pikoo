@@ -2,7 +2,7 @@
 
 [English](family-tools.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-**本页记录模型函数。** [USB 命令](usb.zh-CN.md)与模型函数的调用者和权限不同。模型可以提出拍照请求，不能确认照片或指定任意文件路径。成品正文作为结构化结果进入[作品交付流程](agent-execution.zh-CN.md)，没有通用文件操作工具。所有写入示例均使用临时数据。
+**本页记录模型函数。** [USB 命令](usb.zh-CN.md)与模型函数的调用者和权限不同。模型不能触发 K2、保存照片或指定文件路径。成品正文作为结构化结果进入[作品交付流程](agent-execution.zh-CN.md)，没有通用文件操作工具。所有写入示例均使用临时数据。
 
 从[一句话](../README.zh-CN.md#pikoo-能做什么)追到模型函数和执行回执。[Agent Core](../firmware/core/README.zh-CN.md) 提供 13 个函数，[硬件插件](../firmware/plugins/README.zh-CN.md)提供 7 个。板型、当前状态和[最近的请求](capabilities.zh-CN.md)决定本轮可用的工具。[USB](firmware.zh-CN.md) 使用独立的命令格式。验证写入、删除或清空时请使用临时数据。
 
@@ -53,7 +53,7 @@
 | `camera_control` | 仅限开放此工具的宿主。K1 圆板隐藏该工具。 | 模型请求不能授权视频。 |
 
 - **增益。** 提供一个整数 `value` 和 `mode`。模式可选 `gain_db`（−50～0）、`delta_db`（−50～50）、`percent`（0～100）。百分比通过 `lround(-50 + value / 2.0)` 映射，再应用 `agent.max_volume_db`。
-- **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。圆板相机开启时要求熄屏会返回 `busy`。请先关闭相机，通话可继续。
+- **显示。** `percent` 接受 0～100，`delta_percent` 接受 −100～100。设备实际亮度限制在 5%～100%。临时熄屏请用 `display_power`。圆板相机开启时要求熄屏会返回 `busy`。用户可长按 K1 结束整次通话。
 - **会话。** `stop_speaking` 打断播报，`sleep` 结束聊天，`mute_microphone` 还会停止本地唤醒。通过 USB 或双眼板 BOOT 键恢复采音。
 - **双眼板。** `happy`、`curious`、`drowsy`、`neutral` 默认 3000 毫秒。`look_left`、`look_right`、`look_front` 默认 2000 毫秒。可选 `duration_ms` 为 1～10000。`blink`、`blink_left`、`blink_right` 固定 350 毫秒。
 **相机。** 圆板由用户长按 K1 开始通话。只有视频通话中短按实体 K2 才能存下当前画面。模型不能代按快门。参阅[媒体规则](camera.zh-CN.md)。

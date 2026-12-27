@@ -8,6 +8,9 @@ class PublicArtifacts(unittest.TestCase):
   key='sk-proj-'+'sensitive'*8
   issues=module.check_file('src/example.py',('key="'+key+'"').encode())
   self.assertTrue(issues);self.assertNotIn(key,json.dumps(issues))
+  short='sk-'+'a1'*16
+  issues=module.check_file('example.md',short.encode())
+  self.assertTrue(issues);self.assertNotIn(short,json.dumps(issues))
  def test_private_artifacts_are_blocked_but_approved_weights_are_allowed(self):
   for name in ['.env.local','profiles/AGENT.md','device.nvs.bin','factory-full.bin','family.wav','family.pikoo3','family.pikoo4','private/profile.json','training/candidate.weights.h5','models/other.tflite']:
    self.assertTrue(module.check_file(name,b'fixture'),name)

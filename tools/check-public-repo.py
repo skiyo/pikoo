@@ -25,6 +25,7 @@ AUDIO={'.wav','.pcm','.aiff','.mp3','.m4a','.flac'}
 SECRETS=[
     ('private_key',re.compile(rb'(?m)^\s*-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),
     ('openai_key',re.compile(rb'\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{40,}')),
+    ('provider_key',re.compile(rb'\bsk-[A-Fa-f0-9]{32}\b')),
     ('github_token',re.compile(rb'\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})')),
     ('huggingface_token',re.compile(rb'\bhf_[A-Za-z0-9]{30,}')),
 ]
@@ -133,6 +134,6 @@ def main():
     expected = {f'{MODEL}/{name}' for name in MODEL_FILES | {'SHA256SUMS'}}
     if not expected.issubset(files):
         issues.append({'file': MODEL, 'kind': 'untracked_model_files'})
-    print(json.dumps({'tracked_files':len(files),'technical_publication_check':'failed' if issues else 'passed','issues':issues,'firmware_distribution':'model-free Core only','board_acceptance':'separate review required'},ensure_ascii=False))
+    print(json.dumps({'tracked_files':len(files),'technical_publication_check':'failed' if issues else 'passed','issues':issues,'firmware_distribution':'Core and Audio Board without wake','board_acceptance':'separate review required'},ensure_ascii=False))
     return bool(issues)
 if __name__=='__main__':raise SystemExit(main())

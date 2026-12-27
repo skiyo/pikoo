@@ -2,6 +2,8 @@
 
 [English](firmware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md)
+
 [圆板故障追踪与实机验收](stability.zh-CN.md)
 
 ## 先确定要改什么
@@ -46,7 +48,7 @@
 
 使用安装器而不是手工猜测偏移。日常配置不需要整片擦除、配置 Flash 加密或烧写 eFuse。
 
-通过 `pikoo-board.json` 和 `status` 核对板型与插件。[Core CI 包](release.zh-CN.md) 还提供源码提交和校验和。预检只检查本地文件。
+通过 `pikoo-board.json` 和 `status` 核对板型与插件。[Core 与无唤醒圆板 ZIP](release.zh-CN.md) 还提供源码提交和校验和。预检只检查本地文件。
 
 ## 升级和更新配置
 

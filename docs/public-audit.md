@@ -2,6 +2,8 @@
 
 **English** | [简体中文](public-audit.zh-CN.md) · [Documentation](README.md)
 
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
+
 For documentation changes run `python tools/check_docs.py` from the checkout after staging new pages. It reads tracked Markdown, local manifests, the partition map and command definitions offline. It never executes a pasted command. Review warning placement, translations and actual Mermaid rendering separately. Keep screenshots and diagnostic samples free of household data.
 
 Before pushing, inspect all tracked changes, including generated and binary files. Use the [contributor setup](development.md) and run from the repository root.
@@ -12,6 +14,7 @@ git diff --cached --check
 python tools/check-public-repo.py
 (cd models/hi-pikoo && shasum -a 256 -c SHA256SUMS)
 (cd hardware/enclosure && shasum -a 256 -c checksums.sha256)
+(cd hardware/audio-board-enclosure && shasum -a 256 -c checksums.sha256)
 bash tools/check.sh
 ```
 

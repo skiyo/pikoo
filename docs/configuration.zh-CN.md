@@ -16,6 +16,8 @@
 
 ## 配置流程
 
+圆板视频通话建议从[视频示例](../examples/device.video.example.json)开始，也可以运行设置助手，按提示填入 HTTPS CONNECT 代理。代理留空时只使用语音。
+
 私有配置可以从[完整示例](../examples/device.example.json)另存，或用 `tools/configure.py --init` 创建一个新文件。更新服务配置需要完整 JSON，导出家庭数据时会排除服务配置。Wi-Fi、服务端点和模型可以在 USB 配置更新时一起修改。找出对应字段后校验并写入设备。
 
 ```sh

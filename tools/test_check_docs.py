@@ -23,6 +23,15 @@ class ManualChecks(unittest.TestCase):
     def test_missing_translation(self):
         self.reject("docs/usb.zh-CN.md", None, "", "missing translation")
 
+    def test_stale_release_tag(self):
+        self.reject("README.md", "releases/tag/v", "releases/tag/old-v", "release tag differs")
+
+    def test_mismatched_release_archive(self):
+        self.reject("docs/quick-install.md", "ZIP=pikoo-", "ZIP=other-", "archive name differs")
+
+    def test_wrong_install_directory(self):
+        self.reject("docs/quick-install.zh-CN.md", "cd pikoo-", "cd other-", "shell instructions differ")
+
     def test_wrong_chinese_anchor(self):
         self.reject("docs/usb.zh-CN.md", "(README.zh-CN.md)", "(README.zh-CN.md#不存在)", "missing anchor")
 

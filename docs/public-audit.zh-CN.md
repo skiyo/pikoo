@@ -2,6 +2,8 @@
 
 [English](public-audit.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md)
+
 文档改动先把新增页面加入 Git 索引，在仓库根目录运行 `python tools/check_docs.py`。它离线读取受跟踪的 Markdown、本地声明、分区表和命令定义，不会执行文档中的命令。另行核对警告位置、翻译和 Mermaid 实际渲染。截图和示例回执使用虚构数据。
 
 推送前审查所有跟踪变更，特别是生成文件和二进制资源。按[开发环境](development.zh-CN.md)准备依赖，在仓库根目录运行。
@@ -12,6 +14,7 @@ git diff --cached --check
 python tools/check-public-repo.py
 (cd models/hi-pikoo && shasum -a 256 -c SHA256SUMS)
 (cd hardware/enclosure && shasum -a 256 -c checksums.sha256)
+(cd hardware/audio-board-enclosure && shasum -a 256 -c checksums.sha256)
 bash tools/check.sh
 ```
 

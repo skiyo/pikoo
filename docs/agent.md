@@ -32,4 +32,4 @@ Use invented names. Everyone using this device shares the same records. A parent
 
 ## What's available offline?
 
-The voice boards can detect the wake phrase locally. All boards can manage memory directly over USB. Conversation and model reasoning use the services the adult configures, which may charge for use. There is no speaker identification, cross-device memory sync, built-in alarm clock or general smart-home controller. [Choose a board](hardware-profiles.md) · [Meet the plugins](../firmware/plugins/README.md)
+DualEye can listen locally for Hi Pikoo. Audio Board uses K1. All boards can manage memory directly over USB. Conversation and model reasoning use the services the adult configures, which may charge for use. There is no speaker identification, cross-device memory sync, built-in alarm clock or general smart-home controller. [Choose a board](hardware-profiles.md) · [Meet the plugins](../firmware/plugins/README.md)

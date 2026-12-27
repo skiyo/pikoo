@@ -28,7 +28,7 @@ A useful PR explains the trigger, resulting behavior, implementation boundary an
 
 Preserve dependency locks and notices. Model changes require matching policy, hashes, provenance and publication permission; source licensing does not override model/data terms. See [build rules](docs/release.md) and [public checks](docs/public-audit.md).
 
-In the PR, name the affected board JSON, driver or capability, interaction preset, plugin options and test environment. Include the source commit or image hash. Distinguish silent tests, simulated services, Core CI ZIPs, offline hardware and real-provider evidence. [Development](docs/development.md)
+In the PR, name the affected board JSON, driver or capability, interaction preset, plugin options and test environment. Include the source commit or image hash. Distinguish silent tests, simulated services, Core and detector-free Audio Board ZIPs, offline hardware and real-provider evidence. [Development](docs/development.md)
 
 
-For voice boards submit source and test results. Exclude firmware containing weights, personal snapshots and unlicensed audio. Test that invalid family snapshots leave stored data intact.
+For voice boards submit source and test results. Only release automation should package the detector-free Audio Board profile. Exclude firmware containing weights, personal snapshots and unlicensed audio. Test that invalid family snapshots leave stored data intact.

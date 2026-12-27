@@ -4,9 +4,9 @@
 
 ## What ships with each build
 
-[Agent Core](firmware/core/README.md) and [hardware plugins](firmware/plugins/README.md) use the dependencies selected for that board. A Core archive includes its component notices. Both speech builds embed [Hi Pikoo](models/hi-pikoo/LICENSE.md) by default. Refer to its separate non-commercial terms and [attribution](models/hi-pikoo/ATTRIBUTION.md) before reusing weights. [Distribution rules](docs/release.md)
+[Agent Core](firmware/core/README.md) and [hardware plugins](firmware/plugins/README.md) use the dependencies selected for that board. The Core and public Audio Board ZIPs include component notices and omit the wake detector. Both default voice builds from source embed [Hi Pikoo](models/hi-pikoo/LICENSE.md) by default. Refer to its separate non-commercial terms and [attribution](models/hi-pikoo/ATTRIBUTION.md) before reusing weights. [Distribution rules](docs/release.md)
 
-The [board profile](docs/hardware-profiles.md) selects the hardware dependencies. The [model card](models/hi-pikoo/MODEL_CARD.md) identifies the detector embedded in voice builds.
+The [board profile](docs/hardware-profiles.md) selects the hardware dependencies. The [model card](models/hi-pikoo/MODEL_CARD.md) identifies the detector included in wake-enabled builds.
 
 ## Software inventory
 
@@ -23,9 +23,12 @@ Use the [board lockfiles](firmware/boards) and [training requirements](training/
 | [esp_codec_dev](https://github.com/espressif/esp-adf-libs/tree/master/esp_codec_dev) | 1.5.11 | Installed ES8311/ES7210 codec dependency | Apache-2.0 |
 | [esp_lcd_gc9a01](https://components.espressif.com/components/espressif/esp_lcd_gc9a01/versions/2.0.4) | 2.0.4 | Installed dual circular panel driver; Pikoo board integration is original | Apache-2.0 |
 | [esp32-camera](https://github.com/espressif/esp32-camera) | 2.2.0 | OV5640 DVP driver, camera builds only | Apache-2.0 |
-| [GNU Unifont](https://unifoundry.com/pub/unifont/unifont-16.0.04/) | 16.0.04 | Bitmap subset for photo answers on the rear screen | [SIL OFL 1.1](firmware/plugins/display/fonts/LICENSE-OFL.txt), [provenance and credits](firmware/plugins/display/fonts/NOTICE.txt) |
+| [GNU Unifont](https://unifoundry.com/pub/unifont/unifont-16.0.04/) | 16.0.04 | Bitmap subset for the local library and system screens | [SIL OFL 1.1](firmware/plugins/display/fonts/LICENSE-OFL.txt), [provenance and credits](firmware/plugins/display/fonts/NOTICE.txt) |
 | [ESP-NN](https://github.com/espressif/esp-nn) | 1.6.0 | Resolved optimized inference dependency; physical acceptance remains workload-specific | Apache-2.0 |
-| [ESP-DL](https://github.com/espressif/esp-dl) / dl_fft | 3.3.16 / 0.8.0 | Voice inference and FFT dependencies | MIT |
+| [ESP-DL](https://github.com/espressif/esp-dl) / dl_fft | 3.3.16 / 0.8.0 or 3.3.17 / 0.8.1, see board lock | Voice inference and FFT dependencies | MIT |
+| [esp_peer](https://components.espressif.com/components/espressif/esp_peer/versions/1.5.8/license?language=en) | 1.5.8 | WebRTC media | Espressif Modified MIT, for Espressif products only |
+| [esp_h264](https://components.espressif.com/components/espressif/esp_h264/versions/1.5.2/license?language=en) | 1.5.2 | H.264 video encoding | Apache-2.0 component with separate bundled OpenH264 and tinyH264 notices |
+| [esp_libsrtp](https://components.espressif.com/components/espressif/esp_libsrtp/versions/1.0.0/license?language=en) | 1.0.0 | Secure RTP | Cisco redistribution terms in the component and nested library licenses |
 | [ESP-DSP](https://github.com/espressif/esp-dsp) | 1.8.0 | Voice signal processing | Apache-2.0 |
 | [esp_websocket_client](https://components.espressif.com/components/espressif/esp_websocket_client) | 1.8.0 | Device WebSocket transport | Apache-2.0 |
 | [esp_jpeg](https://components.espressif.com/components/espressif/esp_jpeg) / [esp_new_jpeg](https://components.espressif.com/components/espressif/esp_new_jpeg) | 1.3.2 / 1.0.2 | JPEG dependencies selected by the board | Apache-2.0 / ESPRESSIF MIT License |
@@ -48,7 +51,7 @@ External voice, reasoning and search APIs are configured by the operator; their 
 
 ### Wake feature build scope
 
-The [upstream revision](firmware/plugins/wake/features/NOTICE) and licenses travel with the sources. Voice boards build the TensorFlow microfrontend and fixed-point KissFFT through the [ESP-IDF manifest](firmware/plugins/wake/features/CMakeLists.txt). It excludes upstream tests, standalone entry points and memmap tools. Only `kiss_fft.cc` and `tools/kiss_fftr.cc` are built from KissFFT. The retained upstream `tools/Makefile` expects a different layout with `.c` names. Follow the [development guide](docs/development.md) to build Pikoo.
+The [upstream revision](firmware/plugins/wake/features/NOTICE) and licenses travel with the sources. Wake-enabled builds compile the TensorFlow microfrontend and fixed-point KissFFT through the [ESP-IDF manifest](firmware/plugins/wake/features/CMakeLists.txt). The build lists the runtime sources explicitly. The fixed-point wrapper includes `kiss_fft.cc` and `tools/kiss_fftr.cc` exactly once. Standalone utilities, memory-map generation and unused FFT variants are omitted. Follow the [development guide](docs/development.md) to build Pikoo.
 
 ## Current wake weights and data
 
@@ -56,6 +59,6 @@ The [Hi Pikoo detector](models/hi-pikoo/README.md) uses [non-commercial terms](m
 
 Original Pikoo code, graphics and documentation use Apache-2.0. This does not relicense third-party source, data, provider models or the published wake weights. Binary release packages include the actual bundled dependency license texts.
 
-The [maintainer record](models/hi-pikoo/PERMISSION.md) applies to the identified weights only. CI distributes only model-free Core firmware. Training audio, household data and checkpoints are excluded.
+The [maintainer record](models/hi-pikoo/PERMISSION.md) applies to the identified weights only. CI packages Core and a separate K1 video build with no wake detector. Training audio, household data and checkpoints are excluded.
 
-Flash storage component [chunlinboss/esp_sqlite3 0.3.3](https://components.espressif.com/components/chunlinboss/esp_sqlite3/versions/0.3.3) · MIT · SQLite 3.54.1 (public domain) · shox96 (Apache-2.0). `LICENSES.md` is included in the Core archive.
+Flash storage component [chunlinboss/esp_sqlite3 0.3.3](https://components.espressif.com/components/chunlinboss/esp_sqlite3/versions/0.3.3) · MIT · SQLite 3.54.1 (public domain) · shox96 (Apache-2.0). `LICENSES.md` is included in both binary packages.

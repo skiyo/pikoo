@@ -12,7 +12,9 @@ Fold a paper plane together. Ask what makes it turn. The next day, ask which win
 
 **Build it** · [Architecture](docs/architecture.md) → [Offline examples](examples/README.md) → [Plugin SDK](docs/plugin-sdk.md) · [All guides](docs/README.md)
 
-> **Development build · 3.0.0-dev.** These examples describe implemented paths. Physical-board, provider and child speech acceptance is pending. Existing devices need a [layout check](docs/storage.md) before an upgrade.
+> **[3.0.0-rc.1 · Download](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Install on the Audio Board](docs/quick-install.md) · [Build from source](docs/getting-started.md) · [Print the case](hardware/audio-board-enclosure/README.md)
+>
+> A release candidate for testing. The ZIP uses K1 and omits the wake detector. Wi-Fi, service credentials and a media-capable HTTPS proxy are required for video. Board, provider and child speech acceptance is pending. [Back up first](docs/firmware.md).
 
 ## What Pikoo can do
 
@@ -112,6 +114,6 @@ Review [data flow](SECURITY.md) together before calling. Speech, sampled video, 
 
 ## Project status
 
-[Development firmware](VERSION) · [Hardware acceptance](docs/stability.md) · [Build and distribution](docs/release.md) · [Contributing](CONTRIBUTING.md)
+[Candidate version](VERSION) · [Hardware acceptance](docs/stability.md) · [Build and distribution](docs/release.md) · [Contributing](CONTRIBUTING.md)
 
-CI builds three profiles and distributes only the model-free Core package. Original code is [Apache-2.0](LICENSE). The [wake weights](models/hi-pikoo/LICENSE.md) have separate non-commercial terms. [Third-party notices](THIRD_PARTY.md)
+CI builds three default boards and a separate Audio Board video profile. Only Core and the detector-free round build produce ZIPs. Original code is [Apache-2.0](LICENSE). The [wake weights](models/hi-pikoo/LICENSE.md) have separate non-commercial terms. [Third-party notices](THIRD_PARTY.md)

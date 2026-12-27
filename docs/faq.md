@@ -28,7 +28,7 @@ An adult selects the Live, reasoning and search providers. Responses can be inco
 
 ### How do I check a build?
 
-Read [VERSION](../VERSION) for the default `3.0.0-dev` firmware version. USB `status` reports `agent_version: 3` in `PIKOO_EXTENSIONS`. Check the board ID and source commit using the [build guide](release.md).
+Read [VERSION](../VERSION) for the default `3.0.0-rc.1` firmware version. USB `status` reports `agent_version: 3` in `PIKOO_EXTENSIONS`. Check the board ID and source commit using the [build guide](release.md).
 
 ### Does video require a photo?
 
@@ -53,10 +53,10 @@ Pikoo checks the current request, recent city mentions and an explicitly saved d
 ## Product and hardware
 
 ### Is the whole AI model running on ESP32?
-The ESP32-S3 runs the wake detector on voice boards and manages sessions, tools and storage on every board. Your configured providers run the voice and reasoning models.
+The ESP32-S3 manages sessions, tools and storage on every board. Builds that include the wake detector also run it locally when enabled. Your configured providers run the voice and reasoning models.
 
 ### Does Pikoo work without Internet?
-USB can read local memory without service access. Voice, model reasoning and web search require their configured network services. Standby wake runs locally on DualEye and Audio Board.
+USB can read local memory without service access. Voice, model reasoning and web search require their configured network services. DualEye supports offline wake detection. The [round-board ZIP](quick-install.md) uses K1 to call and omits the detector.
 
 ### Do I need a separate Pikoo server?
 No application server is required. Configure the voice and reasoning providers directly. Optional standard transport configuration is described in the configuration reference.
@@ -74,7 +74,7 @@ A profile describes peripheral wiring, shared buses and defaults. Reusing a cont
 ## Setup and services
 
 ### How do I get firmware for my board?
-[Build the selected profile](getting-started.md) with ESP-IDF 5.5.5. CI only offers the model-free Core archive.
+[Install the round-board ZIP](quick-install.md) or [build a profile](getting-started.md) with ESP-IDF 5.5.5. CI also provides a developer archive for Core.
 
 ### Where are the model files? Is Git LFS needed?
 [The detector and policy](../models/hi-pikoo/README.md) are ordinary Git files. There is no public training checkpoint.
@@ -92,7 +92,7 @@ No. Validation is local. The provider must separately accept the model/key, impl
 Providing a Responses search URL enables search. Tavily configurations may additionally enable `read_webpage` through a same-origin extraction URL. Responses search exposes search results and citations, not arbitrary webpage extraction. Redirecting or authenticated pages are not guaranteed to work.
 
 ### How do I change English to Chinese?
-Set `agent.language` to `zh-CN` and run `device.py configure`. The wake phrase stays “Hi, Pikoo”. `configure.py --language zh-CN` changes setup prompts; the configuration's language controls the device.
+Set `agent.language` to `zh-CN` and run `device.py configure`. On builds with the detector, the wake phrase stays “Hi, Pikoo”. `configure.py --language zh-CN` changes setup prompts; the configuration's language controls the device.
 
 ### Must I recompile when a key expires or Wi-Fi changes?
 No. Update the complete private JSON and provision it over USB. Configuration is replaceable ordinary NVS. No eFuse operation is involved in normal setup or key rotation.
@@ -103,7 +103,7 @@ No. Update the complete private JSON and provision it over USB. Configuration is
 The transfer utility deliberately mutes the device before maintenance. Export leaves it muted. Run `device.py diagnose --port PORT --command unmute` when ready; do not reflash just to remove MIC OFF.
 
 ### Does idle audio leave the device?
-Audio Board standby defaults to no capture. Optional wake detection runs locally. Ordinary calls open the mic after the greeting. Standalone analysis waits until the result finishes playing. Existing calls can keep uploading audio. Mute closes voice.
+Audio Board starts in silent standby. Hold K1 for a call. After the connected tone the microphone opens immediately, even if Pikoo has not said hello. Video can send sampled frames. Hold K1 again to end the call. The public ZIP contains no wake detector.
 
 ### Are keys encrypted? Is a family export safe to publish?
 The default configuration uses ordinary NVS without secure boot or Flash encryption. Physical Flash access may expose keys. A family export excludes credentials but includes lists, explicit records and episode notes, so it is still private data.

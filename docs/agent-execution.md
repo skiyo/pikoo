@@ -35,7 +35,7 @@ sequenceDiagram
     A-->>V: Final answer with receipts
 ```
 
-If screen-off returns `busy`, report the volume change and explain why the screen stayed on. Do not roll back or repeat the first action. To turn the screen off, close the camera first.
+If screen-off returns `busy`, report the volume change and explain why the screen stayed on. Do not roll back or repeat the first action. On Audio Board the user can hold K1 to end video and sound together.
 
 Visual questions can use current Live frames. The model cannot authorize an image, start a call or toggle a lens. [Camera flow](parallel-vision.md)
 

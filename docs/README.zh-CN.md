@@ -1,6 +1,8 @@
 # Pikoo 文档
 
-[English](README.md) · **简体中文** · [Pikoo](../README.zh-CN.md) · [3.0.0-dev](../VERSION)
+[English](README.md) · **简体中文** · [Pikoo](../README.zh-CN.md) · [3.0.0-rc.1](../VERSION)
+
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md)
 
 **使用与体验** · [挑一个实验](agent.zh-CN.md) → [选板](hardware-profiles.zh-CN.md) → [检查接线](hardware.zh-CN.md) → [首次搭建](getting-started.zh-CN.md) → [试一次本地记忆](usage.zh-CN.md#尝试本地工具)。
 

@@ -78,7 +78,7 @@ For “How many moons does Mars have? Find a NASA source.”, check the links in
 | “A bit louder” / “much quieter” | +3 / −6 dB, subject to the configured ceiling and hardware range |
 | “Set volume to half” | 50% corresponds to −25 dB before applying the ceiling |
 | “Make the screen brighter” | +10 percentage points within 5–100% |
-| “Turn off the screen” | Chat continues. Close the camera first on Audio Board or the screen stays on (`busy`). |
+| “Turn off the screen” | During an Audio Board video call this returns `busy`. Hold K1 to end the call and return to dark standby. |
 | “Stop talking” / “go to sleep” / “mute microphone” | Interrupt playback / end the session / stop capture including local wake |
 
 The codec range is −50 to 0 dB. Zero is the highest gain. A fresh Audio Board starts at −6 dB and DualEye at −24 dB, limited by `agent.max_volume_db`. Existing saved gains survive upgrades. The scale does not measure acoustic loudness. [Session controls](conversation-lifecycle.md) · [Tool receipts](family-tools.md)

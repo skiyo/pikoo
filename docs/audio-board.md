@@ -36,4 +36,4 @@ A red camera means the sender accepted a frame from this view. A separate red mi
 
 ## Battery standby
 
-Ending the call stops capture, releases the view, closes the transport and returns to dark standby. This is software standby with power still connected. On this board the wake plugin is available for explicit local testing only. Preserved wake settings do not start a call. USB maintenance may prevent automatic light sleep. Measure current on battery power.
+Ending the call stops capture, releases the view, closes the transport and returns to dark standby. This is software standby with power still connected. The [RC ZIP](quick-install.md) omits the wake plugin. When compiled from source with the plugin, this board supports local wake tests only. Preserved wake settings do not start a call. USB maintenance may prevent automatic light sleep. Measure current on battery power.

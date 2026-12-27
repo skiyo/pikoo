@@ -2,6 +2,8 @@
 
 **English** | [简体中文](firmware.zh-CN.md) · [Documentation](README.md)
 
+**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md)
+
 [Audio Board diagnostics and acceptance](stability.md)
 
 ## Choose what needs to change
@@ -46,7 +48,7 @@ Use a fresh build directory after updating the Audio Board video defaults. An ex
 
 Use the checked installer rather than manually guessing offsets. Routine configuration does not require full erase, Flash encryption provisioning or eFuse changes.
 
-Use `pikoo-board.json` and `status` to cross-check board and plugin selection. [Core CI packages](release.md) also include a source commit and checksums. A dry run checks local files only.
+Use `pikoo-board.json` and `status` to cross-check board and plugin selection. [Core and detector-free Audio Board ZIPs](release.md) also include a source commit and checksums. A dry run checks local files only.
 
 ## Upgrade and configuration update
 

@@ -12,7 +12,9 @@
 
 **参与开发** · [系统架构](docs/architecture.zh-CN.md) → [离线示例](examples/README.zh-CN.md) → [插件 SDK](docs/plugin-sdk.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
 
-> **开发版 · 3.0.0-dev。** 以下示例说明代码已实现的交互路径，板上体验、真实服务和儿童语音仍待验收。已有设备升级前先[核对分区布局](docs/storage.zh-CN.md)。
+> **[下载 3.0.0-rc.1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](docs/quick-install.zh-CN.md) · [从源码构建](docs/getting-started.zh-CN.md) · [打印外壳](hardware/audio-board-enclosure/README.zh-CN.md)
+>
+> 候选版供测试使用。圆板 ZIP 用 K1 拨号，不含唤醒模型。视频需要 Wi-Fi、服务凭据和支持媒体连接的 HTTPS 代理。板上体验、真实服务和儿童语音仍待验收。升级前请[先备份](docs/firmware.zh-CN.md)。
 
 ## Pikoo 能做什么
 
@@ -112,6 +114,6 @@ bash tools/test-local-agent.sh --examples
 
 ## 项目状态
 
-[开发版固件](VERSION) · [实机验收](docs/stability.zh-CN.md) · [构建与分发](docs/release.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
+[候选版固件](VERSION) · [实机验收](docs/stability.zh-CN.md) · [构建与分发](docs/release.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
 
-CI 构建三种板型，仅分发不含模型的 Core 包。原创代码采用 [Apache-2.0](LICENSE)，[唤醒权重](models/hi-pikoo/LICENSE.md)另有非商业使用条款。[第三方声明](THIRD_PARTY.zh-CN.md)
+CI 验证三种板型的默认构建，另编译圆板无唤醒视频版。归档仅包含 Core 和无唤醒圆板两种构建。原创代码采用 [Apache-2.0](LICENSE)，[唤醒权重](models/hi-pikoo/LICENSE.md)另有非商业使用条款。[第三方声明](THIRD_PARTY.zh-CN.md)

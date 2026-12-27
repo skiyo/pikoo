@@ -23,7 +23,7 @@ Each plugin ships a `plugin.json`, a `SKILL.md` and, when needed, a `plugin.hpp`
 
 ## Run two examples
 
-Use a concrete request to decide what to implement. For “a bit louder”, the [Skill](../firmware/plugins/volume/SKILL.md) suggests the step, [policy](../firmware/core/include/pikoo_policy.hpp) checks intent and the volume plugin calls the board. For “read this word”, camera work finishes on a later tick. Photo submission requires a separate local confirmation. Both plugins share [Agent Core](../firmware/core/README.md).
+Use a concrete request to decide what to implement. For “a bit louder”, the [Skill](../firmware/plugins/volume/SKILL.md) suggests the step, [policy](../firmware/core/include/pikoo_policy.hpp) checks intent and the volume plugin calls the board. For “read this word”, Live can use a newly shared video frame. The K1 preset hides camera control from the model. Only a physical K2 tap can save a JPEG locally. Both plugins share [Agent Core](../firmware/core/README.md).
 
 With C++17 and ESP-IDF's cJSON available, run this from the repository root. The examples work offline without credentials or a board.
 
