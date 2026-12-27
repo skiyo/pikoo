@@ -311,16 +311,21 @@ bool prepare_playback(uint32_t expected) {
   if (!amp_on) {
     // Enable the amplifier while I2S is still silent. Do not spend its
     // settling interval on the first phoneme of the response.
+#if PIKOO_LIVE_VIDEO
+    const auto retry_until = esp_timer_get_time() + 40000;
+#endif
     auto result = amplifier(true);
 #if PIKOO_LIVE_VIDEO
-    // A camera starting at the same time can briefly occupy the expander
-    // bus. Only the enable level is idempotent. Never replay an I2S write.
-    if (result == ESP_ERR_TIMEOUT && expected == generation()) {
-      vTaskDelay(pdMS_TO_TICKS(2));
-      if (expected == generation()) {
-        ++amp_retries;
-        result = amplifier(true);
-      }
+    // Camera SCCB startup can occupy consecutive expander turns. Begin
+    // at most two retries within 40 ms, only while still silent. Never
+    // retry PCM writes, gain changes, or a cancelled playback epoch.
+    for (unsigned pause_ms : {2u, 5u}) {
+      if (result != ESP_ERR_TIMEOUT || expected != generation() ||
+          esp_timer_get_time() >= retry_until) break;
+      vTaskDelay(pdMS_TO_TICKS(pause_ms));
+      if (expected != generation() || esp_timer_get_time() >= retry_until) break;
+      ++amp_retries;
+      result = amplifier(true);
     }
     if (expected != generation() || result != ESP_OK) {
       amplifier(false);

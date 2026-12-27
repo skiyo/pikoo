@@ -57,7 +57,7 @@ PIKOO_SESSION {"boot":17,"session":3,"ms":94000,"event":"rtc_first_frame","value
 | 真实声音在发送吗 | `microphone_mode`、`uploading`、`uploaded_samples`、`rtc_mic`、`rtc_silence` | 区分采集包与合成静音包。`rtc_tx`、`rtc_mic` 和 `rtc_silence` 按 40 毫秒批次计数，每批含两个 20 毫秒 RTP 包。 |
 | 句首从哪一步丢失 | `audio stats` 中的 `rx_overruns`、`mic_starvations` | 对比前后增量。前者是 I²S 接收队列溢出，后者是发送启动后没有待发采音块的次数。开场保护期间主动等待不算缺音。 |
 | 对端收到了多少音频 | `network stats` 中的 `rtc_audio_reports`、`rtc_audio_loss`、`rtc_audio_peak_loss`、`rtc_audio_peak_behind`、`rtc_audio_peak_jitter_ms` | 依次是本次 WebRTC 通话收到的音频报告数、对端累计丢包的最新值和峰值、发送与反馈序号的最大差距（包）、峰值抖动（毫秒）。没有报告时无法判断送达情况。 |
-| 开启功放是否重试 | `audio stats` 中的 `amplifier_retries` | 视频版在功放开启超时时，只在仍输出静音的阶段重试一次。结合 `i2s_errors` 和 `i2c_wait_timeouts` 判断是否恢复。 |
+| 开启功放是否重试 | `audio stats` 中的 `amplifier_retries` | 视频版在开启功放时若遇总线超时，仅在仍输出静音、播放未取消时重试。首次尝试后的 40 毫秒内最多发起两次重试。结合 `i2s_errors` 和 `i2c_wait_timeouts` 判断是否恢复。 |
 | 设备发出了什么 | `rtc_video_packets`、`rtc_video_markers`、`rtc_video_multi`、`rtc_video_fragmented`、`rtc_video_fu_parts`、`rtc_video_largest`、`rtc_video_over`、`rtc_video_gaps`、`rtc_video_repeated` | RTP 包数、帧末标记数、多包帧数、使用 FU-A 分片的帧数、分片包数、最大包字节数、超过 1,300 字节的包数、发送序号缺口和重复或倒序包数。一帧多包也可能只是多个独立 NAL 单元。 |
 | Live 反馈如何 | `rtc_video_reports`、`rtc_video_loss`、`rtc_video_peak_loss`、`rtc_video_covered` | 接收报告数、最新累计丢包、累计丢包峰值、报告范围内的帧末标记数。无报告时送达情况未知。 |
 | 本机为何舍弃采样帧 | `rtc_video_expired`、`rtc_video_cancelled` | 画面过期、授权撤销或镜头代次变化导致的取消。均是开机以来的本机累计计数。 |
