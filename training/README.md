@@ -4,6 +4,8 @@
 
 Start with the [model card](../models/hi-pikoo/MODEL_CARD.md). Record splits, detector revision, threshold, false triggers per hour and missed positives. The current Audio Board uses K1 to call. Detector tests are local only. Check the [event source](../docs/stability.md) before attributing a call to the detector.
 
+Label the board and build before comparing wake rates. The [public Audio Board ZIP](../docs/quick-install.md) omits the detector. K1 video sampling and silent USB card tests produce no microphone examples and cannot measure false wake rates.
+
 ## Choose the experiment
 
 | Question | What to use | Evidence to keep |

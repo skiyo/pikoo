@@ -47,3 +47,33 @@ Control messages, PCMU speech and H.264 video share a peer. The connected cue ga
 - If a mute or hang-up cancels the second packet, the sender discards the first one still waiting for the proxy. Its sequence number and timestamp stay consumed. A receiver report can show a gap at shutdown. Check the timing against the user's speech before attributing a missing syllable to it.
 - The encoder averages 2 × 2 pixels on its private copy when reducing it to 128 × 96. This reduces the cost of encoding and sending fine texture. The LCD keeps its original image. A submission taking over 40 ms or a frame aged 750 ms or more increases the remote sample interval to 1.5 s until two consecutive on-time submissions. After three consecutive expirations the sharing indicator turns off and sampling slows to once every two seconds. Local preview and audio continue. The next fresh submission under the same permission restores the indicator. This consumes no call retry.
 - [Diagnostics](stability.md) separate local rendering, submission to the peer and model comprehension. Network delivery and service response still require physical tests.
+
+<a id="frame-selection"></a>
+
+## How a frame earns a send
+
+Imagine holding up a folded paper plane. The LCD still shows the whole turn as you tilt it. K2 can save the displayed picture at any time during video. Neither action waits for the next remote sample.
+
+1. At ordinary load the encoder inspects at most one picture a second. It compares **the reduced picture**, never the LCD or an album JPEG. [SceneSampler](../firmware/core/include/pikoo_scene_sampler.hpp) splits 128 × 96 into 768 tiles of 4 × 4 pixels. Each tile records mean color and an edge measurement. The two maps use 6,144 bytes in the encoder's PSRAM allocation.
+2. Send the first two eligible pictures of each fresh grant. After that, significant local detail, wider motion or a broad color shift merits another picture. The reference advances only after the peer accepts a send under the same grant. A failed or expired attempt cannot hide the next change.
+3. For a still scene, skip at most two eligible samples in a row. Request a refresh at the next opportunity once the reference is 2.9 s old. New PLI, NACK or increased peak packet loss requests a refresh sooner. After a slow submission or expiry, the sender bypasses the filter during recovery. The 2–3 Hz diagnostic tiers bypass it as well. A background request can space opportunities two seconds apart, giving a four-second refresh interval for a still image. Audio can still delay or veto any send. There is no delivery deadline on a slow link.
+4. On hang-up, revoke permission first. A reused ticket number cannot accept a frame from an earlier generation. The sampler owns no durable data. The next active lens starts with two fresh samples.
+
+```mermaid
+flowchart LR
+  V[Visible preview] --> C{Eligible sample?}
+  V -->|K2 with permission| SD[Local JPEG]
+  C -->|Yes| T[Compare reduced tiles]
+  T -->|Stable| W[Wait for change or refresh]
+  T -->|New view or refresh| H[Encode one keyframe]
+  H --> G{Still fresh and allowed?}
+  G -->|Yes| P[Submit to peer]
+  P -->|Accepted| R[Advance reference]
+  G -->|No| D[Discard]
+```
+
+### What came from the OpenAI example
+
+We reviewed the [experimental OpenAI ESP32 library](https://github.com/openai/openai-live-esp32/tree/4d7aacd963479d09f14b685946e8e4d0c42b8fa2), especially its [camera and usage guidance](https://github.com/openai/openai-live-esp32/blob/4d7aacd963479d09f14b685946e8e4d0c42b8fa2/docs/core.md). Its ideas about bounded audio buffers, duplicate frames, refreshes and cumulative receipts inform this implementation. Pikoo keeps its own esp_peer transport, proxy route, PCMU, audio settings and one-time connection request. Standby does not obtain a ticket. No new SDK, service or account is required.
+
+See [the counters](usb.md#live-receipts) and [the comparison procedure](stability.md#sample-check).

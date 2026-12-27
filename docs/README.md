@@ -1,8 +1,8 @@
 # Pikoo documentation
 
-**English** · [简体中文](README.zh-CN.md) · [Pikoo](../README.md) · [3.0.0-rc.1](../VERSION)
+**English** · [简体中文](README.zh-CN.md) · [Pikoo](../README.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
+[Downloads](#downloads) · [What a call shares](parallel-vision.md) · [Privacy controls](../SECURITY.md)
 
 **For families** · [Pick an activity](agent.md) → [Choose a board](hardware-profiles.md) → [Wire it](hardware.md) → [First setup](getting-started.md) → [Try a local record](usage.md#try-the-local-tools).
 
@@ -43,3 +43,9 @@
 - [Source license](../LICENSE) · [Model terms](../models/hi-pikoo/LICENSE.md) · [Third-party notices](../THIRD_PARTY.md)
 
 Run commands at the repository root. Replace `PORT` with the board's USB port. Keep private files outside Git. Language links switch the documentation only.
+
+<a id="downloads"></a>
+
+## Downloads and versions
+
+**[3.0 RC 2](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md) · [What changed](release.md#media-changes)

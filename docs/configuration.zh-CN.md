@@ -207,7 +207,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 | 搜索 | `tavily` | 支持结果检索及可选的同源网页提取 |
 | 搜索 | `deepseek` | [DeepSeek 文本搜索](https://api-docs.deepseek.com/zh-cn/guides/search/)，保留标题、HTTPS 来源与摘要 |
 
-固件使用配置的**完整 endpoint**，不自动添加 `/v1`，不根据域名猜协议，也不跟随 API 重定向。文字聊天服务不能自动替代 Live。模型与音色权限应向对应服务商确认，因此公开示例不固定具体商业模型名称。
+普通 WebSocket、推理和搜索使用配置的完整地址。圆板视频有专用路径。配置 `openai_live`、`gpt-live-1.2`、媒体代理和 `wss://api.openai.com/v1/live` 或 `wss://api.openai.com/v1/live/sessions` 时，视频通话向 `https://api.openai.com/v1/live/connections` 提交一次建连请求，再通过已批准的代理传输 WebRTC。保持现有服务密钥和音色即可。待机不申请连接。详见[媒体流程](parallel-vision.zh-CN.md)和[开销记录](usb.zh-CN.md#live-receipts)。
 
 [OpenAI Live WebSocket](https://developers.openai.com/api/reference/resources/live/primary-websocket) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [OpenAI Web Search](https://developers.openai.com/api/docs/guides/tools-web-search?api-mode=responses)
 

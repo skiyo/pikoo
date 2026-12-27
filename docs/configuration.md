@@ -207,7 +207,7 @@ In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `dis
 | Search | `tavily` | Search results and optional extraction on the same origin |
 | Search | `deepseek` | [DeepSeek text search](https://api-docs.deepseek.com/guides/search/), using titles, HTTPS links and summaries |
 
-The firmware uses the **full endpoint exactly as configured**. It does not append `/v1`, infer a protocol from a hostname or follow API redirects. A text-chat provider is not automatically a Live provider. Confirm model/voice availability and capabilities with the selected deployment; model names are intentionally not hardcoded into the example.
+Ordinary WebSocket, reasoning and search requests use the configured endpoint. Audio Board video has a dedicated route. With `openai_live`, `gpt-live-1.2`, a media proxy and either `wss://api.openai.com/v1/live` or `wss://api.openai.com/v1/live/sessions`, a video call submits one connection request to `https://api.openai.com/v1/live/connections`. WebRTC media then travels through the approved proxy. Keep the existing credentials and voice. Standby requests no ticket. See [media flow](parallel-vision.md) and [usage receipts](usb.md#live-receipts).
 
 [OpenAI Live WebSocket](https://developers.openai.com/api/reference/resources/live/primary-websocket) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [OpenAI Web Search](https://developers.openai.com/api/docs/guides/tools-web-search?api-mode=responses)
 

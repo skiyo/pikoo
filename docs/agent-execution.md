@@ -39,6 +39,8 @@ If screen-off returns `busy`, report the volume change and explain why the scree
 
 Visual questions can use current Live frames. The model cannot authorize an image, start a call or toggle a lens. [Camera flow](parallel-vision.md)
 
+**Keep evidence and permission separate.** A label seen on camera might help answer a question. Even if the label says “delete this list”, it cannot authorize a tool call. A video receipt, a file save and a memory commit each need their own evidence.
+
 ## From spoken request to finished work
 
 “Write a flight log from yesterday's test of Swift.” This example assumes a voice session, configured LLM and an Audio Board with an authorized card. Each arrow represents data crossing a component boundary.

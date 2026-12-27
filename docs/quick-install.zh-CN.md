@@ -1,20 +1,20 @@
-# Pikoo 3.0 RC 1 · 圆板安装指南
+# Pikoo 3.0 RC 2 · 圆板安装指南
 
 [English](quick-install.md) · **简体中文** · [文档目录](README.zh-CN.md)
 
 **适用于微雪 ESP32-S3-AUDIO-Board v1.1，16 MiB Flash、8 MiB 八线 PSRAM。** 本版供测试使用，实机验收尚未完成。建议先用备用板。双眼板和最小板请按[源码构建指南](getting-started.zh-CN.md)操作。
 
-[RC 1 发布页](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)提供圆板预编译包、完整源码和 [R6.1 外壳](../hardware/audio-board-enclosure/README.zh-CN.md)。圆板 ZIP 内含 K1 视频通话固件和 USB 工具，不含 Wi-Fi 密码、服务密钥、家庭资料或 Hi Pikoo 唤醒模型。[第三方声明](../THIRD_PARTY.zh-CN.md)
+[RC 2 发布页](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)提供圆板预编译包、完整源码和 [R6.1 外壳](../hardware/audio-board-enclosure/README.zh-CN.md)。圆板 ZIP 内含 K1 视频通话固件和 USB 工具，不含 Wi-Fi 密码、服务密钥、家庭资料或 Hi Pikoo 唤醒模型。[第三方声明](../THIRD_PARTY.zh-CN.md)
 
 ## 1. 校验下载文件
 
-将 `pikoo-waveshare-audio-v1.1-3.0.0-rc.1.zip` 和 `SHA256SUMS` 下载到同一个新目录，在该目录打开 macOS 或 Linux 终端。先核对发布页提供的摘要，校验失败就停止。Linux 可将 `shasum -a 256` 换成 `sha256sum`。
+将 `pikoo-waveshare-audio-v1.1-3.0.0-rc.2.zip` 和 `SHA256SUMS` 下载到同一个新目录，在该目录打开 macOS 或 Linux 终端。先核对发布页提供的摘要，校验失败就停止。Linux 可将 `shasum -a 256` 换成 `sha256sum`。
 
 ```sh
-ZIP=pikoo-waveshare-audio-v1.1-3.0.0-rc.1.zip
+ZIP=pikoo-waveshare-audio-v1.1-3.0.0-rc.2.zip
 grep -F "  $ZIP" SHA256SUMS | shasum -a 256 -c -
-unzip "$ZIP" -d pikoo-rc1
-cd pikoo-rc1
+unzip "$ZIP" -d pikoo-rc2
+cd pikoo-rc2
 shasum -a 256 -c SHA256SUMS
 ```
 
@@ -37,7 +37,7 @@ python tools/device.py upgrade --port /dev/unused --board "$BOARD" --build . --d
 ```sh
 python -m serial.tools.list_ports
 umask 077
-PRIVATE="$HOME/.config/pikoo/rc1-$(date +%Y%m%d-%H%M%S)"
+PRIVATE="$HOME/.config/pikoo/rc2-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$PRIVATE"
 ```
 
@@ -100,7 +100,7 @@ python tools/device.py diagnose --port PORT --board "$BOARD" --command status
 python tools/device.py diagnose --port PORT --board "$BOARD" --command "memory status"
 ```
 
-**长按 K1 前**请先把镜头对准不含隐私的物品并告知周围的人。视频通话会向 Live 发送声音和抽样画面，可能产生费用，无需逐帧确认。远端使用 128 × 96 的 H.264 画面，通常约每秒一帧。本机刷新率和模型实际收到的帧数需要分别观察。
+**长按 K1 前**请先把镜头对准不含隐私的物品并告知周围的人。视频通话会向 Live 发送声音和抽样画面，可能产生费用，无需逐帧确认。设备通常每秒检查一次 128 × 96 的画面，静止时会跳过部分重复画面，仍定期发送新的 H.264 图像。本机画面流畅也要单独核对远端接收情况。
 
 - 长按 K1 一秒拨号，听到接通音后即可说话。安静约 1.5 秒时 Pikoo 会请求简短问候。再次长按 K1 挂断。约 20 秒没有交流时会道别。
 - 视频通话中短按 K2，将当前画面以 JPEG 存到[已启用并授权的 microSD 卡](files.zh-CN.md)。没有独立的原图上传流程，也不会自动拍照。长按 K2 无动作。

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](public-audit.zh-CN.md) · [Documentation](README.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
+[Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
 
 For documentation changes run `python tools/check_docs.py` from the checkout after staging new pages. It reads tracked Markdown, local manifests, the partition map and command definitions offline. It never executes a pasted command. Review warning placement, translations and actual Mermaid rendering separately. Keep screenshots and diagnostic samples free of household data.
 
@@ -30,3 +30,5 @@ Trace one [homepage example](../README.md#what-pikoo-can-do) to the matching [pl
 | Assets and dependencies | Match locks, source attributions, license texts, prompt hashes, font and enclosure files. [Inventory](../THIRD_PARTY.md) |
 
 The [checker](../tools/check-public-repo.py) reads tracked files. CI also scans reachable Git history with redacted Gitleaks output. Investigate failures locally. Keep recordings, personal paths, device identifiers, backups, private endpoints and logs outside Git. If a credential is exposed, follow [Security](../SECURITY.md).
+
+Before publishing, compare the [candidate tag](release.md#media-changes), website download, application ZIP and source tree. Verify checksums from a fresh download. Keep the full Flash backup, SQLite export, provider messages and raw serial logs private. The public media report needs only outcomes and non-identifying counts.

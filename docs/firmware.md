@@ -2,9 +2,11 @@
 
 **English** | [简体中文](firmware.zh-CN.md) · [Documentation](README.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md)
+[Precompiled Audio Board installation](quick-install.md)
 
 [Audio Board diagnostics and acceptance](stability.md)
+
+For the current Audio Board release, an existing layout 2 installation can use an application-only upgrade. Use a fresh backup and the package's own tools. Check the image digest, firmware version and an idle [local loopback](stability.md#sample-check) after reboot. If any check fails, keep the backup and do not provision over an unknown configuration.
 
 ## Choose what needs to change
 

@@ -13,6 +13,8 @@ Start with a short spoken question on a configured voice board, or use USB below
 
 An adult can check [service settings](configuration.md) first. Voice needs Wi-Fi and Live. Tasks that call tools need the configured reasoning service.
 
+**Show one detail at a time.** Hold a drawing still for a moment, ask about one corner, then turn the page. If Pikoo describes the previous page, keep the new one in view and ask again. There is no need to take a photo.
+
 ## Choose your board
 
 Choose [Audio Board](audio-board.md) for K1, K2, K3 and the touch display or [DualEye](dualeye.md) for BOOT and eye expressions. All boards support the USB exercise below. Start with [installation](getting-started.md) if `status` does not show Agent 3.

@@ -28,7 +28,7 @@ An adult selects the Live, reasoning and search providers. Responses can be inco
 
 ### How do I check a build?
 
-Read [VERSION](../VERSION) for the default `3.0.0-rc.1` firmware version. USB `status` reports `agent_version: 3` in `PIKOO_EXTENSIONS`. Check the board ID and source commit using the [build guide](release.md).
+Read [VERSION](../VERSION) for the default `3.0.0-rc.2` firmware version. USB `status` reports `agent_version: 3` in `PIKOO_EXTENSIONS`. Check the board ID and source commit using the [build guide](release.md).
 
 ### Does video require a photo?
 
@@ -49,6 +49,14 @@ Each action gets its own readiness and permission checks. A failed second call l
 ### Why does weather ask for a city?
 
 Pikoo checks the current request, recent city mentions and an explicitly saved default. It does not infer your location. A forecast also requires synchronized time, Search and a usable source. [Configuration](configuration.md)
+
+### Why does the view sometimes seem a few seconds old?
+
+The encoder inspects a small picture roughly once a second at normal load. In a static scene it skips up to two similar samples before refreshing. Hold a new object steady. If the answer still lags, compare [the local decision and the receiver report](troubleshooting.md#picture-age).
+
+### Can I see how long a call lasted?
+
+On the video build, read [network stats](usb.md#live-receipts) after close. A final duration is available when both `rtc_usage_valid` and `rtc_usage_final` are 1. Shorter video traffic does not establish shorter billed time.
 
 ## Product and hardware
 

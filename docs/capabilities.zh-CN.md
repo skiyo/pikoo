@@ -14,6 +14,8 @@
 
 通过[原始串口](firmware.zh-CN.md)读取 `PIKOO_DEVICE`。静音待机的查询反映当时的状态。进入语音会话后，麦克风和网络状态可能不同。
 
+视频授权和传输结果要分别核对。红色相机表示本次取景已向本地发送端提交过画面。授权仍有效时，也可能跳过重复画面。再看[接收报告](usb.zh-CN.md#live-receipts)，并用刚换上的细节检验理解效果。
+
 ## 模型能看到什么
 
 例如，[相机声明](../firmware/plugins/camera/plugin.json)为适用的适配器列出 `open`、`close` 和 `status`。[Skill](../firmware/plugins/camera/SKILL.md) 说明相机边界。目录条目本身不授予本次会话权限。

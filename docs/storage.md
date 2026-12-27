@@ -4,6 +4,8 @@
 
 **Hardware acceptance pending.** RAM holds recent speech fragments, Flash keeps compact memory, optional SD holds existing photographs and documents. Video frames are transient.
 
+**What stays out of the database.** The latest comparison tiles and PCMU queue exist only in RAM. Usage snapshots are volatile too. Repeated live views consume no photo storage. Only an authorized K2 save adds a JPEG to the card. See [how a photo can link to an activity](files.md).
+
 ## One record per shared activity
 
 A stable ID ties together a short goal in natural language, title, verified highlights, progress, state, search terms and revision. There is no task taxonomy. A child can invent a new activity without adding a tool or changing code.

@@ -62,3 +62,7 @@ Original Pikoo code, graphics and documentation use Apache-2.0. This does not re
 The [maintainer record](models/hi-pikoo/PERMISSION.md) applies to the identified weights only. CI packages Core and a separate K1 video build with no wake detector. Training audio, household data and checkpoints are excluded.
 
 Flash storage component [chunlinboss/esp_sqlite3 0.3.3](https://components.espressif.com/components/chunlinboss/esp_sqlite3/versions/0.3.3) · MIT · SQLite 3.54.1 (public domain) · shox96 (Apache-2.0). `LICENSES.md` is included in both binary packages.
+
+## Engineering reference
+
+The design review used OpenAI's [experimental ESP32 Live example at 4d7aacd](https://github.com/openai/openai-live-esp32/tree/4d7aacd963479d09f14b685946e8e4d0c42b8fa2) as a reference for video sampling, audio buffers and usage receipts. Pikoo implements the [media policy](docs/parallel-vision.md#frame-selection) in this tree. The SDK and its examples are not bundled or linked into the firmware.

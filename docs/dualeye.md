@@ -33,6 +33,8 @@ Natural-language recognition is probabilistic. Use BOOT or USB `stop`/`end` when
 
 **Try a gesture.** Say “blink left” or “look right” after the greeting. Directions follow the person facing the screen. A blink lasts 350 ms. Expressions and gaze can be timed for up to 10 seconds. The rendered eyes have no camera. If the response looks wrong, compare with the offline preview below.
 
+The eyes are output displays. A change in gaze carries no camera data. For a silent check use the reference images below. The Audio Board's [video diagnostics](usb.md#live-receipts) do not apply to this board.
+
 ## Run the preview
 
 ```sh

@@ -71,6 +71,8 @@ A picture never forces a checkpoint, an image analysis or another summary reques
 
 [Live video](camera.md) does not automatically save a picture or make an episode for each frame. Spoken discussion still follows the ordinary memory rules. Ask explicitly to remember a conclusion. An unavailable detail should remain unknown.
 
+For “Do you remember the red plane?”, distinguish three sources. Live can see a recent sampled view during a call. A saved JPEG is available in the offline album. A short activity note can survive a reboot even if the card is absent. Repeating a view, refreshing a frame or reading a duration receipt never creates a new note. [File and note controls](files.md)
+
 ## Write and retrieve a record
 
 ```mermaid

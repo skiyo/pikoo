@@ -101,6 +101,24 @@ On the Audio Board, compare `perf status` before and after opening the viewfinde
 - In `camera stats`, `last_width` identifies the most recent accepted frame (224 or 320). `open_errors`, `native_retries`, `fallback_opens` and `resets` count setup failures, same-preset retries, successful recovery opens and restarts after bad frames or timeouts. Check `last_open_error` and `fallback_reason` even after the live error clears.
 - Compare deltas on the same boot. `rejected` groups the frames counted by `drops` by the first check that failed. `frame_timeout` means the driver supplied no frame, `jpeg_invalid` covers invalid input and unexpected source dimensions, and `jpeg_short_input` means the decoder ran out of input. The other counters separate pixel allocation, decoder setup, header parsing, layout, decoding and output size. For visible FPS divide the change in `display_frames` by elapsed seconds during steady preview. The panel can skip older decoded images when newer ones arrive. The last preview setup reports `preview_ring_bytes` as 8192 for internal staging or 0 for direct DMA or no preview yet. `dma_waits` counts preview setups that had to wait for memory. `direct_opens` and `direct_drops` count completed direct-DMA preview opens and their rejected frames.
 
+<a id="live-receipts"></a>
+
+## Read Live timing and usage
+
+On an Audio Board video build, run `network stats` during the call and again after shutdown. The command itself does not contact a service. The following fields are local numbers, not transcripts. Times are in milliseconds except for the sample cost.
+
+| Stage | Fields | Interpretation |
+| --- | --- | --- |
+| Connection | `rtc_ticket_ms`, `rtc_ready_ms` | Cumulative time from the start of the transport request to the HTTP response and to a usable media and control channel. Includes any Wi-Fi or clock wait inside this request. |
+| Handshake | `rtc_handshake_ms` | Time from applying the SDP answer to media and control readiness. In a USB trace, `ice_ms` now measures this and `media_ms` includes the exchange through teardown. |
+| Audio arrival | `rtc_first_audio_ms`, `rtc_first_voice_ms` | From the same request to the first valid audio packet and the first above-threshold signal. Audio can precede the control channel. These are receive times. A zero milestone is unobserved. |
+| Shutdown | `rtc_close_ack`, `rtc_close_ms` | Receipt of `session.closed` and time waiting after a local close. An acknowledgment can arrive without a valid duration. |
+| Cumulative usage | `rtc_usage_valid`, `rtc_usage_ms`, `rtc_usage_final` | When valid, the latest cumulative `usage.seconds` converted to milliseconds. A valid closing value supersedes updates. A missing number stays absent. Never sum snapshots or infer an invoice from these fields. |
+| Frame selection | `rtc_video_unchanged`, `rtc_video_refresh` | Deliberate skips and successful refresh submissions on similar scenes. Both are cumulative since boot. A skip is neither packet loss nor confirmation of delivery. |
+| Codec work | `rtc_video_sample_us`, `rtc_video_encoded`, `rtc_video_encode_ms` | Last tile comparison in microseconds, encoder calls and accumulated codec time in rounded milliseconds since boot. |
+
+Timing, usage and receiver reports reset on a new media request. Check the same call and boot before computing deltas. If a USB read fails, reopen the port and read `status` first. Check uptime and boot ID before interpreting a discontinuity. Do not automatically resend a paid test.
+
 ## Memory and files
 
 **Back up before changing records.** USB deletion targets the supplied ID immediately. USB maintenance has direct local privileges. Voice confirmation rules do not protect an unlocked serial port. A card is readable by whoever holds it.

@@ -43,6 +43,20 @@ Before power cycling, compare `boot_id` and uptime in `status`. Capture `session
 
 Read one session at a time. `search_submit` gives the allowed milliseconds, `search_http` the HTTP outcome and `search_cancel` a cancelled lookup. A zero outcome can also mean the request never acquired resources. Compare the search attempt counter. A later `ticket_http` belongs to setup of that call. For a dropped call, check `rtc_fault_code` and the closing event. `rtc_peer_eof` means the media stream closed, `rtc_write_timeout` means the write stalled, and `rtc_channel_down` means the data channel disconnected. These observations alone cannot locate the fault beyond the device. The trace saves report counts and peak loss when the sender detects a failure during chat. Zero reports give no evidence of delivery.
 
+<a id="picture-age"></a>
+
+### The viewfinder moves but the answer describes an old picture
+
+Use a simple object with a different shape and color. Compare two [network snapshots](usb.md#live-receipts) within the same call.
+
+| What changes | Next check |
+| --- | --- |
+| Only `rtc_video_unchanged` grows | A similar view was skipped. Hold the new subject steady and look for a refresh or a new marker. |
+| Expiry, cancellation or a voice-only state | Check the screen, microphone queue and permission. A fast LCD alone cannot establish sharing. |
+| Markers grow but coverage stops or loss rises | Check the media proxy, network and receiver feedback. Never count skipped views as lost packets. |
+| Coverage grows, answer stays wrong | Test with a new non-sensitive object. Coverage proves neither decoding nor recognition. |
+| USB read interrupted | Reopen the port. Compare boot ID, uptime and close receipt before deciding whether the device restarted. Do not repeat a paid call automatically. |
+
 ## Collect a safe status snapshot
 
 ```sh

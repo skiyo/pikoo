@@ -62,6 +62,8 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 | Evidence | What it checks |
 |---|---|
+| [Audio queue and usage](../firmware/tests/live_buffers_test.cpp) | Two rates, 48-packet bursts, 10,000 sample-by-sample comparisons, missing and duplicate usage |
+| [Frame handoff](../firmware/tests/live_frames_test.cpp) | Sampling, changes, receiver feedback, revoked grants, expiry, reused tickets and clock wrap |
 | [Session controllers](../firmware/tests/video_call_test.cpp) | 500 call cycles, 500 opening races, optional Live hello, cold and stale frames, bounded recovery |
 | [HTTP transport](../firmware/tests/body_http_test.cpp) | Concurrent reasoning and maximum-size synthetic JPEG requests over 100 iterations, including 50 cancellations |
 | Core and [audit tests](../tools/test_stability.py) | Button and display behavior, sample validation, counter changes and rejected traces |

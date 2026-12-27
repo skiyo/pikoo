@@ -12,6 +12,8 @@
 
 **合盖前**，使用目标固件按[双眼板指南](../../docs/dualeye.zh-CN.md)验证面向设备时的左右眨眼、BOOT 键可达性和双屏显示。装配后复查拾音与出声开孔。圆板请使用[圆板指南](../../docs/audio-board.zh-CN.md)。
 
+对照[双眼板说明](../../docs/dualeye.zh-CN.md)检查两个圆形显示开孔。本款没有圆板摄像头窗口及 K1、K2、K3 三键结构。需要视频通话时请选择[圆板 R6.1 零件](../audio-board-enclosure/README.zh-CN.md)。
+
 ## 三个原始 STL
 
 | 文件 | 用途 | 原始打印包络，毫米 X × Y × Z |

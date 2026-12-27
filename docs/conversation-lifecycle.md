@@ -72,3 +72,7 @@ Live can deliver the beginning of a sentence after a later syllable. For local c
 ## Reconnection and errors
 
 Check [the trace](stability.md). A missing optional hello is compatible with a healthy call. A transport loss ends this session. A library reading needs a separate selection and short K1 confirmation and uses no microphone. Wake testing stays local. The other boards keep their own policies.
+
+## What happens after hang-up
+
+Revoke capture and the current picture grant before the sender waits for `session.closed`. The closing pump can send generated silence while it waits for up to 15 seconds. It cannot reopen the microphone or start a second call. A service can report cumulative seconds before close, at close or neither. Check [the last receipt](usb.md#live-receipts) before the next media request. A delayed receipt is independent of the 20-second quiet timer.

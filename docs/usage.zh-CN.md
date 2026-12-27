@@ -13,6 +13,8 @@
 
 建议由家长先检查[服务设置](configuration.zh-CN.md)。语音需要 Wi-Fi 和 Live，调用工具的任务还要配置推理服务。
 
+**一次只展示一个细节。** 先把画拿稳，问问角落里有什么，再翻页。若 Pikoo 还在说上一页，就让新的一页在镜头前多停一会儿，再问一次。看图对话无需拍照。
+
 ## 选择板型
 
 圆板的 K1、K2、K3 和触屏操作见[圆板指南](audio-board.zh-CN.md)，BOOT 键和眼睛表情见[双眼板指南](dualeye.zh-CN.md)。以下 USB 练习适用于全部板型。如果 `status` 没有显示 Agent 3，先[检查安装](getting-started.zh-CN.md)。

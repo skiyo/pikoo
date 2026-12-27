@@ -4,6 +4,8 @@
 
 > **Camera and microphone** — Point at a safe subject before holding K1 for one second. A standard Audio Board call can send speech and sampled images to Live and incur charges. Hold K1 again to end both. Tapping K2 saves a local photo when the card is enabled and authorized.
 
+**During a video call, hold K1 to stop sharing.** A still view is periodically refreshed, even if most repeated frames are skipped. The comparison maps and compressed speech queue stay in volatile memory. Local [timing and usage counters](docs/usb.md#live-receipts) record no audio, images, transcripts or access keys. The provider can still process media that already left the device.
+
 ## Before the first family conversation
 
 An adult chooses [providers](docs/configuration.md). Show everyone the controls on [DualEye](docs/dualeye.md) or [Audio Board](docs/audio-board.md). Check the room before a call.

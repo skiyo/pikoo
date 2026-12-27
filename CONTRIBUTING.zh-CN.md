@@ -8,6 +8,8 @@ Pikoo 是为儿童设计的实时硬件 Agent。请从一个家庭可以体验�
 
 [Agent Core](firmware/core/README.zh-CN.md) · [硬件插件与 Skill](firmware/plugins/README.zh-CN.md) · [运行样例](examples/README.zh-CN.md)
 
+修改媒体链路时，附上[静音检查](docs/stability.zh-CN.md#sample-check)的计数，注明板型、应用摘要、输入来源、主动跳过次数、本地丢弃及最后一份接收报告。单独说明是否经真人听测。不要把完整 USB 日志或服务商报文放进拉取请求。
+
 ## 修改 Agent 能力时
 
 选一个具体请求，对照[目录注册](firmware/core/include/pikoo_runtime.hpp)、[本轮授权](firmware/core/include/pikoo_policy.hpp)、[工具参考](docs/family-tools.zh-CN.md)与[主机测试](firmware/tests/agent_v3_test.cpp)。中英文都要覆盖获准和被拒绝或不可用的情况。涉及设备动作时，检查取消或保存失败后的状态。保持板型、Skill 与执行器一致。

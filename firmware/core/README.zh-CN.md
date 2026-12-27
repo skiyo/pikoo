@@ -4,6 +4,8 @@
 
 **Agent Core** 是每块 Pikoo 板卡共用的 C++ 运行时。[ESP32-S3 Core 最小板](../../docs/local-agent.zh-CN.md)是一种板型，适合在不接麦克风、相机或屏幕的情况下验证同一套存储和 USB 接口。
 
+[画面取样](include/pikoo_scene_sampler.hpp)、[音频队列](include/pikoo_pcmu_inbox.hpp)与[用量回执](include/pikoo_live_usage.hpp)是可单独测试的 C++ 逻辑，由 ESP32 传输层管理运行状态。主机测试无需相机和密钥。只有[圆板视频配置](../../docs/parallel-vision.zh-CN.md)启用 WebRTC 路径。
+
 ## Core 怎么处理一次请求
 
 假设孩子刚刚聊到上海，接着问“明天会下雨吗？”

@@ -2,6 +2,10 @@
 
 [Documentation](../../docs/README.md) · [文档目录](../../docs/README.zh-CN.md) · [English guide](../../docs/plugin-sdk.md) · [中文指南](../../docs/plugin-sdk.zh-CN.md) · [Examples](../../examples/README.md) · [可运行样例](../../examples/README.zh-CN.md)
 
+When implementing a camera consumer, follow the [bounded sample lifecycle](../../docs/parallel-vision.md#frame-selection). Preserve the user's right to stop sharing at any time.
+
+实现相机数据消费者时，遵循[取样生命周期](../../docs/parallel-vision.zh-CN.md#frame-selection)。用户随时挂断都应立即撤销画面授权。
+
 [Agent Core](../../firmware/core/README.md) accepts a board probe, a manifest and a Skill for each hardware capability. Start with [a speaker](../../examples/plugins/volume/) for an immediate result or [a viewfinder](../../examples/plugins/camera/) for a result delivered later.
 
 [Agent Core 中文说明](../../firmware/core/README.zh-CN.md)介绍硬件探针、插件声明和 Skill 如何接入设备。即时回执从[扬声器样例](../../examples/plugins/volume/)开始，异步回执从[取景器样例](../../examples/plugins/camera/)开始。

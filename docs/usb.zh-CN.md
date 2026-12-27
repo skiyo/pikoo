@@ -101,6 +101,24 @@ Live 建会与搜索在**首次写入 POST 之前**遇到临时连接故障，�
 - `camera stats` 中的 `last_width` 表示最近一帧通过检查的宽度（224 或 320）。`open_errors`、`native_retries`、`fallback_opens` 和 `resets` 分别统计打开失败、原生尺寸重试、成功打开回退模式、坏帧或超时导致的重启次数。恢复后仍可查看 `last_open_error` 和 `fallback_reason`。
 - 在同一次启动内比较计数增量。`rejected` 按第一处失败将 `drops` 拆分。`frame_timeout` 表示驱动未返回帧，`jpeg_invalid` 表示输入格式或源尺寸不符，`jpeg_short_input` 表示解码时输入不足。其余项分别记录像素内存、解码器初始化、头部解析、尺寸校验、解码和输出长度问题。稳定取景期间用 `display_frames` 增量除以经过秒数，得到实际送屏帧率。新画面到达时，屏幕可能跳过旧的已解码画面。最近一次取景设置的 `preview_ring_bytes` 为 8192 表示使用片内中转，为 0 表示直接 DMA 或尚未打开过取景。`dma_waits` 记录因片内空间不足而等待的打开次数，`direct_opens` 和 `direct_drops` 分别统计直收取景成功打开次数和该路径的坏帧数。
 
+<a id="live-receipts"></a>
+
+## 读懂 Live 时延与用量
+
+圆板视频版可在通话中及连接关闭后各读一次 `network stats`。查询本身不访问服务商，只返回数值，不含对话。下表中除取样耗时外，时间单位均为毫秒。
+
+| 阶段 | 字段 | 怎样理解 |
+| --- | --- | --- |
+| 建连 | `rtc_ticket_ms`、`rtc_ready_ms` | 从发起媒体请求到收到 HTTP 响应、到媒体和控制通道全部可用的累计时间。包含请求内部的 Wi-Fi 和校时等待。 |
+| 握手 | `rtc_handshake_ms` | 从应用 SDP 应答到媒体和控制通道可用。USB 日志中的 `ice_ms` 现在只计这段，`media_ms` 则覆盖到连接收尾。 |
+| 接收音频 | `rtc_first_audio_ms`、`rtc_first_voice_ms` | 从同一请求到首个有效音频包、首个超过电平阈值的信号。音频可以早于控制通道到达。这些时间只代表收到数据，零表示还没观测到。 |
+| 收尾 | `rtc_close_ack`、`rtc_close_ms` | 是否收到 `session.closed`，以及主动关闭后等待的时间。收到关闭确认时也可能没有有效时长。 |
+| 累计用量 | `rtc_usage_valid`、`rtc_usage_ms`、`rtc_usage_final` | 将服务端最近一次有效的累计 `usage.seconds` 转为毫秒。关闭事件中的有效数值优先。未收到数值时省略时长，不能把多次查询相加或当作账单。 |
+| 画面选择 | `rtc_video_unchanged`、`rtc_video_refresh` | 自启动以来主动跳过重复画面的次数和相似画面成功刷新次数。主动跳过不算丢包，也不能证明远端已接收。 |
+| 处理开销 | `rtc_video_sample_us`、`rtc_video_encoded`、`rtc_video_encode_ms` | 最近一次图像块比较耗时，单位微秒。后两项是自启动以来的编码次数和逐次取整后累计的编码毫秒数。 |
+
+新媒体请求会重置阶段时延、用量和接收端报告。计算差值前核对启动编号及通话。USB 读取中断时先重新打开串口，读取 `status`，核对运行时间和启动编号。不要自动重发收费测试。
+
 ## 记忆和文件
 
 **更改记录前先备份。** USB 删除会直接作用于传入的 ID。本地维护有直接操作权限，语音确认规则无法保护开放的串口。持卡人可以读取卡片。

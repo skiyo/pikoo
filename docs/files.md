@@ -4,6 +4,8 @@
 
 **Anyone holding the card can read its contents.** Use an adult-supervised test card. A signature lets this board detect edits. It offers no confidentiality. You can leave the card out and still use [onboard memory](context-memory.md). The current library interface uses Chinese labels. Physical tests are pending.
 
+The album contains files saved on the card. Repeated views can be skipped in a call and a K2 photo can still be saved. Conversely, a picture shared with Live does not appear in the album unless you save it. Look for the save check mark before relying on a copy.
+
 ## Enable saving once
 
 1. Use [Audio Board v1.1](audio-board.md) with the rear touch module. Insert a working FAT card. Pikoo never formats it. In [USB maintenance](firmware.md), `extension sd on` persists the plugin override. Check `files status` for `mounted=1`.

@@ -13,6 +13,8 @@
 | 眨眼、结束会话、调灯环、打开相机 | [身体](../firmware/plugins/body/plugin.hpp) · [灯环](../firmware/plugins/rgb/plugin.hpp) · [相机](../firmware/plugins/camera/plugin.hpp) |
 | 确定日期或查天气 | [时钟](../firmware/core/clock/tools.inc) · [检索](../firmware/core/search/tools.inc) |
 
+孩子问“看得到我的画吗”时，有实时画面就结合当前上下文回答。设备工具不能强制补发帧、调整取样频率或上传 K2 文件。需要排查延迟时，由成人读取 [USB 网络计数](usb.zh-CN.md#live-receipts)。
+
 ## 查询设备
 
 | 工具与说法 | 条件与参数示例 | 回执或失败 |

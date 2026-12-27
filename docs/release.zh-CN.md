@@ -2,9 +2,9 @@
 
 [English](release.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md)
+**[3.0 RC 2](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md)
 
-[VERSION](../VERSION) 规定默认版本 `3.0.0-rc.1`。安装程序与构建使用同一提交。候选版采用 Agent 3.0、设备配置 v1、插件 SDK v1、Flash SQLite schema v4。原生备份用家庭数据 `restore`。旧 v2 快照用于迁移和有条件的兼容交换。
+[VERSION](../VERSION) 规定默认版本 `3.0.0-rc.2`。安装程序与构建使用同一提交。候选版采用 Agent 3.0、设备配置 v1、插件 SDK v1、Flash SQLite schema v4。原生备份用家庭数据 `restore`。旧 v2 快照用于迁移和有条件的兼容交换。
 
 **实机验收前仅运行迁移预检。** 分开记录[软件检查](development.zh-CN.md)、三个板型的构建尺寸、[存储读回与断电](development.zh-CN.md#备用板存储验收)、[会话与外设](stability.zh-CN.md)证据。实机验收未完成时保留预发布标记。发布前核实[分发权限](public-audit.zh-CN.md)。
 
@@ -61,3 +61,14 @@ python tools/check-package.py "dist/pikoo-$BOARD-$(cat VERSION).zip"
 - [软件测试](development.zh-CN.md)覆盖 400 条双语授权用例、模拟服务、100 轮本地网络和加速 PCM，验证受控输入下的软件行为。
 - [主机模型检查](../training/README.zh-CN.md)核查 INT8 算子并回放特征。[模型卡](../models/hi-pikoo/MODEL_CARD.zh-CN.md)说明评估样本与局限。
 - 实机需记录板卡修订、源码提交、固件哈希、内存余量、适用板型的唤醒耗时、播放、K1 视频与 K2 存图和长期稳定性。真实服务另用已授权凭证与无敏感信息的输入验证。未测组合标记为待验证。
+
+<a id="media-changes"></a>
+
+## 本次候选版本的变化
+
+- **画面共享。** 长按 K1 仍可开始和结束通话。[取样器](parallel-vision.zh-CN.md#frame-selection)减少静止场景的重复编码并定期刷新。K2 保存按下时的本机画面，挂断后用 K3 浏览。
+- **声音。** 接收队列在 PSRAM 中保留有界的 PCMU 音频包。播放格式、所选音色、音量、开场方式及 20 秒空闲规则保持不变。进入媒体握手前先释放 HTTP 请求对象。
+- **诊断。** [USB 时延与用量](usb.zh-CN.md#live-receipts)将服务端用量和建连耗时分开。会话关闭时仍可能没有最终用量。
+- **升级。** 已有布局 2 的设备先做私有备份，再按[应用升级](quick-install.zh-CN.md)操作。本次无需更换代理、注册新账号、另装 SDK、修改分区、迁移数据库或重写配置。
+
+[静音检查](stability.zh-CN.md#sample-check)用合成图形核对媒体链路。发布附件提供对应固件的实测结果。儿童语音、真实声学、移动取景与长期电池使用仍需另行验收。

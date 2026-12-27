@@ -13,5 +13,6 @@ List affected board profiles, chip drivers or capabilities, interaction presets,
 - [ ] Examples exclude children's voices, faces and identifying details. / 样例中没有儿童原声、人脸或可识别身份的细节。
 - [ ] No credentials, household information, raw audio/conversations or restricted weights included.
 - [ ] New dependencies/references have documented licenses and provenance.
+- [ ] Media changes distinguish local preview, skipped samples, submissions, receiver coverage and model answers. / 涉及媒体时分别报告本机取景、主动跳过、提交、接收范围和模型回答。
 - [ ] Appropriate checks completed with hardware and model limitations stated accurately.
 - [ ] Only Core and verified Audio Board `--no-wake` ZIPs may be uploaded. / 仅允许上传 Core 与已验证的圆板 `--no-wake` 固件包。

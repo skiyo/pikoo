@@ -343,8 +343,23 @@ def release_guides(docs, pages, errors):
     url = f"https://github.com/skiyo/pikoo/releases/tag/v{version}"
     archive = f"pikoo-waveshare-audio-v1.1-{version}.zip"
     commands = []
+    report = (ROOT / "firmware/platform/esp32/main/runtime_report.hpp").read_text(encoding="utf-8")
+    names = set(re.findall(r'put\("(?P<name>rtc_[a-z_]+)"', report))
+    for path, text in docs.items():
+        if path.startswith("docs/") or path.startswith("README"):
+            for tag in re.findall(r"(?:/releases/tag/v|pikoo-waveshare-audio-v1\.1-)([0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?)", text):
+                if tag != version:
+                    errors.append(f"{path} stale public version {tag}")
     for suffix in SUFFIXES:
-        for base in ("README", "docs/release", "docs/quick-install"):
+        path = "docs/usb" + suffix
+        fields = set(re.findall(r"`(rtc_[a-z_]+)`", docs.get(path, "")))
+        for key in ("rtc_ticket_ms", "rtc_ready_ms", "rtc_first_audio_ms", "rtc_first_voice_ms",
+                    "rtc_handshake_ms", "rtc_close_ms", "rtc_close_ack", "rtc_usage_valid",
+                    "rtc_usage_ms", "rtc_usage_final", "rtc_video_unchanged", "rtc_video_refresh",
+                    "rtc_video_sample_us", "rtc_video_encode_ms", "rtc_video_encoded"):
+            if key not in fields or key not in names:
+                errors.append(f"{path} missing Live counter {key}")
+        for base in ("README", "docs/README", "docs/release", "docs/quick-install"):
             path = base + suffix
             if f"]({url})" not in docs.get(path, ""):
                 errors.append(f"{path} release tag differs from VERSION")

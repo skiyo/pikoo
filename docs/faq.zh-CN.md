@@ -28,7 +28,7 @@
 
 ### 怎样确认构建身份？
 
-[VERSION](../VERSION) 指定默认固件版本 `3.0.0-rc.1`。通过 USB `status` 查看 `PIKOO_EXTENSIONS` 中的 `agent_version: 3`，按[构建指南](release.zh-CN.md)核对板型和源码提交。
+[VERSION](../VERSION) 指定默认固件版本 `3.0.0-rc.2`。通过 USB `status` 查看 `PIKOO_EXTENSIONS` 中的 `agent_version: 3`，按[构建指南](release.zh-CN.md)核对板型和源码提交。
 
 ### 视频需要先拍照吗？
 
@@ -49,6 +49,14 @@
 ### 为什么查天气要先问城市？
 
 Pikoo 会查本次请求、近期提到的地点和明确保存的默认城市。它不会推断你的位置。天气还需校时、启用 Search 并取得可用来源。[配置参考](configuration.zh-CN.md)
+
+### 为什么有时还在说几秒前的画面？
+
+正常负载下，设备约每秒检查一次缩小后的画面。静止时最多连续跳过两张相似画面再刷新。换物品后先拿稳，若回答仍然滞后，参阅[本地判断和接收报告](troubleshooting.zh-CN.md#picture-age)。
+
+### 能查到一通电话用了多久吗？
+
+视频版在连接关闭后读取 [network stats](usb.zh-CN.md#live-receipts)。只有 `rtc_usage_valid` 和 `rtc_usage_final` 同为 1 才有最终时长。视频发包变少不能说明计费时间也缩短。
 
 ## 产品与硬件
 

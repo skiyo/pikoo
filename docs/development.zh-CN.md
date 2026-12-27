@@ -62,6 +62,8 @@ python3 -m unittest discover -s tools -p 'test_stability.py'
 
 | 验证依据 | 能验证什么 |
 |---|---|
+| [音频队列与用量](../firmware/tests/live_buffers_test.cpp) | 两种采样率、48 包积压、10,000 组逐样本比对、用量缺失与重复回执 |
+| [画面交接](../firmware/tests/live_frames_test.cpp) | 取样、变化判断、反馈刷新、授权撤销、过期、复用编号与时钟回绕 |
 | [会话控制器](../firmware/tests/video_call_test.cpp) | 500 轮通话、500 组招呼竞态、可选 Live 问候、首帧与旧帧、有限恢复 |
 | [HTTP 传输](../firmware/tests/body_http_test.cpp) | 普通推理与最大尺寸合成 JPEG 并发请求 100 轮，含 50 次取消 |
 | 核心与[采样审计测试](../tools/test_stability.py) | 按键和显示行为、样本有效性、计数器变化和异常轨迹拒绝 |

@@ -23,6 +23,8 @@ python tools/device.py diagnose --port PORT --command 'agent state'
 
 看不到回执时，检查[原始串口](firmware.zh-CN.md)和[存储状态](troubleshooting.zh-CN.md)。遇到存储错误先停止写入。
 
+最小板可验证共用 Agent 和存储。没有语音板时，可在电脑上运行[主机测试](development.zh-CN.md)，覆盖画面取样和分包。真实服务回执需要已配置的圆板视频会话。
+
 ## 加入文本推理
 
 想试联网提问时，在已激活的 ESP-IDF 环境中构建带网络的版本。用独立输出目录与默认最小板镜像分开。

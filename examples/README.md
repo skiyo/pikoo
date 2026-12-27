@@ -4,6 +4,8 @@
 
 The [fictional AGENT.md](AGENT.example.md) illustrates read-only household settings. Keep your own copy private. [Validate it offline](../docs/configuration.md) before provisioning. The plugin demos need no credentials.
 
+For a computer-only video example, run [the frame tests](../firmware/tests/live_frames_test.cpp) with `bash tools/test-core.sh`. They offer nine identical frames and verify four submissions, five skipped duplicates and no loss in an undisturbed call. The [device procedure](../docs/stability.md#sample-check) uses separate diagnostics.
+
 ## Choose a starting point
 
 | Example | What you learn | Where it runs |

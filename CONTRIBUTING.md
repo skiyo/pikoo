@@ -8,6 +8,8 @@ Pikoo is a real-time hardware agent for children. Start a change with something 
 
 [Agent Core](firmware/core/README.md) · [Hardware plugins and Skills](firmware/plugins/README.md) · [Run examples](examples/README.md)
 
+For a media change, attach counts from [the silent checks](docs/stability.md#sample-check). Record the board profile, application digest, input source, intentional skips, local drops and the last receiver report. State explicitly whether a person heard a reply. Keep private USB dumps and provider payloads out of a pull request.
+
 ## Changing an Agent capability
 
 Follow one concrete request across [catalog installation](firmware/core/include/pikoo_runtime.hpp), [turn policy](firmware/core/include/pikoo_policy.hpp), [tool reference](docs/family-tools.md) and [host tests](firmware/tests/agent_v3_test.cpp). Include a permitted case and a denied or unavailable case in both languages. For a device action, verify what happens after cancellation or a save failure. Keep the board profile, Skill and executor consistent.

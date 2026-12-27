@@ -14,6 +14,8 @@ Use four questions in order. **Compiled?** Inspect the [profile](hardware-profil
 
 Use the [raw console](firmware.md) to read `PIKOO_DEVICE`. A muted USB check describes that moment. A voice session can have a different microphone or network state.
 
+For video, separate permission from delivery. A red camera means the sender accepted an image from the current view. An unchanged sample may be skipped even while permission stays active. [Receiver reports](usb.md#live-receipts) and an answer about a new detail provide different evidence.
+
 ## What the model receives
 
 For example, the [camera manifest](../firmware/plugins/camera/plugin.json) lists `open`, `close` and `status` for eligible adapters. The [Skill](../firmware/plugins/camera/SKILL.md) describes camera boundaries. This catalog entry does not grant access to the current session.

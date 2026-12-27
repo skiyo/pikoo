@@ -2,9 +2,11 @@
 
 [English](firmware.md) | **简体中文** · [文档目录](README.zh-CN.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md)
+[圆板免编译安装](quick-install.zh-CN.md)
 
 [圆板故障追踪与实机验收](stability.zh-CN.md)
+
+当前圆板版本在已有布局 2 的设备上可以只升级应用。先做新备份，使用包内配套工具。重启后核对镜像摘要、固件版本和待机下的[本地回环](stability.zh-CN.md#sample-check)。任一步失败都应保留备份，不要直接覆盖尚未核实的配置。
 
 ## 先确定要改什么
 

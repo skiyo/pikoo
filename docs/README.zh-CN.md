@@ -1,8 +1,8 @@
 # Pikoo 文档
 
-[English](README.md) · **简体中文** · [Pikoo](../README.zh-CN.md) · [3.0.0-rc.1](../VERSION)
+[English](README.md) · **简体中文** · [Pikoo](../README.zh-CN.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md)
+[下载与安装](#downloads) · [查看通话中共享了什么](parallel-vision.zh-CN.md) · [隐私控制](../SECURITY.zh-CN.md)
 
 **使用与体验** · [挑一个实验](agent.zh-CN.md) → [选板](hardware-profiles.zh-CN.md) → [检查接线](hardware.zh-CN.md) → [首次搭建](getting-started.zh-CN.md) → [试一次本地记忆](usage.zh-CN.md#尝试本地工具)。
 
@@ -43,3 +43,9 @@
 - [源码许可](../LICENSE) · [模型条款](../models/hi-pikoo/LICENSE.md) · [第三方声明](../THIRD_PARTY.zh-CN.md)
 
 命令默认从仓库根目录执行。把 `PORT` 换成设备端口，私有文件放在 Git 之外。文档语言切换不会修改设备语言。
+
+<a id="downloads"></a>
+
+## 下载与版本
+
+**[3.0 RC 2](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)** · [圆板免编译安装](quick-install.zh-CN.md) · [备份与恢复](firmware.zh-CN.md) · [本次变化](release.zh-CN.md#media-changes)

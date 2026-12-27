@@ -25,3 +25,7 @@
 [授权记录](models/hi-pikoo/PERMISSION.md)仅覆盖指定哈希的权重。CI 为 Core 和无唤醒的 K1 视频圆板生成安装包。训练语音、家庭录音和检查点不在公开仓库内。
 
 Flash 存储组件 [chunlinboss/esp_sqlite3 0.3.3](https://components.espressif.com/components/chunlinboss/esp_sqlite3/versions/0.3.3) · MIT · SQLite 3.54.1 (public domain) · shox96 (Apache-2.0). `LICENSES.md` 随两种固件归档分发。
+
+## 工程参考
+
+设计时参考了 OpenAI [ESP32 Live 实验示例 4d7aacd](https://github.com/openai/openai-live-esp32/tree/4d7aacd963479d09f14b685946e8e4d0c42b8fa2)的画面取样、音频缓冲和用量回执思路。[媒体策略](docs/parallel-vision.zh-CN.md#frame-selection)由 Pikoo 在本仓库实现，固件未引入该 SDK 或示例代码。

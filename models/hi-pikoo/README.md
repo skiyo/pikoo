@@ -6,6 +6,8 @@ For a call you did not request, capture [session evidence](../../docs/stability.
 
 Say **“Hi, Pikoo”** in one breath using “Hi, Piku” or “Hi, Piko”. The [plugin](../../firmware/plugins/wake/) listens on an enabled [DualEye](../../docs/dualeye.md) in unmuted standby. [Audio Board](../../docs/audio-board.md) uses K1 to call and permits only explicit local wake tests. Core omits the model.
 
+The [public round-board package](../../docs/quick-install.md) is built with `--no-wake`. It contains neither this detector nor its runtime. A successful media test on that package says nothing about keyword accuracy. Use the [training guide](../../training/README.md) for a detector evaluation.
+
 ## From sound to a conversation
 
 1. The microphone supplies 16 kHz mono audio. The feature extractor advances a 30 ms window by 10 ms at a time.

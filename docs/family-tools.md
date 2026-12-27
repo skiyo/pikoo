@@ -13,6 +13,8 @@ Use this reference to trace a [spoken request](../README.md#what-pikoo-can-do) t
 | Wink, end a session, light the ring or open the camera | [Body](../firmware/plugins/body/plugin.hpp) · [RGB](../firmware/plugins/rgb/plugin.hpp) · [Camera](../firmware/plugins/camera/plugin.hpp) |
 | Resolve a date or check a forecast | [Clock](../firmware/core/clock/tools.inc) · [Search](../firmware/core/search/tools.inc) |
 
+For “Can you see my drawing?”, use the call’s current visual context if available. The device tools cannot demand a fresh video frame, change the sampling cadence or upload a K2 file. To troubleshoot a delay, an adult can read [USB network counters](usb.md#live-receipts).
+
 ## Read the device
 
 | Tool and example | Conditions and example arguments | Receipt or failure |

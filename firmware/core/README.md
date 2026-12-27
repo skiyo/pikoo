@@ -4,6 +4,8 @@
 
 **Agent Core** is the C++ runtime on every Pikoo board. [ESP32-S3 Core](../../docs/local-agent.md) is the smallest board profile. It lets you test the same storage and USB paths without a microphone, camera or display.
 
+The [scene sampler](include/pikoo_scene_sampler.hpp), [audio inbox](include/pikoo_pcmu_inbox.hpp) and [usage tracker](include/pikoo_live_usage.hpp) are portable C++ policies. The ESP32 transport owns their state. Host tests exercise these policies without credentials or a camera. Only the [Audio Board video profile](../../docs/parallel-vision.md) activates the WebRTC path.
+
 ## What Core does with a request
 
 Imagine a child asking “Will it rain tomorrow?” during a conversation about Shanghai.

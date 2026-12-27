@@ -29,6 +29,12 @@ class ManualChecks(unittest.TestCase):
     def test_mismatched_release_archive(self):
         self.reject("docs/quick-install.md", "ZIP=pikoo-", "ZIP=other-", "archive name differs")
 
+    def test_missing_live_receipt(self):
+        self.reject("docs/usb.md", "`rtc_usage_final`", "`rtc_billed`", "missing Live counter")
+
+    def test_wrong_download_tag(self):
+        self.reject("docs/README.zh-CN.md", "/releases/tag/v3.", "/releases/tag/v0.", "stale public version")
+
     def test_wrong_install_directory(self):
         self.reject("docs/quick-install.zh-CN.md", "cd pikoo-", "cd other-", "shell instructions differ")
 

@@ -1,20 +1,20 @@
-# Pikoo 3.0 RC 1 · Audio Board installation
+# Pikoo 3.0 RC 2 · Audio Board installation
 
 **English** · [简体中文](quick-install.zh-CN.md) · [Documentation](README.md)
 
 **For testers with a Waveshare ESP32-S3-AUDIO-Board v1.1, 16 MiB Flash and 8 MiB octal PSRAM.** This candidate needs physical acceptance. Use a spare board first. For DualEye and Core, [build from source](getting-started.md).
 
-The [RC 1 release](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1) includes a ready-to-flash ZIP, source and the [R6.1 enclosure](../hardware/audio-board-enclosure/README.md). The round-board ZIP includes the K1 video application and USB tools. It contains no Wi-Fi credentials, service keys, family data or Hi Pikoo detector. [Third-party notices](../THIRD_PARTY.md)
+The [RC 2 release](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2) includes a ready-to-flash ZIP, source and the [R6.1 enclosure](../hardware/audio-board-enclosure/README.md). The round-board ZIP includes the K1 video application and USB tools. It contains no Wi-Fi credentials, service keys, family data or Hi Pikoo detector. [Third-party notices](../THIRD_PARTY.md)
 
 ## 1. Check the download
 
-Download `pikoo-waveshare-audio-v1.1-3.0.0-rc.1.zip` and `SHA256SUMS` into a new directory. Use a macOS or Linux terminal there. Compare the first line to the published digest and stop on any failure. On Linux, `sha256sum` can replace `shasum -a 256`.
+Download `pikoo-waveshare-audio-v1.1-3.0.0-rc.2.zip` and `SHA256SUMS` into a new directory. Use a macOS or Linux terminal there. Compare the first line to the published digest and stop on any failure. On Linux, `sha256sum` can replace `shasum -a 256`.
 
 ```sh
-ZIP=pikoo-waveshare-audio-v1.1-3.0.0-rc.1.zip
+ZIP=pikoo-waveshare-audio-v1.1-3.0.0-rc.2.zip
 grep -F "  $ZIP" SHA256SUMS | shasum -a 256 -c -
-unzip "$ZIP" -d pikoo-rc1
-cd pikoo-rc1
+unzip "$ZIP" -d pikoo-rc2
+cd pikoo-rc2
 shasum -a 256 -c SHA256SUMS
 ```
 
@@ -37,7 +37,7 @@ With power disconnected, check the [board and cables](hardware.md). For video us
 ```sh
 python -m serial.tools.list_ports
 umask 077
-PRIVATE="$HOME/.config/pikoo/rc1-$(date +%Y%m%d-%H%M%S)"
+PRIVATE="$HOME/.config/pikoo/rc2-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$PRIVATE"
 ```
 
@@ -100,10 +100,10 @@ python tools/device.py diagnose --port PORT --board "$BOARD" --command status
 python tools/device.py diagnose --port PORT --board "$BOARD" --command "memory status"
 ```
 
-**Before holding K1**, point the camera at a non-sensitive object and let people nearby know. A video call sends sound and sampled frames to Live and may cost money. There is no per-frame approval. The remote stream uses 128 × 96 H.264, typically about one frame per second. Screen refresh and model receipt are different measurements.
+**Before holding K1**, point the camera at a non-sensitive object and let people nearby know. A video call sends sound and sampled frames to Live and may cost money. There is no per-frame approval. The sender checks a 128 × 96 view about once a second at normal load. It skips some unchanged views and periodically sends a fresh H.264 image. A moving display alone cannot confirm that Live has received an image.
 
 - Hold K1 for one second to call. Speak after the connected tone. After about 1.5 seconds of quiet, Pikoo requests a short hello. Hold K1 again to end. Around 20 seconds of inactivity triggers a goodbye.
 - During video, tap K2 for a local JPEG on [enabled, authorized microSD](files.md). No separate JPEG upload or automatic photo collection. Holding K2 has no effect.
-- In standby, tap K3 to browse locally. On a confirmation page wait 600 ms and tap K1 again. A dim page wakes on the first action.
+- In standby, tap K3 to browse locally. On a confirmation page wait 600 ms and make a fresh tap on K1. A dim page wakes on the first action.
 
 For failures, save redacted counters from [diagnostics](troubleshooting.md). See [privacy controls](../SECURITY.md), [board operation](audio-board.md) and [release checks](release.md) before using this candidate with a family.

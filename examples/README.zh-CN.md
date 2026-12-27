@@ -4,6 +4,8 @@
 
 [虚构的 AGENT.md](AGENT.example.md) 演示只读家庭设定。个人副本放在仓库外，写入前先[离线检查](../docs/configuration.zh-CN.md)。两个插件示例均不需要凭证。
 
+想在电脑上验证画面发送逻辑，可用 `bash tools/test-core.sh` 运行[取样测试](../firmware/tests/live_frames_test.cpp)。在无干扰的模拟通话中，对同一画面提供九次机会，应提交四次、主动跳过五次，本地无丢弃。实机另有[诊断步骤](../docs/stability.zh-CN.md#sample-check)。
+
 ## 选择起点
 
 | 样例 | 可以学到什么 | 运行位置 |

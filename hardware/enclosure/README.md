@@ -12,6 +12,8 @@ Each printed build requires fit and functional acceptance. Dedicated drop resist
 
 **Before closing the case**, run the [DualEye controls](../../docs/dualeye.md) with the intended firmware. Verify left and right blinks from the front, BOOT access and both displays. Recheck microphone and speaker access after assembly. For the round board use the [Audio Board guide](../../docs/audio-board.md).
 
+Check the two circular display openings against the [DualEye reference](../../docs/dualeye.md). This case has no Audio Board camera window or K1/K2/K3 layout. For video use the [R6.1 round-board parts](../audio-board-enclosure/README.md).
+
 ## Printable STL files
 
 | File | Function | Print envelope, millimetres X × Y × Z |

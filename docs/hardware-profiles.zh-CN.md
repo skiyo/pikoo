@@ -4,7 +4,7 @@
 
 按交互选板。需要相机和触控时选[圆板](audio-board.zh-CN.md)，想做双眼表情选[双眼板](dualeye.zh-CN.md)，先试 USB 选 [ESP32-S3 Core 最小板](local-agent.zh-CN.md)。三者共用 [Agent Core](../firmware/core/README.zh-CN.md)。板型 JSON 选择接线、芯片和开机默认值，安装前先[核对实物](hardware.zh-CN.md)。
 
-下表列出从源码构建的默认值。[圆板 RC 预编译包](quick-install.zh-CN.md)使用 `--no-wake`，未编入唤醒插件，执行 `extension wake on` 也无法启用。
+下表列出从源码构建的默认值。[圆板公开预编译包](quick-install.zh-CN.md)使用 `--no-wake`，未编入唤醒插件，执行 `extension wake on` 也无法启用。
 
 | 板型 ID | 默认编入 | 出厂启动默认 | 接线与验证 |
 |---|---|---|---|
@@ -36,6 +36,8 @@ bash tools/build-device.sh --board waveshare-audio-v1.1
 圆板用 `--no-display` 或 `--no-camera` 裁剪后，请在[镜像检查工具](../tools/wake_distribution.py)中加 `--no-live-video`。默认按视频版校验。此参数只指定要核对的镜像类型。
 
 Audio Board 的显示插件对应 SKU 30499 的 JD9853 面板和 AXS5106L 触控。未保存方向时默认使用 90° 的 320 × 172 横屏。横屏可用 `rotate 90` 或 `rotate 270`，竖屏可用 `rotate 0` 或 `rotate 180`，此前保存的方向继续生效。先按[硬件说明](hardware.zh-CN.md)核对实物。DualEye 支持 `rotate 90` 与 `rotate 270`。
+
+**台架对照。** 默认 224 × 168 和回退的 320 × 240 取景源都交给同一个 128 × 96 发送器。可先用[合成测试卡](stability.zh-CN.md#sample-check)分别走两条路径，再排查真实摄像头。双眼板和最小板不走这条链路。
 
 ## 新板接入
 

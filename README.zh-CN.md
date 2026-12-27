@@ -12,9 +12,7 @@
 
 **参与开发** · [系统架构](docs/architecture.zh-CN.md) → [离线示例](examples/README.zh-CN.md) → [插件 SDK](docs/plugin-sdk.zh-CN.md) · [全部文档](docs/README.zh-CN.md)
 
-> **[下载 3.0.0-rc.1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [圆板免编译安装](docs/quick-install.zh-CN.md) · [从源码构建](docs/getting-started.zh-CN.md) · [打印外壳](hardware/audio-board-enclosure/README.zh-CN.md)
->
-> 候选版供测试使用。圆板 ZIP 用 K1 拨号，不含唤醒模型。视频需要 Wi-Fi、服务凭据和支持媒体连接的 HTTPS 代理。板上体验、真实服务和儿童语音仍待验收。升级前请[先备份](docs/firmware.zh-CN.md)。
+[下载与安装](#downloads)
 
 ## Pikoo 能做什么
 
@@ -39,6 +37,8 @@
 **长按 K1 一秒**拨号，接通音结束就能说话。安静约 1.5 秒后，Pikoo 会请 Live 简短打招呼。**短按 K2** 留下按下时看到的画面，边拍边聊。再长按 K1 挂断。即使画面在动，约 20 秒没有交流也会道别。
 
 **待机短按 K3** 看[回忆照片和作品](docs/files.zh-CN.md)。星标代表照片关联着一段共同经历。拍照不会单独创建记忆或调用模型。参阅[三键操作](docs/audio-board.zh-CN.md)与[画面怎样进入 Live](docs/parallel-vision.zh-CN.md)。
+
+屏幕上看到的是本机取景。Pikoo 会定期把缩小的画面发给 Live，场景静止时会少发几帧。把纸飞机转过来，停一会儿，再问哪边的机翼折起来了。
 
 ## Pikoo 如何工作
 
@@ -112,7 +112,13 @@ bash tools/test-local-agent.sh --examples
 
 通话前一起阅读[数据流向](SECURITY.zh-CN.md)。语音、抽样视频、相关上下文与有限的摘要片段可能发往服务商。持卡人可以读取文件。
 
+<a id="downloads"></a>
+
 ## 项目状态
+
+> **[下载 3.0.0-rc.2](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)** · [圆板免编译安装](docs/quick-install.zh-CN.md) · [从源码构建](docs/getting-started.zh-CN.md) · [打印外壳](hardware/audio-board-enclosure/README.zh-CN.md)
+>
+> 候选版供测试使用。圆板 ZIP 用 K1 拨号，不含唤醒模型。视频需要 Wi-Fi、服务凭据和支持媒体连接的 HTTPS 代理。板上体验、真实服务和儿童语音仍待验收。升级前请[先备份](docs/firmware.zh-CN.md)。
 
 [候选版固件](VERSION) · [实机验收](docs/stability.zh-CN.md) · [构建与分发](docs/release.zh-CN.md) · [参与贡献](CONTRIBUTING.zh-CN.md)
 

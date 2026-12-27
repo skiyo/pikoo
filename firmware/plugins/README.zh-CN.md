@@ -6,6 +6,8 @@
 
 以“声音大一点”为例。打开 [`volume`](volume/plugin.json) 可以看到它声明的动作。[Skill](volume/SKILL.md) 建议增加 3 dB，[当轮策略](../core/include/pikoo_policy.hpp)核对请求，[执行器](volume/plugin.hpp)把调节交给板卡，随后报告实际增益和保存结果。Skill 描述用法，只有执行器能改变硬件。
 
+相机和屏幕提供本机取景。[传输层](../../docs/parallel-vision.zh-CN.md#frame-selection)为正在通话的设备选择共享画面。K2 留图走 SD 文件路径。插件和 Skill 不能强制追加上传，也不能在取得文件回执前声称已经保存。
+
 ## 13 个硬件与交互插件
 
 点击 ID 查看声明，点击 **Skill** 查看模型使用说明，点击 **C++** 查看安装入口。工具列的横线表示该插件只报告状态、处理实体输入或共用其他插件的工具。板型以[标准配置](../../docs/hardware-profiles.zh-CN.md)为准。

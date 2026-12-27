@@ -2,11 +2,13 @@
 
 **English** | [简体中文](getting-started.zh-CN.md) · [Documentation](README.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
+[Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
 
 > **For new test devices only.** Installation writes a bootloader, partition table and application. Existing Pikoo owners should first [identify the layout and back up](storage.md). A normal application upgrade cannot create the memory partition. Never experiment on your only copy of family data.
 
 An adult can start with an offline experiment, then choose whether to connect a voice or image service. No board yet? Run the [speaker and viewfinder examples](../examples/README.md) with simulated responses. Follow these steps with a new board.
+
+**Choose one installation path.** For the Audio Board ZIP, follow the [package guide](quick-install.md). For a source build, continue below. Check the local board first. The [synthetic test](stability.md#sample-check) can verify the media stack before a person makes a call.
 
 ## 1. Select the target
 

@@ -12,6 +12,8 @@ This shell fits the **Waveshare ESP32-S3 Audio Board v1.1** layout with the orig
 
 > **The short power slider is an optional prototype.** It did not reliably move the board switch on the original build. The plate includes it for reproducibility. You can leave it out and set the board switch to ON before closing the case. Pikoo starts in standby. Hold K1 for one second to start or end a call. Standby still draws power.
 
+After assembly, check the edges of the lens opening and the three keycaps. In standby, use the muted button check before making any call. During an authorized video call the case must let K1 hang up without pressing K2. A short K2 press keeps the local view even when Live skips a duplicate. After hanging up, tap K3 to confirm the saved picture in the album.
+
 ## Single-color prints and replacement parts
 
 Import the STLs in millimeters at 100% scale, keeping their supplied orientations. The face artwork is flush with the shell and depends on the color boundaries in the 3MF. Use that project for the face design. STLs contain no support settings.

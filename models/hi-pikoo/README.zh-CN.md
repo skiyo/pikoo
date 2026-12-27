@@ -6,6 +6,8 @@
 
 请连贯地说 **“Hi, Pikoo”**，支持 Piku 和 Piko 两种读音。启用[唤醒插件](../../firmware/plugins/wake/)的[双眼板](../../docs/dualeye.zh-CN.md)会在未静音待机时检测。[圆板](../../docs/audio-board.zh-CN.md)用 K1 拨号，仅在明确开启的本地测试阶段检测唤醒词。最小板不编入模型。
 
+[圆板公开包](../../docs/quick-install.zh-CN.md)通过 `--no-wake` 构建，不包含本检测器及其运行插件。该包的媒体测试不能用来评估唤醒率。测量关键词识别效果时请参阅[训练指南](../../training/README.zh-CN.md)。
+
 ## 从声音到对话
 
 1. 麦克风提供 16 kHz 单声道音频。特征提取器每次将 30 ms 的音频窗口向前移动 10 ms。

@@ -94,3 +94,9 @@ K1 closes both media paths. A load-related pause can recover once after five hea
 `agent_secret` holds private settings. `agent_data` supplies the legacy migration. Onboard SQLite stores shared memory, RAM holds short-term context and a separate SD plugin handles files. See [Shared activities and local files](storage.md).
 
 [Lifecycle](conversation-lifecycle.md) · [Tools](family-tools.md) · [Development](development.md)
+
+## Ownership of the media buffers
+
+[The peer callback](../firmware/platform/esp32/main/rtc_sender.inc) copies validated PCMU and the current opening permission into a fixed [PSRAM queue](../firmware/core/include/pikoo_pcmu_inbox.hpp). Session takes one packet at a time, releases the receive mutex, then decodes and resamples it. A cancelled hello becomes equal-duration silence. Hang-up clears pending audio and interpolation history. The decoder makes no heap allocation per packet.
+
+[The video slot](../firmware/platform/esp32/main/live_frames.inc) transfers ownership between the camera, encoder and sender. The encoder compares reduced pictures. Only the sender can commit a new comparison reference. Each new lens grant invalidates the previous generation. [Timing and usage](usb.md#live-receipts) use bounded numeric snapshots. Acknowledgments and screenshots are independent.

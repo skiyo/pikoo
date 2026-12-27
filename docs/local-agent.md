@@ -23,6 +23,8 @@ python tools/device.py diagnose --port PORT --command 'agent state'
 
 If no receipt appears, check the [raw console](firmware.md) and [storage state](troubleshooting.md). Stop writes on a storage error.
 
+A successful Core test covers the common Agent and storage. To check sampling and packet handling without a voice board, run the [host tests](development.md) on the computer. Real provider receipts require a configured Audio Board video session.
+
 ## Add text reasoning
 
 To try web questions, build the network variant from an active ESP-IDF environment. Keep its output separate from the default Core image.

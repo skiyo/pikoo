@@ -94,3 +94,9 @@ K1 挂断同时关闭音视频。负载引起的暂停可在连续健康五秒�
 私有配置位于 `agent_secret`，`agent_data` 只用于迁移。板载 SQLite 保存共享记忆，RAM 保留近期对话。独立的 SD 插件处理照片和成品。参见[任务记忆和本机文件](storage.zh-CN.md)。
 
 [生命周期](conversation-lifecycle.zh-CN.md) · [工具](family-tools.zh-CN.md) · [开发](development.zh-CN.md)
+
+## 通话缓冲区归谁管理
+
+[媒体回调](../firmware/platform/esp32/main/rtc_sender.inc)把校验过的 PCMU 包和开场授权放进固定的 [PSRAM 队列](../firmware/core/include/pikoo_pcmu_inbox.hpp)。会话任务每次取一包，先释放接收锁，再解码并重采样。已取消的招呼替换为等时长的静音。挂断后清除积压数据及插值历史。解码无需逐包申请堆内存。
+
+[视频缓冲槽](../firmware/platform/esp32/main/live_frames.inc)在相机、编码和发送任务间交接。编码任务比较缩小后的画面，只有发送任务可以提交新的对照图。每次重新授权都让旧一代画面失效。[时延与用量](usb.zh-CN.md#live-receipts)只保留有界的数值快照，回执不包含照片。

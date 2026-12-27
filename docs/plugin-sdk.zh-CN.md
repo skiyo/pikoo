@@ -2,6 +2,8 @@
 
 [English](plugin-sdk.md) | **简体中文** · [能力与 Skill 清单](../firmware/plugins/README.zh-CN.md) · [可运行样例](../examples/README.zh-CN.md) · [文档目录](README.zh-CN.md)
 
+画面消费者不能接管相机或屏幕的缓冲区。参考[取样交接](parallel-vision.zh-CN.md#frame-selection)，使用有界缓冲，发布时再核对授权，区分主动跳过和发送故障。自动刷新画面不能赋予插件存图或分享文件的权限。
+
 ## 注册与交付
 
 ```mermaid

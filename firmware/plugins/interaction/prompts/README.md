@@ -6,6 +6,10 @@ Hold K1 one second to call. The two cues distinguish connecting and connected. S
 
 长按 K1 一秒拨号。两段提示音分别表示连接中与已接通，接通音结束即可开口。[会话 Skill](../SKILL.md)
 
+The [silent diagnostics](../../../../docs/stability.md#sample-check) bypass these cues. The first audio timestamp records an incoming packet. Audibility needs a separate listening check.
+
+[静音诊断](../../../../docs/stability.zh-CN.md#sample-check)不会播放这些提示音。首包时延只反映收到数据，实际听感需要另行测试。
+
 The preset embeds two synthesized, nonverbal cues as mono 16 kHz signed little-endian PCM16.
 
 | File | When it plays |

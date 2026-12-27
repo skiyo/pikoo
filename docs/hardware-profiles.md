@@ -4,7 +4,7 @@
 
 Start with the interaction you want. Choose [Audio Board](audio-board.md) for a camera and touch, [DualEye](dualeye.md) for expressive eyes or [ESP32-S3 Core](local-agent.md) for USB. They share [Agent Core](../firmware/core/README.md). The JSON profile selects wiring, chips and startup defaults. [Check the physical hardware](hardware.md) before installing.
 
-This table describes source builds. The [round-board RC ZIP](quick-install.md) uses `--no-wake`. Its omitted detector cannot be enabled with `extension wake on`.
+This table describes source builds. The [precompiled round-board ZIP](quick-install.md) uses `--no-wake`. Its omitted detector cannot be enabled with `extension wake on`.
 
 | Board ID | Compiled by default | Default startup | Wiring and evidence |
 |---|---|---|---|
@@ -36,6 +36,8 @@ Choose `--no-wifi`, `--no-button`, `--no-volume`, `--no-display`, `--no-touch`, 
 For an Audio Board build made with `--no-display` or `--no-camera`, pass `--no-live-video` to [the image verifier](../tools/wake_distribution.py). The default check expects the full video build. This option only selects which image to verify.
 
 The Audio Board display plugin targets SKU 30499 with a JD9853 panel and AXS5106L touch. It defaults to 320 × 172 at 90° when there is no saved orientation. Use `rotate 90` or `rotate 270` for landscape and `rotate 0` or `rotate 180` for portrait. An existing orientation setting remains in effect. Check the [physical hardware](hardware.md) first. DualEye supports `rotate 90` and `rotate 270`.
+
+**What to compare on the bench.** The default 224 × 168 display source and the 320 × 240 fallback both feed the same 128 × 96 sender. Validate both with [generated cards](stability.md#sample-check) before attributing a difference to the camera. DualEye and Core do not implement this path.
 
 ## Add a board profile
 

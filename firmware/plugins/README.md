@@ -6,6 +6,8 @@
 
 Follow “a little louder” through [`volume`](volume/plugin.json). The [Skill](volume/SKILL.md) suggests a 3 dB change. The [turn policy](../core/include/pikoo_policy.hpp) checks the request. The [executor](volume/plugin.hpp) sends the change to the board and reports the applied value and save status. A Skill describes how to use a capability. Only the executor can change the hardware.
 
+The camera and display provide a local view. The [transport](../../docs/parallel-vision.md#frame-selection) chooses samples for an active call. Saving the K2 frame belongs to the SD path. A plugin or Skill cannot force another upload or mark a photo saved without a file receipt.
+
 ## 13 hardware and interaction plugins
 
 Open an ID for the manifest, **Skill** for the model instructions or **C++** for the installer. A dash means the plugin reports state, handles physical input or uses a shared tool. Board names refer to the standard [profiles](../../docs/hardware-profiles.md).

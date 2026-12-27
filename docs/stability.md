@@ -120,3 +120,14 @@ python tools/stability.py audit camera-qvga qvga.jsonl
 - Interrupt the greeting, ask short questions, move the camera and change symbols without naming them. Count correct and stale answers. Try silence and manual hangup in separate runs. Transport counters alone cannot prove visual understanding or sound quality.
 - Target 15 FPS by completed distinct frames. Allow at most a 10% median loss for B versus A and C versus both A and B. Compare P95 gaps and longest stalls, audio interruptions, internal and DMA headroom, allocation failures and battery current with USB disconnected. Use at least 100 actions per latency measure. Target P99 ≤ 150 ms from hold threshold to feedback and ≤ 100 ms from manual stop to local microphone and speaker silence.
 - Require zero unintended saves, cross-links, new DMA faults and resets. Retain B if speech regresses, evidence is incomplete or C yields no visible detail gain. A synthetic link test cannot establish these gates.
+
+<a id="sample-check"></a>
+
+## Separate skipped pictures from missing packets
+
+1. In muted standby, run `video check`. It is local. Six pictures must complete, the sent and received packet and byte counts must agree, and the large frames must exercise fragmentation.
+2. **These next tests send synthetic data to the configured Live service and can incur charges.** Run `video card 224` and `video card 320` separately. Each offers the same generated card nine times. Require at least four real submissions, all nine opportunities accounted for by `video_tx + skipped`, no local drops and one wire marker per submission. An undisturbed run normally submits four frames and skips five. Feedback can trigger additional sends. Check `ack`, `pattern`, `closed`, and compare receiver reports separately.
+3. Run `video link` with changing textures. It still requires at least 14 submissions across the three rate tiers. Look for nonzero `fu_parts` and no sequence gaps. If the last receiver report lags, record the gap as unconfirmed. The mute guard keeps the physical speaker and microphone off in these tests.
+4. After the connection closes, check [usage and timing](usb.md#live-receipts), `audio stats`, `heap status` and `power status`. The next session must start without old duration or picture state. These tests do not establish lens orientation, loudness, speech accuracy or physical battery life.
+
+The fixed [compressed receive queue](../firmware/core/include/pikoo_pcmu_inbox.hpp) holds up to 48 packets with 960 bytes each at 16 kHz output or 640 at 24 kHz. It reserves under 46 KiB in PSRAM, plus a consumer scratch packet and 1,920 samples. The separate playback pool and encoder workspace have their own budgets. Check `rtc_rx_peak`, `rtc_rx_full` and `decode_errors` under load.

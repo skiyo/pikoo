@@ -22,6 +22,8 @@ Every reset leads to standby. Release all keys. The first K1 hold starts a local
 
 Holding K2 or K3 does nothing. A K3 tap during a call is ignored, even if you release it after hang-up. In the library, wait until the confirmation has been fully visible for 600 ms, then tap K1 to approve the displayed action. The first input on a dim page only wakes it. Hold K1 + K2 together for three seconds to enter [Wi-Fi setup](configuration.md#wifi-setup) from standby or to leave setup. Release all keys after a chord, missed sample or bus error.
 
+The viewfinder, outgoing video and album run at different speeds. A still picture may remain on Live for a few seconds as Pikoo skips duplicates. K2 can still save what you see right now. [How frames are selected](parallel-vision.md#frame-selection)
+
 ## If a module is missing
 
 A missing lens, an unconfirmed display or a camera fault prevents image sharing. Voice may continue. K2 cannot add a video track to a voice-only connection. With no SD card, conversation and SQLite memory remain available. With a microphone or playback fault, check [the first disconnect reason](troubleshooting.md). A failed call does not redial.
@@ -36,4 +38,4 @@ A red camera means the sender accepted a frame from this view. A separate red mi
 
 ## Battery standby
 
-Ending the call stops capture, releases the view, closes the transport and returns to dark standby. This is software standby with power still connected. The [RC ZIP](quick-install.md) omits the wake plugin. When compiled from source with the plugin, this board supports local wake tests only. Preserved wake settings do not start a call. USB maintenance may prevent automatic light sleep. Measure current on battery power.
+Ending the call stops capture, releases the view, closes the transport and returns to dark standby. This is software standby with power still connected. The [precompiled ZIP](quick-install.md) omits the wake plugin. When compiled from source with the plugin, this board supports local wake tests only. Preserved wake settings do not start a call. USB maintenance may prevent automatic light sleep. Measure current on battery power.

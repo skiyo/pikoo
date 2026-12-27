@@ -4,7 +4,7 @@
 
 ## Intended use
 
-Start a voice session on Pikoo's ESP32-S3 voice boards. The intended audience includes children, but the [policy](wake-policy.json) records `real_child_accepted: false`. There is no validated child-specific accuracy figure. Provide a [physical button](../../docs/hardware-profiles.md) as another way to start a session. A trigger cannot authorize a tool or establish a person's identity.
+Start a conversation by keyword on DualEye when local wake is enabled. Audio Board uses K1 for calls and can run local detector tests in a source build with wake support. The public round-board ZIP and Core omit this model. The intended audience includes children, but the [policy](wake-policy.json) records `real_child_accepted: false`. There is no validated child-specific accuracy figure. Provide a [physical button](../../docs/hardware-profiles.md) as another way to start a session. A trigger cannot authorize a tool or establish a person's identity.
 
 ## Input and decision
 

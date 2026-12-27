@@ -2,6 +2,8 @@
 
 **English** | [简体中文](plugin-sdk.zh-CN.md) · [Capabilities and Skills](../firmware/plugins/README.md) · [Runnable examples](../examples/README.md) · [Documentation](README.md)
 
+A frame consumer must not take ownership of camera or LCD storage. Follow the [sample handoff](parallel-vision.md#frame-selection). Use a bounded buffer, recheck the grant at publication and keep intentional skips distinct from transport failures. A plugin cannot turn an automatic refresh into permission to save or share a file.
+
 ## Registration and delivery
 
 ```mermaid

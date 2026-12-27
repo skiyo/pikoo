@@ -2,9 +2,9 @@
 
 **English** | [简体中文](release.zh-CN.md) · [Documentation](README.md)
 
-**[3.0 RC 1](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
+**[3.0 RC 2](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)** · [Precompiled Audio Board installation](quick-install.md) · [Backups and recovery](firmware.md)
 
-[VERSION](../VERSION) sets `3.0.0-rc.1`. Build and install from the same commit. This release candidate uses Agent 3.0, device configuration v1, plugin SDK v1 and Flash SQLite schema v4. Use family `restore` for native backups. Legacy v2 snapshots support migration and limited interchange.
+[VERSION](../VERSION) sets `3.0.0-rc.2`. Build and install from the same commit. This release candidate uses Agent 3.0, device configuration v1, plugin SDK v1 and Flash SQLite schema v4. Use family `restore` for native backups. Legacy v2 snapshots support migration and limited interchange.
 
 **Keep layout migration in preflight until physical acceptance.** Record [software tests](development.md), three application sizes, [readback and power-loss results](development.md#storage-acceptance-on-a-spare-board) and [session and peripheral evidence](stability.md) separately. Keep the prerelease label while physical results are pending. Check [distribution rights](public-audit.md) before publishing.
 
@@ -61,3 +61,14 @@ For an Audio Board candidate, record the flashed firmware commit and binary hash
 - [Software tests](development.md) exercise 400 bilingual policy cases, mock services, 100 local network cycles and accelerated PCM. They measure software behavior under controlled inputs.
 - [Host model checks](../training/README.md) inspect INT8 operators and replay features. The [model card](../models/hi-pikoo/MODEL_CARD.md) identifies the evaluated samples and limitations.
 - Record board revision, source commit, image hash, memory headroom, wake timing where supported, playback, K1 video and K2 storage and long-run stability on physical hardware. Verify real providers separately with authorized credentials and non-sensitive inputs. Mark each untested combination pending.
+
+<a id="media-changes"></a>
+
+## What changed in this candidate
+
+- **Picture sharing.** K1 still starts and ends the call. The [sampler](parallel-vision.md#frame-selection) skips redundant H.264 work and refreshes a still scene. K2 saves the picture shown locally. K3 browses it after the call.
+- **Sound.** The receive queue holds bounded PCMU packets in PSRAM. The playback format, selected voice, volume, opening behavior and 20-second idle policy are unchanged. The HTTP request objects are released before the media handshake.
+- **Diagnostics.** [USB timing and usage](usb.md#live-receipts) distinguishes a service duration from the time spent connecting. A session can close without a final usage value.
+- **Upgrade.** Existing layout 2 devices can follow the [application upgrade](quick-install.md) after a private backup. No new proxy, media account, SDK, partition table, database migration or device configuration is needed for this change.
+
+[Silent checks](stability.md#sample-check) cover synthetic video and transport. Check the release assets for results on the tagged binary. The standard test suite does not certify child speech, live acoustics, camera movement or long-term battery operation.

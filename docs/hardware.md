@@ -64,6 +64,8 @@ Inspect the board revision and confirm it is the non-touch target. Connect the s
 3. Verify audio at low gain. With permission to share the scene and audio, use K1 on Audio Board or BOOT on DualEye for a potentially billable call.
 4. Repeat wiring, thermal, power and acoustic checks in the intended enclosure and record the test conditions.
 
+On the round board, first check the [muted local loopback](stability.md#sample-check) to isolate packet handling. Then use an approved test subject for the actual lens. A loopback has no optical input and cannot detect a reversed lens, a loose ribbon or a blocked aperture.
+
 ## What to record
 
 Record board revision, speaker specification, cable/supply, enclosure material and firmware identity with any hardware result. Measure at normal intended volume, not only on an open bench. AEC behavior depends on the reference path and final acoustic geometry; inspect interruptions and first-syllable loss as well as whether any reply is audible.

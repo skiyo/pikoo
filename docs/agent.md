@@ -4,6 +4,8 @@
 
 Choose a short activity with a result you can see or hear. An adult sets up the board and decides which services can receive audio, text and images. Start with [privacy controls](../SECURITY.md) and [installation](getting-started.md).
 
+On an Audio Board, put two paper shapes side by side before a [video call](camera.md). Cover one and ask what is still visible. Leave each view in place for a few seconds. If Pikoo is unsure, invite the child to check by looking together. A K2 photo is optional.
+
 ## Fly it twice
 
 1. Give two planes different names. Ask how bending one wing might change a flight. Try one change and tell Pikoo what happened. Ask it to summarize what you tried. Let the reply finish.

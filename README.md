@@ -12,9 +12,7 @@ Fold a paper plane together. Ask what makes it turn. The next day, ask which win
 
 **Build it** · [Architecture](docs/architecture.md) → [Offline examples](examples/README.md) → [Plugin SDK](docs/plugin-sdk.md) · [All guides](docs/README.md)
 
-> **[3.0.0-rc.1 · Download](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.1)** · [Install on the Audio Board](docs/quick-install.md) · [Build from source](docs/getting-started.md) · [Print the case](hardware/audio-board-enclosure/README.md)
->
-> A release candidate for testing. The ZIP uses K1 and omits the wake detector. Wi-Fi, service credentials and a media-capable HTTPS proxy are required for video. Board, provider and child speech acceptance is pending. [Back up first](docs/firmware.md).
+[Downloads and installation](#downloads)
 
 ## What Pikoo can do
 
@@ -39,6 +37,8 @@ Spoken examples need a voice board, Wi-Fi and a compatible Live service. Tool re
 **Hold K1 for one second** to call. Speak as soon as the connected tone ends. After about 1.5 seconds of quiet, Pikoo asks Live for a brief hello. **Tap K2** to save what was on screen when you pressed it. The call continues. Hold K1 again to hang up. After 20 seconds without conversation Pikoo says goodbye even if the scene keeps moving.
 
 **Tap K3 in standby** to see [photos and works](docs/files.md). A star links a picture to a shared experience. Taking a photo never creates a memory or starts another model request. See [the three keys](docs/audio-board.md) and [how frames reach Live](docs/parallel-vision.md).
+
+The screen shows the local view. Pikoo sends smaller snapshots to Live and skips some repeats when the view is still. Turn the paper plane around, hold it steady and ask which wing is folded.
 
 ## How Pikoo works
 
@@ -112,7 +112,13 @@ With a board, [install on a new device](docs/getting-started.md) and [verify a U
 
 Review [data flow](SECURITY.md) together before calling. Speech, sampled video, relevant context and limited summary excerpts can reach providers. Anyone with the card can read files.
 
+<a id="downloads"></a>
+
 ## Project status
+
+> **[3.0.0-rc.2 · Download](https://github.com/skiyo/pikoo/releases/tag/v3.0.0-rc.2)** · [Install on the Audio Board](docs/quick-install.md) · [Build from source](docs/getting-started.md) · [Print the case](hardware/audio-board-enclosure/README.md)
+>
+> A release candidate for testing. The ZIP uses K1 and omits the wake detector. Wi-Fi, service credentials and a media-capable HTTPS proxy are required for video. Board, provider and child speech acceptance is pending. [Back up first](docs/firmware.md).
 
 [Candidate version](VERSION) · [Hardware acceptance](docs/stability.md) · [Build and distribution](docs/release.md) · [Contributing](CONTRIBUTING.md)
 
