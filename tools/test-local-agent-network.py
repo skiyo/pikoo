@@ -165,7 +165,7 @@ def fixture(name,tls):
             if name==SEARCH:
                 if deepseek:
                     assert data == dict(query='news', count=3, need_content=False)
-                    body=dict(type='text',results=[dict(title='News',url='https://source.fixture.test/news',summary='Fixture headline')])
+                    body=dict(type='text',results=[dict(title='News',url='https://source.fixture.test/news#:~:text=excerpt',summary='Fixture headline')])
                 elif b'/tavily ' in line:body=dict(results=[dict(title='Fixture weather',url='https://source.fixture.test/weather',content='sunny')])
                 elif b'/extract ' in line:body=dict(results=[dict(url='https://source.fixture.test/weather',raw_content='public page')])
                 else:body=dict(status='completed',output=[dict(content=[dict(type='output_text',text='sunny',annotations=[dict(type='url_citation',url='https://source.fixture.test/weather',title='Weather')])])])
@@ -174,6 +174,7 @@ def fixture(name,tls):
                 continued=any(x.get('role')=='tool' for x in data.get('messages',[])) if chat else any(x.get('type')=='function_call_output' for x in data.get('input',[]))
                 if continued:
                     assert 'source.fixture.test' in json.dumps(data)
+                    assert '#:~:text=excerpt' not in json.dumps(data)
                     body=dict(choices=[dict(finish_reason='stop',message=dict(role='assistant',content='Completed from actual tool results.'))]) if chat else dict(status='completed',output=[dict(type='message',role='assistant',content=[dict(type='output_text',text='Completed from actual tool results.')])])
                 else:
                     functions=[dict(name='family_list',arguments=json.dumps(dict(group='shopping',operation='add',entry='fixture item'))),dict(name='web_search',arguments=json.dumps(dict(query='news')))]

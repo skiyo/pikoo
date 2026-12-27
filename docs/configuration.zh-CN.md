@@ -241,6 +241,8 @@ python3 tools/device.py configure --port "$PORT" --search-file "$HOME/.config/pi
 
 启用 `direct: true` 后，设备直接与 DeepSeek 建立验证证书的 TLS 连接，跳过配置中的 CONNECT 代理。请求只含搜索词、`count: 3` 和 `need_content: false`。搜索词可能包含个人信息或天气查询地点。推理服务会收到摘要和来源链接。联网调用可能计费。请求失败时保持原路由，不自动改用其他服务。发起搜索后可在 [network stats](usb.zh-CN.md#只读性能计数器) 核对 `search.route` 和 `backend.route`。
 
+DeepSeek 返回的链接可能带页内定位（如 `#:~:text=`）。设备去掉定位后再校验来源，保留页面路径和查询参数。服务地址仍禁止包含 `#`。HTTP 200 只表示请求成功，验收时还应核对答案和来源链接。
+
 ## 网络、凭证与语言
 
 默认 `network: {}`，直接建立经过证书验证的 TLS。可选配置标准 HTTPS CONNECT 代理源地址。代理凭证只用于外层连接，服务密钥通过服务 TLS 发送，各请求独立构造鉴权。API 不跟随重定向，避免携带凭证访问其他位置。

@@ -241,6 +241,8 @@ python3 tools/device.py configure --port "$PORT" --search-file "$HOME/.config/pi
 
 With `direct: true`, the board connects to DeepSeek over verified TLS without the configured CONNECT proxy. It sends a query, `count: 3` and `need_content: false`. A query can contain personal details or a forecast location. The reasoning service receives summaries and source links. Network usage and service charges may apply. Errors stay on the selected route. A search never falls back to another provider. Inspect `search.route` and `backend.route` in [network stats](usb.md#read-only-performance-counters) after a lookup.
 
+DeepSeek may link to a section or highlighted text (for example, `#:~:text=`). Pikoo drops that fragment before validating a citation and keeps the page path and query. Service endpoints still reject `#`. When testing, check the answer and source link as well as the HTTP status.
+
 ## Transport, credentials and language
 
 Use `network: {}` for direct verified TLS. An optional standard HTTPS CONNECT proxy can be supplied as an HTTPS origin. Proxy credentials authenticate only the outer connection; service credentials travel inside the service TLS connection. Each request builds authentication for its own service. API redirect handling is intentionally disabled to avoid forwarding credentials elsewhere.

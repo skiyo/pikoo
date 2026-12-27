@@ -367,13 +367,42 @@ class Services(unittest.TestCase):
                 self.assertNotIn(value, final['body'])
             self.assertTrue(self.complete(final, response(protocol))['replies'])
 
+    def test_deepseek_fragment_only_citations(self):
+        # A complete result page can consist of text-fragment links. None
+        # should be mistaken for an invalid API endpoint or a tool failure.
+        for protocol in ('openai_responses', 'openai_chat_completions'):
+            c = config()
+            c['llm']['protocol'] = protocol
+            c['search'] = dict(protocol='deepseek', direct=True, api_key='fake-search-key',
+                               url='https://api.deepseek.com/v1/tools/search')
+            first = self.start(c)
+            call = tool(protocol, 'web_search', dict(query='Saturn rings'))
+            search = self.complete(first, response(protocol, [call]))['requests'][0]
+            links = ['https://source.fixture.test/rings',
+                     'https://source.fixture.test/planet?offset=5&item=a%23b',
+                     'https://source.fixture.test/orbit/']
+            results = [dict(url=url+fragment, title='Saturn', summary='Result '+str(i))
+                       for i, (url, fragment) in enumerate(zip(links, (
+                           '#:~:text=planetary%20rings', '#section', '#')))]
+            final = self.complete(search, dict(type='text', results=results))['requests'][0]
+            payload = json.loads(final['body'])
+            if protocol == 'openai_responses':
+                data = payload['input'][-1]['output']
+            else:
+                data = payload['messages'][-1]['content']
+            rows = json.loads(data)['results']
+            self.assertEqual([r['url'] for r in rows], links)
+            self.assertEqual([r['content'] for r in rows], [r['summary'] for r in results])
+            self.assertTrue(self.complete(final, response(protocol))['replies'])
+
     def test_deepseek_invalid_settings_and_provider_errors(self):
         c = config()
         search = dict(protocol='deepseek', direct=True, api_key='dedicated-fixture',
                       url='https://api.deepseek.com/v1/tools/search')
         for invalid in (dict(direct='on'),dict(api_key=''),dict(api_key='fake-voice-key'),
                         dict(api_key='fake-reason-key'),dict(protocol='tavily'),
-                        dict(url=search['url']+'?x'),dict(url='https://api.deepseek.com.example/v1/tools/search'),
+                        dict(url=search['url']+'?x'),dict(url=search['url']+'#section'),
+                        dict(url='https://api.deepseek.com.example/v1/tools/search'),
                         dict(extract_url='https://api.deepseek.com/v1/tools/content')):
             c['search'] = dict(search, **invalid)
             with self.assertRaises(ValueError):
@@ -383,6 +412,10 @@ class Services(unittest.TestCase):
         for code, page, expected in [
             (200, dict(type='image',results=[]),'invalid_search_response'),
             (200, dict(type='text',results=[{'snippet':'no-url'}]),'invalid_search_response'),
+            (200, dict(type='text',results=[
+                dict(url=u, summary='private_provider_message') for u in
+                ('http://example.org/#insecure', 'javascript:alert(0)#https://example.org',
+                 'https://user@example.org/a#ref', 'https://#bad')]), 'invalid_search_response'),
             (429, {'error':'private_provider_message'},'search_unavailable')]:
             first = self.start(c)
             call = tool('openai_responses','web_search',dict(query='新闻'))

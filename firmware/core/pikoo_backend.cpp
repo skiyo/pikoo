@@ -413,11 +413,15 @@ void BackendAgent::complete(const HttpResult &r, uint64_t now) {
       }
       unsigned count = 0;
       for (auto p = items->child; p && count < 5; p = p->next, ++count) {
-        const auto url = text(p, "url");
+        auto url = text(p, "url");
         auto content = text(p, deepseek ? "summary" :
                                waiting_ == Waiting::Extract ? "raw_content" : "content");
         if (deepseek) {
           if (content.empty()) content = text(p, "snippet");
+          // Citations can point at a section or highlighted text. Keep the
+          // page and its query, never the fragment. Service URLs stay strict.
+          const auto fragment = url.find('#');
+          if (fragment != url.npos) url.resize(fragment);
           if (!endpoint(url, "https").valid || content.empty()) continue;
         }
         auto item = object();
