@@ -479,17 +479,26 @@ void session_task(void *) {
         });
 #if PIKOO_LIVE_VIDEO
     for (int i=0;i<6 && rtc_enabled && session.ready && !net_down;++i) {
-      ReceivedAudio packet;
+      static EXT_RAM_BSS_ATTR pikoo::live_media::PcmuPacket packet{};
+      static EXT_RAM_BSS_ATTR int16_t pcm[pikoo::live_media::PcmuPacket::MaxSamples]{};
       {
         std::lock_guard<std::mutex> lock(in_mutex);
-        if (rtc_audio.empty()) break;
-        packet=std::move(rtc_audio.front());
-        rtc_audio.pop_front();
+        if (!rtc_audio.take(packet)) break;
         pikoo::live_media::stats.rx_pending=rtc_audio.size();
       }
+      const auto started=esp_timer_get_time();
+      const unsigned samples=packet.unpack(rtc_decoder,pcm);
+      pikoo::runtime::decode_us.record(esp_timer_get_time()-started);
+      std::memset(packet.data,0,packet.bytes);
+      if (!samples) {
+        ++pikoo::runtime::decode_errors;
+        fail_queue(4);
+        break;
+      }
       if (packet.opening && !opening.valid(packet.opening))
-        std::fill(packet.pcm.begin(),packet.pcm.end(),0);
-      play_local_pcm(packet.pcm.data(),packet.pcm.size()*2,packet.opening);
+        std::fill_n(pcm,samples,0);
+      play_local_pcm(pcm,samples*sizeof(int16_t),packet.opening);
+      std::fill_n(pcm,samples,0);
     }
 #endif
     if (playback_activity.consume()) session.last_activity = now();

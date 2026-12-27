@@ -105,7 +105,24 @@ bool runtime_report(const char *cmd) {
   } else if (!strcmp(cmd,"network stats")) {
 #if PIKOO_LIVE_VIDEO
     const auto &rtp=pikoo::live_media::stats;
+    const auto &stages=rtp.stages;
+    const auto usage=stages.usage.snapshot();
+    put("rtc_ticket_ms",stages.ticket_ms);
+    put("rtc_handshake_ms",stages.handshake_ms);
+    put("rtc_ready_ms",stages.ready_ms);
+    put("rtc_first_audio_ms",stages.first_audio_ms);
+    put("rtc_first_voice_ms",stages.first_voice_ms);
+    put("rtc_close_ms",stages.close_ms);
+    put("rtc_close_ack",stages.close_ack);
+    put("rtc_usage_valid",usage.available);
+    put("rtc_usage_final",usage.final);
+    if (usage.available) put("rtc_usage_ms",usage.ms);
     put("rtc_audio_reports",rtp.reports);
+    put("rtc_video_unchanged",rtp.unchanged);
+    put("rtc_video_refresh",rtp.refreshed);
+    put("rtc_video_sample_us",rtp.sample_us);
+    put("rtc_video_encoded",rtp.encoded);
+    put("rtc_video_encode_ms",rtp.encode_total_ms);
     put("rtc_video_expired",rtp.expired);
     put("rtc_video_cancelled",rtp.cancelled);
     put("rtc_video_packets",rtp.video_rtp.packets);

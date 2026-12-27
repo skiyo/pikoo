@@ -186,6 +186,7 @@ void end_socket() {
     incoming.clear();
 #if PIKOO_LIVE_VIDEO
     rtc_audio.clear();
+    rtc_decoder={};
     pikoo::live_media::stats.rx_pending=0;
 #endif
   }

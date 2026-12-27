@@ -43,20 +43,19 @@ void run_call(ControlMessage first) {
         signal_session();
         return true;
       },
-      [](uint32_t id,const int16_t *data,unsigned n) {
+      [](uint32_t id,const uint8_t *data,unsigned n,unsigned rate) {
         std::lock_guard<std::mutex> lock(in_mutex);
         if (!rtc_valid(id)) return true;
         health.live_rx.beat(now());
         uint32_t prompt=0;
         if (guarding) {
-          if (!hello_at && std::any_of(data,data+n,[](int16_t x){return x>100 || x< -100;}))
+          if (!hello_at && PcmuPacket::voiced(data,n))
             hello_at=now();
           // Tag at ingress. AFE may revoke the permit before Session drains
           // this packet. Keep the packet's duration even in that case.
           prompt=call_generation.load();
         }
-        if (rtc_audio.size()>=48 || n>1920) return false;
-        rtc_audio.push_back({std::vector<int16_t>(data,data+n),prompt});
+        if (!rtc_audio.push(data,n,rate,prompt)) return false;
         stats.rx_pending=rtc_audio.size();
         if (rtc_audio.size()>stats.rx_peak) stats.rx_peak=rtc_audio.size();
         signal_session();

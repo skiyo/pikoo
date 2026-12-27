@@ -31,7 +31,7 @@ snapshot_pending snapshot_peak snapshot_queued snapshot_saved snapshot_failed sn
 preview_width preview_height display_gap_max_us
 camera_preview_latency_ms camera_decode_us camera_preview_fps
 rtc rtc_mic rtc_silence rtc_optional_errors rtc_permitted rtc_sharing rtc_tx rtc_rx rtc_rx_full rtc_rx_pending rtc_rx_peak
-rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_drop rtc_encode_us rtc_started rtc_closed
+rtc_max_gap_ms rtc_frames rtc_offered rtc_captured rtc_video_unchanged rtc_video_refresh rtc_drop rtc_encode_us rtc_started rtc_closed
 rtc_video_slow rtc_video_peak_ms rtc_video_expired rtc_video_cancelled rtc_video_errors rtc_video_fault
 rtc_frame_peak_ms rtc_frame_late rtc_stale_runs rtc_opening_pending_ms rtc_opening_peak_ms
 rx_overruns mic_starvations
@@ -136,6 +136,8 @@ def camera_audit(first, rows, mode):
         stable += ("snapshot_failed", "snapshot_uncertain")
         extra = ("snapshot_queued", "snapshot_saved", "snapshot_pending", "display_gap_max_us")
         size = (320, 240) if mode == "camera-qvga" else (224, 168)
+    samples = tuple(k for k in ("rtc_video_unchanged", "rtc_video_refresh") if k in first)
+    extra += samples
     previous, rates, problems = first, [], set()
     last_remote = last_report = first.get("uptime_ms")
     # Older captures have no receiver evidence. Keep them comparable, but
@@ -161,6 +163,8 @@ def camera_audit(first, rows, mode):
             if (row["snapshot_saved"] > row["snapshot_queued"] or
                     any(row[k] < previous[k] for k in ("snapshot_saved","snapshot_queued"))):
                 problems.add("invalid_snapshot_counts")
+        if any(row[k] < previous[k] for k in samples):
+            problems.add("invalid_video_sample_counts")
         if measured:
             if any(row[k] < previous[k] for k in VIDEO_RECEIVER):
                 problems.add("video_feedback_reset")
@@ -204,6 +208,9 @@ def camera_audit(first, rows, mode):
         if previous["rtc_video_reports"] <= first["rtc_video_reports"]:
             problems.add("receiver_progress_unconfirmed")
         moments.update({k: previous[k] for k in VIDEO_RECEIVER})
+    # Counters are local decisions. Never add skipped images to the number
+    # of frames sent or treat them as remote progress.
+    moments.update({k: previous[k] - first[k] for k in samples})
     sent = previous["rtc_frames"] - first["rtc_frames"]
     if sent <= 0:
         problems.add("no_shared_frames")

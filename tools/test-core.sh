@@ -16,6 +16,7 @@ run_native_test core-test -Ifirmware/core/include -Ifirmware/plugins/eyes/includ
   -Ifirmware/plugins/volume/include firmware/tests/core_test.cpp
 run_native_test playback-jitter-test -Ifirmware/core/include firmware/tests/playback_jitter_test.cpp
 run_native_test live-media-test -Ifirmware/core/include firmware/tests/live_media_test.cpp
+run_native_test live-buffers-test -Ifirmware/core/include firmware/tests/live_buffers_test.cpp
 run_native_test live-frames-test -Ifirmware/core/include -Ifirmware/platform/esp32/main firmware/tests/live_frames_test.cpp
 run_native_test live-screen-test -DPIKOO_LIVE_VIDEO=1 -Ifirmware/plugins/display firmware/tests/live_screen_test.cpp
 run_native_test snapshot-test -pthread -Ifirmware/core/include -Ifirmware/plugins/camera firmware/tests/live_snapshot_test.cpp

@@ -175,6 +175,8 @@ void report_extensions() {
   cJSON_AddNumberToObject(status.get(),"rtc_frames",metrics.frames);
   cJSON_AddNumberToObject(status.get(),"rtc_offered",metrics.offered);
   cJSON_AddNumberToObject(status.get(),"rtc_captured",metrics.captured);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_unchanged",metrics.unchanged);
+  cJSON_AddNumberToObject(status.get(),"rtc_video_refresh",metrics.refreshed);
   cJSON_AddNumberToObject(status.get(),"rtc_drop",metrics.dropped);
   cJSON_AddNumberToObject(status.get(),"rtc_encode_us",metrics.encode_us);
   cJSON_AddNumberToObject(status.get(),"rtc_video_slow",metrics.slow);

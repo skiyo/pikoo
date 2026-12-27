@@ -134,6 +134,8 @@ struct Media : VideoWorkspace<VideoStorage> {
   bool verifier_open=false;
   bool opened = false;
   Pcmu pcmu, receive;
+  PcmuInbox<1> test_queue;
+  PcmuPacket test_packet;
   bool phone=false;
   int16_t tone[640]{}, pcm[1920]{};
   uint8_t payload[320]{};
@@ -206,7 +208,10 @@ struct Media : VideoWorkspace<VideoStorage> {
     return pcmu.pack(tone,samples,payload,sizeof(payload));
   }
   bool decode(uint8_t *data,unsigned bytes) {
-    const auto decoded=receive.unpack(data,bytes,pcm,std::size(pcm),16000);
+    // Exercise production ingress in the silent self-test without touching
+    // the user's queue, DAC, speaker, microphone or camera.
+    if (!test_queue.push(data,bytes,16000,0) || !test_queue.take(test_packet)) return false;
+    const auto decoded=test_packet.unpack(receive,pcm);
     for (unsigned i=0;i<decoded;++i)
       if (pcm[i]>200 || pcm[i]<-200) return true;
     return false;
@@ -281,7 +286,8 @@ struct Endpoint {
   std::string transcript;
   std::string recent[96];
   unsigned cursor=0, duplicates=0, malformed=0;
-  unsigned decoder_us=0;
+  unsigned ingress_us=0;
+  uint32_t request_at=0;
   std::string local_offer;
   uint8_t event[4096]{};
   void fail(const char *reason, int code=0) {
@@ -363,6 +369,14 @@ struct Endpoint {
         return 0;
       }
       if (!event_id.empty() && event_id.size()<=128) e.recent[e.cursor++%96]=event_id;
+      if (type=="session.usage.updated" || type=="session.closed") {
+        auto usage=field(message.get(),"usage");
+        auto seconds=usage ? field(usage,"seconds") : nullptr;
+        if (cJSON_IsNumber(seconds))
+          stats.stages.usage.receive(seconds->valuedouble,type=="session.closed");
+        if (type=="session.usage.updated") return 0;
+        stats.stages.close_ack=1;
+      }
       if (e.call && permission && e.call->valid(e.call->id) &&
           type!="session.output_audio.delta" && !e.call->event(e.call->id,std::move(raw)))
         e.fail("rtc_event_queue");
@@ -395,20 +409,31 @@ struct Endpoint {
   }
   static int sound(esp_peer_audio_frame_t *frame, void *ctx) {
     auto &e=*static_cast<Endpoint *>(ctx);
-    if (!frame->data || frame->size<=0)
+    if (!frame->data || frame->size<=0) {
       e.fail("rtc_audio_frame",frame->size);
-    else if (e.call) {
+      return -1;
+    }
+    if (!e.other && !e.closed && !stats.stages.first_voice_ms &&
+        PcmuPacket::valid(frame->data,frame->size,e.call ? e.call->rate : 16000)) {
+      const auto elapsed=ms()-e.request_at;
+      if (!stats.stages.first_audio_ms) stats.stages.first_audio_ms=elapsed;
+      if (PcmuPacket::voiced(frame->data,frame->size)) stats.stages.first_voice_ms=elapsed;
+    }
+    if (e.call) {
       if (!permission || !e.started || !e.call->valid(e.call->id)) return 0;
-      auto &m=*e.media;
-      auto t=esp_timer_get_time();
-      auto samples=m.receive.unpack(frame->data,frame->size,m.pcm,
-                                 std::size(m.pcm),e.call->rate);
-      e.decoder_us+=unsigned(esp_timer_get_time()-t);
-      if (!samples || !e.call->speaker(e.call->id,m.pcm,samples)) {
-        ++stats.rx_full;
-        e.fail(samples ? "rtc_audio_queue" : "rtc_audio_decode",frame->size);
+      const auto t=esp_timer_get_time();
+      const unsigned rate=e.call->rate;
+      if (!PcmuPacket::valid(frame->data,frame->size,rate)) {
+        ++runtime::decode_errors;
+        e.fail("rtc_audio_decode",frame->size);
         return -1;
       }
+      if (!e.call->speaker(e.call->id,frame->data,frame->size,rate)) {
+        ++stats.rx_full;
+        e.fail("rtc_audio_queue",frame->size);
+        return -1;
+      }
+      e.ingress_us+=unsigned(esp_timer_get_time()-t);
       ++stats.down;
     }
     else if (e.media->decode(frame->data,frame->size)) { ++e.audio; ++e.audible; }
@@ -746,13 +771,13 @@ struct Link {
       loop+=esp_timer_get_time()-tp;
       ++loops;
       if (elapsed-last_report>=2500) {
-        printf("PIKOO_VIDEO dt=%u enc=%u dec=%u send=%u pump=%u loops=%u behind=%d stack=%u\n",
-               elapsed-last_report,unsigned(compression/1000),e.decoder_us/1000,
+        printf("PIKOO_VIDEO dt=%u enc=%u inbox=%u send=%u pump=%u loops=%u behind=%d stack=%u\n",
+               elapsed-last_report,unsigned(compression/1000),e.ingress_us/1000,
                unsigned(network/1000),unsigned(loop/1000),loops,int(elapsed-pts),
                unsigned(uxTaskGetStackHighWaterMark(nullptr)));
         last_report=elapsed;
         loops=0;
-        e.decoder_us=0;
+        e.ingress_us=0;
         compression=network=loop=0;
       }
       // Pending PCM has already been received. Let Session drain it rather
@@ -784,6 +809,7 @@ struct Link {
         pump();
         vTaskDelay(1);
       }
+      stats.stages.close_ms=ms()-closing;
     }
     if (e.closed) ++stats.closed;
     return e.closed ? "closed" : "incomplete";
@@ -812,6 +838,8 @@ struct Link {
     if (!e.paired || !pipe.received || !pipe.sent) return "pair";
     pipe.wait_ms=0;
     const auto started=ms();
+    stats.stages.handshake_ms=started-begin;
+    stats.stages.ready_ms=started-e.request_at;
     ++stats.opened;
     if (e.call) return conversation(started);
     const bool card=e.card.valid();
@@ -822,6 +850,9 @@ struct Link {
     share.begin(1,true);
     auto permit=share.permit();
     share.ready(permit);
+    const unsigned skipped_before=stats.unchanged, refresh_before=stats.refreshed;
+    const unsigned encoded_before=stats.encoded, encode_before_ms=stats.encode_total_ms;
+    const unsigned dropped_before=stats.dropped;
     allow_preview(1);
     unsigned buckets[3]{}, late=0;
     while (permission && !e.bad && !pipe.failed && ms()-started<11000) {
@@ -867,7 +898,8 @@ struct Link {
         } else if (!e.command(R"({"type":"session.commentary.append","event_id":"lab01","delegation_id":null,"content":"Name the geometric pattern and two colors visible in this video. Use five English words only. If unavailable say so."})")) break;
       }
       // Give the last RTP marker a feedback interval, even for a fast answer.
-      if (elapsed>9000 && e.acknowledged && e.audible && e.described &&
+      if (elapsed>9000 && e.acknowledged && e.audible &&
+          (card ? asked && e.card.matches(e.transcript) : e.described) &&
           stats.video_rtp.covered==video_tx) break;
       pump();
       vTaskDelay(pdMS_TO_TICKS(1));
@@ -875,7 +907,11 @@ struct Link {
     allow_preview(0);
     fps=1;
     share.end();
-    printf("PIKOO_VIDEO counts=%u,%u,%u late=%u encode_us=%u dropped=%u\n",buckets[0],buckets[1],buckets[2],late,stats.encode_us.load(),stats.dropped.load());
+    const unsigned skipped=stats.unchanged-skipped_before;
+    printf("PIKOO_VIDEO skipped=%u refreshed=%u encoded=%u encode_ms=%u sample_us=%u\n",
+           skipped,stats.refreshed-refresh_before,stats.encoded-encoded_before,
+           stats.encode_total_ms-encode_before_ms,stats.sample_us.load());
+    printf("PIKOO_VIDEO counts=%u,%u,%u late=%u encode_us=%u dropped=%u\n",buckets[0],buckets[1],buckets[2],late,stats.encode_us.load(),stats.dropped-dropped_before);
     if (e.channel_open && !pipe.failed && !e.closed &&
         e.command(R"({"type":"session.close"})")) {
       auto closing=ms();
@@ -887,6 +923,7 @@ struct Link {
         pump();
         vTaskDelay(pdMS_TO_TICKS(1));
       }
+      stats.stages.close_ms=ms()-closing;
       printf("PIKOO_VIDEO close_ms=%u bad=%d\n",unsigned(ms()-closing),int(e.bad));
     }
     // The synthetic USB link also increments opened above. Count only an
@@ -898,7 +935,12 @@ struct Link {
            unsigned(started-begin),audio_tx,video_tx,e.audible,int(e.acknowledged),
            int(e.described),int(e.closed));
     printf("PIKOO_VIDEO gap_ms=%u nal_bytes=%u tiers=%s\n",unsigned(gap),e.media->nal_size,card?"1":"1,2,3");
-    if (!audio_tx || video_tx<(card?6u:14u) || !e.audible || !e.acknowledged || !e.closed) return "partial";
+    // Account for every static opportunity and require real refreshes.
+    // The alternating 1/2/3 Hz stress pattern still has its own send gate.
+    const bool sent=card ? video_tx>=4 && video_tx+skipped==9 &&
+                           stats.dropped==dropped_before && stats.video_rtp.markers==video_tx
+                         : video_tx>=14;
+    if (!audio_tx || !sent || !e.audible || !e.acknowledged || !e.closed) return "partial";
     return e.described ? "synthetic_ok" : "video_unconfirmed";
   }
   const char *run(esp_transport_handle_t tunnel,std::string &sdp,Target target) {
@@ -916,7 +958,12 @@ struct Link {
       result=pipe.fault.label();
       endpoint.call->fault_code=pipe.fault.code();
     }
-    printf("PIKOO_VIDEO ice_ms=%u active=%d passive=%d connects=%u attempts=%u reads=%u bytes=%u error=%d\n",
+    const auto usage=stats.stages.usage.snapshot();
+    printf("PIKOO_VIDEO ice_ms=%u ready_ms=%u first_audio_ms=%u first_voice_ms=%u usage_valid=%d usage_ms=%u usage_final=%d\n",
+           stats.stages.handshake_ms.load(),stats.stages.ready_ms.load(),
+           stats.stages.first_audio_ms.load(),stats.stages.first_voice_ms.load(),
+           int(usage.available),usage.ms,int(usage.final));
+    printf("PIKOO_VIDEO media_ms=%u active=%d passive=%d connects=%u attempts=%u reads=%u bytes=%u error=%d\n",
            unsigned(ms()-begin),int(endpoint.local_offer.find("tcptype active")!=std::string::npos),
            int(endpoint.local_offer.find("tcptype passive")!=std::string::npos),
            pipe.connects.load(),pipe.attempts.load(),pipe.reads.load(),pipe.input_bytes.load(),
@@ -945,61 +992,11 @@ struct Link {
   }
 };
 
-const char *probe(const AgentConfig &config, const std::string &local,bool activate,Call *call=nullptr,unsigned card_width=0) {
-  const auto start=ms();
-  if (activate) {
-    // A failed connection must not inherit the previous receiver's evidence.
-    stats.video_rtp.reset();
-    stats.fu_parts=stats.fragmented_frames=0;
-    stats.reports=stats.loss=stats.peak_loss=stats.peak_behind=stats.peak_jitter_ms=0;
-  }
-  while (!wifi::connected() || time(nullptr)<1700000000) {
-    if (!permission) return "cancelled";
-    // The regular session task sleeps in muted standby. Run the station
-    // state machine here too. It uses a try-lock shared with normal polling.
-    wifi::poll(uint64_t(esp_timer_get_time()/1000));
-    if (ms()-start>=20000) return wifi::connected() ? "clock" : "wifi";
-    vTaskDelay(pdMS_TO_TICKS(50));
-  }
-  auto destroy=[](Media *m){m->~Media(); mbedtls_platform_zeroize(m,sizeof(*m)); heap_caps_free(m);};
-  std::unique_ptr<Media,decltype(destroy)> media(nullptr,destroy);
-  std::unique_ptr<Link> link;
-  if (activate) {
-    auto mem=heap_caps_malloc(sizeof(Media),external);
-    if (!mem) return "psram";
-    media.reset(new(mem) Media);
-    if (call) {
-      media->phone=true;
-      media->width=224; media->height=168;
-    } else if (card_width) {
-      if ((card_width!=224 && card_width!=320) || !media->prepare(card_width,card_width*3/4)) return "test_card";
-      media->width=224; media->height=168;
-    } else if (!media->audio() || !media->start_video(224,168) || !media->encode(0)) return "encode";
-    link.reset(new(std::nothrow) Link);
-    if (!link || !link->offer(*media)) return "link_offer";
-    link->endpoint.call=call;
-    if (!call && card_width) {
-      link->endpoint.card={card_width,unsigned(esp_random()%12)};
-      if (!link->endpoint.card.draw(media->bars,media->capacity.rgb)) return "test_card";
-    }
-  }
-  const auto offer=activate ? active_offer(link->endpoint.local_offer) : local;
-  const int upgrade=activate ? -1 : udp_upgrade_status(config.network);
-  if (!activate) {
-    printf("PIKOO_VIDEO udp_upgrade=%d\n",upgrade);
-    // Same authority, CONNECT implementation, no payload and same deadline
-    // as the ICE test. Distinguish a transport timeout from early EOF.
-    auto control=ice_tunnel(config.network);
-    if (!control) return "control_transport";
-    const bool connected=esp_transport_connect(control,"api.openai.com",443,6500)==0;
-    char one;
-    auto opened=ms();
-    int idle=connected ? esp_transport_read(control,&one,1,1800) : -1;
-    printf("PIKOO_VIDEO control_connect=%d idle_read=%d idle_ms=%u\n",
-           tunnel_status(control),idle,unsigned(ms()-opened));
-    esp_transport_destroy(control);
-  } else printf("PIKOO_VIDEO offered_active=%u\n",inspect(offer,false).active_tcp);
-  if (offer.empty() || !inspect(offer,false).media()) return "local_offer";
+// Destroy the HTTP client, JSON trees, request and response bodies before
+// negotiating ICE. A call keeps only the selected SDP and its peer.
+const char *request_ticket(const AgentConfig &config,const std::string &offer,
+                           std::string &local,Call *call,bool activate,uint32_t start,
+                           std::string &sdp) {
   const auto &live=config.live;
   if ((live.url!="wss://api.openai.com/v1/live/sessions" &&
        live.url!="wss://api.openai.com/v1/live") ||
@@ -1008,6 +1005,8 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
   auto root=parse(R"({"session":{"model":"gpt-live-1.2","audio":{"output":{"voice":"marin"}},"store":false,"delegation":{"type":"client"}},"transport":{"type":"webrtc"}})");
   if (call) {
     auto start_event=parse(local);
+    mbedtls_platform_zeroize(local.data(),local.size());
+    std::string().swap(local);
     if (text(start_event.get(),"type")!="session.start") return "session";
     auto session=cJSON_DetachItemFromObjectCaseSensitive(start_event.get(),"session");
     if (!session || !root || !cJSON_ReplaceItemInObjectCaseSensitive(root.get(),"session",session)) {
@@ -1037,8 +1036,12 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
   req.deadline=uint64_t(esp_timer_get_time()/1000)+15000;
   req.body=json(root.get());
   if (req.body.empty()) return "request_memory";
+  root.reset();
+  if (!permission) {
+    mbedtls_platform_zeroize(req.body.data(),req.body.size());
+    return "cancelled";
+  }
   req.authorization=live.authorization();
-  if (!permission) return "cancelled";
   HttpClient client;
   const auto retries=runtime::ticket_net.retries.load();
   auto res=client.request(req,config.network,permission,permission);
@@ -1047,16 +1050,82 @@ const char *probe(const AgentConfig &config, const std::string &local,bool activ
   mbedtls_platform_zeroize(req.authorization.data(),req.authorization.size());
   mbedtls_platform_zeroize(req.body.data(),req.body.size());
   client.close();
+  if (activate) stats.stages.ticket_ms=ms()-start;
   printf("PIKOO_VIDEO ticket_http=%d elapsed_ms=%u\n",res.status,unsigned(ms()-start));
   if (res.status!=201) {
     if (call) call->fault_code=res.status ? res.status : runtime::ticket_net.fault_code.load();
+    mbedtls_platform_zeroize(res.body.data(),res.body.size());
     return "ticket_http";
   }
   auto answer=parse(res.body);
   mbedtls_platform_zeroize(res.body.data(),res.body.size());
   auto transport=field(answer.get(),"transport");
   if (!transport || text(transport,"type")!="webrtc") return "ticket_shape";
-  auto sdp=text(transport,"sdp");
+  sdp=text(transport,"sdp");
+  return nullptr;
+}
+
+const char *probe(const AgentConfig &config, std::string &local,bool activate,Call *call=nullptr,unsigned card_width=0) {
+  const auto start=ms();
+  if (activate) {
+    // A failed connection must not inherit the previous receiver's evidence.
+    stats.stages.reset();
+    stats.video_rtp.reset();
+    stats.fu_parts=stats.fragmented_frames=0;
+    stats.reports=stats.loss=stats.peak_loss=stats.peak_behind=stats.peak_jitter_ms=0;
+  }
+  while (!wifi::connected() || time(nullptr)<1700000000) {
+    if (!permission) return "cancelled";
+    // The regular session task sleeps in muted standby. Run the station
+    // state machine here too. It uses a try-lock shared with normal polling.
+    wifi::poll(uint64_t(esp_timer_get_time()/1000));
+    if (ms()-start>=20000) return wifi::connected() ? "clock" : "wifi";
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+  auto destroy=[](Media *m){m->~Media(); mbedtls_platform_zeroize(m,sizeof(*m)); heap_caps_free(m);};
+  std::unique_ptr<Media,decltype(destroy)> media(nullptr,destroy);
+  std::unique_ptr<Link> link;
+  if (activate) {
+    auto mem=heap_caps_malloc(sizeof(Media),external);
+    if (!mem) return "psram";
+    media.reset(new(mem) Media);
+    if (call) {
+      media->phone=true;
+      media->width=224; media->height=168;
+    } else if (card_width) {
+      if ((card_width!=224 && card_width!=320) || !media->prepare(card_width,card_width*3/4)) return "test_card";
+      media->width=224; media->height=168;
+    } else if (!media->audio() || !media->start_video(224,168) || !media->encode(0)) return "encode";
+    link.reset(new(std::nothrow) Link);
+    if (!link || !link->offer(*media)) return "link_offer";
+    link->endpoint.call=call;
+    link->endpoint.request_at=start;
+    if (!call && card_width) {
+      link->endpoint.card={card_width,unsigned(esp_random()%12)};
+      if (!link->endpoint.card.draw(media->bars,media->capacity.rgb)) return "test_card";
+    }
+  }
+  auto offer=activate ? active_offer(link->endpoint.local_offer) : local;
+  const int upgrade=activate ? -1 : udp_upgrade_status(config.network);
+  if (!activate) {
+    printf("PIKOO_VIDEO udp_upgrade=%d\n",upgrade);
+    // Same authority, CONNECT implementation, no payload and same deadline
+    // as the ICE test. Distinguish a transport timeout from early EOF.
+    auto control=ice_tunnel(config.network);
+    if (!control) return "control_transport";
+    const bool connected=esp_transport_connect(control,"api.openai.com",443,6500)==0;
+    char one;
+    auto opened=ms();
+    int idle=connected ? esp_transport_read(control,&one,1,1800) : -1;
+    printf("PIKOO_VIDEO control_connect=%d idle_read=%d idle_ms=%u\n",
+           tunnel_status(control),idle,unsigned(ms()-opened));
+    esp_transport_destroy(control);
+  } else printf("PIKOO_VIDEO offered_active=%u\n",inspect(offer,false).active_tcp);
+  if (offer.empty() || !inspect(offer,false).media()) return "local_offer";
+  std::string sdp;
+  if (auto error=request_ticket(config,offer,local,call,activate,start,sdp)) return error;
+  mbedtls_platform_zeroize(offer.data(),offer.size());
+  std::string().swap(offer);
   Target target;
   auto caps=inspect(sdp,true,&target);
 

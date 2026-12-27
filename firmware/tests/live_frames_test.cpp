@@ -166,12 +166,63 @@ void check_frames() {
   clock_ms=e.offered_at+1000;
   capture();
   assert(publish(749,3) && !congested);
-  open(0);
+  // Drive the actual codec task's transition, including deliberate skips.
+  const auto skipped=stats.unchanged.load(), sent=stats.frames.load();
+  const auto lost=stats.dropped.load(), refreshed=stats.refreshed.load();
+  open(30);
+  auto sample=[&](const Preview &image,bool expected) {
+    clock_ms+=1005;
+    offer_preview(grant,image,ms());
+    assert(e.slot==Slot::Encode);
+    encode_slot(e);
+    assert(e.slot==(expected ? Slot::Ready : Slot::Empty));
+    if (expected) assert(publish(15,2));
+  };
+  for (unsigned i=0;i<9;++i) sample(frame,i==0 || i==1 || i==4 || i==7);
+  assert(stats.unchanged==skipped+5 && stats.frames==sent+4);
+  assert(stats.dropped==lost && stats.refreshed==refreshed+2);
+  ++stats.video_rtp.pli;
+  sample(frame,true);
+  ++stats.video_rtp.nack;
+  sample(frame,true);
+  ++stats.video_rtp.peak_loss;
+  sample(frame,true);
+  sample(q,true); // real change
+  sample(q,false);
+  fps=2;
+  sample(q,true);
+  fps=1;
+  clock_ms+=1100;
+  offer_preview(grant,frame,ms());
+  encode_slot(e);
+  assert(e.slot==Slot::Ready);
+  allow_preview(0);
+  open(30); // diagnostics can reuse the same numeric ticket
+  assert(!publish(0,0) && !last_sent);
+  sample(q,true);
+  sample(q,true);
+  sample(q,false);
+  clock_ms+=1100;
+  offer_preview(grant,q,ms());
+  assert(e.slot==Slot::Encode);
+  const auto accounted=stats.unchanged.load();
+  clock_ms+=1200;
+  encode_slot(e);
+  assert(e.slot==Slot::Empty && stats.unchanged==accounted && stats.expired==13);
+  clock_ms+=2000;
+  sample(q,true); // never mask recovery with a duplicate
+  clock_ms+=1500;
+  sample(q,true);
+  clock_ms+=1100;
+  offer_preview(grant,q,ms());
+  allow_preview(0);
+  encode_slot(e);
+  assert(e.slot==Slot::Empty && !last_sent && !allowed);
   encoder=nullptr;
   encoder_handle=nullptr;
 }
 } // namespace pikoo::live_media
 int main() {
   pikoo::live_media::check_frames();
-  puts("Live frames: slow success, pacing, stale frames, revocation and failures passed");
+  puts("Live frames: bounded skips, feedback, re-grants, pacing, stale frames, revocation and failures passed");
 }

@@ -21,6 +21,9 @@ struct Encoder {
   unsigned expires=0, cooldown=0;
   bool reduced=false; // published with the slot, never shared with a later ticket
   Media codec;
+  SceneSampler sampler;
+  uint32_t generation=0;
+  bool refresh=false;
 
   // The slot transfers ownership of the pacing state along with the image.
   // Back off only the remote samples. The viewfinder has its own clock.
@@ -47,9 +50,53 @@ struct Encoder {
   }
 };
 std::mutex encoder_lock;
-std::atomic<uint32_t> allowed{};
+std::atomic<uint32_t> allowed{}, grant_generation{};
 Encoder *encoder=nullptr;  // non-owning. Owned by encoder_task.
 TaskHandle_t encoder_handle=nullptr;
+
+bool active(const Encoder &enc) {
+  return allowed==enc.ticket && grant_generation==enc.generation;
+}
+
+// Only the codec task may inspect the reduced picture. Commit the new map
+// when the sender accepts it, not when encoding finishes.
+void encode_slot(Encoder &enc) {
+  Slot expected=Slot::Encode;
+  if (!enc.slot.compare_exchange_strong(expected,Slot::Encoding)) return;
+  bool good=active(enc) && (enc.reduced || reduce_for_call(enc.codec.bars,75264));
+  if (good && uint32_t(ms()-enc.stamp)<FrameLimitMs) {
+    const auto t=esp_timer_get_time();
+    const auto &rtp=stats.video_rtp;
+    const unsigned feedback=rtp.pli+rtp.nack+rtp.peak_loss;
+    const bool force=fps!=1 || last_sent!=enc.ticket || enc.expires || enc.cooldown;
+    const auto decision=enc.sampler.inspect(enc.codec.bars,enc.stamp,feedback,force);
+    const auto start=esp_timer_get_time();
+    stats.sample_us=uint32_t(start-t);
+    if (decision==SceneSampler::Decision::Skip && active(enc) &&
+        uint32_t(ms()-enc.stamp)<FrameLimitMs) {
+      ++stats.unchanged;
+      enc.slot=Slot::Empty;
+      return;
+    }
+    enc.refresh=decision==SceneSampler::Decision::Refresh;
+    if (active(enc) && uint32_t(ms()-enc.stamp)<FrameLimitMs) {
+      good=enc.codec.compress_image(enc.stamp);
+      const auto elapsed=uint32_t(esp_timer_get_time()-start);
+      stats.encode_us=elapsed;
+      stats.encode_total_ms+=(elapsed+500)/1000;
+      ++stats.encoded;
+      if (good && active(enc) && uint32_t(ms()-enc.stamp)<FrameLimitMs) {
+        enc.slot=Slot::Ready;
+        return;
+      }
+    }
+  }
+  if (!active(enc)) ++stats.cancelled;
+  else if (!good) fail_video(enc.ticket,VideoFault::Encode);
+  else enc.expired();
+  ++stats.dropped;
+  enc.slot=Slot::Empty;
+}
 
 void run_encoder() {
   if (!allowed) return;
@@ -71,20 +118,7 @@ void run_encoder() {
         break;
       }
     }
-    Slot expected=Slot::Encode;
-    if (!s.compare_exchange_strong(expected,Slot::Encoding)) continue;
-    const auto t=esp_timer_get_time();
-    const bool good=allowed==enc->ticket && (enc->reduced || reduce_for_call(enc->codec.bars,75264)) &&
-                    enc->codec.compress_image(enc->stamp);
-    stats.encode_us=uint32_t(esp_timer_get_time()-t);
-    if (!good || allowed!=enc->ticket || uint32_t(ms()-enc->stamp)>=FrameLimitMs) {
-      if (allowed==enc->ticket) {
-        if (!good) fail_video(enc->ticket,VideoFault::Encode);
-        else enc->expired();
-      } else ++stats.cancelled;
-      ++stats.dropped;
-      s=Slot::Empty;
-    } else s=Slot::Ready;
+    encode_slot(*enc);
   }
   if (enc) {
     enc->~Encoder();
@@ -107,6 +141,7 @@ void encoder_task(void *) {
 }
 void allow_preview(uint32_t ticket) {
   std::lock_guard<std::mutex> lock(encoder_lock);
+  ++grant_generation;
   allowed=ticket;
   last_sent=0;
   if (!ticket) {
@@ -131,7 +166,9 @@ void offer_preview(uint32_t ticket,const Preview &p,uint64_t capture_ms) {
   if (!lock || !encoder || !encoder_handle || allowed!=ticket) return;
   Slot expected=Slot::Empty;
   if (!encoder->slot.compare_exchange_strong(expected,Slot::Filling)) return;
-  if (encoder->ticket!=ticket) {
+  if (encoder->ticket!=ticket || encoder->generation!=grant_generation) {
+    encoder->generation=grant_generation.load();
+    encoder->sampler.reset();
     encoder->expires=encoder->cooldown=0;
   } else {
     const auto interval=encoder->expires>=3 || media_pressure.space_frames(t) ? 2000u :
@@ -167,17 +204,21 @@ bool publish_preview(VideoOutput &output,uint32_t pts,uint32_t ticket,const std:
   bool sent=false;
   const auto t=ms();
   const auto age=uint32_t(t-out->stamp);
-  if (allowed==ticket && current==ticket && out->ticket==ticket && age<FrameLimitMs) {
+  if (active(*out) && current==ticket && out->ticket==ticket && age<FrameLimitMs) {
     // The input task revokes the grant immediately, even before lens_tick.
-    sent=current.load()==ticket && allowed.load()==ticket && send_picture(output,out->codec.nal,out->codec.nal_size,pts);
+    sent=current.load()==ticket && active(*out) && send_picture(output,out->codec.nal,out->codec.nal_size,pts);
     const auto elapsed=uint32_t(ms()-t);
     if (sent) {
       out->delivered(elapsed,age);
       ++stats.frames;
-      if (current==ticket && allowed==ticket) last_sent=ticket;
-    } else if (current==ticket && allowed==ticket) fail_video(ticket,VideoFault::Transport);
+      if (current==ticket && active(*out)) {
+        out->sampler.submitted();
+        if (out->refresh) ++stats.refreshed;
+        last_sent=ticket;
+      }
+    } else if (current==ticket && active(*out)) fail_video(ticket,VideoFault::Transport);
     else ++stats.cancelled;
-  } else if (allowed==ticket && current==ticket && out->ticket==ticket) out->expired();
+  } else if (active(*out) && current==ticket && out->ticket==ticket) out->expired();
   else ++stats.cancelled;
   if (!sent) ++stats.dropped;
   out->slot=Slot::Empty;

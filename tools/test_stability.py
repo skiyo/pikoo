@@ -67,6 +67,16 @@ class Stability(unittest.TestCase):
                 for t in range(0,61,2)]
         result = audit(rows, "camera-chat")
         self.assertTrue(result["passed"], result)
+        quiet = [dict(r, rtc_video_unchanged=2*i-i*2//3,
+                      rtc_video_refresh=i*2//3, rtc_frames=i*2//3)
+                 for i, r in enumerate(rows)]
+        sampled = audit(quiet, "camera-chat")
+        self.assertTrue(sampled["passed"], sampled)
+        self.assertEqual((sampled["shared_frames"], sampled["rtc_video_unchanged"]), (20, 40))
+        stalled = [dict(r, rtc_frames=0) for r in quiet]
+        self.assertIn("remote_video_stalled", audit(stalled, "camera-chat")["errors"])
+        quiet[10]["rtc_video_unchanged"] = 0
+        self.assertIn("invalid_video_sample_counts", audit(quiet, "camera-chat")["errors"])
         monitored = [dict(row, rtc_video_reports=i, rtc_video_markers=i*2,
                           rtc_video_covered=max(0, i*2-1), rtc_video_peak_loss=0, rtc_video_gaps=0,
                           rtc_video_fraction=0, rtc_video_nack=0, rtc_video_pli=0)

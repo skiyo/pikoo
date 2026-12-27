@@ -200,11 +200,8 @@ std::atomic<bool> voice_connected{false};
 std::mutex play_mutex, in_mutex, tx_mutex, tx_io_mutex;
 std::deque<std::string> incoming;
 #if PIKOO_LIVE_VIDEO
-struct ReceivedAudio {
-  std::vector<int16_t> pcm;
-  uint32_t opening;
-};
-std::deque<ReceivedAudio> rtc_audio;
+static EXT_RAM_BSS_ATTR pikoo::live_media::PcmuInbox<> rtc_audio{};
+static pikoo::live_media::Pcmu rtc_decoder; // Session only. No history crosses a call.
 std::atomic<bool> rtc_enabled{false};
 bool video_requested=false;
 void finish_lens();
