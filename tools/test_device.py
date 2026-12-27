@@ -298,6 +298,32 @@ class DeviceSafetyTests(unittest.TestCase):
             (b/'flasher_args.json').write_text(json.dumps({'flash_files':{'0x20000':'../escape.bin'}}))
             with self.assertRaises(ValueError):device.build_files(b)
 
+    def test_search_only_preflight_and_local_usb_command(self):
+        from configure import search_patch
+        provider = dict(protocol='deepseek', direct=True, api_key='search-fixture',
+                        url='https://api.deepseek.com/v1/tools/search')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(device, 'release_monitor') as release, \
+                patch.object(device.subprocess, 'run') as run:
+            path = Path(tmp) / 'search.json'
+            cmd = ['device.py','configure','--port','/dev/fake','--search-file',str(path)]
+            for bad in ('{}', '{"url":"one","url":"two"}', json.dumps(dict(provider,network={})),
+                        json.dumps(dict(provider,api_key='')),json.dumps(dict(version=1,search=provider))):
+                path.write_text(bad)
+                with patch('sys.argv',cmd), self.assertRaises(ValueError):
+                    device.main()
+            path.write_text(json.dumps(provider))
+            self.assertEqual(search_patch(path), {'search_patch': provider})
+            with patch('sys.argv',cmd+['--dry-run']):
+                device.main()
+            release.assert_not_called()
+            run.assert_not_called()
+            with patch('sys.argv',cmd):
+                device.main()
+            commands = [c.args[0] for c in run.call_args_list]
+            self.assertEqual(len(commands),2)
+            self.assertEqual(commands[0][-3:],['provision','--search-file',str(path)])
+            self.assertNotIn('search-fixture',str(commands))
+
     def test_agent_only_preflight_and_local_usb_command(self):
         template=Path(__file__).resolve().parents[1]/'examples/AGENT.example.md'
         cmd=['device.py','configure','--port','/dev/fake','--agent-file',str(template)]

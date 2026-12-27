@@ -404,23 +404,30 @@ void BackendAgent::complete(const HttpResult &r, uint64_t now) {
   if (waiting_ != Waiting::Llm) {
     auto normalized = object();
     auto results = cJSON_AddArrayToObject(normalized.get(), "results");
-    if (config_.search.protocol == "tavily") {
+    const bool deepseek = config_.search.protocol == "deepseek";
+    if (deepseek || config_.search.protocol == "tavily") {
       auto items = field(body.get(), "results");
-      if (!cJSON_IsArray(items)) {
+      if (!cJSON_IsArray(items) || (deepseek && text(body.get(), "type") != "text")) {
         result(tool_error("invalid_search_response"), now);
         return;
       }
       unsigned count = 0;
       for (auto p = items->child; p && count < 5; p = p->next, ++count) {
+        const auto url = text(p, "url");
+        auto content = text(p, deepseek ? "summary" :
+                               waiting_ == Waiting::Extract ? "raw_content" : "content");
+        if (deepseek) {
+          if (content.empty()) content = text(p, "snippet");
+          if (!endpoint(url, "https").valid || content.empty()) continue;
+        }
         auto item = object();
         put(item.get(), "title", bounded(text(p, "title"), 256));
-        put(item.get(), "url", bounded(text(p, "url"), 2048));
-        put(item.get(), "content",
-            bounded(text(p, waiting_ == Waiting::Extract ? "raw_content"
-                                                         : "content"),
-                    waiting_ == Waiting::Extract ? 8192 : 1200));
+        put(item.get(), "url", bounded(url, 2048));
+        put(item.get(), "content", bounded(content, waiting_ == Waiting::Extract ? 8192 : 1200));
         cJSON_AddItemToArray(results, item.release());
       }
+      if (deepseek && items->child && !results->child)
+        return result(tool_error("invalid_search_response"), now);
     } else {
       const auto summary = output_text(body.get());
       if (summary.empty()) {
@@ -667,7 +674,15 @@ void BackendAgent::search(const std::string &name, const std::string &arguments,
     return;
   }
   auto body = object();
-  if (config_.search.protocol == "tavily") {
+  if (config_.search.protocol == "deepseek") {
+    if (extract || config_.search.url != DeepSeekSearchUrl ||
+        config_.search.api_key.empty())
+      return result(tool_error("search_unavailable"), now);
+    // No conversation, original user turn, profile, URL fetch or page bodies.
+    put(body.get(), "query", query);
+    cJSON_AddNumberToObject(body.get(), "count", 3);
+    cJSON_AddBoolToObject(body.get(), "need_content", false);
+  } else if (config_.search.protocol == "tavily") {
     if (extract) {
       auto urls = cJSON_AddArrayToObject(body.get(), "urls");
       cJSON_AddItemToArray(urls, cJSON_CreateString(query.c_str()));
@@ -694,12 +709,13 @@ void BackendAgent::search(const std::string &name, const std::string &arguments,
   // A cold proxy path must complete two TLS handshakes before search can
   // start. Borrow only unused task time and leave room for the final reply.
   uint64_t budget = forecast ? 28000 : 8000;
-  if (!forecast && !extract && !config_.network.proxy_url.empty() &&
+  if (!forecast && !extract && !config_.search_direct && !config_.network.proxy_url.empty() &&
       deadline_ > now + 14000)
     budget = std::min<uint64_t>(18000, deadline_ - now - 6000);
   request_({++token_, std::min(deadline_, now + budget),
             extract ? config_.extract_url : config_.search.url,
-            config_.search.authorization(), json(body.get()), scope_, false, HttpPurpose::Search});
+            config_.search.authorization(), json(body.get()), scope_, false,
+            HttpPurpose::Search, config_.search_direct});
 }
 
 std::string visual_question(const std::string &transcript) {

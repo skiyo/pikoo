@@ -299,6 +299,7 @@ def main():
     p.add_argument('--build', type=Path)
     p.add_argument('--config', type=Path)
     p.add_argument('--agent-file', type=Path, help='Private AGENT.md. With configure, omit --config for an Agent-only update.')
+    p.add_argument('--search-file', type=Path, help='Private search service JSON. Replace only the search provider and key.')
     p.add_argument('--backup', type=Path)
     p.add_argument('--command', default='status', help='One USB console command')
     p.add_argument('--dry-run', action='store_true')
@@ -306,6 +307,10 @@ def main():
     if a.agent_file and a.action != 'configure' and (not a.config or a.action not in ('install','upgrade')):
         p.error('--agent-file requires configure or install/upgrade with --config')
     private_args = ['--agent-file',str(a.agent_file)] if a.agent_file else []
+    if a.search_file:
+        if a.action != 'configure' or a.agent_file or a.config:
+            p.error('--search-file requires configure without --config or --agent-file')
+        private_args = ['--search-file', str(a.search_file)]
     a.command = diagnose_command(p, a.command)
     default_build = a.build is None
     if a.build is None:
@@ -352,7 +357,10 @@ def main():
         esptool(a.port, '--before', 'no_reset', 'verify_flash', '0x0', backup)
         print('All 16 MiB restored and verified against the factory backup.')
         return
-    if a.action == 'configure' and a.agent_file and not a.config:
+    if a.search_file:
+        from configure import search_patch
+        search_patch(a.search_file)
+    elif a.action == 'configure' and a.agent_file and not a.config:
         from configure import agent_patch
         agent_patch(a.agent_file)
     elif a.action == 'configure' or a.config or (a.action == 'install' and a.board == DEFAULT_BOARD):

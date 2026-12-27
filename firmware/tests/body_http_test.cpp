@@ -19,6 +19,7 @@ std::mutex mock_mutex;
 std::condition_variable overlap;
 bool image_waiting = false, ordinary_done = false;
 int attempts = 0, mode = 0;
+bool saw_proxy_address = false, saw_proxy_auth = false;
 int64_t clock_us = 1000000;
 std::atomic<uint64_t> token{1}, scope{1};
 std::atomic<int> connect_budget{};
@@ -112,9 +113,11 @@ int esp_transport_read(esp_transport_handle_t t, char *p, int n, int) {
   return std::strlen(response);
 }
 namespace pikoo {
-esp_transport_handle_t service_transport(const NetworkConfig &, TransportAccess access) {
+esp_transport_handle_t service_transport(const NetworkConfig &route, TransportAccess access) {
   assert(access == TransportAccess::Exclusive);
   std::lock_guard<std::mutex> lock(mock_mutex);
+  saw_proxy_address = !route.proxy_url.empty();
+  saw_proxy_auth = !route.proxy_basic.empty();
   wires.emplace_back();
   return new MockTransport{++attempts};
 }
@@ -189,6 +192,39 @@ int main() {
         }
       }
     }
+  }
+  // One worker can switch proxy -> direct -> proxy inside the same task.
+  // Even a healthy pooled connection to the very same origin must be fenced.
+  {
+    pikoo::HttpClient http;
+    pikoo::NetworkConfig proxy{"https://proxy.example.com", "fixture-proxy"};
+    pikoo::HttpRequest q{1, 30000, pikoo::DeepSeekSearchUrl, "Bearer fixture-search",
+                         "{}", ++scope, false, pikoo::HttpPurpose::Search};
+    mode = 10;
+    token = 1;
+    clock_us = 1000000;
+    attempts = 0;
+    wires.clear();
+    for (bool direct : {false, true, false}) {
+      q.direct_search = direct;
+      const int before = attempts;
+      assert(http.request(q, proxy, token, scope).status == 200);
+      assert(attempts == before + 1 && saw_proxy_address == !direct && saw_proxy_auth == !direct);
+      assert(pikoo::runtime::search_net.proxied == !direct);
+      assert(wires.back().find("fixture-proxy") == std::string::npos);
+    }
+    q.direct_search = true;
+    q.purpose = pikoo::HttpPurpose::Backend;
+    assert(!http.request(q, proxy, token, scope).status);
+    q.purpose = pikoo::HttpPurpose::Search;
+    q.url += "?redirect=1";
+    assert(!http.request(q, proxy, token, scope).status && attempts == 3);
+    q.url = pikoo::DeepSeekSearchUrl;
+    mode = 11;
+    attempts = 0;
+    wires.clear();
+    assert(http.request(q, proxy, token, scope).status == 200);
+    assert(attempts == 2 && !saw_proxy_address && !saw_proxy_auth);
   }
   // Only opted-in background calls over a proxy get the additional setup
   // allowance. A summary's absolute deadline and Live setup still win.

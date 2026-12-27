@@ -166,7 +166,8 @@ python tools/device.py configure --port PORT --config /absolute/private/device.j
 | `llm.url`、`api_key`、`model` | 独立的完整 HTTPS 地址、密钥和模型 |
 | `search.url`、`api_key`、`model` | 完整 HTTPS 搜索地址、独立密钥与模型。Responses 需要支持托管 `web_search` 并指定模型。 |
 | `search.enabled` | 可选布尔值。填写地址即启用，显式设为 `false` 可暂停调用 |
-| `search.protocol` | 默认 `openai_responses`，也支持 `tavily`。Tavily 可省略 `model`。 |
+| `search.protocol` | 默认 `openai_responses`，也支持 `tavily` 和 `deepseek`，后二者无需指定模型。 |
+| `search.direct` | 默认 `false`，沿用设备网络配置。只有 DeepSeek 官方搜索接口接受 `true`。 |
 | `search.extract_url` | 仅 Tavily 可选，需与搜索地址同主机、同有效端口且使用 HTTPS。启用 `read_webpage`。 |
 | `plugins.<id>.enabled` | 可选启动设置，布尔值。见[插件开关的生效顺序](#插件开关的生效顺序) |
 | `network.proxy_url` | 可选 HTTPS 代理源地址，不带路径或查询参数 |
@@ -202,6 +203,7 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 | 推理 | `openai_chat_completions` | 非流式 Chat Completions、函数工具、工具结果消息 |
 | 搜索 | `openai_responses` | 支持托管 `web_search` 的 Responses 和可用引用 |
 | 搜索 | `tavily` | 支持结果检索及可选的同源网页提取 |
+| 搜索 | `deepseek` | [DeepSeek 文本搜索](https://api-docs.deepseek.com/zh-cn/guides/search/)，保留标题、HTTPS 来源与摘要 |
 
 固件使用配置的**完整 endpoint**，不自动添加 `/v1`，不根据域名猜协议，也不跟随 API 重定向。文字聊天服务不能自动替代 Live。模型与音色权限应向对应服务商确认，因此公开示例不固定具体商业模型名称。
 
@@ -220,6 +222,24 @@ API 密钥和代理凭证最多 1024 个非空白可打印 ASCII 字符。URL �
 ```
 
 停用 Search 时，设备不向模型提供 `web_search` 和 `weather_forecast`。已启用的服务仍可能返回 `search_unavailable`。只有同源 Tavily 提取配置会提供 `read_webpage`。[工具参考](family-tools.zh-CN.md)
+
+### 单独使用 DeepSeek 搜索
+
+Pikoo 使用 [Live 客户端委派](https://developers.openai.com/api/docs/guides/live-delegation)，本地 Agent 可另外发起 HTTPS 搜索请求。切换搜索服务时，Live、推理、记忆工具及其网络设置保持原样。
+
+支持该功能的固件可用 `--search-file` 替换整个搜索配置段和密钥。请先私下备份原搜索配置。文件只写下面这层对象，使用单独的 DeepSeek 密钥，放在仓库外。
+
+```json
+{"protocol":"deepseek","url":"https://api.deepseek.com/v1/tools/search","direct":true,"api_key":"YOUR_DEEPSEEK_KEY"}
+```
+
+下面的命令仅在本机预检。去掉 `--dry-run` 后，设备会进入维护模式、写入搜索配置并重启。请勿同时使用 `--config` 或 `--agent-file`。
+
+```sh
+python3 tools/device.py configure --port "$PORT" --search-file "$HOME/.config/pikoo/search.json" --dry-run
+```
+
+启用 `direct: true` 后，设备直接与 DeepSeek 建立验证证书的 TLS 连接，跳过配置中的 CONNECT 代理。请求只含搜索词、`count: 3` 和 `need_content: false`。搜索词可能包含个人信息或天气查询地点。推理服务会收到摘要和来源链接。联网调用可能计费。请求失败时保持原路由，不自动改用其他服务。发起搜索后可在 [network stats](usb.zh-CN.md#只读性能计数器) 核对 `search.route` 和 `backend.route`。
 
 ## 网络、凭证与语言
 

@@ -77,9 +77,11 @@ struct Network {
   std::atomic<uint32_t> attempts{0}, retries{0}, elapsed_ms{0};
   std::atomic<int> fault_code{0};
   std::atomic<const char *> stage{"idle"}, last_fault{"none"};
-  void begin() {
+  std::atomic<bool> proxied{false};
+  void begin(bool proxy = false) {
     // One worker per lane. A failed handshake has no response latency,
     // even if a previous request on this lane received a response.
+    proxied = proxy;
     stage = "connect";
     status = elapsed_ms = 0;
     for (auto d : {&dns,&tcp,&proxy_tls,&tunnel,&service_tls,&send,&first_byte,&parse}) {

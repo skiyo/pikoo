@@ -139,6 +139,7 @@ bool runtime_report(const char *cmd) {
       cJSON_AddNumberToObject(node,"http_status",m.status.load());
       cJSON_AddNumberToObject(node,"errors",m.errors.load());
       if (m.attempts) {
+        cJSON_AddStringToObject(node,"route",m.proxied ? "proxy" : "direct");
         cJSON_AddNumberToObject(node,"attempts",m.attempts.load());
         cJSON_AddNumberToObject(node,"retries",m.retries.load());
         cJSON_AddNumberToObject(node,"elapsed_ms",m.elapsed_ms.load());

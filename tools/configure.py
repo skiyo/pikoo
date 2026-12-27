@@ -80,6 +80,22 @@ def agent_patch(path):
     return {'agent_patch': fields}
 
 
+def search_patch(path):
+    """Replace one complete provider block. Never merge an old key into a new endpoint."""
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError('Duplicate search setting')
+        return dict(pairs)
+    search = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique)
+    allowed = {'protocol', 'url', 'api_key', 'model', 'extract_url', 'enabled', 'direct'}
+    if (not isinstance(search, dict) or not set(search) <= allowed or
+            not search.get('url') or not search.get('api_key') or
+            search.get('enabled', True) is not True):
+        raise ValueError('Expected one complete, enabled search service with its own key')
+    validate({'version': 1, 'search': search})
+    return {'search_patch': search}
+
+
 def with_agent_file(config, path, *, for_usb=False):
     if not path:
         return validate(config)
@@ -116,7 +132,7 @@ def validate(c):
                 or set(settings) != {'enabled'}
                 or type(settings['enabled']) is not bool):
             raise ValueError('Invalid plugin settings')
-    if '_wifi_slot' in c or '_keep_agent_defaults' in c or 'agent_patch' in c:
+    if any(k in c for k in ('_wifi_slot','_keep_agent_defaults','agent_patch','search_patch')):
         raise ValueError('Reserved configuration key')
     if 'wifi' in c:
         wifi = c['wifi']
@@ -159,10 +175,19 @@ def validate(c):
     if not bounded(live.get('voice','marin'),64):raise ValueError('Invalid voice')
     search=c.get('search',{})
     if type(search.get('enabled',False)) is not bool:raise ValueError('Invalid search enabled flag')
+    if type(search.get('direct',False)) is not bool:raise ValueError('Invalid search route')
+    deepseek_url = 'https://api.deepseek.com/v1/tools/search'
+    if search.get('direct') and (search.get('protocol') != 'deepseek' or search.get('url') != deepseek_url):
+        raise ValueError('Direct proxy override requires the official DeepSeek search endpoint')
     if search.get('enabled','url' in search):
         protocol=search.get('protocol','openai_responses')
-        if protocol not in ('openai_responses','tavily'):raise ValueError('Unsupported search protocol')
+        if protocol not in ('openai_responses','tavily','deepseek'):raise ValueError('Unsupported search protocol')
         u=endpoint(search.get('url'),'https')
+        if protocol == 'deepseek':
+            key, llm = search.get('api_key'), c.get('llm', {})
+            if (search.get('url') != deepseek_url or not key or key == live.get('api_key')
+                    or (key == llm.get('api_key') and endpoint(llm['url'],'https').hostname != 'api.deepseek.com')):
+                raise ValueError('Use the official DeepSeek search endpoint and a dedicated key')
         if not secret(search.get('api_key','')) or protocol=='openai_responses' and not bounded(search.get('model'),128):raise ValueError('Invalid search settings')
         if search.get('extract_url'):
             e=endpoint(search['extract_url'],'https')

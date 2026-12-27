@@ -166,6 +166,7 @@ int main() {
       cJSON_AddNumberToObject(o.get(), "token", double(r.token));
       cJSON_AddNumberToObject(o.get(), "scope", double(r.scope));
       cJSON_AddNumberToObject(o.get(), "deadline", double(r.deadline));
+      cJSON_AddBoolToObject(o.get(), "direct_search", r.direct_search);
       cJSON_AddStringToObject(o.get(), "url", r.url.c_str());
       cJSON_AddStringToObject(o.get(), "authorization",
                               r.authorization.c_str());

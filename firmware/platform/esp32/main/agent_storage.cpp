@@ -214,22 +214,10 @@ bool save_wifi_profiles(const WifiProfiles &book) {
   return active_book >= 0 && h.open(SecretPartition, Write) &&
          write_book(h, active_book, book);
 }
-// Only the muted USB maintenance path can send a versionless profile patch.
-// Merge on the board without exporting secrets or rewriting the Wi-Fi list.
-static bool patch_agent(const cJSON *patch) {
-  if (!cJSON_IsObject(patch) || !patch->child) return false;
-  std::lock_guard<std::mutex> guard(secret_lock);
-  Handle h;
-  if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
-  auto raw = h.blob("config", AgentConfig::Limit);
-  AgentConfig config;
-  std::string error;
-  auto root = decode_config(raw, config, error) ? parse(raw) : Json(nullptr, cJSON_Delete);
-  mbedtls_platform_zeroize(raw.data(), raw.size());
-  if (!root || selector(root.get()) < -1) return false;
-  auto *agent = cJSON_GetObjectItemCaseSensitive(root.get(), "agent");
+static bool patch_agent(cJSON *root, const cJSON *patch, const AgentConfig &config) {
+  auto *agent = cJSON_GetObjectItemCaseSensitive(root, "agent");
   if (!agent) {
-    agent = cJSON_AddObjectToObject(root.get(), "agent");
+    agent = cJSON_AddObjectToObject(root, "agent");
     if (!agent || !cJSON_AddStringToObject(agent, "name", config.name.c_str()) ||
         !cJSON_AddStringToObject(agent, "language", config.language.c_str()))
       return false;
@@ -247,6 +235,45 @@ static bool patch_agent(const cJSON *patch) {
     cJSON_DeleteItemFromObjectCaseSensitive(agent, p->string);
     if (!cJSON_AddStringToObject(agent, p->string, p->valuestring)) return false;
   }
+  return true;
+}
+
+static bool replace_search(cJSON *root, const cJSON *patch) {
+  // Replace the entire service. A new host must never inherit credentials,
+  // an extraction URL or a routing override from the previous one.
+  if (text(patch, "url").empty() || text(patch, "api_key").empty() ||
+      (field(patch, "enabled") && !cJSON_IsTrue(field(patch, "enabled"))))
+    return false;
+  for (auto p = patch->child; p; p = p->next) {
+    if (!p->string || field(patch, p->string) != p) return false;
+    const std::string key(p->string);
+    if (key != "protocol" && key != "url" && key != "api_key" &&
+        key != "model" && key != "enabled" && key != "direct" &&
+        key != "extract_url") return false;
+  }
+  Json copy(cJSON_Duplicate(patch, true), cJSON_Delete);
+  if (!copy) return false;
+  cJSON_DeleteItemFromObjectCaseSensitive(root, "search");
+  if (field(root, "search") || !cJSON_AddItemToObject(root, "search", copy.get())) return false;
+  copy.release();
+  return true;
+}
+
+// Muted USB maintenance, using versionless envelopes that older boards reject.
+// Validate the whole merged configuration before touching private NVS.
+static bool patch_config(const cJSON *patch, bool search) {
+  if (!cJSON_IsObject(patch) || !patch->child) return false;
+  std::lock_guard<std::mutex> guard(secret_lock);
+  Handle h;
+  if (!init_secrets() || !h.open(SecretPartition, Write)) return false;
+  auto raw = h.blob("config", AgentConfig::Limit);
+  AgentConfig config;
+  std::string error;
+  auto root = decode_config(raw, config, error) ? parse(raw) : Json(nullptr, cJSON_Delete);
+  mbedtls_platform_zeroize(raw.data(), raw.size());
+  if (!root || selector(root.get()) < -1) return false;
+  if (!(search ? replace_search(root.get(), patch) : patch_agent(root.get(), patch, config)))
+    return false;
   raw = json(root.get());
   bool ok = decode_config(raw, config, error) && h.save("config", raw);
   mbedtls_platform_zeroize(raw.data(), raw.size());
@@ -259,7 +286,9 @@ bool provision_agent(const std::string &payload) {
   auto o = parse(payload);
   if (!o || field(o.get(), "_wifi_slot")) return false;
   if (auto patch = field(o.get(), "agent_patch"))
-    return cJSON_GetArraySize(o.get()) == 1 && patch_agent(patch);
+    return cJSON_GetArraySize(o.get()) == 1 && patch_config(patch, false);
+  if (auto patch = field(o.get(), "search_patch"))
+    return cJSON_GetArraySize(o.get()) == 1 && patch_config(patch, true);
   AgentConfig config;
   std::string error;
   if (!decode_config(payload, config, error)) return false;

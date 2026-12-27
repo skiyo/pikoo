@@ -160,6 +160,7 @@ Use [body.py](usage.md) with the [tool reference](family-tools.md). A serial com
 | `upgrade --board BOARD --build DIR` | Same layout only. Verify running version and storage after reboot. |
 | `migrate-layout --board BOARD --build DIR --backup NEW_DIR --dry-run` | Local build checks only. [Migration gates](storage.md) apply before any writes. |
 | `configure --agent-file MARKDOWN` | Update only nonempty Agent fields and reboot a configured board. Use `--dry-run` first. Requires firmware supporting [standalone import](configuration.md). |
+| `configure --search-file JSON` | Replaces the search provider and key, then reboots. Keep a private backup and check with `--dry-run` first. See [search routing](configuration.md#separate-deepseek-search). |
 | `configure --config JSON --agent-file MARKDOWN` | Replace service settings and reboot. The Markdown argument is optional. Check provider readiness without printing credentials. |
 | `restore --backup VERIFIED_DIR` | Overwrite all 16 MiB on the same device. Later data can be lost and deleted content can return. Require verification against the image. |
 | `diagnose --command LINE` | Effects depend on the supplied command. Use `status` first. |

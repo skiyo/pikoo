@@ -46,7 +46,7 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
   if (!r.token || current != r.token) return result;
   auto &metrics = lane(r.purpose, image.data != nullptr);
   const auto started = esp_timer_get_time();
-  metrics.begin();
+  metrics.begin(!network.proxy_url.empty());
   auto url = endpoint(r.url, "https");
   if (!url.valid) {
     metrics.stage = "url";
@@ -226,11 +226,18 @@ HttpResult HttpClient::once(const HttpRequest &r, const NetworkConfig &network,
   }
   return result;
 }
-HttpResult HttpClient::request(const HttpRequest &r, const NetworkConfig &network,
+HttpResult HttpClient::request(const HttpRequest &r, const NetworkConfig &configured,
                                const std::atomic<uint64_t> &current,
                                const std::atomic<uint64_t> &scope,
                                JpegBody image, Notify progress) {
   if ((image.data || image.size) && !image.valid()) return {r.token, 0, {}};
+  if (r.direct_search && (r.purpose != HttpPurpose::Search || image.data ||
+                          r.url != DeepSeekSearchUrl))
+    return {r.token, 0, {}};
+  // Resolve the route before choosing a reusable connection. Neither the
+  // proxy address nor its credentials travel with a direct search.
+  const NetworkConfig direct{};
+  const auto &network = r.direct_search ? direct : configured;
   bool transient_setup = false;
   auto result = once(r, network, current, scope, image, progress, transient_setup);
   const auto now = uint64_t(esp_timer_get_time() / 1000);

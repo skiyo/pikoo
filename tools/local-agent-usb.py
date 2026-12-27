@@ -68,9 +68,13 @@ def export_bytes(data, legacy=False):
     return data
 
 
-def provision(config, agent_file=None):
-    from configure import agent_patch, with_agent_file, prompt_config
-    if agent_file and not config:
+def provision(config, agent_file=None, search_file=None):
+    from configure import agent_patch, search_patch, with_agent_file, prompt_config
+    if search_file:
+        if agent_file or config:
+            raise ValueError("Search updates must be sent separately")
+        value = search_patch(search_file)
+    elif agent_file and not config:
         value = agent_patch(agent_file)
     else:
         value = with_agent_file(json.loads(config.read_text()) if config else prompt_config(),
@@ -185,6 +189,7 @@ def main():
     parser.add_argument("file", type=Path, nargs="?")
     parser.add_argument("--config",type=Path,help="Private versioned configuration for provision")
     parser.add_argument("--agent-file",type=Path,help="Private AGENT.md for provision")
+    parser.add_argument("--search-file", type=Path, help="Private search-only JSON for provision")
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument("--v3",action="store_true",help="Native v3 backup, only if no photo links exist")
     formats.add_argument("--legacy",action="store_true",help="Export explicit records and lists for older v2 firmware")
@@ -195,12 +200,14 @@ def main():
         parser.error("--legacy requires export")
     if args.agent_file and args.operation != "provision":
         parser.error("--agent-file requires provision")
+    if args.search_file and (args.operation != "provision" or args.config or args.agent_file):
+        parser.error("--search-file requires provision without other settings")
     if (args.operation in ("import", "recover", "restore", "export")) != (args.file is not None):
         parser.error("provide a private snapshot for import, recover or export")
     if args.operation == "export" and args.file.exists():
         parser.error("choose a new output file")
     if args.operation == "provision":
-        payload = provision(args.config, args.agent_file)
+        payload = provision(args.config, args.agent_file, args.search_file)
     elif args.operation=="restore":
         with args.file.open("rb") as source:
             payload=decode_backup(source.read(MAX_DATABASE+256))

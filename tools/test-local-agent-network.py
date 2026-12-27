@@ -108,6 +108,7 @@ VOICE='voice.fixture.test'
 REASON='reason.fixture.test'
 SEARCH='search.fixture.test'
 PROXY='proxy.fixture.test'
+DEEPSEEK_URL='https://api.deepseek.com/v1/tools/search'
 PROXY_AUTH=b'Basic '+base64.b64encode(b'fixture:proxy-only')
 KEYS={VOICE:b'Bearer fake-voice-key',REASON:b'Bearer fake-reason-key',SEARCH:b'Bearer fake-search-key'}
 PCM=base64.b64encode(struct.pack('<640h',*([31]*640))).decode()
@@ -158,10 +159,14 @@ def fixture(name,tls):
                 for e in events:frame(stream,json.dumps(e).encode())
                 read_frame(stream,True) # Keep voice TLS alive during backend HTTP work.
                 return
-            assert line.startswith(b'POST /custom/')
+            deepseek = name == SEARCH and line == b'POST /v1/tools/search HTTP/1.1'
+            assert deepseek or line.startswith(b'POST /custom/')
             data=json.loads(read_exact(stream,int(f[b'content-length'])))
             if name==SEARCH:
-                if b'/tavily ' in line:body=dict(results=[dict(title='Fixture weather',url='https://source.fixture.test/weather',content='sunny')])
+                if deepseek:
+                    assert data == dict(query='news', count=3, need_content=False)
+                    body=dict(type='text',results=[dict(title='News',url='https://source.fixture.test/news',summary='Fixture headline')])
+                elif b'/tavily ' in line:body=dict(results=[dict(title='Fixture weather',url='https://source.fixture.test/weather',content='sunny')])
                 elif b'/extract ' in line:body=dict(results=[dict(url='https://source.fixture.test/weather',raw_content='public page')])
                 else:body=dict(status='completed',output=[dict(content=[dict(type='output_text',text='sunny',annotations=[dict(type='url_citation',url='https://source.fixture.test/weather',title='Weather')])])])
             else:
@@ -229,7 +234,12 @@ def upgrade(stream,port,key=b'Bearer fake-voice-key'):
 
 def http_call(core,r,ports,contexts,proxy_port):
     u=urlsplit(r['url'])
-    with connect(u.hostname,ports,contexts,proxy_port) as (status,stream):
+    # The real provider path is pinned by configuration. Terminate the
+    # entire test on loopback with the search fixture's own TLS certificate.
+    direct = r['direct_search']
+    assert direct == (r['url'] == DEEPSEEK_URL)
+    host = SEARCH if direct else u.hostname
+    with connect(host,ports,contexts,None if direct else proxy_port) as (status,stream):
         assert status==200;data=r['body'].encode()
         stream.sendall(f'POST {u.path} HTTP/1.1\r\nHost: {u.netloc}\r\nAuthorization: {r["authorization"]}\r\nContent-Length: {len(data)}\r\nConnection: close\r\n\r\n'.encode()+data)
         core.call('http_begin')
@@ -250,11 +260,16 @@ def main():
         core=Core(args.services)
         try:
             for i in range(args.cycles):
-                proxied=i%2==1;chat=(i//2)%2==1;hosted=(i//4)%2==1
+                proxied=i%2==1;chat=(i//2)%2==1;hosted=(i//4)%3==1
+                deepseek=(i//4)%3==2
+                proxy_before=len(seen[PROXY])
                 c=json.loads((Path(__file__).resolve().parents[1]/'examples/device.example.json').read_text())
                 c['live'].update(url=f'wss://{VOICE}:{ports[VOICE]}/custom/live',api_key='fake-voice-key',model='fixture-live')
                 c['llm'].update(protocol='openai_chat_completions' if chat else 'openai_responses',url=f'https://{REASON}:{ports[REASON]}/custom/'+('chat' if chat else 'responses'),api_key='fake-reason-key',model='fixture-reason')
                 c['search']=dict(enabled=True,protocol='openai_responses' if hosted else 'tavily',url=f'https://{SEARCH}:{ports[SEARCH]}/custom/'+('responses' if hosted else 'tavily'),api_key='fake-search-key',model='fixture-search')
+                if deepseek:
+                    c['search']=dict(protocol='deepseek',direct=True,url=DEEPSEEK_URL,api_key='fake-search-key')
+                c['network']={'proxy_url':f'https://{PROXY}:{proxy_port}'} if proxied else {}
                 assert core.call('configure',config=c)['valid']
                 with connect(VOICE,ports,contexts,proxy_port if proxied else None,metrics=metrics) as (status,stream):
                     assert status==200 and upgrade(stream,ports[VOICE])==101
@@ -271,6 +286,9 @@ def main():
                     assert out['replies'] and not out['busy']
                     assert json.loads(out['snapshot'])['shopping']==['fixture item']
                     frame(stream,out['send'][0].encode(),True)
+                # Voice and both reasoning requests stay proxied. Only a
+                # dedicated DeepSeek request may skip that fourth tunnel.
+                assert len(seen[PROXY])-proxy_before == ((3 if deepseek else 4) if proxied else 0)
                 cycles+=1
             for key,expected in [(b'Bearer wrong-key',401),(b'Bearer rate-fixture',429)]:
                 with connect(VOICE,ports,contexts,proxy_port) as (_,stream):assert upgrade(stream,ports[VOICE],key)==expected
@@ -293,7 +311,7 @@ def main():
         finally:core.close()
     assert not errors,errors
     assert all(v for v in seen.values())
-    result=dict(cycles_passed=cycles,independent_service_credentials=True,direct_and_https_connect=True,llm_protocols=2,search_protocols=2,certificate_auth_and_disconnect_faults=True,wall_seconds=round(time.perf_counter()-started,3))
+    result=dict(cycles_passed=cycles,independent_service_credentials=True,direct_and_https_connect=True,llm_protocols=min(2,(cycles+1)//2),search_protocols=min(3,(cycles+3)//4),certificate_auth_and_disconnect_faults=True,wall_seconds=round(time.perf_counter()-started,3))
     for index,name in enumerate(('outer_tls_ms','connect_ms','inner_tls_ms')):
         values=sorted(x[index] for x in metrics);result[name]={'p50':round(values[(len(values)-1)//2],3),'p95':round(values[int((len(values)-1)*.95)],3)}
     print(json.dumps(result))

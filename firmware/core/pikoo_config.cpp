@@ -222,6 +222,13 @@ bool decode_config(const std::string &payload, AgentConfig &out,
     return reject("search_enabled");
   c.search_enabled =
       enabled ? cJSON_IsTrue(enabled) : field(search, "url") != nullptr;
+  const auto direct = field(search, "direct");
+  if (direct && !cJSON_IsBool(direct)) return reject("search_direct");
+  c.search_direct = cJSON_IsTrue(direct);
+  const bool deepseek = c.search.protocol == "deepseek";
+  // Never let model-supplied URLs or another service bypass the device proxy.
+  if (c.search_direct && (!deepseek || c.search.url != DeepSeekSearchUrl))
+    return reject("search_direct");
   auto service_ok = [](const ServiceConfig &s, const char *scheme, bool model) {
     return endpoint(s.url, scheme).valid &&
            (s.api_key.empty() || safe_header(s.api_key)) &&
@@ -232,9 +239,17 @@ bool decode_config(const std::string &payload, AgentConfig &out,
   if (llm_configured && !service_ok(c.llm, "https", true))
     return reject("llm_settings");
   if (c.search_enabled) {
-    if (c.search.protocol != "tavily" &&
+    if (!deepseek && c.search.protocol != "tavily" &&
         c.search.protocol != "openai_responses")
       return reject("search_protocol");
+    if (deepseek) {
+      // Reject a copied Live/LLM key even when the device is patched in place.
+      if (c.search.url != DeepSeekSearchUrl || c.search.api_key.empty() ||
+          c.search.api_key == c.live.api_key ||
+          (c.search.api_key == c.llm.api_key &&
+           endpoint(c.llm.url, "https").host != "api.deepseek.com"))
+        return reject("deepseek_settings");
+    }
     if (!service_ok(c.search, "https", c.search.protocol == "openai_responses"))
       return reject("search_settings");
     c.extract_url = text(search, "extract_url");

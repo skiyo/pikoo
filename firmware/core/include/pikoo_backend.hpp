@@ -12,6 +12,7 @@ struct HttpRequest {
   uint64_t scope = 0; // Stable across HTTP rounds; changes on new delegation.
   bool retry_transport = true;
   HttpPurpose purpose = HttpPurpose::Backend;
+  bool direct_search = false;
 };
 struct HttpResult {
   uint64_t token = 0;

@@ -338,6 +338,60 @@ class Services(unittest.TestCase):
         result = self.complete(search, provider)
         self.assertIn('https://weather.fixture.test', result['requests'][0]['body'])
 
+    def test_deepseek_search_minimal_request_and_bounded_results(self):
+        for protocol in ('openai_responses', 'openai_chat_completions'):
+            c = config()
+            c['llm']['protocol'] = protocol
+            c['network'] = {'proxy_url': 'https://proxy.fixture.test'}
+            c['search'] = dict(protocol='deepseek', direct=True, api_key='fake-search-key',
+                               url='https://api.deepseek.com/v1/tools/search')
+            validate(c)
+            request = self.start(c)
+            call = tool(protocol, 'web_search', dict(query='新闻'))
+            search = self.complete(request, response(protocol, [call]))['requests'][0]
+            self.assertEqual(search['authorization'], 'Bearer fake-search-key')
+            self.assertEqual(search['url'], c['search']['url'])
+            self.assertEqual(json.loads(search['body']), dict(query='新闻', count=3, need_content=False))
+            self.assertEqual(search['deadline'], 8101)
+            page = dict(type='text', results=[
+                dict(title='Example', url='https://source.fixture.test/1', summary='第一条摘要',
+                     snippet='unused_snippet', content='private_page_body'),
+                dict(title='Other', url='https://source.fixture.test/2', snippet='另一条短摘要'),
+                dict(url='javascript:invalid', summary='unsafe_link')])
+            final = self.complete(search, page)['requests'][0]
+            self.assertEqual(final['url'], c['llm']['url'])
+            self.assertEqual(final['authorization'], 'Bearer fake-reason-key')
+            for value in ('第一条摘要','另一条短摘要','https://source.fixture.test/1'):
+                self.assertIn(value, final['body'])
+            for value in ('unused_snippet','private_page_body','unsafe_link','fake-search-key'):
+                self.assertNotIn(value, final['body'])
+            self.assertTrue(self.complete(final, response(protocol))['replies'])
+
+    def test_deepseek_invalid_settings_and_provider_errors(self):
+        c = config()
+        search = dict(protocol='deepseek', direct=True, api_key='dedicated-fixture',
+                      url='https://api.deepseek.com/v1/tools/search')
+        for invalid in (dict(direct='on'),dict(api_key=''),dict(api_key='fake-voice-key'),
+                        dict(api_key='fake-reason-key'),dict(protocol='tavily'),
+                        dict(url=search['url']+'?x'),dict(url='https://api.deepseek.com.example/v1/tools/search'),
+                        dict(extract_url='https://api.deepseek.com/v1/tools/content')):
+            c['search'] = dict(search, **invalid)
+            with self.assertRaises(ValueError):
+                validate(c)
+            self.assertFalse(self.core.call('configure',config=c)['valid'])
+        c['search'] = search
+        for code, page, expected in [
+            (200, dict(type='image',results=[]),'invalid_search_response'),
+            (200, dict(type='text',results=[{'snippet':'no-url'}]),'invalid_search_response'),
+            (429, {'error':'private_provider_message'},'search_unavailable')]:
+            first = self.start(c)
+            call = tool('openai_responses','web_search',dict(query='新闻'))
+            r = self.complete(first,response('openai_responses',[call]))['requests'][0]
+            final = self.complete(r,page,status=code)['requests'][0]
+            self.assertIn(expected,final['body'])
+            self.assertNotIn('private_provider_message',final['body'])
+            self.assertEqual(final['url'],c['llm']['url'])
+
     def test_english_default_chinese_configuration_and_stop_commands(self):
         for language in (None,'en','zh-CN'):
             c=config()

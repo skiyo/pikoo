@@ -166,7 +166,8 @@ Limits on ordinary strings are UTF-8 bytes unless stated otherwise. The normaliz
 | `llm.url`, `api_key`, `model` | Independent full HTTPS endpoint, credential and model |
 | `search.url`, `api_key`, `model` | Full HTTPS search URL, independent credential and model. Responses needs hosted `web_search` and a model name. |
 | `search.enabled` | Optional boolean. Providing a URL enables search, and explicit `false` pauses calls |
-| `search.protocol` | `openai_responses` by default, or `tavily`. Tavily does not require `model`. |
+| `search.protocol` | `openai_responses` by default. `tavily` and `deepseek` do not require a model. |
+| `search.direct` | Defaults to `false` and follows the device network policy. Only the official DeepSeek search endpoint accepts `true`. |
 | `search.extract_url` | Optional for Tavily only. HTTPS, same host and effective port as search. Enables `read_webpage`. |
 | `plugins.<id>.enabled` | Optional boolean startup preference. See [Plugin switch precedence](#plugin-switch-precedence) |
 | `network.proxy_url` | Optional HTTPS proxy origin, without path/query |
@@ -202,6 +203,7 @@ In `PIKOO_EXTENSIONS`, `absent` means the plugin was omitted at build time. `dis
 | Reasoning | `openai_chat_completions` | Non-streamed Chat Completions, function tools and tool-result messages |
 | Search | `openai_responses` | Responses with hosted `web_search` capability and available citations |
 | Search | `tavily` | Search results and optional extraction on the same origin |
+| Search | `deepseek` | [DeepSeek text search](https://api-docs.deepseek.com/guides/search/), using titles, HTTPS links and summaries |
 
 The firmware uses the **full endpoint exactly as configured**. It does not append `/v1`, infer a protocol from a hostname or follow API redirects. A text-chat provider is not automatically a Live provider. Confirm model/voice availability and capabilities with the selected deployment; model names are intentionally not hardcoded into the example.
 
@@ -220,6 +222,24 @@ Replace only the corresponding section of the complete private configuration. Th
 ```
 
 When Search is disabled, guarded inference omits `web_search` and `weather_forecast`. An enabled service can still return `search_unavailable`. Only same-origin Tavily extraction exposes `read_webpage`. [Tool reference](family-tools.md)
+
+### Separate DeepSeek search
+
+Pikoo uses [Live client delegation](https://developers.openai.com/api/docs/guides/live-delegation). The local Agent can issue a separate HTTPS search request. Choosing this provider leaves Live, reasoning, memory tools and their network settings unchanged.
+
+On compatible firmware, `--search-file` replaces the whole search section and its key. Keep a private copy of your previous settings first. The file contains only the inner object shown below. Keep it outside the repository and use a dedicated DeepSeek key.
+
+```json
+{"protocol":"deepseek","url":"https://api.deepseek.com/v1/tools/search","direct":true,"api_key":"YOUR_DEEPSEEK_KEY"}
+```
+
+The following preflight runs locally. Omitting `--dry-run` puts the device in maintenance mode, writes the provider and reboots. Never combine this flag with `--config` or `--agent-file`.
+
+```sh
+python3 tools/device.py configure --port "$PORT" --search-file "$HOME/.config/pikoo/search.json" --dry-run
+```
+
+With `direct: true`, the board connects to DeepSeek over verified TLS without the configured CONNECT proxy. It sends a query, `count: 3` and `need_content: false`. A query can contain personal details or a forecast location. The reasoning service receives summaries and source links. Network usage and service charges may apply. Errors stay on the selected route. A search never falls back to another provider. Inspect `search.route` and `backend.route` in [network stats](usb.md#read-only-performance-counters) after a lookup.
 
 ## Transport, credentials and language
 

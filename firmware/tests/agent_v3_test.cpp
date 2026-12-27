@@ -350,6 +350,13 @@ void asynchronous() {
   assert(req.purpose == HttpPurpose::Backend && req.deadline == 30100 &&
          req.body.find("search_unavailable") != req.body.npos);
   b.cancel();
+  cfg.search = {"deepseek", DeepSeekSearchUrl, "fixture-search", ""};
+  cfg.search_direct = true;
+  assert(search_deadline(true, 200) == 8200 && req.direct_search);
+  b.complete({req.token, 200, R"({"type":"text","results":[]})"}, 400);
+  assert(!req.direct_search && req.purpose == HttpPurpose::Backend &&
+         req.url == cfg.llm.url && req.authorization != "Bearer fixture-search");
+  b.cancel();
 }
 } // namespace
 static void wifi_storage() {
@@ -428,6 +435,24 @@ static void wifi_storage() {
   assert(c.profile=="HIDDEN" && c.city=="City" && c.max_volume_db==-8 &&
          c.live.api_key=="fixture_key" && c.network.proxy_url=="https://proxy.invalid" &&
          c.networks.size()==1 && c.networks.front().password=="fixture1");
+  const auto search_edit = R"({"search_patch":{"protocol":"deepseek","direct":true,"url":"https://api.deepseek.com/v1/tools/search","api_key":"fixture-search"}})";
+  for (auto bad : {R"({"search_patch":{"url":"https://other.invalid/"}})",
+                   R"({"search_patch":{"protocol":"deepseek","direct":true,"url":"https://api.deepseek.com/v1/tools/search","api_key":"fixture_key"}})",
+                   R"({"search_patch":{"enabled":false}})",
+                   R"({"search_patch":{"url":"https://other.invalid/","api_key":"x","protocol":"tavily","network":{}}})",
+                   R"({"search_patch":{"url":"https://other.invalid/","api_key":"x","protocol":"tavily"},"version":1})"})
+    assert(!provision_agent(bad) && blobs == prior);
+  failed_key = "config";
+  assert(!provision_agent(search_edit) && blobs == prior);
+  failed_key.clear();
+  assert(provision_agent(search_edit) && load_agent_config(c));
+  prior["config"] = blobs["config"];
+  assert(blobs == prior && c.search_direct && c.search_enabled && c.search.url == DeepSeekSearchUrl &&
+         c.search.api_key == "fixture-search" && c.live.api_key == "fixture_key" &&
+         c.network.proxy_url == "https://proxy.invalid" && c.profile == "HIDDEN" &&
+         c.networks.size() == 1 && c.networks[0].password == "fixture1");
+  assert(provision_agent(R"({"search_patch":{"protocol":"tavily","url":"https://search.invalid/","api_key":"other"}})"));
+  assert(load_agent_config(c) && !c.search_direct && c.search.api_key == "other");
   assert(forget_agent_credentials() && blobs.empty());
 }
 

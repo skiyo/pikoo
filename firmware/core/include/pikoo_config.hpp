@@ -11,6 +11,8 @@ struct Endpoint {
   bool valid = false;
 };
 Endpoint endpoint(const std::string &url, const char *scheme);
+inline constexpr char DeepSeekSearchUrl[] =
+    "https://api.deepseek.com/v1/tools/search";
 struct ServiceConfig {
   std::string protocol, url, api_key, model;
   std::string authorization() const {
@@ -61,7 +63,7 @@ struct AgentConfig {
   int max_volume_db = 0;
   std::string timezone = "Asia/Shanghai";
   unsigned audio_rate = 16000;
-  bool search_enabled = false;
+  bool search_enabled = false, search_direct = false;
   NetworkConfig network;
   std::vector<PluginSetting> plugins;
 };
